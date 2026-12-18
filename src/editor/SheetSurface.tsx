@@ -116,7 +116,10 @@ function useKeepInView(sheet: RefObject<HTMLDivElement | null>, box: Rect | null
   }, [sheet, box])
 }
 
-/** Select on tap/click only: a touch scroll sends no click, and a press that travelled is a drag. */
+/**
+ * Select on tap/click only: a touch scroll sends no click, and a press that travelled is a drag.
+ * The sheet needs touch-manipulation: without it, phones hold each click back ~300 ms for double-tap zoom.
+ */
 function useTapSelect(api: RefObject<AlphaTabApi | null>, host: RefObject<HTMLDivElement | null>, ex: Exercise, onSelect: (c: Cursor) => void) {
   const press = useRef<Point | null>(null)
   return {
@@ -206,7 +209,7 @@ export function SheetSurface({ ex, voices, cursor, onSelect, controls, onToggleC
     <div
       ref={sheet}
       data-testid="sheet"
-      className="relative flex min-h-36 flex-1 basis-0 cursor-pointer flex-col overflow-auto overscroll-contain rounded-2xl bg-paper px-2 pt-2 text-paper-fg"
+      className="relative flex min-h-36 flex-1 basis-0 cursor-pointer touch-manipulation flex-col overflow-auto overscroll-contain rounded-2xl bg-paper px-2 pt-2 text-paper-fg"
       style={{ minHeight: layout.minHeight }}
       {...tap}
     >
