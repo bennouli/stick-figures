@@ -347,12 +347,6 @@
   letter-spacing: 0.06em;
 }
 
-@font-face {
-  font-family: 'Bravura';
-  src: url('/font/Bravura.woff2') format('woff2'), url('/font/Bravura.woff') format('woff');
-  font-display: block;
-}
-
 .se-note {
   font-family: 'Bravura', serif;
   font-size: 1.7rem !important;

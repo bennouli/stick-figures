@@ -2,6 +2,7 @@ import { AlphaTabApi, LogLevel, model, NotationElement, Settings, StaveProfile }
 import { useEffect, useRef, useState } from 'react'
 import type { Exercise } from '../exercise/model'
 import { toAlphaTex } from '../exercise/toAlphaTex'
+import { themeColor } from '../styles/themeColor'
 import './Score.css'
 
 /** Renders an exercise as drum notation via alphaTab. No playback. */
@@ -19,8 +20,10 @@ export default function Score({ exercise, scale = 1.1 }: { exercise: Exercise; s
     settings.player.enablePlayer = false
     settings.display.staveProfile = StaveProfile.Score
     settings.display.scale = scale
-    // Feet voice in full black, not greyed out like a secondary voice.
-    settings.display.resources.secondaryGlyphColor = model.Color.fromJson('#000000')!
+    // Notation in paper ink; the feet voice too, not greyed out like a secondary voice.
+    const ink = model.Color.fromJson(themeColor('paper-fg'))!
+    settings.display.resources.mainGlyphColor = ink
+    settings.display.resources.secondaryGlyphColor = ink
     settings.notation.elements.set(NotationElement.ScoreTitle, false)
     settings.notation.elements.set(NotationElement.EffectDynamics, false)
     const a = new AlphaTabApi(host.current!, settings)
