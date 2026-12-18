@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import type { Exercise } from './exercise/model'
 import type { StoredExercise } from './exercise/store'
@@ -17,6 +17,9 @@ vi.mock('./editor/SheetEditor', () => ({
 }))
 
 const tab = (name: string) => screen.getByRole('button', { name })
+
+// Metronome settings and own exercises persist in localStorage; start each test fresh.
+beforeEach(() => localStorage.clear())
 
 describe('App', () => {
   it('starts on the exercises', () => {
@@ -36,6 +39,8 @@ describe('App', () => {
     render(<App />)
     await userEvent.click(tab('Editor'))
     expect(await screen.findByRole('region', { name: 'Sheet editor' })).toBeTruthy()
+    expect(tab('Editor').getAttribute('aria-pressed')).toBe('true')
+    expect(tab('Exercises').getAttribute('aria-pressed')).toBe('false')
     await userEvent.click(screen.getByRole('button', { name: 'Close editor' }))
     expect(tab('Exercises').getAttribute('aria-pressed')).toBe('true')
   })

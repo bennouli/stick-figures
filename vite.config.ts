@@ -38,6 +38,7 @@ export default defineConfig({
   ],
   test: {
     environment: 'jsdom',
-    setupFiles: ['src/test/setup.ts'],
+    // Lets Testing Library unmount rendered trees after each test on its own.
+    globals: true,
   },
 })

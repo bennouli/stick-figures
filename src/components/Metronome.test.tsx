@@ -1,13 +1,16 @@
-import { render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactElement } from 'react'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MetronomeProvider } from '../audio/MetronomeContext'
 import { Metronome } from './Metronome'
 import { MetronomeBar } from './MetronomeBar'
 
 const renderIn = (ui: ReactElement) => render(<MetronomeProvider>{ui}</MetronomeProvider>)
 const button = (name: string | RegExp) => screen.getByRole('button', { name })
+
+// Metronome settings and own exercises persist in localStorage; start each test fresh.
+beforeEach(() => localStorage.clear())
 
 describe('Metronome', () => {
   const bpm = () => screen.getByRole('status').textContent
@@ -20,6 +23,43 @@ describe('Metronome', () => {
     await userEvent.pointer({ keys: '[MouseLeft]', target: button('Slower') })
     await userEvent.pointer({ keys: '[MouseLeft]', target: button('Slower') })
     expect(bpm()).toBe('89BPM')
+  })
+
+  it('keeps changing the tempo, faster and faster, while a button is held', () => {
+    vi.useFakeTimers()
+    try {
+      renderIn(<Metronome />)
+      fireEvent.pointerDown(button('Faster'))
+      act(() => vi.advanceTimersByTime(400))
+      expect(bpm()).toBe('92BPM')
+      act(() => vi.advanceTimersByTime(2000))
+      fireEvent.pointerUp(button('Faster'))
+      const held = Number(bpm().replace('BPM', ''))
+      expect(held).toBeGreaterThan(92 + 2000 / 400)
+      act(() => vi.advanceTimersByTime(1000))
+      expect(bpm()).toBe(`${held}BPM`)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('numbers the beats', () => {
+    renderIn(<Metronome />)
+    const beats = screen.getAllByRole('button', { name: /^Beat \d/ })
+    expect(beats.map((b) => b.textContent)).toEqual(['1', '2', '3', '4'])
+  })
+
+  it('shows one dot per subdivision inside each beat', async () => {
+    renderIn(<Metronome />)
+    expect(button('Beat 1: accented').querySelectorAll('i')).toHaveLength(0)
+    await userEvent.click(screen.getByRole('button', { name: '3' }))
+    expect(button('Beat 1: accented').querySelectorAll('i')).toHaveLength(3)
+  })
+
+  it('shows the stored volumes on their sliders', () => {
+    renderIn(<Metronome />)
+    expect((screen.getByRole('slider', { name: 'Volume' }) as HTMLInputElement).value).toBe('0.8')
+    expect((screen.getByRole('slider', { name: 'Subdivision volume' }) as HTMLInputElement).value).toBe('0.5')
   })
 
   it('cycles a beat through accented, normal and muted', async () => {

@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MetronomeProvider, useMetronomeContext } from '../audio/MetronomeContext'
 import { defaultExercises } from '../exercise/defaults'
 import type { StoredExercise } from '../exercise/store'
@@ -17,18 +17,22 @@ function BeatsProbe() {
   return <output aria-label="beats per bar">{useMetronomeContext().settings.beats}</output>
 }
 
-function renderExercises(own: StoredExercise[] = []) {
+function renderExercises(own: StoredExercise[] = [], builtIn = defaultExercises) {
   const handlers = { onEdit: vi.fn(), onEditCopy: vi.fn(), onDelete: vi.fn() }
-  render(
+  const ui = (own: StoredExercise[]) => (
     <MetronomeProvider>
-      <Exercises builtIn={defaultExercises} own={own} {...handlers} />
+      <Exercises builtIn={builtIn} own={own} {...handlers} />
       <BeatsProbe />
-    </MetronomeProvider>,
+    </MetronomeProvider>
   )
-  return handlers
+  const { rerender } = render(ui(own))
+  return { ...handlers, setOwn: (next: StoredExercise[]) => rerender(ui(next)) }
 }
 
 const item = (name: string) => screen.getByRole('button', { name })
+
+// Metronome settings and own exercises persist in localStorage; start each test fresh.
+beforeEach(() => localStorage.clear())
 
 describe('Exercises', () => {
   it('shows the first built-in exercise to begin with', () => {
@@ -66,6 +70,20 @@ describe('Exercises', () => {
     await userEvent.click(item('Delete'))
     expect(onDelete).toHaveBeenCalledWith('own-1')
     expect(screen.queryByRole('button', { name: 'Edit a copy' })).toBeNull()
+  })
+
+  it('falls back to the first exercise once the shown one is gone', async () => {
+    const { setOwn } = renderExercises([mine])
+    await userEvent.click(item('My groove'))
+    setOwn([])
+    expect(screen.getByRole('heading', { name: defaultExercises[0].title })).toBeTruthy()
+    expect(item(defaultExercises[0].title).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('shows only the empty hint when there are no exercises at all', () => {
+    renderExercises([], [])
+    expect(screen.getByText(/Nothing yet/)).toBeTruthy()
+    expect(screen.queryByRole('article')).toBeNull()
   })
 
   it('sets the metronome to the start tempo', async () => {
