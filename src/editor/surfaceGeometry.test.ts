@@ -31,7 +31,7 @@ describe('picking the voice', () => {
 
   it('taps in the lower 38% of a two-voice bar pick the feet', () => {
     expect(pickVoice(163, staff, true)).toBe(1)
-    expect(pickVoice(161, staff, true)).toBe(0)
+    expect(pickVoice(162, staff, true)).toBe(0)
   })
 
   it('a one-voice bar always picks the hands', () => {
@@ -51,6 +51,7 @@ describe('nearest beat', () => {
     expect(nearestBeat(54, beats)).toBe(1)
     expect(nearestBeat(80, beats)).toBe(2)
     expect(nearestBeat(500, beats)).toBe(2)
+    expect(nearestBeat(35, beats)).toBe(0)
   })
 
   it('skips beats without bounds and falls back to the first', () => {
@@ -108,6 +109,7 @@ describe('keeping the cursor in view', () => {
 
   it('stays put when the beat is visible, and never scrolls above the top', () => {
     expect(scrollTarget({ y: 150, h: 60 }, view)).toBeNull()
+    expect(scrollTarget({ y: 124, h: 216 }, view)).toBeNull()
     expect(scrollTarget({ y: 10, h: 50 }, view)).toBe(0)
   })
 })

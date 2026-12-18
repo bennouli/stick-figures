@@ -46,6 +46,7 @@ describe('opening an exercise', () => {
     expect(s.palette).toEqual({ duration: 4, dots: 0 })
     expect(canUndo(s)).toBe(false)
     expect(isDirty(s)).toBe(false)
+    expect(s.justSaved).toBe(false)
   })
 
   it('fills short bars with autofill on and still counts as unchanged', () => {
@@ -120,6 +121,25 @@ describe('note entry', () => {
     expect(s.ex.measures).toHaveLength(2)
     expect(s.cursor).toEqual({ measure: 1, voice: 0, beat: 0 })
     expect(validate(s.ex)).toEqual([])
+  })
+})
+
+describe('note entry edges', () => {
+  it('a tap on a beat with another drum adds it and moves on', () => {
+    const s = run(open(exercise([hit(4, 'snare'), rest(4), rest(2)])), enter('kick'))
+    expect(hands(s)[0]).toBe('4:snare+kick')
+    expect(s.cursor.beat).toBe(1)
+  })
+
+  it('without autofill a note keeps the rest’s value', () => {
+    const s = run(open(exercise([rest(4), rest(4)]), { autofill: false }), { type: 'value', duration: 8 }, { type: 'select', cursor: { measure: 0, voice: 0, beat: 1 } }, enter('snare'))
+    expect(hands(s).slice(0, 2)).toEqual(['8:-', '4:snare'])
+  })
+
+  it('a note at the append position of a full bar adds a beat', () => {
+    const s = run(open(exercise([rest(1)])), { type: 'select', cursor: { measure: 0, voice: 0, beat: 1 } }, enter('snare'))
+    expect(hands(s)).toEqual(['1:-', '4:snare'])
+    expect(focusNote({ ...s, cursor: { measure: 0, voice: 0, beat: 2 } })).toBeUndefined()
   })
 })
 
@@ -201,6 +221,11 @@ describe('beat tools', () => {
     expect(cursorBeat(s)).toMatchObject({ sticking: 'L', grace: 2, tremolo: 3 })
     const off = run(s, { type: 'sticking', sticking: 'L' }, { type: 'grace', grace: 2 }, { type: 'buzz' })
     expect(cursorBeat(off)).toEqual(hit(4, 'snare'))
+  })
+
+  it('do nothing at an append position', () => {
+    const s = run(open(exercise([hit(1, 'snare')])), { type: 'select', cursor: { measure: 0, voice: 0, beat: 1 } })
+    expect(run(s, { type: 'buzz' })).toBe(s)
   })
 
   it('do nothing without a hand drum', () => {
@@ -289,6 +314,17 @@ describe('undo and redo', () => {
     expect(canRedo(s)).toBe(true)
     expect(hands(run(s, { type: 'redo' }))).toEqual(['4:snare', '4:kick', '4:-', '4:-'])
     expect(canRedo(run(s, enter('tomHigh')))).toBe(false)
+  })
+
+  it('undo steps back one change at a time', () => {
+    const s = run(open(), enter('snare'), enter('kick'), { type: 'undo' })
+    expect(canUndo(s)).toBe(true)
+    expect(hands(run(s, { type: 'undo' }))[0]).toBe('4:-')
+    expect(canUndo(run(s, { type: 'undo' }))).toBe(false)
+  })
+
+  it('undo after saving clears “Saved”', () => {
+    expect(run(open(), enter('snare'), { type: 'saved' }, { type: 'undo' }).justSaved).toBe(false)
   })
 
   it('undo and redo with nothing to do change nothing', () => {
@@ -395,5 +431,17 @@ describe('separate hand and feet voices', () => {
 
   it('in single-voice mode, the switch is offered only in fallback bars', () => {
     expect(canSwitchVoice(open(groove()))).toBe(false)
+    const fallback: Exercise = { ...groove(), measures: [{ voices: [[{ ...hit(8, 'snare'), tuplet: { n: 3 } }, { ...rest(8), tuplet: { n: 3 } }, { ...rest(8), tuplet: { n: 3 } }, rest(4), rest(2)], [rest(8), hit(8, 'kick'), rest(4), rest(2)]] }] }
+    const s = open(fallback)
+    expect(canSwitchVoice(s)).toBe(true)
+    const f = run(s, { type: 'switchVoice' })
+    expect(f.cursor.voice).toBe(1)
+    expect(run(f, { type: 'switchVoice' }).cursor.voice).toBe(0)
+  })
+
+  it('selecting the feet works in a bar whose feet voice has one beat', () => {
+    const ex: Exercise = { ...groove(), measures: [{ voices: [[hit(1, 'snare')], [hit(1, 'kick')]] }] }
+    const s = run(open(ex, { voices: 'separate' }), { type: 'select', cursor: { measure: 0, voice: 1, beat: 0 } })
+    expect(s.cursor.voice).toBe(1)
   })
 })

@@ -148,6 +148,20 @@ describe('toolbar', () => {
     }
   })
 
+  it('a short press does not open the divisions, even after the long-press time', () => {
+    vi.useFakeTimers()
+    try {
+      setup()
+      fireEvent.pointerDown(button('3-tuplet'), { button: 0 })
+      fireEvent.pointerUp(button('3-tuplet'))
+      act(() => vi.advanceTimersByTime(1000))
+      expect(screen.queryByRole('menu')).toBeNull()
+      expect(pressed('3-tuplet')).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('a short press does not open the divisions, a right-click does', async () => {
     setup()
     await tap('3-tuplet')

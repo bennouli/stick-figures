@@ -14,28 +14,39 @@ export const isFeet = (n: Note) => KIT[n.instrument].voice === 1
 
 const rests = (ticks: number): Beat[] | null => valuesFor(ticks)?.map((v) => ({ ...v, notes: [] })) ?? null
 
+interface Onset {
+  at: number
+  beat: Beat
+}
+
+/** Every hands beat with feet notes as a feet beat of the same value, with its start; and where the hands end. */
+function feetOnsets(hands: Beat[]): { onsets: Onset[]; end: number } {
+  const onsets: Onset[] = []
+  let at = 0
+  for (const b of hands) {
+    const notes = b.notes.filter(isFeet)
+    if (notes.length) onsets.push({ at, beat: { duration: b.duration, ...(b.dots ? { dots: b.dots } : {}), notes } })
+    at += beatTicks(b)
+  }
+  return { onsets, end: at }
+}
+
 /**
  * The feet notes of `hands` as their own voice: each feet note keeps the value of the hands beat it
  * was on, and the gaps between are rests in plain values. Null when that can't be written plainly
  * (a feet note on a tuplet beat).
  */
 function feetFromOnsets(hands: Beat[], barTicks: number): Beat[] | null {
-  const onsets: { at: number; beat: Beat }[] = []
-  let t = 0
-  for (const b of hands) {
-    const notes = b.notes.filter(isFeet)
-    if (notes.length) onsets.push({ at: t, beat: { duration: b.duration, ...(b.dots ? { dots: b.dots } : {}), notes } })
-    t += beatTicks(b)
-  }
   if (hands.some((b) => b.tuplet && b.notes.some(isFeet))) return null
-  const out = rests(onsets[0]?.at ?? Math.max(t, barTicks))
-  for (let i = 0; i < onsets.length && out; i++) {
-    const { at, beat } = onsets[i]
-    const gap = rests((onsets[i + 1]?.at ?? Math.max(t, barTicks)) - at - beatTicks(beat))
-    if (!gap) return null
-    out.push(beat, ...gap)
-  }
-  return out
+  const { onsets, end } = feetOnsets(hands)
+  const stops = [...onsets.map((o) => o.at), Math.max(end, barTicks)]
+  const lead = rests(stops[0])
+  const pieces = onsets.map((o, i) => {
+    const gap = rests(stops[i + 1] - o.at - beatTicks(o.beat))
+    return gap && [o.beat, ...gap]
+  })
+  if (!lead || pieces.some((p) => !p)) return null
+  return [...lead, ...pieces.flatMap((p) => p!)]
 }
 
 /** The hands rhythm with only the feet notes: always possible, used when onsets can't be written plainly. */

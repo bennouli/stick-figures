@@ -27,6 +27,16 @@ describe('useSheetEditor', () => {
     expect(result.current.canRedo).toBe(false)
   })
 
+  it('ignores other Ctrl keys', async () => {
+    const { result } = setup()
+    act(() => result.current.dispatch({ type: 'enter', drum: 'snare', chord: false }))
+    await userEvent.keyboard('{Control>}a{/Control}')
+    expect(result.current.canUndo).toBe(true)
+    await userEvent.keyboard('{Control>}z{/Control}')
+    await userEvent.keyboard('{Control>}a{/Control}')
+    expect(result.current.canRedo).toBe(true)
+  })
+
   it('ignores the undo keys while typing in an input', async () => {
     const { result } = setup()
     act(() => result.current.dispatch({ type: 'enter', drum: 'snare', chord: false }))

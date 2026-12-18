@@ -271,16 +271,13 @@ function setVoices(s: EditorState, mode: VoiceMode): EditorState {
 
 // --- history -------------------------------------------------------------------------------
 
-function undo(s: EditorState): EditorState {
-  const snap = s.past.at(-1)
+/** Moves one step between the stacks: undo takes from the past, redo from the future. */
+function travel(s: EditorState, from: 'past' | 'future'): EditorState {
+  const to = from === 'past' ? 'future' : 'past'
+  const snap = s[from].at(-1)
   if (!snap) return s
-  return { ...s, ...snap, past: s.past.slice(0, -1), future: [...s.future, { ex: s.ex, cursor: s.cursor }], justSaved: false, lastEntry: null }
-}
-
-function redo(s: EditorState): EditorState {
-  const snap = s.future.at(-1)
-  if (!snap) return s
-  return { ...s, ...snap, future: s.future.slice(0, -1), past: [...s.past, { ex: s.ex, cursor: s.cursor }], justSaved: false, lastEntry: null }
+  const here = { ex: s.ex, cursor: s.cursor }
+  return { ...s, ...snap, [from]: s[from].slice(0, -1), [to]: [...s[to], here], justSaved: false, lastEntry: null }
 }
 
 // --- the reducer -----------------------------------------------------------------------------
@@ -316,8 +313,8 @@ const HANDLERS: Handlers = {
   tempo: (s, a) => editExercise(s, (ex) => ({ ...ex, tempo: { ...ex.tempo, start: a.bpm } })),
   autofill: (s, a) => setAutofill(s, a.on),
   voices: (s, a) => setVoices(s, a.mode),
-  undo,
-  redo,
+  undo: (s) => travel(s, 'past'),
+  redo: (s) => travel(s, 'future'),
   saved: (s) => ({ ...s, savedKey: musicKey(s.ex), justSaved: true }),
 }
 

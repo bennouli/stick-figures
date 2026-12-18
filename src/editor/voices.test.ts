@@ -52,6 +52,16 @@ describe('splitting feet into their own voice', () => {
     expect(shape(m.voices[1]!)).toEqual(['4.:kick', '2:-', '8:-'])
   })
 
+  it('copies the hands rhythm when a kick follows a broken tuplet', () => {
+    const [m] = splitFeet(exercise([[triplet(8, 'snare'), hit(8, 'kick'), rest(4), rest(2)]])).measures
+    expect(shape(m.voices[1]!)).toEqual(['8t3:-', '8:kick', '4:-', '2:-'])
+  })
+
+  it('copies the hands rhythm when a gap between kicks is not a plain value', () => {
+    const [m] = splitFeet(exercise([[hit(8, 'kick'), triplet(8, 'snare'), hit(8, 'kick'), rest(4), rest(2)]])).measures
+    expect(shape(m.voices[1]!)).toEqual(['8:kick', '8t3:-', '8:kick', '4:-', '2:-'])
+  })
+
   it('keeps a bar that already has a feet voice', () => {
     const feet = [hit(4, 'kick'), rest(4), rest(2)]
     const [m] = splitFeet(exercise([[hit(1, 'snare')], feet])).measures
@@ -84,6 +94,7 @@ describe('fitFeet', () => {
     const ex = exercise([[hit(1, 'snare')], []], [[hit(1, 'snare')], [hit(1, 'kick')]])
     const out = fitFeet(ex)
     expect(shape(out.measures[0].voices[1]!)).toEqual(['1:-'])
+    expect(out.measures[0].voices[0]).toBe(ex.measures[0].voices[0])
     expect(out.measures[1].voices[1]).toBe(ex.measures[1].voices[1])
   })
 })
