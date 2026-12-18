@@ -1,4 +1,4 @@
-import type { Dispatch, ReactNode } from 'react'
+import { useState, type Dispatch, type ReactNode } from 'react'
 import { Button } from '../ui/Button'
 import { Modal } from '../ui/Modal'
 import { Toggle } from '../ui/Toggle'
@@ -24,6 +24,34 @@ function OnOff({ label, on, onChange }: { label: string; on: boolean; onChange: 
     <Toggle pressed={on} aria-label={label} variant="raised" onPressedChange={onChange} className="min-h-11 min-w-18 px-4 py-2.5 font-semibold">
       {on ? 'On' : 'Off'}
     </Toggle>
+  )
+}
+
+const MIN_BPM = 20
+const MAX_BPM = 300
+
+/**
+ * The start tempo as typed: the field keeps its own text, so it can be empty or hold a partial
+ * number while typing. Only a tempo in range reaches the exercise; leaving the field shows it again.
+ */
+function TempoField({ bpm, onChange }: { bpm: number; onChange: (bpm: number) => void }) {
+  const [text, setText] = useState(String(bpm))
+  return (
+    <input
+      aria-label="Start tempo (BPM)"
+      className={`${field} w-24`}
+      type="number"
+      inputMode="numeric"
+      min={MIN_BPM}
+      max={MAX_BPM}
+      value={text}
+      onChange={(e) => {
+        setText(e.target.value)
+        const n = Number(e.target.value)
+        if (Number.isInteger(n) && n >= MIN_BPM && n <= MAX_BPM) onChange(n)
+      }}
+      onBlur={() => setText(String(bpm))}
+    />
   )
 }
 
@@ -61,15 +89,7 @@ export function SettingsModal({ open, onClose, state, dispatch }: SettingsProps)
         </span>
       </Row>
       <Row label="Start tempo (BPM)">
-        <input
-          aria-label="Start tempo (BPM)"
-          className={`${field} w-24`}
-          type="number"
-          min={20}
-          max={300}
-          value={tempo.start}
-          onChange={(e) => dispatch({ type: 'tempo', bpm: Number(e.target.value) || 80 })}
-        />
+        <TempoField bpm={tempo.start} onChange={(bpm) => dispatch({ type: 'tempo', bpm })} />
       </Row>
       <Row label="Autofill rests" hint="Keep every bar full: new notes overwrite rests, gaps become rests.">
         <OnOff label="Autofill rests" on={state.autofill} onChange={(on) => dispatch({ type: 'autofill', on })} />

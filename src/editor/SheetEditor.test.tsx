@@ -282,7 +282,7 @@ describe('header', () => {
 
 describe('settings', () => {
   it('edits title, time signature and tempo', async () => {
-    setup()
+    const { onSave } = setup()
     await tap('Exercise settings')
     const dialog = screen.getByRole('dialog', { name: 'Exercise settings' })
     const title = within(dialog).getByRole('textbox', { name: 'Title' })
@@ -297,6 +297,24 @@ describe('settings', () => {
     await tap('Done')
     expect(screen.queryByRole('dialog')).toBeNull()
     await tap('Save')
+    const { exercise } = onSave.mock.calls[0][0]
+    expect(exercise.title).toBe('Groove')
+    expect(exercise.tempo.start).toBe(120)
+    expect(exercise.timeSignature).toEqual({ beats: 3, unit: 8 })
+  })
+
+  it('a tempo out of range is not taken, and leaving the field shows the tempo again', async () => {
+    const { onSave } = setup()
+    await tap('Exercise settings')
+    const tempo = screen.getByRole('spinbutton', { name: 'Start tempo (BPM)' })
+    await userEvent.clear(tempo)
+    await userEvent.type(tempo, '9')
+    await tap('Done')
+    await tap('Exercise settings')
+    expect(screen.getByRole('spinbutton', { name: 'Start tempo (BPM)' })).toHaveProperty('value', '80')
+    await tap('Done')
+    await tap('Save')
+    expect(onSave.mock.calls[0][0].exercise.tempo.start).toBe(80)
   })
 
   it('autofill can be turned off, and is remembered', async () => {
