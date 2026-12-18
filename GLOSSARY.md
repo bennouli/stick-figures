@@ -25,7 +25,7 @@ Terms used in the code and the specs. Code names in `backticks`.
 - **Voice mode** (`VoiceMode`):
   - **single**: feet merged onto the hands' stems. A **fallback bar** keeps a separate feet voice because its rhythms can't be combined (e.g. straight kicks under triplets).
   - **separate**: every bar has both voices, feet rests shown. Each voice takes only its own drums.
-- **Music key** (`musicKey`): a document's music, independent of voice mode and note order. Unsaved changes (**dirty**) means the music key differs from the last saved or opened one.
+- **Music key** (`musicKey`): a document's content as a string, independent of note order and of an empty feet voice. **Saved** is the last saved or opened document, reshaped with the history when the voice mode changes; unsaved changes (**dirty**) means the two music keys differ.
 - **Commit**: the one path every change takes. It shapes the document (autofill, feet voice), records an undo step (exercise + cursor) and keeps the cursor on something that exists.
 - **Toolbar / sheet / dock**: the editor's three stacked parts. The dock can be hidden.
 
