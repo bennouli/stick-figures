@@ -127,6 +127,17 @@ describe('overwriting a beat with a new value (autofill)', () => {
     expect(shape(bar(r.ex))).toEqual(['4:snare', '8:-', '2:kick', '8:snare'])
   })
 
+  it('a longer value that covers a beat exactly leaves the tuplet group after it alone', () => {
+    const ex = exercise([hit(4, 'snare'), hit(8, 'kick'), triplet(8, 'tomHigh'), triplet(8, 'tomHigh'), triplet(8, 'tomHigh'), rest(8), rest(4)])
+    const r = overwriteRhythmAt(ex, at(0), value(4, { dots: 1 }))
+    expect(shape(bar(r.ex))).toEqual(['4.:snare', '8t3:tomHigh', '8t3:tomHigh', '8t3:tomHigh', '8:-', '4:-'])
+  })
+
+  it('in a bar that is short, only the freed time becomes a rest', () => {
+    const r = overwriteRhythmAt(exercise([hit(2, 'snare')]), at(0), value(4))
+    expect(shape(bar(r.ex))).toEqual(['4:snare', '4:-'])
+  })
+
   it('keeps a value that runs past the bar end, and the bar is flagged', () => {
     const r = overwriteRhythmAt(exercise(quarters()), at(3), value(2))
     expect(shape(bar(r.ex))).toEqual(['4:snare', '4:snare', '4:snare', '2:snare'])

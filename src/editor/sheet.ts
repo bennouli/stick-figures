@@ -298,6 +298,67 @@ function consume(beats: Beat[], surplus: number): Beat[] | null {
   return rest
 }
 
+type Span = { from: number; to: number; ticks: number }
+/** The voice's new beats and where the edited beat is, or null when the edit can't keep the bar consistent. */
+type Edit = { beats: Beat[]; beat: number } | null
+
+/** The beat at the cursor with the palette's value (an empty beat at an append position). */
+function withValue(target: Beat | undefined, p: Palette, t?: Tuplet): Beat {
+  const { dots: _dots, tuplet: _tuplet, ...rest } = target ?? { notes: [] }
+  return { ...rest, duration: p.duration, ...(p.dots ? { dots: p.dots } : {}), ...(t ? { tuplet: t } : {}) }
+}
+
+/** Takes `surplus` ticks from the start of tuplet beats, the remainder of a partly covered one as tuplet rests. */
+function consumeInGroup(after: Beat[], surplus: number, t: Tuplet): Beat[] | null {
+  let rest = after
+  while (surplus > 0.5 && rest.length) {
+    const len = beatTicks(rest[0])
+    rest = rest.slice(1)
+    if (len <= surplus + 0.5) surplus -= len
+    else return tupletRests(len - surplus, t)?.concat(rest) ?? null
+  }
+  return rest
+}
+
+/** Same division: the new value has to fit in the rest of the group. */
+function withinGroup(beats: Beat[], i: number, g: Span, p: Palette): Edit {
+  const target = beats[i]
+  const t = target.tuplet!
+  const h = withValue(target, p, t)
+  const before = beats.slice(g.from, i)
+  if (sumTicks(before) + beatTicks(h) > g.ticks + 0.5) return null
+  const change = beatTicks(h) - beatTicks(target)
+  const rest = beats.slice(i + 1, g.to + 1)
+  const after = change < -0.5 ? tupletRests(-change, t)?.concat(rest) : consumeInGroup(rest, change, t)
+  if (!after) return null
+  return { beats: [...beats.slice(0, g.from), ...before, h, ...after, ...beats.slice(g.to + 1)], beat: i }
+}
+
+/** Leaving the tuplet or changing its division: the whole group span is rebuilt from its start. */
+function rebuildGroup(beats: Beat[], g: Span, group: Beat[]): Edit {
+  const len = sumTicks(group)
+  const tail = beats.slice(g.to + 1)
+  const fill = len <= g.ticks + 0.5 ? valuesFor(g.ticks - len) : []
+  const after = len <= g.ticks + 0.5 ? tail : consume(tail, len - g.ticks)
+  if (!fill || !after) return null
+  return { beats: [...beats.slice(0, g.from), ...group, ...restsOf(fill), ...after], beat: g.from }
+}
+
+/**
+ * A plain beat (or a new beat at the end). Longer: following beats are consumed as far as it is
+ * longer. Shorter: the gap becomes rests right after it, so later beats keep their place in time.
+ */
+function plainBeat(beats: Beat[], i: number, group: Beat[], barTicks: number): Edit {
+  const len = sumTicks(group)
+  const old = beats[i] ? beatTicks(beats[i]) : 0
+  const tail = beats.slice(i + 1)
+  const shorter = len < old - 0.5
+  const gap = shorter ? gapRests(old - len, barTicks - (sumTicks(beats) - old + len)) : []
+  const after = shorter ? tail : consume(tail, len - old)
+  if (!gap || !after) return null
+  return { beats: [...beats.slice(0, i), ...group, ...gap, ...after], beat: i }
+}
+
 /**
  * Like overwriteRhythm, and also returns where the edited beat ended up. Tuplet groups are kept
  * whole: an edit inside a group stays inside it, and leaving or changing a tuplet rebuilds the whole
@@ -306,69 +367,15 @@ function consume(beats: Beat[], surplus: number): Beat[] | null {
 export function overwriteRhythmAt(ex: Exercise, c: Cursor, p: Palette): { ex: Exercise; beat: number } {
   const beats = voiceOf(ex.measures[c.measure], c.voice)
   const target = beats[c.beat]
-  const head = (t?: Tuplet): Beat => {
-    const b: Beat = { ...(target ?? { notes: [] }), duration: p.duration }
-    if (p.dots) b.dots = p.dots
-    else delete b.dots
-    if (t) b.tuplet = t
-    else delete b.tuplet
-    return b
-  }
-  const put = (bs: Beat[], beat: number) => ({ ex: withVoice(ex, c.measure, c.voice, () => bs), beat })
   const g = target ? tupletGroup(beats, c.beat) : null
-
-  if (g && target.tuplet && p.tuplet?.n === target.tuplet.n) {
-    // Same division: the new value has to fit in the rest of this group.
-    const h = head(target.tuplet)
-    const before = beats.slice(g.from, c.beat)
-    if (sumTicks(before) + beatTicks(h) > g.ticks + 0.5) return { ex, beat: c.beat }
-    let after = beats.slice(c.beat + 1, g.to + 1)
-    let surplus = beatTicks(h) - beatTicks(target)
-    if (surplus < -0.5) {
-      const fill = tupletRests(-surplus, target.tuplet)
-      if (!fill) return { ex, beat: c.beat }
-      after = [...fill, ...after]
-    }
-    while (surplus > 0.5 && after.length) {
-      const b = after.shift()!
-      const len = beatTicks(b)
-      if (len <= surplus + 0.5) surplus -= len
-      else {
-        const left = tupletRests(len - surplus, target.tuplet)
-        if (!left) return { ex, beat: c.beat }
-        after = [...left, ...after]
-        surplus = 0
-      }
-    }
-    return put([...beats.slice(0, g.from), ...before, h, ...after, ...beats.slice(g.to + 1)], c.beat)
-  }
-
   // A new group starts with one beat followed by rests of the same tuplet value.
-  const group: Beat[] = [head(p.tuplet)]
-  if (p.tuplet) for (let i = 1; i < p.tuplet.n; i++) group.push({ duration: p.duration, tuplet: p.tuplet, notes: [] })
-  const len = sumTicks(group)
-
-  if (g) {
-    // Leaving the tuplet or changing its division: rebuild the whole group span from its start.
-    const tail = beats.slice(g.to + 1)
-    if (len <= g.ticks + 0.5) {
-      const fill = valuesFor(g.ticks - len)
-      if (!fill) return { ex, beat: c.beat }
-      return put([...beats.slice(0, g.from), ...group, ...restsOf(fill), ...tail], g.from)
-    }
-    const after = consume(tail, len - g.ticks)
-    if (!after) return { ex, beat: c.beat }
-    return put([...beats.slice(0, g.from), ...group, ...after], g.from)
-  }
-
-  // Plain beat (or a new beat at the end). Longer: following beats are consumed as far as it is
-  // longer. Shorter: the gap becomes rests right after it, so later beats keep their place in time.
-  const old = target ? beatTicks(target) : 0
-  const tail = beats.slice(c.beat + 1)
-  const after = len < old - 0.5 ? gapRests(old - len, measureTicks(timeSignatures(ex)[c.measure]) - (sumTicks(beats) - old + len)) : []
-  const rest = len < old - 0.5 ? tail : consume(tail, len - old)
-  if (!after || !rest) return { ex, beat: c.beat }
-  return put([...beats.slice(0, c.beat), ...group, ...after, ...rest], c.beat)
+  const group = [withValue(target, p, p.tuplet), ...(p.tuplet ? restsOf(Array(p.tuplet.n - 1).fill({ duration: p.duration }), p.tuplet) : [])]
+  const edit = !g
+    ? plainBeat(beats, c.beat, group, measureTicks(timeSignatures(ex)[c.measure]))
+    : p.tuplet?.n === target.tuplet?.n
+      ? withinGroup(beats, c.beat, g, p)
+      : rebuildGroup(beats, g, group)
+  return edit ? { ex: withVoice(ex, c.measure, c.voice, () => edit.beats), beat: edit.beat } : { ex, beat: c.beat }
 }
 
 /** Turns the beat at the cursor into a rest of the same length. */
