@@ -3,24 +3,26 @@ import { useState } from 'react'
 import { useMetronomeContext } from '../audio/MetronomeContext'
 import type { Exercise } from '../exercise/model'
 import type { StoredExercise } from '../exercise/store'
-import { LazyScore as Score } from './LazyScore'
 import { Button } from '../ui/Button'
 import { Toggle } from '../ui/Toggle'
+import { LazyScore as Score } from './LazyScore'
 import { MetronomeBar } from './MetronomeBar'
 
-interface Props {
-  builtIn: Exercise[]
-  own: StoredExercise[]
+interface Actions {
   onEdit: (item: StoredExercise) => void
   onEditCopy: (ex: Exercise) => void
   onDelete: (id: string) => void
 }
 
-export function Exercises({ builtIn, own, onEdit, onEditCopy, onDelete }: Props) {
+interface Props extends Actions {
+  builtIn: Exercise[]
+  own: StoredExercise[]
+}
+
+export function Exercises({ builtIn, own, ...actions }: Props) {
   const all = [...builtIn, ...own.map((o) => o.exercise)]
   const [selectedId, setSelectedId] = useState(all[0]?.id)
   const selected = all.find((e) => e.id === selectedId) ?? all[0]
-  const ownItem = own.find((o) => o.exercise.id === selected?.id)
   const m = useMetronomeContext()
 
   const select = (ex: Exercise) => {
@@ -46,42 +48,14 @@ export function Exercises({ builtIn, own, onEdit, onEditCopy, onDelete }: Props)
         <ListHeading first>Built-in</ListHeading>
         {builtIn.map(item)}
         <ListHeading>Mine</ListHeading>
-        {own.length === 0 && <p className="mt-1 text-fg-muted portrait:mt-0 portrait:whitespace-nowrap">Nothing yet – create one in the editor.</p>}
+        {own.length === 0 && (
+          <p className="mt-1 text-fg-muted portrait:mt-0 portrait:whitespace-nowrap">Nothing yet – create one in the editor.</p>
+        )}
         {own.map(({ exercise }) => item(exercise))}
       </nav>
 
       {selected && (
-        <article className="flex min-w-0 flex-1 flex-col gap-4">
-          <header className="flex flex-wrap items-start justify-between gap-4 px-6 py-4">
-            <div>
-              <h2 className="text-2xl font-bold">{selected.title}</h2>
-              {selected.description && <p className="mt-1 text-fg-muted">{selected.description}</p>}
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button className="px-4 py-3" onClick={() => m.setBpm(selected.tempo.start)}>
-                Start tempo {selected.tempo.start}
-                {selected.tempo.target ? ` → goal ${selected.tempo.target}` : ''}
-              </Button>
-              {ownItem && (
-                <Button className="px-4 py-3" onClick={() => onEdit(ownItem)}>
-                  Edit
-                </Button>
-              )}
-              {!ownItem && (
-                <Button className="px-4 py-3" onClick={() => onEditCopy(selected)}>
-                  Edit a copy
-                </Button>
-              )}
-              {ownItem && (
-                <Button variant="danger" className="px-4 py-3" onClick={() => onDelete(selected.id)}>
-                  Delete
-                </Button>
-              )}
-            </div>
-          </header>
-          <MetronomeBar />
-          <Score exercise={selected} />
-        </article>
+        <ExerciseDetail exercise={selected} ownItem={own.find((o) => o.exercise.id === selected.id)} {...actions} />
       )}
     </div>
   )
@@ -92,5 +66,48 @@ function ListHeading({ first, children }: { first?: boolean; children: string })
     <h2 className={clsx('mb-1 text-xs tracking-widest text-fg-muted uppercase portrait:hidden', first ? 'mt-0' : 'mt-4')}>
       {children}
     </h2>
+  )
+}
+
+interface DetailProps extends Actions {
+  exercise: Exercise
+  /** Set when the exercise is the user's own, so it can be edited and deleted. */
+  ownItem?: StoredExercise
+}
+
+function ExerciseDetail({ exercise, ownItem, onEdit, onEditCopy, onDelete }: DetailProps) {
+  const m = useMetronomeContext()
+  const { start, target } = exercise.tempo
+  return (
+    <article className="flex min-w-0 flex-1 flex-col gap-4">
+      <header className="flex flex-wrap items-start justify-between gap-4 px-6 py-4">
+        <div>
+          <h2 className="text-2xl font-bold">{exercise.title}</h2>
+          {exercise.description && <p className="mt-1 text-fg-muted">{exercise.description}</p>}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button className="px-4 py-3" onClick={() => m.setBpm(start)}>
+            Start tempo {start}
+            {target ? ` → goal ${target}` : ''}
+          </Button>
+          {ownItem ? (
+            <>
+              <Button className="px-4 py-3" onClick={() => onEdit(ownItem)}>
+                Edit
+              </Button>
+              <Button variant="danger" className="px-4 py-3" onClick={() => onDelete(exercise.id)}>
+                Delete
+              </Button>
+            </>
+          ) : (
+            <Button className="px-4 py-3" onClick={() => onEditCopy(exercise)}>
+              Edit a copy
+            </Button>
+          )}
+        </div>
+      </header>
+      <MetronomeBar />
+      <Score exercise={exercise} />
+    </article>
   )
 }
