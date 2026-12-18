@@ -1,0 +1,399 @@
+import { describe, expect, it } from 'vitest'
+import { type Beat, type Duration, type Exercise, type Instrument, validate } from '../exercise/model'
+import {
+  type Action,
+  canRedo,
+  canUndo,
+  canSwitchVoice,
+  cursorBeat,
+  type EditorState,
+  editorReducer,
+  focusNote,
+  HISTORY_LIMIT,
+  initEditor,
+  isDirty,
+} from './editorState'
+import { voiceOf } from './sheet'
+
+const rest = (duration: Duration): Beat => ({ duration, notes: [] })
+const hit = (duration: Duration, ...drums: Instrument[]): Beat => ({ duration, notes: drums.map((instrument) => ({ instrument })) })
+
+const exercise = (...bars: Beat[][]): Exercise => ({
+  id: 'test',
+  title: 'Test',
+  tempo: { start: 80 },
+  timeSignature: { beats: 4, unit: 4 },
+  measures: bars.map((beats) => ({ voices: [beats] })),
+})
+
+const fourRests = () => exercise([rest(4), rest(4), rest(4), rest(4)])
+
+const open = (ex: Exercise = fourRests(), settings: Partial<Parameters<typeof initEditor>[1]> = {}) =>
+  initEditor(ex, { autofill: true, voices: 'single', ...settings })
+
+const run = (s: EditorState, ...actions: Action[]) => actions.reduce(editorReducer, s)
+const enter = (drum: Instrument, chord = false): Action => ({ type: 'enter', drum, chord })
+
+const shape = (beats: Beat[]) =>
+  beats.map((b) => `${b.duration}${b.dots ? '.' : ''}${b.tuplet ? `t${b.tuplet.n}` : ''}:${b.notes.map((n) => n.instrument).join('+') || '-'}`)
+const hands = (s: EditorState, measure = 0) => shape(voiceOf(s.ex.measures[measure], 0))
+const feet = (s: EditorState, measure = 0) => shape(voiceOf(s.ex.measures[measure], 1))
+
+describe('opening an exercise', () => {
+  it('starts at the first beat with a quarter selected and nothing to undo', () => {
+    const s = open()
+    expect(s.cursor).toEqual({ measure: 0, voice: 0, beat: 0 })
+    expect(s.palette).toEqual({ duration: 4, dots: 0 })
+    expect(canUndo(s)).toBe(false)
+    expect(isDirty(s)).toBe(false)
+  })
+
+  it('fills short bars with autofill on and still counts as unchanged', () => {
+    const s = open(exercise([hit(4, 'snare')]))
+    expect(hands(s)).toEqual(['4:snare', '2.:-'])
+    expect(isDirty(s)).toBe(false)
+  })
+
+  it('leaves short bars alone with autofill off', () => {
+    expect(hands(open(exercise([hit(4, 'snare')]), { autofill: false }))).toEqual(['4:snare'])
+  })
+
+  it('merges the feet into the hands in single-voice mode', () => {
+    const ex: Exercise = { ...fourRests(), measures: [{ voices: [[hit(1, 'snare')], [hit(1, 'kick')]] }] }
+    expect(open(ex).ex.measures[0].voices).toEqual([[hit(1, 'snare', 'kick')]])
+  })
+})
+
+describe('note entry', () => {
+  it('adds the drum and moves to the next beat, as one undo step', () => {
+    const s = run(open(), enter('snare'))
+    expect(hands(s)).toEqual(['4:snare', '4:-', '4:-', '4:-'])
+    expect(s.cursor.beat).toBe(1)
+    expect(s.past).toHaveLength(1)
+    const back = run(s, { type: 'undo' })
+    expect(hands(back)).toEqual(['4:-', '4:-', '4:-', '4:-'])
+    expect(back.cursor.beat).toBe(0)
+  })
+
+  it('a note entered on a rest takes the selected value with autofill', () => {
+    // The core puts the gap a shorter value leaves at the end of the bar.
+    const s = run(open(), { type: 'value', duration: 8 }, { type: 'next' }, enter('snare'))
+    expect(hands(s)).toEqual(['8:-', '8:snare', '4:-', '4:-', '8:-', '8:-'])
+  })
+
+  it('removes a drum the cursor beat already has, and stays', () => {
+    const s = run(open(exercise([hit(4, 'snare', 'kick'), rest(4), rest(2)])), enter('snare'))
+    expect(hands(s)).toEqual(['4:kick', '4:-', '2:-'])
+    expect(s.cursor.beat).toBe(0)
+  })
+
+  it('a chord goes onto the beat the last note went to', () => {
+    const s = run(open(), enter('snare'), enter('kick', true))
+    expect(hands(s)).toEqual(['4:snare+kick', '4:-', '4:-', '4:-'])
+    expect(s.cursor.beat).toBe(1)
+  })
+
+  it('a chord after the cursor moved goes onto the cursor beat', () => {
+    const s = run(open(), enter('snare'), { type: 'next' }, enter('kick', true))
+    expect(hands(s)).toEqual(['4:snare', '4:-', '4:kick', '4:-'])
+    expect(s.cursor.beat).toBe(2)
+  })
+
+  it('two chords in a row land on the same beat', () => {
+    const s = run(open(), enter('snare'), enter('kick', true), enter('hihat', true))
+    expect(hands(s)[0]).toBe('4:snare+kick+hihat')
+  })
+
+  it('the last drum entered is the focused note', () => {
+    const s = run(open(), enter('snare'), enter('kick', true))
+    expect(s.focus).toBe('kick')
+  })
+
+  it('enters onto the rest next appended, and appends again, without autofill', () => {
+    const s = run(open(exercise([hit(4, 'snare')]), { autofill: false }), { type: 'next' }, enter('snare'))
+    expect(hands(s)).toEqual(['4:snare', '4:snare', '4:-'])
+    expect(s.cursor.beat).toBe(2)
+  })
+
+  it('continues into a new bar when the bar is full', () => {
+    const s = run(open(), enter('snare'), enter('snare'), enter('snare'), enter('snare'))
+    expect(s.ex.measures).toHaveLength(2)
+    expect(s.cursor).toEqual({ measure: 1, voice: 0, beat: 0 })
+    expect(validate(s.ex)).toEqual([])
+  })
+})
+
+describe('values', () => {
+  it('choosing a value sets it on the cursor beat and selects it', () => {
+    const s = run(open(), { type: 'value', duration: 2 })
+    expect(s.palette.duration).toBe(2)
+    expect(hands(s)).toEqual(['2:-', '4:-', '4:-'])
+  })
+
+  it('the dot toggles on the selected value', () => {
+    const s = run(open(), { type: 'dot' })
+    expect(s.palette.dots).toBe(1)
+    expect(hands(s)[0]).toBe('4.:-')
+    expect(run(s, { type: 'dot' }).palette.dots).toBe(0)
+  })
+
+  it('the tuplet button toggles a tuplet of the remembered division, 3 by default', () => {
+    const s = run(open(), { type: 'value', duration: 8 }, { type: 'tuplet' })
+    expect(s.palette.tuplet).toEqual({ n: 3 })
+    expect(hands(s).slice(0, 3)).toEqual(['8t3:-', '8t3:-', '8t3:-'])
+    expect(run(s, { type: 'tuplet' }).palette.tuplet).toBeUndefined()
+  })
+
+  it('picking a division remembers it and turns the tuplet on', () => {
+    const s = run(open(), { type: 'value', duration: 16 }, { type: 'tupletDivision', n: 5 })
+    expect(s.tupletN).toBe(5)
+    expect(s.palette.tuplet).toEqual({ n: 5 })
+    const off = run(s, { type: 'tuplet' }, { type: 'tuplet' })
+    expect(off.palette.tuplet).toEqual({ n: 5 })
+  })
+
+  it('leaving a tuplet moves the cursor to the start of the rebuilt group', () => {
+    const s = run(open(), { type: 'value', duration: 8 }, { type: 'tuplet' }, { type: 'next' }, { type: 'tuplet' })
+    expect(s.cursor.beat).toBe(0)
+  })
+
+  it('without autofill only the cursor beat changes', () => {
+    const s = run(open(exercise([rest(4)]), { autofill: false }), { type: 'value', duration: 2 })
+    expect(hands(s)).toEqual(['2:-'])
+  })
+})
+
+describe('articulation', () => {
+  const snareKick = () => run(open(exercise([hit(4, 'snare', 'kick'), rest(4), rest(2)])), { type: 'select', cursor: { measure: 0, voice: 0, beat: 0 } })
+
+  it('acts on the beat’s first note when nothing is focused', () => {
+    const s = run(snareKick(), { type: 'accent', mark: 'accent' })
+    expect(cursorBeat(s)?.notes[0]).toEqual({ instrument: 'snare', accent: 'accent' })
+  })
+
+  it('acts on the focused note', () => {
+    const s = run(open(), enter('snare'), enter('kick', true), { type: 'prev' }, { type: 'select', cursor: { measure: 0, voice: 0, beat: 0 } })
+    expect(focusNote(s)?.instrument).toBe('snare')
+    const t = run(open(), enter('snare'), enter('kick', true))
+    expect(focusNote({ ...t, cursor: { measure: 0, voice: 0, beat: 0 } })?.instrument).toBe('kick')
+  })
+
+  it('accent and marcato toggle and clear ghost; ghost clears them', () => {
+    let s = run(snareKick(), { type: 'ghost' })
+    expect(cursorBeat(s)?.notes[0]).toEqual({ instrument: 'snare', ghost: true })
+    s = run(s, { type: 'accent', mark: 'marcato' })
+    expect(cursorBeat(s)?.notes[0]).toEqual({ instrument: 'snare', accent: 'marcato' })
+    s = run(s, { type: 'ghost' })
+    expect(cursorBeat(s)?.notes[0]).toEqual({ instrument: 'snare', ghost: true })
+    s = run(s, { type: 'ghost' })
+    expect(cursorBeat(s)?.notes[0]).toEqual({ instrument: 'snare' })
+  })
+
+  it('does nothing on a rest', () => {
+    const s = open()
+    expect(run(s, { type: 'accent', mark: 'accent' })).toBe(s)
+  })
+})
+
+describe('beat tools', () => {
+  it('toggle sticking, grace notes and buzz on a beat with a hand drum', () => {
+    const s = run(open(exercise([hit(4, 'snare'), rest(4), rest(2)])), { type: 'sticking', sticking: 'L' }, { type: 'grace', grace: 2 }, { type: 'buzz' })
+    expect(cursorBeat(s)).toMatchObject({ sticking: 'L', grace: 2, tremolo: 3 })
+    const off = run(s, { type: 'sticking', sticking: 'L' }, { type: 'grace', grace: 2 }, { type: 'buzz' })
+    expect(cursorBeat(off)).toEqual(hit(4, 'snare'))
+  })
+
+  it('do nothing without a hand drum', () => {
+    const s = open(exercise([hit(4, 'kick'), rest(4), rest(2)]))
+    expect(run(s, { type: 'sticking', sticking: 'R' })).toBe(s)
+  })
+})
+
+describe('moving', () => {
+  it('next and prev move the cursor without an undo step and clear the focus', () => {
+    const s = run(open(), enter('snare'), { type: 'next' })
+    expect(s.cursor.beat).toBe(2)
+    expect(s.focus).toBeNull()
+    expect(s.past).toHaveLength(1)
+    expect(run(s, { type: 'prev' }).cursor.beat).toBe(1)
+  })
+
+  it('selecting a beat clamps to what exists', () => {
+    const s = run(open(), { type: 'select', cursor: { measure: 5, voice: 1, beat: 9 } })
+    expect(s.cursor).toEqual({ measure: 0, voice: 0, beat: 4 })
+  })
+})
+
+describe('delete and insert', () => {
+  it('delete with autofill turns a note into a rest', () => {
+    const s = run(open(exercise([hit(4, 'snare'), rest(4), rest(2)])), { type: 'delete' })
+    expect(hands(s)).toEqual(['4:-', '4:-', '2:-'])
+  })
+
+  it('delete without autofill removes the beat and steps back', () => {
+    const s = run(open(exercise([hit(4, 'snare'), hit(4, 'kick')]), { autofill: false }), { type: 'next' }, { type: 'delete' })
+    expect(hands(s)).toEqual(['4:snare'])
+    expect(s.cursor.beat).toBe(0)
+  })
+
+  it('delete does nothing at an append position', () => {
+    const s = run(open(exercise([hit(4, 'snare')]), { autofill: false }), { type: 'select', cursor: { measure: 0, voice: 0, beat: 1 } })
+    expect(s.cursor.beat).toBe(1)
+    expect(run(s, { type: 'delete' })).toBe(s)
+  })
+
+  it('insert before puts a rest of the selected value before the cursor beat', () => {
+    const s = run(open(exercise([hit(4, 'snare')]), { autofill: false }), { type: 'value', duration: 8 }, { type: 'insertBefore' })
+    expect(hands(s)).toEqual(['8:-', '8:snare'])
+  })
+})
+
+describe('bar tools', () => {
+  const twoBars = () => open(exercise([hit(1, 'snare')], [hit(1, 'kick')]))
+
+  it('duplicate copies the bar after it, without repeat marks, and moves into the copy', () => {
+    const s = run(twoBars(), { type: 'repeatStart' }, { type: 'duplicateBar' })
+    expect(s.ex.measures.map((m: { voices: Beat[][] }) => shape(m.voices[0]))).toEqual([['1:snare'], ['1:snare'], ['1:kick']])
+    expect(s.ex.measures[1].repeatStart).toBeUndefined()
+    expect(s.cursor).toEqual({ measure: 1, voice: 0, beat: 0 })
+  })
+
+  it('+ empty bar adds a rest bar after the cursor bar', () => {
+    const s = run(twoBars(), { type: 'emptyBar' })
+    expect(hands(s, 1)).toEqual(['1:-'])
+    expect(s.cursor.measure).toBe(1)
+  })
+
+  it('repeat start and repeat end (×2) toggle', () => {
+    const s = run(twoBars(), { type: 'repeatStart' }, { type: 'repeatEnd' })
+    expect(s.ex.measures[0]).toMatchObject({ repeatStart: true, repeatEnd: 2 })
+    const off = run(s, { type: 'repeatStart' }, { type: 'repeatEnd' })
+    expect(off.ex.measures[0]).not.toHaveProperty('repeatStart')
+    expect(off.ex.measures[0]).not.toHaveProperty('repeatEnd')
+  })
+
+  it('clear bar turns it back into rests', () => {
+    expect(hands(run(twoBars(), { type: 'clearBar' }))).toEqual(['1:-'])
+  })
+
+  it('delete bar removes it and moves to the bar before', () => {
+    const s = run(twoBars(), { type: 'select', cursor: { measure: 1, voice: 0, beat: 0 } }, { type: 'deleteBar' })
+    expect(s.ex.measures).toHaveLength(1)
+    expect(s.cursor).toEqual({ measure: 0, voice: 0, beat: 0 })
+  })
+})
+
+describe('undo and redo', () => {
+  it('redo restores what undo took back, until the next change', () => {
+    const s = run(open(), enter('snare'), enter('kick'), { type: 'undo' })
+    expect(canRedo(s)).toBe(true)
+    expect(hands(run(s, { type: 'redo' }))).toEqual(['4:snare', '4:kick', '4:-', '4:-'])
+    expect(canRedo(run(s, enter('tomHigh')))).toBe(false)
+  })
+
+  it('undo and redo with nothing to do change nothing', () => {
+    const s = open()
+    expect(run(s, { type: 'undo' })).toBe(s)
+    expect(run(s, { type: 'redo' })).toBe(s)
+  })
+
+  it('keeps at most 200 steps', () => {
+    const titles: Action[] = Array.from({ length: HISTORY_LIMIT + 5 }, (_, i) => ({ type: 'title', title: `T${i}` }))
+    const s = run(open(), ...titles)
+    expect(s.past).toHaveLength(HISTORY_LIMIT)
+    expect(s.past[0].ex.title).toBe('T4')
+  })
+
+  it('an edit that changes nothing is not an undo step', () => {
+    const s = run(open(), { type: 'value', duration: 4 })
+    expect(canUndo(s)).toBe(false)
+  })
+})
+
+describe('unsaved changes', () => {
+  it('a change makes the exercise dirty; undoing back makes it clean again', () => {
+    const s = run(open(), enter('snare'))
+    expect(isDirty(s)).toBe(true)
+    expect(isDirty(run(s, { type: 'undo' }))).toBe(false)
+  })
+
+  it('saving makes it clean and shows saved until the next change', () => {
+    const s = run(open(), enter('snare'), { type: 'saved' })
+    expect(isDirty(s)).toBe(false)
+    expect(s.justSaved).toBe(true)
+    const t = run(s, enter('kick'))
+    expect(t.justSaved).toBe(false)
+    expect(isDirty(run(t, { type: 'undo' }))).toBe(false)
+  })
+})
+
+describe('settings', () => {
+  it('title, time signature and tempo are undoable changes', () => {
+    const s = run(open(), { type: 'title', title: 'Groove' }, { type: 'beats', delta: -1 }, { type: 'unit' }, { type: 'tempo', bpm: 120 })
+    expect(s.ex).toMatchObject({ title: 'Groove', timeSignature: { beats: 3, unit: 8 }, tempo: { start: 120 } })
+    expect(s.past).toHaveLength(4)
+  })
+
+  it('beats stay between 1 and 16', () => {
+    const one = run(open(), ...Array.from({ length: 5 }, (): Action => ({ type: 'beats', delta: -1 })))
+    expect(one.ex.timeSignature.beats).toBe(1)
+    const many = run(open(), ...Array.from({ length: 20 }, (): Action => ({ type: 'beats', delta: 1 })))
+    expect(many.ex.timeSignature.beats).toBe(16)
+  })
+
+  it('turning autofill on fills all short bars at once', () => {
+    const s = run(open(exercise([hit(4, 'snare')], [hit(2, 'kick')]), { autofill: false }), { type: 'autofill', on: true })
+    expect(s.autofill).toBe(true)
+    expect(validate(s.ex)).toEqual([])
+  })
+})
+
+describe('separate hand and feet voices', () => {
+  const groove = () => exercise([hit(4, 'hihat', 'kick'), hit(4, 'hihat', 'snare'), hit(4, 'hihat', 'kick'), hit(4, 'hihat', 'snare')])
+
+  it('puts the feet into their own voice in every bar', () => {
+    const s = run(open(groove()), { type: 'voices', mode: 'separate' })
+    expect(hands(s)).toEqual(['4:hihat', '4:hihat+snare', '4:hihat', '4:hihat+snare'])
+    expect(feet(s)).toEqual(['2:kick', '2:kick'])
+    expect(s.voices).toBe('separate')
+  })
+
+  it('switching modes is not a change and not an undo step', () => {
+    const s = run(open(groove()), enter('crash', true), { type: 'voices', mode: 'separate' })
+    expect(s.past).toHaveLength(1)
+    expect(run(open(groove()), { type: 'voices', mode: 'separate' }).past).toHaveLength(0)
+    expect(isDirty(run(open(groove()), { type: 'voices', mode: 'separate' }))).toBe(false)
+  })
+
+  it('undo after switching restores the earlier music in the new mode', () => {
+    const s = run(open(groove()), { type: 'select', cursor: { measure: 0, voice: 0, beat: 1 } }, enter('tomHigh'), { type: 'voices', mode: 'separate' }, { type: 'undo' })
+    expect(hands(s)).toEqual(['4:hihat', '4:hihat+snare', '4:hihat', '4:hihat+snare'])
+    expect(feet(s)).toEqual(['2:kick', '2:kick'])
+  })
+
+  it('offers the voice switch in every bar, and new bars get a feet voice of rests', () => {
+    const s = run(open(groove(), { voices: 'separate' }), { type: 'emptyBar' })
+    expect(canSwitchVoice(s)).toBe(true)
+    expect(feet(s, 1)).toEqual(['1:-'])
+    const f = run(s, { type: 'switchVoice' })
+    expect(f.cursor).toEqual({ measure: 1, voice: 1, beat: 0 })
+  })
+
+  it('each voice takes only its own drums', () => {
+    const s = open(groove(), { voices: 'separate' })
+    expect(run(s, enter('kick'))).toBe(s)
+    const f = run(s, { type: 'switchVoice' })
+    expect(run(f, enter('snare'))).toBe(f)
+    expect(feet(run(f, { type: 'next' }, enter('hihatPedal')))).toEqual(['2:kick', '2:kick+hihatPedal'])
+  })
+
+  it('turning it off merges the feet back', () => {
+    const s = run(open(groove(), { voices: 'separate' }), { type: 'voices', mode: 'single' })
+    expect(s.ex.measures[0].voices).toHaveLength(1)
+    expect(hands(s)).toEqual(['4:hihat+kick', '4:hihat+snare', '4:hihat+kick', '4:hihat+snare'])
+  })
+
+  it('in single-voice mode, the switch is offered only in fallback bars', () => {
+    expect(canSwitchVoice(open(groove()))).toBe(false)
+  })
+})
