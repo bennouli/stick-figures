@@ -40,8 +40,15 @@
   --color-paper-fg-muted: var(--color-zinc-500);
   --color-paper-warn: var(--color-amber-700);
   --color-paper-danger: var(--color-red-700);
+  /* Bar marks: a tint over the bar, an outline in the stronger color. */
+  --color-paper-warn-soft: color-mix(in oklab, var(--color-accent) 10%, transparent);
+  --color-paper-warn-ring: color-mix(in oklab, var(--color-accent) 60%, transparent);
+  --color-paper-danger-soft: color-mix(in oklab, var(--color-danger) 12%, transparent);
+  /* Quiet controls on paper (the Hide/Show controls toggle). */
+  --color-paper-subtle: color-mix(in oklab, var(--color-paper-fg) 6%, transparent);
 
   --color-voice-feet: var(--color-blue-400);
+  --color-voice-feet-soft: color-mix(in oklab, var(--color-voice-feet) 22%, transparent);
 
   /* The platform UI font, as before the migration. Tailwind's default stack
      lists emoji fonts, which turn symbols like ⚙ ◀ ▶ into color emoji. */

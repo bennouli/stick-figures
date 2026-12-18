@@ -1,0 +1,201 @@
+import { AlphaTabApi, model, NotationElement } from '@coderline/alphatab'
+import { clsx } from 'clsx'
+import { type MouseEvent, type PointerEvent, type RefObject, useEffect, useMemo, useRef, useState } from 'react'
+import { alphaTabSettings } from '../components/alphaTabSettings'
+import type { Exercise } from '../exercise/model'
+import { toAlphaTex } from '../exercise/toAlphaTex'
+import { type Cursor, normalize, voiceOf } from './sheet'
+import { barMarks, type BarMark, infoLine, isTap, minSheetHeight, nearestBeat, pickVoice, type Point, type Rect, scrollTarget } from './surfaceGeometry'
+import type { VoiceMode } from './voices'
+
+/** Narrowest cursor box, in px (rests and append positions are thin). */
+const MIN_CURSOR_W = 18
+
+interface Props {
+  ex: Exercise
+  voices: VoiceMode
+  cursor: Cursor
+  onSelect: (c: Cursor) => void
+  controls: boolean
+  onToggleControls: () => void
+}
+
+interface Layout {
+  cursor: Rect | null
+  marks: (BarMark & Rect)[]
+  minHeight: number | undefined
+}
+
+// --- alphaTab lookups ---------------------------------------------------------------
+
+/** The rendered beats of a bar's voice, without grace notes (the model keeps those on the beat). */
+const renderedBeats = (a: AlphaTabApi, measure: number, voice: 0 | 1): model.Beat[] =>
+  a.score?.tracks[0]?.staves[0]?.bars[measure]?.voices[voice]?.beats.filter((b) => b.graceType === 0) ?? []
+
+const boundsOf = (a: AlphaTabApi, b: model.Beat | undefined) => (b && a.boundsLookup?.findBeat(b)) || null
+
+/** A box over the staff at the beat's x. */
+function staffBox(a: AlphaTabApi, b: model.Beat | undefined, after = false): Rect | null {
+  const bb = boundsOf(a, b)
+  if (!bb) return null
+  const r = bb.realBounds
+  const staff = bb.barBounds.realBounds
+  return { x: after ? r.x + r.w : r.x, y: staff.y, w: after ? MIN_CURSOR_W : Math.max(r.w, MIN_CURSOR_W), h: staff.h }
+}
+
+/** The cursor beat; an empty voice shows its first filler rest; the append position sits after the last beat. */
+function cursorBox(a: AlphaTabApi, ex: Exercise, c: Cursor): Rect | null {
+  const rendered = renderedBeats(a, c.measure, c.voice)
+  const count = voiceOf(ex.measures[c.measure], c.voice).length
+  if (count === 0) return staffBox(a, rendered[0])
+  if (c.beat < count) return staffBox(a, rendered[c.beat])
+  return staffBox(a, rendered[count - 1], true)
+}
+
+function measure(a: AlphaTabApi, ex: Exercise, c: Cursor): Layout {
+  const marks = barMarks(ex).flatMap((m) => {
+    const bar = boundsOf(a, renderedBeats(a, m.measure, 0)[0])?.barBounds.realBounds
+    return bar ? [{ ...m, x: bar.x, y: bar.y, w: bar.w, h: bar.h }] : []
+  })
+  const systems = a.boundsLookup?.staffSystems.map((s) => s.realBounds) ?? []
+  return { cursor: cursorBox(a, ex, c), marks, minHeight: minSheetHeight(systems) }
+}
+
+/** The beat under a tap: the bar from alphaTab, the voice by height, the beat by x. */
+function hitTest(a: AlphaTabApi, ex: Exercise, p: Point): Cursor | null {
+  const hit = a.boundsLookup?.getBeatAtPos(p.x, p.y)
+  const staff = hit && boundsOf(a, hit)?.barBounds.realBounds
+  if (!hit || !staff) return null
+  const mi = hit.voice.bar.index
+  const voice = pickVoice(p.y, staff, voiceOf(ex.measures[mi], 1).length > 0)
+  const count = voiceOf(ex.measures[mi], voice).length
+  if (count === 0) return { measure: mi, voice, beat: 0 }
+  const rects = renderedBeats(a, mi, voice).map((b) => boundsOf(a, b)?.realBounds)
+  return { measure: mi, voice, beat: Math.min(nearestBeat(p.x, rects), count - 1) }
+}
+
+// --- hooks ---------------------------------------------------------------------------------
+
+function useAlphaTab(host: RefObject<HTMLDivElement | null>) {
+  const api = useRef<AlphaTabApi | null>(null)
+  useEffect(() => {
+    const a = new AlphaTabApi(
+      host.current!,
+      alphaTabSettings(1.3, [NotationElement.ScoreTitle, NotationElement.EffectDynamics, NotationElement.EffectTempo]),
+    )
+    api.current = a
+    return () => {
+      a.destroy()
+      api.current = null
+    }
+  }, [host])
+  return api
+}
+
+/** Re-measures cursor, bar marks and min height after every render and cursor move. */
+function useLayout(api: RefObject<AlphaTabApi | null>, ex: Exercise, cursor: Cursor): Layout {
+  const [layout, setLayout] = useState<Layout>({ cursor: null, marks: [], minHeight: undefined })
+  useEffect(() => {
+    const a = api.current
+    if (!a) return
+    const update = () => setLayout(measure(a, ex, cursor))
+    a.renderFinished.on(update)
+    update()
+    return () => a.renderFinished.off(update)
+  }, [api, ex, cursor])
+  return layout
+}
+
+/** Smoothly keeps the cursor beat in view, clear of the sticky info line. */
+function useKeepInView(sheet: RefObject<HTMLDivElement | null>, box: Rect | null) {
+  useEffect(() => {
+    const el = sheet.current
+    const top = el && box && scrollTarget(box, el)
+    if (el && top !== null && top !== undefined) el.scrollTo({ top, behavior: 'smooth' })
+  }, [sheet, box])
+}
+
+// --- component -------------------------------------------------------------------------------
+
+/** The rendered exercise: tap to select a beat, cursor highlight, bar marks and the info line. */
+export function SheetSurface({ ex, voices, cursor, onSelect, controls, onToggleControls }: Props) {
+  const host = useRef<HTMLDivElement>(null)
+  const sheet = useRef<HTMLDivElement>(null)
+  const api = useAlphaTab(host)
+  // Shown as edited: feet merged only where the document merged them; feet rests shown in separate mode.
+  const tex = useMemo(() => toAlphaTex(normalize(ex), { mergeVoices: false, hideFeetRests: voices === 'single' }), [ex, voices])
+  useEffect(() => api.current?.tex(tex), [api, tex])
+  const layout = useLayout(api, ex, cursor)
+  useKeepInView(sheet, layout.cursor)
+
+  const press = useRef<Point | null>(null)
+  const onPointerDown = (e: PointerEvent) => {
+    press.current = { x: e.clientX, y: e.clientY }
+  }
+  const onClick = (e: MouseEvent) => {
+    const start = press.current
+    press.current = null
+    const surface = host.current?.querySelector('.at-surface') ?? host.current
+    if (!isTap(start, { x: e.clientX, y: e.clientY }) || !api.current || !surface) return
+    const rect = surface.getBoundingClientRect()
+    const c = hitTest(api.current, ex, { x: e.clientX - rect.left, y: e.clientY - rect.top })
+    if (c) onSelect(c)
+  }
+
+  const info = infoLine(ex, cursor.measure)
+  return (
+    <div
+      ref={sheet}
+      data-testid="sheet"
+      className="relative flex min-h-36 flex-1 basis-0 cursor-pointer flex-col overflow-auto overscroll-contain rounded-2xl bg-paper px-2 pt-2 text-paper-fg"
+      style={{ minHeight: layout.minHeight }}
+      onPointerDown={onPointerDown}
+      onClick={onClick}
+    >
+      <div className="relative">
+        <div ref={host} />
+        {layout.marks.map((m) => (
+          <div
+            key={`${m.measure}-${m.voice}`}
+            className={clsx(
+              'pointer-events-none absolute rounded-md ring-2 ring-inset',
+              m.kind === 'over' ? 'bg-paper-danger-soft ring-paper-danger' : 'bg-paper-warn-soft ring-paper-warn-ring',
+            )}
+            style={{ left: m.x, top: m.y, width: m.w, height: m.h }}
+          >
+            <span className={clsx('absolute left-1 -bottom-5 text-xs font-semibold whitespace-nowrap', m.kind === 'over' ? 'text-paper-danger' : 'text-paper-warn')}>
+              {m.label}
+            </span>
+          </div>
+        ))}
+        {layout.cursor && (
+          <div
+            data-testid="cursor"
+            className={clsx(
+              'pointer-events-none absolute rounded-md transition-all duration-75',
+              cursor.voice === 0 ? 'border-t-3 border-accent bg-accent-selected' : 'border-b-3 border-voice-feet bg-voice-feet-soft',
+            )}
+            style={{ left: layout.cursor.x - 4, top: layout.cursor.y, width: layout.cursor.w + 8, height: layout.cursor.h }}
+          />
+        )}
+      </div>
+      <div className="sticky bottom-0 mt-auto flex cursor-default items-center justify-between gap-3 bg-linear-to-b from-transparent via-paper via-40% to-paper px-2 pt-1 pb-1.5 text-xs text-paper-fg-muted">
+        <span>
+          {info.bar}
+          {info.problem && <span className="font-semibold text-paper-warn"> · {info.problem}</span>}
+        </span>
+        <button
+          type="button"
+          className="flex-none cursor-pointer rounded-2xl bg-paper-subtle px-2.5 py-1 text-xs text-paper-fg-muted"
+          aria-expanded={controls}
+          onClick={(e) => {
+            e.stopPropagation()
+            onToggleControls()
+          }}
+        >
+          {controls ? 'Hide controls ▾' : 'Show controls ▴'}
+        </button>
+      </div>
+    </div>
+  )
+}

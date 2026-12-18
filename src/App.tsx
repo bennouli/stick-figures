@@ -2,6 +2,7 @@ import { lazy, Suspense, useState } from 'react'
 import { MetronomeProvider } from './audio/MetronomeContext'
 import { Exercises } from './components/Exercises'
 import { Metronome } from './components/Metronome'
+import { HEADER_SLOT_ID } from './editor/HeaderActions'
 import { newSheetExercise } from './editor/sheet'
 import type { Exercise } from './exercise/model'
 import { type StoredExercise, useExercises } from './exercise/store'
@@ -54,7 +55,7 @@ export default function App() {
               Editor
             </Tab>
           </nav>
-          <span id="header-actions" className="contents" />
+          <span id={HEADER_SLOT_ID} className="contents" />
         </header>
         <main className="min-h-0 flex-1 overflow-auto">
           {view === 'metronome' && <Metronome />}
