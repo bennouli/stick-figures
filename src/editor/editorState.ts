@@ -43,8 +43,9 @@ export interface EditorSettings {
 }
 
 export interface EditorState extends EditorSettings, Snapshot {
+  /** The value picked last. Shown, and used, only where the cursor beat has no value to show: see selectedValue. */
   palette: Palette
-  /** The division the tuplet button turns on. */
+  /** The division picked last; the tuplet button turns it on unless the cursor beat shows another. */
   tupletN: TupletDivision
   /** The last note button tapped; articulation acts on it. */
   focus: Instrument | null
@@ -145,6 +146,24 @@ export function initEditor(initial: Exercise, settings: EditorSettings): EditorS
 // --- selectors ------------------------------------------------------------------
 
 export const cursorBeat = (s: EditorState): Beat | undefined => getBeat(s.ex, s.cursor)
+
+const sameCursor = (a: Cursor, b: Cursor) => a.measure === b.measure && a.voice === b.voice && a.beat === b.beat
+const valueOf = (b: Beat): Palette => ({ duration: b.duration, dots: b.dots ? 1 : 0, ...(b.tuplet ? { tuplet: b.tuplet } : {}) })
+
+/**
+ * The selected value: what the toolbar shows, and what new notes, Next ▶ and Insert before use.
+ * It is the cursor beat's own value, except where note entry left the cursor (the next note keeps
+ * the value picked) and at an append position (no beat): there it is the value picked last.
+ */
+export function selectedValue(s: EditorState): Palette {
+  const b = cursorBeat(s)
+  const afterEntry = !!s.lastEntry && sameCursor(s.lastEntry.movedTo, s.cursor)
+  return b && !afterEntry ? valueOf(b) : s.palette
+}
+
+/** The tuplet division shown: the selected value's, else the one picked last. */
+export const selectedDivision = (s: EditorState): TupletDivision =>
+  TUPLET_DIVISIONS.find((d) => d === selectedValue(s).tuplet?.n) ?? s.tupletN
 export const canUndo = (s: EditorState) => s.past.length > 0
 export const canRedo = (s: EditorState) => s.future.length > 0
 export const isDirty = (s: EditorState) => musicKey(s.ex) !== musicKey(s.saved)
@@ -164,14 +183,12 @@ export const accepts = (s: Pick<EditorState, 'voices' | 'cursor'>, drum: Instrum
 
 // --- note entry ---------------------------------------------------------------------
 
-const sameCursor = (a: Cursor, b: Cursor) => a.measure === b.measure && a.voice === b.voice && a.beat === b.beat
-
 /** Toggles a drum on the beat at `c`. With autofill, a note entered on a rest takes the selected value. */
-function toggleAt(s: EditorState, c: Cursor, drum: Instrument): { ex: Exercise; c: Cursor } {
+function toggleAt(s: EditorState, c: Cursor, drum: Instrument, value: Palette): { ex: Exercise; c: Cursor } {
   const b = getBeat(s.ex, c)
-  const r = s.autofill && !b?.notes.length ? overwriteRhythmAt(s.ex, c, s.palette) : { ex: s.ex, beat: c.beat }
+  const r = s.autofill && !b?.notes.length ? overwriteRhythmAt(s.ex, c, value) : { ex: s.ex, beat: c.beat }
   const at = { ...c, beat: r.beat }
-  return { ex: shapeEx(s, toggleInstrument(r.ex, at, drum, s.palette)), c: at }
+  return { ex: shapeEx(s, toggleInstrument(r.ex, at, drum, value)), c: at }
 }
 
 /** A tap adds the drum and moves on (one undo step); a chord stays on the last entered beat; a tap on a drum the beat has removes it. */
@@ -180,16 +197,18 @@ function enter(s: EditorState, drum: Instrument, chord: boolean): EditorState {
   const le = s.lastEntry
   const target = chord && le && sameCursor(le.movedTo, s.cursor) ? le.beat : s.cursor
   const had = !!getBeat(s.ex, target)?.notes.some((n) => n.instrument === drum)
-  const edited = toggleAt(s, target, drum)
+  const value = selectedValue(s)
+  const edited = toggleAt(s, target, drum, value)
   if (chord || had) return { ...commit(s, edited.ex, chord ? s.cursor : edited.c), focus: drum }
-  const r = next(edited.ex, edited.c, s.palette)
-  return { ...commit(s, r.ex, r.c), focus: drum, lastEntry: { beat: edited.c, movedTo: r.c } }
+  const r = next(edited.ex, edited.c, value)
+  return { ...commit(s, r.ex, r.c), focus: drum, palette: value, lastEntry: { beat: edited.c, movedTo: r.c } }
 }
 
 // --- rhythm ---------------------------------------------------------------------------
 
+/** Sets the selected value with `patch` and applies it to the cursor beat. */
 function setRhythm(s: EditorState, patch: Partial<Palette>): EditorState {
-  const palette = { ...s.palette, ...patch }
+  const palette = { ...selectedValue(s), ...patch }
   if (!s.autofill) return { ...commit(s, applyRhythm(s.ex, s.cursor, palette)), palette }
   const r = overwriteRhythmAt(s.ex, s.cursor, palette)
   return { ...commit(s, r.ex, { ...s.cursor, beat: r.beat }), palette }
@@ -221,18 +240,19 @@ function beatTool<K extends 'sticking' | 'grace' | 'tremolo'>(s: EditorState, ke
 
 // --- moving, delete, insert ---------------------------------------------------------
 
+// Moving ends note entry: the cursor beat's value shows again, and a chord no longer joins the last note.
 function goNext(s: EditorState): EditorState {
-  const r = next(s.ex, s.cursor, s.palette)
-  return { ...commit(s, r.ex, r.c), focus: null }
+  const r = next(s.ex, s.cursor, selectedValue(s))
+  return { ...commit(s, r.ex, r.c), focus: null, lastEntry: null }
 }
 
-const moveTo = (s: EditorState, c: Cursor): EditorState => ({ ...s, cursor: clampCursor(s.ex, c), focus: null })
+const moveTo = (s: EditorState, c: Cursor): EditorState => ({ ...s, cursor: clampCursor(s.ex, c), focus: null, lastEntry: null })
 
 function del(s: EditorState): EditorState {
   if (!cursorBeat(s)) return s
-  if (!s.autofill) return commit(s, deleteBeat(s.ex, s.cursor), { ...s.cursor, beat: Math.max(0, s.cursor.beat - 1) })
+  if (!s.autofill) return { ...commit(s, deleteBeat(s.ex, s.cursor), { ...s.cursor, beat: Math.max(0, s.cursor.beat - 1) }), lastEntry: null }
   const r = deleteWithAutofill(s.ex, s.cursor)
-  return commit(s, r.ex, { ...s.cursor, beat: r.beat })
+  return { ...commit(s, r.ex, { ...s.cursor, beat: r.beat }), lastEntry: null }
 }
 
 function switchVoice(s: EditorState): EditorState {
@@ -295,8 +315,8 @@ type Handlers = { [T in Action['type']]: (s: EditorState, a: Extract<Action, { t
 const HANDLERS: Handlers = {
   enter: (s, a) => enter(s, a.drum, a.chord),
   value: (s, a) => setRhythm(s, { duration: a.duration }),
-  dot: (s) => setRhythm(s, { dots: s.palette.dots ? 0 : 1 }),
-  tuplet: (s) => setRhythm(s, { tuplet: s.palette.tuplet ? undefined : { n: s.tupletN } }),
+  dot: (s) => setRhythm(s, { dots: selectedValue(s).dots ? 0 : 1 }),
+  tuplet: (s) => setRhythm(s, { tuplet: selectedValue(s).tuplet ? undefined : { n: s.tupletN } }),
   tupletDivision: (s, a) => setRhythm({ ...s, tupletN: a.n }, { tuplet: { n: a.n } }),
   accent: (s, a) => articulate(s, accent(a.mark)),
   ghost: (s) => articulate(s, ghost),
@@ -308,7 +328,7 @@ const HANDLERS: Handlers = {
   select: (s, a) => moveTo(s, a.cursor),
   switchVoice,
   delete: del,
-  insertBefore: (s) => commit(s, insertRestBefore(s.ex, s.cursor, s.palette)),
+  insertBefore: (s) => commit(s, insertRestBefore(s.ex, s.cursor, selectedValue(s))),
   duplicateBar: (s) => commit(s, addBar(s.ex, s.cursor.measure, true), barStart(s.cursor.measure + 1)),
   emptyBar: (s) => commit(s, addBar(s.ex, s.cursor.measure, false), barStart(s.cursor.measure + 1)),
   repeatStart: (s) => editBar(s, (m) => setOrDrop(m, 'repeatStart', m.repeatStart ? undefined : true)),

@@ -12,6 +12,8 @@ import {
   HISTORY_LIMIT,
   initEditor,
   isDirty,
+  selectedDivision,
+  selectedValue,
 } from './editorState'
 import { voiceOf } from './sheet'
 
@@ -140,6 +142,65 @@ describe('note entry edges', () => {
     const s = run(open(exercise([rest(1)])), { type: 'select', cursor: { measure: 0, voice: 0, beat: 1 } }, enter('snare'))
     expect(hands(s)).toEqual(['1:-', '4:snare'])
     expect(focusNote({ ...s, cursor: { measure: 0, voice: 0, beat: 2 } })).toBeUndefined()
+  })
+})
+
+describe('the selected value follows the cursor beat', () => {
+  const t3 = { n: 3 as const }
+  const mixed = () =>
+    exercise([{ ...hit(4, 'snare'), dots: 1 }, hit(8, 'kick'), { ...hit(8, 'snare'), tuplet: t3 }, { ...rest(8), tuplet: t3 }, { ...rest(8), tuplet: t3 }, rest(4)])
+  const select = (beat: number) => ({ type: 'select' as const, cursor: { measure: 0, voice: 0 as const, beat } })
+
+  it('opening shows the first beat’s value', () => {
+    expect(selectedValue(open(mixed()))).toEqual({ duration: 4, dots: 1 })
+  })
+
+  it('selecting a beat shows its value, rests included', () => {
+    expect(selectedValue(run(open(mixed()), select(1)))).toEqual({ duration: 8, dots: 0 })
+    expect(selectedValue(run(open(mixed()), select(5)))).toEqual({ duration: 4, dots: 0 })
+  })
+
+  it('a tuplet beat shows the tuplet and its division', () => {
+    const s = run(open(mixed()), select(5), { type: 'tupletDivision', n: 5 }, select(2))
+    expect(selectedValue(s)).toEqual({ duration: 8, dots: 0, tuplet: t3 })
+    expect(selectedDivision(s)).toBe(3)
+    expect(selectedDivision(run(s, select(0)))).toBe(5)
+  })
+
+  it('moving with ◀ and Next ▶ shows the beat it lands on', () => {
+    const s = run(open(mixed()), { type: 'next' })
+    expect(selectedValue(s)).toEqual({ duration: 8, dots: 0 })
+    expect(selectedValue(run(s, { type: 'prev' }))).toEqual({ duration: 4, dots: 1 })
+  })
+
+  it('undo shows the beat the cursor returns to', () => {
+    const s = run(open(mixed()), select(5), { type: 'value', duration: 16 }, select(0), { type: 'undo' })
+    expect(s.cursor.beat).toBe(5)
+    expect(selectedValue(s)).toEqual({ duration: 4, dots: 0 })
+  })
+
+  it('the dot toggles on the value shown', () => {
+    const s = run(open(mixed()), select(5), { type: 'dot' })
+    expect(hands(s)[5]).toBe('4.:-')
+  })
+
+  it('the append position shows the value picked last', () => {
+    const s = run(open(mixed()), select(5), { type: 'value', duration: 8 }, { type: 'select', cursor: { measure: 0, voice: 0, beat: 99 } })
+    expect(selectedValue(s).duration).toBe(8)
+  })
+
+  it('after note entry the next note keeps the value picked, until the cursor moves', () => {
+    const s = run(open(exercise([rest(1)])), { type: 'value', duration: 8 }, enter('snare'))
+    expect(hands(s)).toEqual(['8:snare', '2.:-', '8:-'])
+    expect(selectedValue(s).duration).toBe(8)
+    expect(hands(run(s, enter('snare')))[1]).toBe('8:snare')
+    const moved = run(s, { type: 'prev' }, { type: 'next' })
+    expect(selectedValue(moved)).toEqual({ duration: 2, dots: 1 })
+  })
+
+  it('a note entered on a selected rest keeps the rest’s value', () => {
+    const s = run(open(exercise([rest(2), rest(2)])), select(1), enter('snare'))
+    expect(hands(s)).toEqual(['2:-', '2:snare'])
   })
 })
 

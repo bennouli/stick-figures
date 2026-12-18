@@ -62,6 +62,7 @@ const shiftTap = (name: string) => {
 describe('note buttons', () => {
   it('add the drum and move on, and show the cursor beat’s drums as pressed', async () => {
     setup()
+    await tap('Quarter')
     await tap('Snare')
     expect(beats()).toEqual(['4:snare', '2.:-'])
     expect(cursorBeat()).toBe('2.:-')
@@ -72,13 +73,15 @@ describe('note buttons', () => {
 
   it('build a chord with Shift', async () => {
     setup()
+    await tap('Quarter')
     await tap('Snare')
     shiftTap('Kick')
     expect(beats()[0]).toBe('4:snare+kick')
   })
 
-  it('build a chord with a second finger while the first is down', () => {
+  it('build a chord with a second finger while the first is down', async () => {
     setup()
+    await tap('Quarter')
     fireEvent.pointerDown(button('Snare'), { pointerId: 1, button: 0 })
     fireEvent.pointerDown(button('Kick'), { pointerId: 2, button: 0 })
     fireEvent.pointerUp(window, { pointerId: 1 })
@@ -89,6 +92,7 @@ describe('note buttons', () => {
 
   it('work with Enter and Space', async () => {
     setup()
+    await tap('Quarter')
     button('Snare').focus()
     await userEvent.keyboard('{Enter}')
     button('Kick').focus()
@@ -98,6 +102,7 @@ describe('note buttons', () => {
 
   it('remove a drum the beat already has', async () => {
     setup()
+    await tap('Quarter')
     await tap('Snare')
     await tap('Previous beat')
     await tap('Snare')
@@ -106,6 +111,22 @@ describe('note buttons', () => {
 })
 
 describe('toolbar', () => {
+  it('shows the value of the beat under the cursor, rests included', async () => {
+    setup()
+    expect(pressed('Whole')).toBe(true)
+    await tap('Quarter')
+    await tap('Snare')
+    // The cursor moved on to the dotted-half rest; the next note keeps the value picked.
+    expect(cursorBeat()).toBe('2.:-')
+    expect(pressed('Quarter')).toBe(true)
+    await tap('Previous beat')
+    expect(pressed('Quarter')).toBe(true)
+    expect(pressed('Dotted')).toBe(false)
+    await tap('Next ▶')
+    expect(pressed('Half')).toBe(true)
+    expect(pressed('Dotted')).toBe(true)
+  })
+
   it('values apply to the cursor beat and show as selected', async () => {
     setup()
     await tap('Eighth')
@@ -173,6 +194,7 @@ describe('toolbar', () => {
   it('articulation is disabled on a rest and acts on the focused drum', async () => {
     setup()
     expect(button('Accent')).toHaveProperty('disabled', true)
+    await tap('Quarter')
     await tap('Snare')
     shiftTap('Kick')
     await tap('Previous beat')
@@ -198,6 +220,7 @@ describe('dock', () => {
 
   it('bar tools edit the cursor bar', async () => {
     setup()
+    await tap('Quarter')
     await tap('Snare')
     await tap('Duplicate')
     expect(beats(2)).toEqual(['4:snare', '2.:-'])
@@ -225,7 +248,7 @@ describe('dock', () => {
     await tap('Switch to feet voice')
     expect(button('Snare')).toHaveProperty('disabled', true)
     await tap('Kick')
-    expect(beats(1, 'feet')[0]).toBe('4:kick')
+    expect(beats(1, 'feet')[0]).toBe('1:kick')
   })
 })
 
@@ -238,7 +261,7 @@ describe('header', () => {
     expect(beats()[0]).toBe('1:-')
     expect(button('Undo')).toHaveProperty('disabled', true)
     await tap('Redo')
-    expect(beats()[0]).toBe('4:snare')
+    expect(beats()[0]).toBe('1:snare')
   })
 
   it('save stores the exercise and reads “Saved ✓” until the next change', async () => {

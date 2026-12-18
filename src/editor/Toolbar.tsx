@@ -4,7 +4,7 @@ import { type Duration, KIT, type Note } from '../exercise/model'
 import { buttonBase, buttonVariant } from '../ui/buttonStyles'
 import { Popover } from '../ui/Popover'
 import { Toggle } from '../ui/Toggle'
-import { type Action, type EditorState, focusNote, TUPLET_DIVISIONS } from './editorState'
+import { type Action, type EditorState, focusNote, selectedDivision, selectedValue, TUPLET_DIVISIONS } from './editorState'
 import { TupletIcon } from './TupletIcon'
 import { useLongPress } from './useLongPress'
 
@@ -39,19 +39,20 @@ interface Props {
 }
 
 function TupletButton({ state, dispatch }: Props) {
+  const division = selectedDivision(state)
   const [menu, setMenu] = useState(false)
   const press = useLongPress(() => dispatch({ type: 'tuplet' }), () => setMenu(true))
   return (
     <span className="relative inline-flex">
       <Toggle
-        pressed={!!state.palette.tuplet}
-        aria-label={`${state.tupletN}-tuplet`}
-        title={`${state.tupletN}-tuplet (long press to change)`}
+        pressed={!!selectedValue(state).tuplet}
+        aria-label={`${division}-tuplet`}
+        title={`${division}-tuplet (long press to change)`}
         aria-haspopup="menu"
         className="inline-flex h-14 min-w-14 touch-none items-center justify-center px-2"
         {...press}
       >
-        <TupletIcon n={state.tupletN} />
+        <TupletIcon n={division} />
       </Toggle>
       <Popover open={menu} onClose={() => setMenu(false)} align="center" role="menu" aria-label="Tuplet division">
         {TUPLET_DIVISIONS.map((n) => (
@@ -59,7 +60,7 @@ function TupletButton({ state, dispatch }: Props) {
             key={n}
             type="button"
             role="menuitemradio"
-            aria-checked={state.tupletN === n}
+            aria-checked={division === n}
             aria-label={`${n}-tuplet`}
             className={clsx(buttonBase, buttonVariant('raised'), 'inline-flex h-14 min-w-14 items-center justify-center rounded-2xl px-2 aria-checked:bg-accent aria-checked:text-accent-fg')}
             onClick={() => {
@@ -99,14 +100,15 @@ function Articulation({ state, dispatch }: Props) {
 
 /** Note values, dot, tuplet and articulation, always above the sheet. */
 export function Toolbar({ state, dispatch }: Props) {
-  const value = VALUES.find((v) => v.duration === state.palette.duration) ?? VALUES[2]
+  const selected = selectedValue(state)
+  const value = VALUES.find((v) => v.duration === selected.duration) ?? VALUES[2]
   return (
     <div role="toolbar" aria-label="Note value and articulation" className="flex flex-none flex-wrap items-center gap-x-2.5 gap-y-2">
       <div className="flex flex-wrap items-center gap-1.5">
         {VALUES.map(({ duration, glyph, name }) => (
           <Toggle
             key={duration}
-            pressed={state.palette.duration === duration}
+            pressed={selected.duration === duration}
             aria-label={name}
             title={name}
             className={noteGlyph}
@@ -116,7 +118,7 @@ export function Toolbar({ state, dispatch }: Props) {
           </Toggle>
         ))}
         <Toggle
-          pressed={state.palette.dots === 1}
+          pressed={selected.dots === 1}
           aria-label="Dotted"
           title={`Dotted ${value.name.toLowerCase()}`}
           className={noteGlyph}
