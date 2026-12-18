@@ -99,16 +99,3 @@
 @utility page-pb {
   padding-bottom: var(--page-pad-bottom);
 }
-
-/* Temporary aliases so CSS that is not migrated yet keeps working.
-   Removed once the sheet editor rebuild deletes SheetEditor.css. */
-:root {
-  --bg: var(--color-bg);
-  --surface: var(--color-surface);
-  --surface-2: var(--color-surface-raised);
-  --fg: var(--color-fg);
-  --muted: var(--color-fg-muted);
-  --accent: var(--color-accent);
-  --danger: var(--color-danger);
-  --page-pad: 0 var(--page-pad-right) var(--page-pad-bottom) var(--page-pad-left);
-}
