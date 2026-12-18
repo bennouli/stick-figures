@@ -1,0 +1,35 @@
+# Glossary
+
+Terms used in the code and the specs. Code names in `backticks`.
+
+## Music
+
+- **Exercise** (`Exercise`): a drum exercise: title, start tempo, time signature and bars. Our own JSON model, rendered with alphaTab.
+- **Bar** (`Measure`): one measure. Has one or two voices, and optional repeat start / repeat end (with a play count).
+- **Voice**: a line of beats in a bar. Voice 0 is the **hands** (stems up), voice 1 the **feet** (kick and hi-hat pedal, stems down).
+- **Beat** (`Beat`): one rhythmic position in a voice: a value plus its notes. No notes means a **rest**.
+- **Note** (`Note`): one drum struck on a beat, with optional accent/marcato or ghost. Several notes on one beat form a **chord**.
+- **Value** (`Duration`, dots, tuplet): how long a beat lasts. Measured in **ticks**, 3360 per quarter (`TPQ`).
+- **Tuplet group**: a run of tuplet beats with the same division that adds up to `in` plain notes (three triplet eighths = one quarter). Edits keep groups whole.
+- **Hand drum / feet drum**: `KIT[drum].voice` 0 or 1. Sticking, flam/drag/ruff and buzz apply only to beats with a hand drum.
+- **Valid bar**: every used voice adds up to exactly the time signature. Invalid bars are allowed and **marked**: too long (red) or short (yellow).
+
+## Editor
+
+- **Cursor** (`Cursor`): bar, voice, beat index. The beat index may be one past the last beat: the **append position**.
+- **Selected value** (`Palette`): the value chosen in the toolbar; applies to the cursor beat and to new notes.
+- **Autofill**: keeps every bar full; a new value overwrites following beats and gaps become rests.
+- **Note button**: a drum button in the dock. Tapping adds the drum and moves on; tapping a drum the beat has removes it.
+- **Focused note** (`focus`): the drum of the last note button tapped; articulation acts on it (else the beat's first note).
+- **Last entry** (`lastEntry`): where the last note went and where the cursor moved after it; a chord (second finger or Shift) goes onto that beat while the cursor hasn't moved.
+- **Voice mode** (`VoiceMode`):
+  - **single**: feet merged onto the hands' stems. A **fallback bar** keeps a separate feet voice because its rhythms can't be combined (e.g. straight kicks under triplets).
+  - **separate**: every bar has both voices, feet rests shown. Each voice takes only its own drums.
+- **Music key** (`musicKey`): a document's content as a string, independent of note order and of an empty feet voice. **Saved** is the last saved or opened document, reshaped with the history when the voice mode changes; unsaved changes (**dirty**) means the two music keys differ.
+- **Commit**: the one path every change takes. It shapes the document (autofill, feet voice), records an undo step (exercise + cursor) and keeps the cursor on something that exists.
+- **Toolbar / sheet / dock**: the editor's three stacked parts. The dock can be hidden.
+
+## Styling
+
+- **Token**: a semantic color in `src/styles/theme.css` (`accent`, `surface`, `paper-fg`, …). Components use tokens only; `npm run lint:tokens` enforces it.
+- **Paper**: the sheet's light surface and ink (`paper-*` tokens). It stays light in every theme.

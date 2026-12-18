@@ -12,17 +12,17 @@ export function TupletIcon({ n }: { n: number }) {
   const stems = Array.from({ length: n }, (_, i) => 1 + i * GAP + HEAD_W - 0.55)
   const top = BASE - STEM
   return (
-    <svg className="tuplet-icon" viewBox={`0 0 ${w} ${H}`} width={w} height={H} aria-hidden>
+    <svg viewBox={`0 0 ${w} ${H}`} width={w} height={H} aria-hidden>
       {stems.map((sx, i) => (
         <g key={i}>
-          <text x={1 + i * GAP} y={BASE} fontFamily="Bravura" fontSize={S * 4} fill="currentColor">
+          <text x={1 + i * GAP} y={BASE} className="font-notation" fontSize={S * 4} fill="currentColor">
             {'\uE0A4'}
           </text>
           <line x1={sx} x2={sx} y1={BASE - 1} y2={top} stroke="currentColor" strokeWidth={1.1} />
         </g>
       ))}
       <rect x={stems[0] - 0.55} y={top} width={stems[n - 1] - stems[0] + 1.1} height={BEAM} fill="currentColor" />
-      <text x={(stems[0] + stems[n - 1]) / 2} y={top - 3} textAnchor="middle" fontFamily="Bravura" fontSize={S * 2.7} fill="currentColor">
+      <text x={(stems[0] + stems[n - 1]) / 2} y={top - 3} textAnchor="middle" className="font-notation" fontSize={S * 2.7} fill="currentColor">
         {String.fromCharCode(0xe880 + n)}
       </text>
     </svg>

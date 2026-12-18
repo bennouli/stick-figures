@@ -5,10 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
-    "lint": "oxlint",
+    "build": "npm run lint:tokens && tsc -b && vite build",
+    "lint": "oxlint && npm run lint:tokens",
     "test": "vitest run",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "lint:tokens": "node scripts/lint-tokens.mjs"
   },
   "dependencies": {
     "@coderline/alphatab": "^1.9.0",

@@ -8,9 +8,10 @@ import type { StoredExercise } from './exercise/store'
 // Stand-ins for the alphaTab-based views, which do not run in jsdom.
 vi.mock('./components/LazyScore', () => ({ LazyScore: () => null }))
 vi.mock('./editor/SheetEditor', () => ({
-  default: ({ initial, onClose }: { initial: Exercise; onClose: () => void }) => (
+  default: ({ initial, onSave, onClose }: { initial: Exercise; onSave: (item: StoredExercise) => void; onClose: () => void }) => (
     <section aria-label="Sheet editor">
       <p>Editing {initial.title}</p>
+      <button onClick={() => onSave({ exercise: { ...initial, title: 'My groove' }, source: { editor: 'sheet', doc: initial } })}>Save</button>
       <button onClick={onClose}>Close editor</button>
     </section>
   ),
@@ -43,6 +44,17 @@ describe('App', () => {
     expect(tab('Exercises').getAttribute('aria-pressed')).toBe('false')
     await userEvent.click(screen.getByRole('button', { name: 'Close editor' }))
     expect(tab('Exercises').getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('keeps what the editor saves among my exercises, across reloads', async () => {
+    const { unmount } = render(<App />)
+    await userEvent.click(tab('Editor'))
+    await userEvent.click(await screen.findByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Close editor' }))
+    expect(screen.getByRole('button', { name: 'My groove' })).toBeTruthy()
+    unmount()
+    render(<App />)
+    expect(screen.getByRole('button', { name: 'My groove' })).toBeTruthy()
   })
 
   it('edits a copy of a built-in exercise', async () => {
