@@ -26,7 +26,12 @@ const ARTICULATIONS: { action: Action; name: string; glyph: string; on: (n: Note
   { action: { type: 'ghost' }, name: 'Ghost note', glyph: '\uE0F5\uE0A4\uE0F6', on: (n) => !!n.ghost },
 ]
 
-const glyphButton = 'inline-flex size-14 items-center justify-center pt-3.5 font-notation text-3xl leading-none'
+/** A square button showing a notation glyph. Size and baseline differ by glyph kind, so each picks one. */
+const glyphBase = 'inline-flex size-14 items-center justify-center font-notation leading-none'
+/** Notes sit high in their em box: push them down. */
+const noteGlyph = clsx(glyphBase, 'pt-3.5 text-3xl')
+/** Articulation marks are small in Bravura: draw them larger. */
+const markGlyph = clsx(glyphBase, 'text-5xl')
 
 interface Props {
   state: EditorState
@@ -48,7 +53,7 @@ function TupletButton({ state, dispatch }: Props) {
       >
         <TupletIcon n={state.tupletN} />
       </Toggle>
-      <Popover open={menu} onClose={() => setMenu(false)} role="menu" aria-label="Tuplet division" className="left-1/2 -translate-x-1/2">
+      <Popover open={menu} onClose={() => setMenu(false)} align="center" role="menu" aria-label="Tuplet division">
         {TUPLET_DIVISIONS.map((n) => (
           <button
             key={n}
@@ -82,7 +87,7 @@ function Articulation({ state, dispatch }: Props) {
           disabled={!note}
           aria-label={name}
           title={name}
-          className={clsx(glyphButton, 'pt-0 text-5xl')}
+          className={markGlyph}
           onClick={() => dispatch(action)}
         >
           {glyph}
@@ -104,7 +109,7 @@ export function Toolbar({ state, dispatch }: Props) {
             pressed={state.palette.duration === duration}
             aria-label={name}
             title={name}
-            className={glyphButton}
+            className={noteGlyph}
             onClick={() => dispatch({ type: 'value', duration })}
           >
             {glyph}
@@ -114,7 +119,7 @@ export function Toolbar({ state, dispatch }: Props) {
           pressed={state.palette.dots === 1}
           aria-label="Dotted"
           title={`Dotted ${value.name.toLowerCase()}`}
-          className={glyphButton}
+          className={noteGlyph}
           onClick={() => dispatch({ type: 'dot' })}
         >
           {value.glyph}
