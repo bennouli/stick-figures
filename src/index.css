@@ -1,3 +1,5 @@
+@import "tailwindcss";
+
 :root {
   --bg: #111317;
   --surface: #1d2027;
@@ -19,45 +21,48 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-* {
-  box-sizing: border-box;
-}
+/* Element defaults sit in the base layer so utilities override them. */
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
 
-html,
-body,
-#root {
-  height: 100%;
-  margin: 0;
-}
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+  }
 
-body {
-  overscroll-behavior: none;
-  user-select: none;
-  -webkit-user-select: none;
-}
+  body {
+    overscroll-behavior: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
 
-button {
-  font: inherit;
-  color: inherit;
-  background: var(--surface);
-  border: 0;
-  border-radius: 1rem;
-  cursor: pointer;
-  touch-action: manipulation;
-}
+  button {
+    font: inherit;
+    color: inherit;
+    background: var(--surface);
+    border: 0;
+    border-radius: 1rem;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
 
-button:active {
-  background: var(--surface-2);
-}
+  button:active {
+    background: var(--surface-2);
+  }
 
-button:disabled {
-  opacity: 0.4;
-}
+  button:disabled {
+    opacity: 0.4;
+  }
 
-input[type='range'] {
-  width: 100%;
-  height: 2.5rem;
-  accent-color: var(--accent);
+  input[type='range'] {
+    width: 100%;
+    height: 2.5rem;
+    accent-color: var(--accent);
+  }
 }
 
 .app {

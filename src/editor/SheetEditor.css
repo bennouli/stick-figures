@@ -133,6 +133,8 @@
 .se-modal h2 {
   margin: 0;
   font-size: 1.1rem;
+  /* Preflight resets heading weight. */
+  font-weight: 700;
 }
 
 .se-modal label {
