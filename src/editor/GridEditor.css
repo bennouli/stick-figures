@@ -173,3 +173,8 @@ button.primary {
   display: inline-flex;
   gap: 0.3rem;
 }
+
+/* Moved from Exercises.css, which no longer exists. */
+.muted {
+  color: var(--muted);
+}

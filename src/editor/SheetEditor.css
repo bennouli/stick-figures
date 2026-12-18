@@ -1,3 +1,9 @@
+/* Shared button rules this editor used from other pages' CSS before they
+   migrated to Tailwind. Kept here so they go away with this file. */
+:where(.sheet-editor, .se-header, .se-backdrop) button.danger {
+  color: var(--danger);
+}
+
 .sheet-editor {
   display: flex;
   flex-direction: column;
