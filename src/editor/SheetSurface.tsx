@@ -29,8 +29,9 @@ interface Layout {
 // --- alphaTab lookups ---------------------------------------------------------------
 
 /** The rendered beats of a bar's voice, without grace notes (the model keeps those on the beat). */
+const renderedBar = (a: AlphaTabApi, measure: number): model.Bar | undefined => a.score?.tracks[0]?.staves[0]?.bars[measure]
 const renderedBeats = (a: AlphaTabApi, measure: number, voice: 0 | 1): model.Beat[] =>
-  a.score?.tracks[0]?.staves[0]?.bars[measure]?.voices[voice]?.beats.filter((b) => b.graceType === 0) ?? []
+  (renderedBar(a, measure)?.voices[voice]?.beats ?? []).filter((b) => b.graceType === 0)
 
 const boundsOf = (a: AlphaTabApi, b: model.Beat | undefined) => (b && a.boundsLookup?.findBeat(b)) || null
 
@@ -115,6 +116,78 @@ function useKeepInView(sheet: RefObject<HTMLDivElement | null>, box: Rect | null
   }, [sheet, box])
 }
 
+/** Select on tap/click only: a touch scroll sends no click, and a press that travelled is a drag. */
+function useTapSelect(api: RefObject<AlphaTabApi | null>, host: RefObject<HTMLDivElement | null>, ex: Exercise, onSelect: (c: Cursor) => void) {
+  const press = useRef<Point | null>(null)
+  return {
+    onPointerDown: (e: PointerEvent) => {
+      press.current = { x: e.clientX, y: e.clientY }
+    },
+    onClick: (e: MouseEvent) => {
+      const start = press.current
+      press.current = null
+      const surface = host.current?.querySelector('.at-surface') ?? host.current
+      if (!api.current || !surface || !isTap(start, { x: e.clientX, y: e.clientY })) return
+      const rect = surface.getBoundingClientRect()
+      const c = hitTest(api.current, ex, { x: e.clientX - rect.left, y: e.clientY - rect.top })
+      if (c) onSelect(c)
+    },
+  }
+}
+
+// --- parts -----------------------------------------------------------------------------------
+
+const place = (r: Rect, grow = 0) => ({ left: r.x - grow, top: r.y, width: r.w + grow * 2, height: r.h })
+
+function BarMarkBox({ mark }: { mark: BarMark & Rect }) {
+  const over = mark.kind === 'over'
+  return (
+    <div
+      className={clsx('pointer-events-none absolute rounded-md ring-2 ring-inset', over ? 'bg-paper-danger-soft ring-paper-danger' : 'bg-paper-warn-soft ring-paper-warn-ring')}
+      style={place(mark)}
+    >
+      <span className={clsx('absolute left-1 -bottom-5 text-xs font-semibold whitespace-nowrap', over ? 'text-paper-danger' : 'text-paper-warn')}>{mark.label}</span>
+    </div>
+  )
+}
+
+/** Yellow for the hands, blue for the feet voice. */
+function CursorBox({ rect, voice }: { rect: Rect; voice: 0 | 1 }) {
+  return (
+    <div
+      data-testid="cursor"
+      className={clsx(
+        'pointer-events-none absolute rounded-md transition-all duration-75',
+        voice === 0 ? 'border-t-3 border-accent bg-accent-selected' : 'border-b-3 border-voice-feet bg-voice-feet-soft',
+      )}
+      style={place(rect, 4)}
+    />
+  )
+}
+
+function InfoLine({ ex, measure, controls, onToggleControls }: { ex: Exercise; measure: number; controls: boolean; onToggleControls: () => void }) {
+  const info = infoLine(ex, measure)
+  return (
+    <div className="sticky bottom-0 mt-auto flex cursor-default items-center justify-between gap-3 bg-linear-to-b from-transparent via-paper via-40% to-paper px-2 pt-1 pb-1.5 text-xs text-paper-fg-muted">
+      <span>
+        {info.bar}
+        {info.problem && <span className="font-semibold text-paper-warn"> · {info.problem}</span>}
+      </span>
+      <button
+        type="button"
+        className="flex-none cursor-pointer rounded-2xl bg-paper-subtle px-2.5 py-1 text-xs text-paper-fg-muted"
+        aria-expanded={controls}
+        onClick={(e) => {
+          e.stopPropagation()
+          onToggleControls()
+        }}
+      >
+        {controls ? 'Hide controls ▾' : 'Show controls ▴'}
+      </button>
+    </div>
+  )
+}
+
 // --- component -------------------------------------------------------------------------------
 
 /** The rendered exercise: tap to select a beat, cursor highlight, bar marks and the info line. */
@@ -127,75 +200,24 @@ export function SheetSurface({ ex, voices, cursor, onSelect, controls, onToggleC
   useEffect(() => api.current?.tex(tex), [api, tex])
   const layout = useLayout(api, ex, cursor)
   useKeepInView(sheet, layout.cursor)
+  const tap = useTapSelect(api, host, ex, onSelect)
 
-  const press = useRef<Point | null>(null)
-  const onPointerDown = (e: PointerEvent) => {
-    press.current = { x: e.clientX, y: e.clientY }
-  }
-  const onClick = (e: MouseEvent) => {
-    const start = press.current
-    press.current = null
-    const surface = host.current?.querySelector('.at-surface') ?? host.current
-    if (!isTap(start, { x: e.clientX, y: e.clientY }) || !api.current || !surface) return
-    const rect = surface.getBoundingClientRect()
-    const c = hitTest(api.current, ex, { x: e.clientX - rect.left, y: e.clientY - rect.top })
-    if (c) onSelect(c)
-  }
-
-  const info = infoLine(ex, cursor.measure)
   return (
     <div
       ref={sheet}
       data-testid="sheet"
       className="relative flex min-h-36 flex-1 basis-0 cursor-pointer flex-col overflow-auto overscroll-contain rounded-2xl bg-paper px-2 pt-2 text-paper-fg"
       style={{ minHeight: layout.minHeight }}
-      onPointerDown={onPointerDown}
-      onClick={onClick}
+      {...tap}
     >
       <div className="relative">
         <div ref={host} />
         {layout.marks.map((m) => (
-          <div
-            key={`${m.measure}-${m.voice}`}
-            className={clsx(
-              'pointer-events-none absolute rounded-md ring-2 ring-inset',
-              m.kind === 'over' ? 'bg-paper-danger-soft ring-paper-danger' : 'bg-paper-warn-soft ring-paper-warn-ring',
-            )}
-            style={{ left: m.x, top: m.y, width: m.w, height: m.h }}
-          >
-            <span className={clsx('absolute left-1 -bottom-5 text-xs font-semibold whitespace-nowrap', m.kind === 'over' ? 'text-paper-danger' : 'text-paper-warn')}>
-              {m.label}
-            </span>
-          </div>
+          <BarMarkBox key={`${m.measure}-${m.voice}`} mark={m} />
         ))}
-        {layout.cursor && (
-          <div
-            data-testid="cursor"
-            className={clsx(
-              'pointer-events-none absolute rounded-md transition-all duration-75',
-              cursor.voice === 0 ? 'border-t-3 border-accent bg-accent-selected' : 'border-b-3 border-voice-feet bg-voice-feet-soft',
-            )}
-            style={{ left: layout.cursor.x - 4, top: layout.cursor.y, width: layout.cursor.w + 8, height: layout.cursor.h }}
-          />
-        )}
+        {layout.cursor && <CursorBox rect={layout.cursor} voice={cursor.voice} />}
       </div>
-      <div className="sticky bottom-0 mt-auto flex cursor-default items-center justify-between gap-3 bg-linear-to-b from-transparent via-paper via-40% to-paper px-2 pt-1 pb-1.5 text-xs text-paper-fg-muted">
-        <span>
-          {info.bar}
-          {info.problem && <span className="font-semibold text-paper-warn"> · {info.problem}</span>}
-        </span>
-        <button
-          type="button"
-          className="flex-none cursor-pointer rounded-2xl bg-paper-subtle px-2.5 py-1 text-xs text-paper-fg-muted"
-          aria-expanded={controls}
-          onClick={(e) => {
-            e.stopPropagation()
-            onToggleControls()
-          }}
-        >
-          {controls ? 'Hide controls ▾' : 'Show controls ▴'}
-        </button>
-      </div>
+      <InfoLine ex={ex} measure={cursor.measure} controls={controls} onToggleControls={onToggleControls} />
     </div>
   )
 }
