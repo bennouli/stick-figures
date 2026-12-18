@@ -1,7 +1,11 @@
-import { useRef } from 'react'
+import { clsx } from 'clsx'
+import { type ReactNode, useRef } from 'react'
 import { MAX_BPM, MIN_BPM } from '../audio/metronome'
 import { useMetronomeContext } from '../audio/MetronomeContext'
-import './Metronome.css'
+import { Button } from '../ui/Button'
+import { buttonBase } from '../ui/buttonStyles'
+import { IconButton } from '../ui/IconButton'
+import { Toggle } from '../ui/Toggle'
 
 const SUBDIVISIONS = [
   { value: 1, label: '♩', title: 'Quarters' },
@@ -9,6 +13,23 @@ const SUBDIVISIONS = [
   { value: 3, label: '3', title: 'Triplets' },
   { value: 4, label: '♬', title: 'Sixteenths' },
 ]
+
+// Literal class names, so Tailwind finds them; the bar shows up to 8 beats per row.
+const BEAT_COLUMNS = ['', 'grid-cols-1', 'grid-cols-2', 'grid-cols-3', 'grid-cols-4', 'grid-cols-5', 'grid-cols-6', 'grid-cols-7', 'grid-cols-8']
+
+const range = 'h-10 w-full accent-accent'
+
+/** Look of a beat button: accent border when accented, dim when muted, filled while it sounds. */
+function beatClass(level: number, active: boolean) {
+  const fill = !active ? 'bg-surface text-fg' : level > 0 ? 'bg-accent text-accent-fg' : 'bg-surface-raised text-fg'
+  return clsx(
+    buttonBase,
+    'flex aspect-square flex-col items-center justify-center gap-1.5 rounded-2xl border-3 text-2xl font-bold transition-colors duration-75',
+    fill,
+    level === 2 ? 'border-accent' : 'border-transparent',
+    level === 0 && 'opacity-35',
+  )
+}
 
 /** Repeats an action while a button is held down, for fast BPM changes. */
 function useRepeat(action: () => void) {
@@ -39,19 +60,19 @@ export function Metronome() {
   const plus = useRepeat(() => m.nudgeBpm(1))
 
   return (
-    <section className="metronome">
-      <div className="tempo">
-        <div className="bpm-row">
-          <button className="round" aria-label="Slower" {...minus}>
+    <section className="grid h-full grid-cols-2 items-center gap-8 page-pad portrait:grid-cols-1 portrait:content-start">
+      <div className="flex flex-col gap-6">
+        <div className="flex items-center justify-between gap-4">
+          <IconButton label="Slower" round className="size-20 touch-none text-4xl" {...minus}>
             −
-          </button>
-          <output className="bpm" aria-live="polite">
+          </IconButton>
+          <output className="flex flex-col items-center text-center text-7xl leading-none font-bold tabular-nums md:text-8xl lg:text-9xl" aria-live="polite">
             {bpm}
-            <small>BPM</small>
+            <small className="text-base font-medium tracking-widest text-fg-muted">BPM</small>
           </output>
-          <button className="round" aria-label="Faster" {...plus}>
+          <IconButton label="Faster" round className="size-20 touch-none text-4xl" {...plus}>
             +
-          </button>
+          </IconButton>
         </div>
         <input
           type="range"
@@ -60,71 +81,81 @@ export function Metronome() {
           value={bpm}
           onChange={(e) => m.setBpm(Number(e.target.value))}
           aria-label="Tempo"
+          className={range}
         />
-        <div className="row">
-          <button className="tap" onPointerDown={m.tap}>
+        <div className="grid grid-cols-3 gap-4">
+          <Button className="h-20 text-2xl font-semibold" onPointerDown={m.tap}>
             Tap
-          </button>
-          <button className={`play ${m.running ? 'on' : ''}`} onClick={m.toggle}>
+          </Button>
+          <Button
+            variant={m.running ? 'danger-solid' : 'primary'}
+            className="col-span-2 h-20 text-2xl font-semibold"
+            onClick={m.toggle}
+          >
             {m.running ? 'Stop' : 'Start'}
-          </button>
+          </Button>
         </div>
       </div>
 
-      <div className="bar">
-        <div className="beats" style={{ gridTemplateColumns: `repeat(${Math.min(beats, 8)}, 1fr)` }}>
+      <div className="flex flex-col gap-6">
+        <div className={clsx('grid gap-3', BEAT_COLUMNS[Math.min(beats, 8)])}>
           {accents.map((level, i) => (
             <button
+              type="button"
               key={i}
-              className={`beat level-${level} ${m.position?.beat === i ? 'active' : ''}`}
+              className={beatClass(level, m.position?.beat === i)}
               onClick={() => m.cycleAccent(i)}
               aria-label={`Beat ${i + 1}: ${['muted', 'normal', 'accented'][level]}`}
             >
               {i + 1}
               {subdivision > 1 && (
-                <span className="subs">
+                <span className="flex gap-1">
                   {Array.from({ length: subdivision }, (_, s) => (
-                    <i key={s} className={m.position?.beat === i && m.position.sub === s ? 'lit' : ''} />
+                    <i
+                      key={s}
+                      className={clsx(
+                        'size-2 rounded-full bg-current',
+                        m.position?.beat === i && m.position.sub === s ? 'opacity-100' : 'opacity-30',
+                      )}
+                    />
                   ))}
                 </span>
               )}
             </button>
           ))}
         </div>
-        <p className="hint">Tap a beat: accented → normal → muted</p>
+        <p className="-mt-3 text-sm text-fg-muted">Tap a beat: accented → normal → muted</p>
 
-        <div className="controls">
-          <label>
-            Beats per bar
-            <span className="stepper">
-              <button onClick={() => m.setBeats(beats - 1)} aria-label="Fewer beats">
+        <div className="grid gap-5">
+          <Field label="Beats per bar">
+            <span className="flex items-center gap-4 text-fg">
+              <IconButton label="Fewer beats" className="size-14 text-2xl" onClick={() => m.setBeats(beats - 1)}>
                 −
-              </button>
-              <b>{beats}</b>
-              <button onClick={() => m.setBeats(beats + 1)} aria-label="More beats">
+              </IconButton>
+              <b className="min-w-8 text-center text-3xl">{beats}</b>
+              <IconButton label="More beats" className="size-14 text-2xl" onClick={() => m.setBeats(beats + 1)}>
                 +
-              </button>
+              </IconButton>
             </span>
-          </label>
+          </Field>
 
-          <label>
-            Subdivision
-            <span className="segmented">
+          <Field label="Subdivision">
+            <span className="grid grid-cols-4 gap-2">
               {SUBDIVISIONS.map((s) => (
-                <button
+                <Toggle
                   key={s.value}
                   title={s.title}
-                  aria-pressed={subdivision === s.value}
+                  pressed={subdivision === s.value}
                   onClick={() => m.patch({ subdivision: s.value })}
+                  className="h-14 text-2xl"
                 >
                   {s.label}
-                </button>
+                </Toggle>
               ))}
             </span>
-          </label>
+          </Field>
 
-          <label>
-            Volume
+          <Field label="Volume">
             <input
               type="range"
               min={0}
@@ -132,11 +163,11 @@ export function Metronome() {
               step={0.01}
               value={volume}
               onChange={(e) => m.patch({ volume: Number(e.target.value) })}
+              className={range}
             />
-          </label>
+          </Field>
 
-          <label>
-            Subdivision volume
+          <Field label="Subdivision volume">
             <input
               type="range"
               min={0}
@@ -145,10 +176,20 @@ export function Metronome() {
               value={subdivisionVolume}
               disabled={subdivision === 1}
               onChange={(e) => m.patch({ subdivisionVolume: Number(e.target.value) })}
+              className={range}
             />
-          </label>
+          </Field>
         </div>
       </div>
     </section>
+  )
+}
+
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <label className="flex flex-col gap-2 text-sm text-fg-muted">
+      {label}
+      {children}
+    </label>
   )
 }

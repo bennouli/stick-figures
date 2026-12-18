@@ -7,7 +7,10 @@ const VARIANTS: Record<ButtonVariant, string> = {
   'danger-solid': 'bg-danger text-danger-fg',
 }
 
-/** States shared by every button. Size and spacing come from the caller. */
-export const buttonBase = 'cursor-pointer touch-manipulation disabled:cursor-default disabled:opacity-40'
+/**
+ * States shared by every button. Size and spacing come from the caller.
+ * touch-action: manipulation is the base-layer default, so callers can set touch-none.
+ */
+export const buttonBase = 'cursor-pointer disabled:cursor-default disabled:opacity-40'
 
 export const buttonVariant = (variant: ButtonVariant) => VARIANTS[variant]
