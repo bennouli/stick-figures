@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { violations } from './lint-tokens.mjs'
+import { violations } from './tokenRules.mjs'
 
 const rules = (text: string) => violations(text).map((v: { rule: string }) => v.rule)
 
