@@ -55,6 +55,14 @@
   --text-2xs--line-height: calc(1 / 0.6875);
 }
 
+/* Pages stack into one column on portrait screens and on narrow windows in
+   landscape (phones turned sideways); below Tailwind's md breakpoint. */
+@custom-variant stacked {
+  @media (orientation: portrait), (width < 48rem) {
+    @slot;
+  }
+}
+
 /* Page padding combines a size with the safe-area insets. The app shell has
    no padding; each page applies the utility it needs. */
 :root {

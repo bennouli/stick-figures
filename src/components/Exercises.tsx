@@ -36,20 +36,20 @@ export function Exercises({ builtIn, own, ...actions }: Props) {
       key={ex.id}
       pressed={ex.id === selected?.id}
       onClick={() => select(ex)}
-      className="px-4 py-3.5 text-left portrait:whitespace-nowrap"
+      className="px-4 py-3.5 text-left stacked:whitespace-nowrap"
     >
       {ex.title}
     </Toggle>
   )
 
   return (
-    <div className="flex h-full gap-6 page-pad portrait:flex-col">
-      <nav className="flex w-64 min-w-48 flex-col gap-1.5 overflow-y-auto portrait:w-auto portrait:shrink-0 portrait:flex-row portrait:items-center portrait:overflow-x-auto">
+    <div className="flex h-full gap-6 page-pad stacked:flex-col">
+      <nav className="flex w-64 min-w-48 flex-col gap-1.5 overflow-y-auto stacked:w-auto stacked:shrink-0 stacked:flex-row stacked:items-center stacked:overflow-x-auto">
         <ListHeading first>Built-in</ListHeading>
         {builtIn.map(item)}
         <ListHeading>Mine</ListHeading>
         {own.length === 0 && (
-          <p className="mt-1 text-fg-muted portrait:mt-0 portrait:whitespace-nowrap">Nothing yet – create one in the editor.</p>
+          <p className="mt-1 text-fg-muted stacked:mt-0 stacked:whitespace-nowrap">Nothing yet – create one in the editor.</p>
         )}
         {own.map(({ exercise }) => item(exercise))}
       </nav>
@@ -63,7 +63,7 @@ export function Exercises({ builtIn, own, ...actions }: Props) {
 
 function ListHeading({ first, children }: { first?: boolean; children: string }) {
   return (
-    <h2 className={clsx('mb-1 text-xs tracking-widest text-fg-muted uppercase portrait:hidden', first ? 'mt-0' : 'mt-4')}>
+    <h2 className={clsx('mb-1 text-xs tracking-widest text-fg-muted uppercase stacked:hidden', first ? 'mt-0' : 'mt-4')}>
       {children}
     </h2>
   )

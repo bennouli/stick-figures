@@ -55,7 +55,7 @@ function useRepeat(action: () => void) {
 
 export function Metronome() {
   return (
-    <section className="grid h-full grid-cols-2 items-center gap-8 page-pad portrait:grid-cols-1 portrait:content-start">
+    <section className="grid h-full grid-cols-2 items-center gap-8 page-pad stacked:grid-cols-1 stacked:content-start">
       <TempoPanel />
       <BarPanel />
     </section>

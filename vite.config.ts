@@ -17,8 +17,9 @@ export default defineConfig({
         short_name: 'Stick Figures',
         description: 'Metronom, Übungen und Aufnahmen zum Schlagzeugüben',
         lang: 'de',
-        theme_color: '#111317',
-        background_color: '#111317',
+        // The bg token (zinc-950); the manifest needs a literal color.
+        theme_color: '#09090b',
+        background_color: '#09090b',
         display: 'standalone',
         orientation: 'any',
         icons: [
