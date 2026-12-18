@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Exercise } from '../exercise/model'
 import { toAlphaTex } from '../exercise/toAlphaTex'
 import { themeColor } from '../styles/themeColor'
-import './Score.css'
+import { ScoreFrame } from './ScoreFrame'
 
 /** Renders an exercise as drum notation via alphaTab. No playback. */
 export default function Score({ exercise, scale = 1.1 }: { exercise: Exercise; scale?: number }) {
@@ -45,9 +45,9 @@ export default function Score({ exercise, scale = 1.1 }: { exercise: Exercise; s
   }, [exercise, scale])
 
   return (
-    <div className="score">
-      {error && <p className="score-error">Could not render: {error}</p>}
+    <ScoreFrame>
+      {error && <p className="m-2 text-paper-danger">Could not render: {error}</p>}
       <div ref={host} />
-    </div>
+    </ScoreFrame>
   )
 }
