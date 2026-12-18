@@ -77,9 +77,9 @@ describe('note entry', () => {
   })
 
   it('a note entered on a rest takes the selected value with autofill', () => {
-    // The core puts the gap a shorter value leaves at the end of the bar.
+    // The gap a shorter value leaves goes right after it.
     const s = run(open(), { type: 'value', duration: 8 }, { type: 'next' }, enter('snare'))
-    expect(hands(s)).toEqual(['8:-', '8:snare', '4:-', '4:-', '8:-', '8:-'])
+    expect(hands(s)).toEqual(['8:-', '8:snare', '4:-', '4:-', '4:-'])
   })
 
   it('removes a drum the cursor beat already has, and stays', () => {
@@ -140,6 +140,20 @@ describe('note entry edges', () => {
     const s = run(open(exercise([rest(1)])), { type: 'select', cursor: { measure: 0, voice: 0, beat: 1 } }, enter('snare'))
     expect(hands(s)).toEqual(['1:-', '4:snare'])
     expect(focusNote({ ...s, cursor: { measure: 0, voice: 0, beat: 2 } })).toBeUndefined()
+  })
+})
+
+describe('changing a note value with autofill', () => {
+  const groove = () => exercise([hit(4, 'snare'), hit(4, 'kick'), hit(4, 'snare'), hit(4, 'kick')])
+
+  it('longer: the next note is shortened, not deleted', () => {
+    const s = run(open(groove()), { type: 'dot' })
+    expect(hands(s)).toEqual(['4.:snare', '8:kick', '4:snare', '4:kick'])
+  })
+
+  it('shorter: the rest goes right after it', () => {
+    const s = run(open(groove()), { type: 'value', duration: 8 })
+    expect(hands(s)).toEqual(['8:snare', '8:-', '4:kick', '4:snare', '4:kick'])
   })
 })
 

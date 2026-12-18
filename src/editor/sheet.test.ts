@@ -84,15 +84,47 @@ describe('bars the editor creates', () => {
 // --- 2. overwrite -------------------------------------------------------------
 
 describe('overwriting a beat with a new value (autofill)', () => {
-  it('consumes the following beats as far as the new value is longer', () => {
+  it('removes the following beats the new value covers completely', () => {
     const r = overwriteRhythmAt(exercise(quarters()), at(0), value(2))
     expect(shape(bar(r.ex))).toEqual(['2:snare', '4:snare', '4:snare'])
     expect(r.beat).toBe(0)
   })
 
-  it('turns a gap into rests when the new value is shorter', () => {
-    const r = overwriteRhythmAt(exercise([hit(2, 'snare'), hit(2, 'snare')]), at(0), value(4))
-    expect(shape(fitAll(r.ex).measures[0].voices[0])).toEqual(['4:snare', '2:snare', '4:-'])
+  it('shortens the beat it covers partly, keeping its notes and their place in time', () => {
+    const accented = { ...hit(4, 'kick'), sticking: 'R' as const, notes: [{ instrument: 'kick' as const, accent: 'accent' as const }] }
+    const r = overwriteRhythmAt(exercise([hit(4, 'snare'), accented, hit(4, 'snare'), hit(4, 'kick')]), at(0), value(4, { dots: 1 }))
+    expect(shape(bar(r.ex))).toEqual(['4.:snare', '8:kick', '4:snare', '4:kick'])
+    expect(bar(r.ex)[1]).toEqual({ ...accented, duration: 8 })
+  })
+
+  it('removes covered beats and shortens the next one', () => {
+    const r = overwriteRhythmAt(exercise([hit(4, 'snare'), hit(8, 'kick'), hit(4, 'tomHigh'), rest(8), hit(2, 'crash')]), at(0), value(2))
+    expect(shape(bar(r.ex))).toEqual(['2:snare', '8:tomHigh', '8:-', '2:crash'])
+  })
+
+  it('writes a shortened note that no single value fits as the note and rests', () => {
+    const r = overwriteRhythmAt(exercise([hit(4, 'snare'), hit(2, 'kick', 'hihat'), hit(4, 'snare')]), at(0), value(4, { dots: 1 }))
+    expect(shape(bar(r.ex))).toEqual(['4.:snare', '4.:kick+hihat', '4:snare'])
+    const r2 = overwriteRhythmAt(exercise([hit(8, 'snare'), hit(2, 'kick', 'hihat', 'snare'), rest(8), rest(4)]), at(0), value(8, { dots: 1 }))
+    expect(shape(bar(r2.ex)).slice(0, 3)).toEqual(['8.:snare', '4.:kick+hihat+snare', '16:-'])
+  })
+
+  it('puts the rest for a shorter value right after the beat, so later notes keep their place', () => {
+    const r = overwriteRhythmAt(exercise([hit(4, 'snare'), hit(4, 'kick'), hit(4, 'snare'), hit(4, 'kick')]), at(0), value(8))
+    expect(shape(bar(r.ex))).toEqual(['8:snare', '8:-', '4:kick', '4:snare', '4:kick'])
+    expect(validate(r.ex)).toEqual([])
+  })
+
+  it('writes a gap no single value fits as several rests', () => {
+    const r = overwriteRhythmAt(exercise([{ ...hit(2, 'snare'), dots: 1 }, hit(4, 'kick')]), at(0), value(8))
+    expect(shape(bar(r.ex))).toEqual(['8:snare', '2:-', '8:-', '4:kick'])
+  })
+
+  it('in a bar that is too long, shortening first takes away what is too much', () => {
+    const over = overwriteRhythmAt(exercise([...quarters(), hit(4, 'kick')]), at(0), value(8))
+    expect(shape(bar(over.ex))).toEqual(['8:snare', '4:snare', '4:snare', '4:snare', '4:kick'])
+    const r = overwriteRhythmAt(exercise([hit(2, 'snare'), hit(2, 'kick'), hit(8, 'snare')]), at(0), value(4))
+    expect(shape(bar(r.ex))).toEqual(['4:snare', '8:-', '2:kick', '8:snare'])
   })
 
   it('keeps a value that runs past the bar end, and the bar is flagged', () => {
