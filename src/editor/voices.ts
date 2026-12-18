@@ -15,27 +15,25 @@ export const isFeet = (n: Note) => KIT[n.instrument].voice === 1
 const rests = (ticks: number): Beat[] | null => valuesFor(ticks)?.map((v) => ({ ...v, notes: [] })) ?? null
 
 /**
- * The feet notes of `hands` as their own voice: each feet note starts a beat that lasts until the
- * next one, written in plain values. Null when a gap can't be written plainly (e.g. tuplet onsets).
+ * The feet notes of `hands` as their own voice: each feet note keeps the value of the hands beat it
+ * was on, and the gaps between are rests in plain values. Null when that can't be written plainly
+ * (a feet note on a tuplet beat).
  */
 function feetFromOnsets(hands: Beat[], barTicks: number): Beat[] | null {
-  const onsets: { at: number; notes: Note[] }[] = []
+  const onsets: { at: number; beat: Beat }[] = []
   let t = 0
   for (const b of hands) {
     const notes = b.notes.filter(isFeet)
-    if (notes.length) onsets.push({ at: t, notes })
+    if (notes.length) onsets.push({ at: t, beat: { duration: b.duration, ...(b.dots ? { dots: b.dots } : {}), notes } })
     t += beatTicks(b)
   }
-  const end = Math.max(t, barTicks)
-  const out: Beat[] = []
-  const lead = rests(onsets[0]?.at ?? end)
-  if (!lead) return null
-  out.push(...lead)
-  for (let i = 0; i < onsets.length; i++) {
-    const seg = rests((onsets[i + 1]?.at ?? end) - onsets[i].at)
-    if (!seg) return null
-    seg[0].notes = onsets[i].notes
-    out.push(...seg)
+  if (hands.some((b) => b.tuplet && b.notes.some(isFeet))) return null
+  const out = rests(onsets[0]?.at ?? Math.max(t, barTicks))
+  for (let i = 0; i < onsets.length && out; i++) {
+    const { at, beat } = onsets[i]
+    const gap = rests((onsets[i + 1]?.at ?? Math.max(t, barTicks)) - at - beatTicks(beat))
+    if (!gap) return null
+    out.push(beat, ...gap)
   }
   return out
 }

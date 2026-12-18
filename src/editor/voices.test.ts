@@ -20,10 +20,10 @@ const shape = (beats: Beat[]) => beats.map((b) => `${b.duration}${b.dots ? '.' :
 const rockBeat = () => [hit(8, 'hihat', 'kick'), hit(8, 'hihat'), hit(8, 'hihat', 'snare'), hit(8, 'hihat', 'kick'), hit(8, 'hihat', 'kick'), hit(8, 'hihat'), hit(8, 'hihat', 'snare'), hit(8, 'hihat')]
 
 describe('splitting feet into their own voice', () => {
-  it('moves kick and pedal out of the hands into a feet voice with rests between', () => {
+  it('moves kick and pedal into a feet voice, each with its hands value and rests between', () => {
     const [m] = splitFeet(exercise([rockBeat()])).measures
     expect(shape(m.voices[0])).toEqual(['8:hihat', '8:hihat', '8:hihat+snare', '8:hihat', '8:hihat', '8:hihat', '8:hihat+snare', '8:hihat'])
-    expect(shape(m.voices[1]!)).toEqual(['4.:kick', '8:kick', '2:kick'])
+    expect(shape(m.voices[1]!)).toEqual(['8:kick', '4:-', '8:kick', '8:kick', '4.:-'])
   })
 
   it('gives a bar without feet notes a whole-bar feet rest', () => {
@@ -34,12 +34,22 @@ describe('splitting feet into their own voice', () => {
   it('starts the feet voice with a rest when the first kick comes later', () => {
     const [m] = splitFeet(exercise([[hit(4, 'snare'), hit(4, 'kick'), rest(2)]])).measures
     expect(shape(m.voices[0])).toEqual(['4:snare', '4:-', '2:-'])
-    expect(shape(m.voices[1]!)).toEqual(['4:-', '2.:kick'])
+    expect(shape(m.voices[1]!)).toEqual(['4:-', '4:kick', '2:-'])
   })
 
   it('copies the hands rhythm when the gaps cannot be written as plain values', () => {
     const [m] = splitFeet(exercise([[triplet(8, 'snare', 'kick'), triplet(8, 'snare'), triplet(8, 'kick'), rest(4), rest(2)]])).measures
     expect(shape(m.voices[1]!)).toEqual(['8t3:kick', '8t3:-', '8t3:kick', '4:-', '2:-'])
+  })
+
+  it('a lone kick on beat 1 is a quarter, not a whole note', () => {
+    const [m] = splitFeet(exercise([[hit(4, 'kick'), hit(4, 'snare'), rest(2)]])).measures
+    expect(shape(m.voices[1]!)).toEqual(['4:kick', '2.:-'])
+  })
+
+  it('keeps a dotted value', () => {
+    const [m] = splitFeet(exercise([[{ ...hit(4, 'kick'), dots: 1 }, hit(8, 'snare'), rest(2)]])).measures
+    expect(shape(m.voices[1]!)).toEqual(['4.:kick', '2:-', '8:-'])
   })
 
   it('keeps a bar that already has a feet voice', () => {

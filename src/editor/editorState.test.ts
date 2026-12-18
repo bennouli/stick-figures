@@ -354,7 +354,7 @@ describe('separate hand and feet voices', () => {
   it('puts the feet into their own voice in every bar', () => {
     const s = run(open(groove()), { type: 'voices', mode: 'separate' })
     expect(hands(s)).toEqual(['4:hihat', '4:hihat+snare', '4:hihat', '4:hihat+snare'])
-    expect(feet(s)).toEqual(['2:kick', '2:kick'])
+    expect(feet(s)).toEqual(['4:kick', '4:-', '4:kick', '4:-'])
     expect(s.voices).toBe('separate')
   })
 
@@ -368,7 +368,7 @@ describe('separate hand and feet voices', () => {
   it('undo after switching restores the earlier music in the new mode', () => {
     const s = run(open(groove()), { type: 'select', cursor: { measure: 0, voice: 0, beat: 1 } }, enter('tomHigh'), { type: 'voices', mode: 'separate' }, { type: 'undo' })
     expect(hands(s)).toEqual(['4:hihat', '4:hihat+snare', '4:hihat', '4:hihat+snare'])
-    expect(feet(s)).toEqual(['2:kick', '2:kick'])
+    expect(feet(s)).toEqual(['4:kick', '4:-', '4:kick', '4:-'])
   })
 
   it('offers the voice switch in every bar, and new bars get a feet voice of rests', () => {
@@ -384,7 +384,7 @@ describe('separate hand and feet voices', () => {
     expect(run(s, enter('kick'))).toBe(s)
     const f = run(s, { type: 'switchVoice' })
     expect(run(f, enter('snare'))).toBe(f)
-    expect(feet(run(f, { type: 'next' }, enter('hihatPedal')))).toEqual(['2:kick', '2:kick+hihatPedal'])
+    expect(feet(run(f, { type: 'next' }, enter('hihatPedal')))).toEqual(['4:kick', '4:hihatPedal', '4:kick', '4:-'])
   })
 
   it('turning it off merges the feet back', () => {
