@@ -1,5 +1,11 @@
 /* Shared button rules this editor used from other pages' CSS before they
    migrated to Tailwind. Kept here so they go away with this file. */
+:where(.sheet-editor, .se-header, .se-backdrop) button.primary {
+  background: var(--accent);
+  color: var(--bg);
+  font-weight: 600;
+}
+
 :where(.sheet-editor, .se-header, .se-backdrop) button.danger {
   color: var(--danger);
 }
