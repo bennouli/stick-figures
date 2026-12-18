@@ -7,6 +7,7 @@ import { GridEditor } from './editor/GridEditor'
 import { newSheetExercise } from './editor/sheet'
 import type { Exercise } from './exercise/model'
 import { type StoredExercise, useExercises } from './exercise/store'
+import { Toggle } from './ui/Toggle'
 
 type View = 'metronome' | 'exercises' | 'editor'
 type Editing = { kind: 'grid'; doc: GridDoc } | { kind: 'sheet'; ex: Exercise }
@@ -44,26 +45,26 @@ export default function App() {
 
   return (
     <MetronomeProvider>
-      <div className="app">
-        <header>
-          <h1>Stick Figures</h1>
-          <nav className="tabs">
-            <button aria-pressed={view === 'exercises'} onClick={() => setView('exercises')}>
+      <div className="flex h-full flex-col">
+        <header className="flex flex-wrap items-center gap-4 page-px page-pt pb-4">
+          <h1 className="text-xl font-bold">Stick Figures</h1>
+          <nav className="ml-4 flex gap-1.5">
+            <Tab pressed={view === 'exercises'} onClick={() => setView('exercises')}>
               Exercises
-            </button>
-            <button aria-pressed={view === 'metronome'} onClick={() => setView('metronome')}>
+            </Tab>
+            <Tab pressed={view === 'metronome'} onClick={() => setView('metronome')}>
               Metronome
-            </button>
-            <button
-              aria-pressed={view === 'editor'}
+            </Tab>
+            <Tab
+              pressed={view === 'editor'}
               onClick={() => (editing ? setView('editor') : open({ kind: 'sheet', ex: newSheetExercise() }))}
             >
               Editor
-            </button>
+            </Tab>
           </nav>
-          <span id="header-actions" className="header-actions" />
+          <span id="header-actions" className="contents" />
         </header>
-        <main>
+        <main className="min-h-0 flex-1 overflow-auto">
           {view === 'metronome' && <Metronome />}
           {view === 'exercises' && (
             <Exercises
@@ -78,7 +79,7 @@ export default function App() {
             <GridEditor key={editingId(editing)} initial={editing.doc} onSave={store.save} onClose={close} />
           )}
           {view === 'editor' && editing?.kind === 'sheet' && (
-            <Suspense fallback={<p style={{ padding: 'var(--page-pad)' }}>Loading editor…</p>}>
+            <Suspense fallback={<p className="page-pad">Loading editor…</p>}>
               <SheetEditor key={editingId(editing)} initial={editing.ex} onSave={store.save} onClose={close} />
             </Suspense>
           )}
@@ -86,4 +87,8 @@ export default function App() {
       </div>
     </MetronomeProvider>
   )
+}
+
+function Tab(props: { pressed: boolean; onClick: () => void; children: string }) {
+  return <Toggle tone="inverse" className="min-h-11 px-4 py-2.5 font-semibold" {...props} />
 }
