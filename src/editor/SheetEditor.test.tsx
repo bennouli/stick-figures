@@ -9,7 +9,13 @@ import { newSheetExercise } from './sheet'
 // alphaTab does not run in jsdom: the sheet lists each voice's beats as text instead, with the
 // cursor beat marked, and keeps the controls toggle.
 vi.mock('./SheetSurface', () => ({
-  SheetSurface: (p: { ex: Exercise; cursor: { measure: number; voice: number; beat: number }; controls: boolean; onToggleControls: () => void }) => {
+  SheetSurface: (p: {
+    ex: Exercise
+    cursor: { measure: number; voice: number; beat: number }
+    onSelect: (c: { measure: number; voice: 0 | 1; beat: number }) => void
+    controls: boolean
+    onToggleControls: () => void
+  }) => {
     const text = (b: Beat) => `${b.duration}${b.dots ? '.' : ''}${b.tuplet ? `t${b.tuplet.n}` : ''}:${b.notes.map((n) => n.instrument + (n.accent ? `>${n.accent}` : '') + (n.ghost ? '(g)' : '')).join('+') || '-'}`
     return (
       <div>
@@ -17,7 +23,11 @@ vi.mock('./SheetSurface', () => ({
           m.voices.map((beats, vi) => (
             <ol key={`${mi}-${vi}`} aria-label={`bar ${mi + 1} ${vi ? 'feet' : 'hands'}`}>
               {beats.map((b, bi) => (
-                <li key={bi} aria-current={p.cursor.measure === mi && p.cursor.voice === vi && p.cursor.beat === bi}>
+                <li
+                  key={bi}
+                  aria-current={p.cursor.measure === mi && p.cursor.voice === vi && p.cursor.beat === bi}
+                  onClick={() => p.onSelect({ measure: mi, voice: vi as 0 | 1, beat: bi })}
+                >
                   {text(b)}
                 </li>
               ))}
@@ -60,6 +70,18 @@ const shiftTap = (name: string) => {
 }
 
 describe('note buttons', () => {
+  it('come in groups, in order: Kick, Snare, Hats, Cymbals, Toms', () => {
+    setup()
+    const groups = ['Kick', 'Snare', 'Hats', 'Cymbals', 'Toms'].map((name) => screen.getByRole('group', { name }))
+    expect(groups.map((g) => within(g).getAllByRole('button').map((b) => b.getAttribute('aria-label')))).toEqual([
+      ['Kick'],
+      ['Snare', 'Snare rimshot', 'Cross-stick'],
+      ['Hi-hat closed', 'Hi-hat half open', 'Hi-hat open', 'Hi-hat pedal'],
+      ['Ride', 'Ride bell', 'Crash', 'Crash 2', 'Splash', 'China'],
+      ['High tom', 'Mid tom', 'Floor tom'],
+    ])
+  })
+
   it('add the drum and move on, and show the cursor beat’s drums as pressed', async () => {
     setup()
     await tap('Quarter')
@@ -216,6 +238,11 @@ describe('dock', () => {
     expect(button('R')).toHaveProperty('disabled', false)
     await tap('Flam')
     expect(pressed('Flam')).toBe(true)
+    await tap('R')
+    expect(pressed('R')).toBe(true)
+    expect(pressed('L')).toBe(false)
+    await tap('Buzz')
+    expect(pressed('Buzz')).toBe(true)
   })
 
   it('bar tools edit the cursor bar', async () => {
@@ -249,6 +276,55 @@ describe('dock', () => {
     expect(button('Snare')).toHaveProperty('disabled', true)
     await tap('Kick')
     expect(beats(1, 'feet')[0]).toBe('1:kick')
+  })
+})
+
+describe('dock tools', () => {
+  it('insert before, delete beat and the bar tools act on the cursor', async () => {
+    setup()
+    await tap('Quarter')
+    await tap('Snare')
+    await tap('Insert before')
+    expect(beats()).toEqual(['4:snare', '4:-', '2.:-'])
+    await tap('Previous beat')
+    await tap('Delete beat')
+    expect(beats()[0]).toBe('4:-')
+    await tap('|: Repeat start')
+    expect(pressed('|: Repeat start')).toBe(true)
+    await tap(':| Repeat end')
+    expect(pressed(':| Repeat end')).toBe(true)
+    await tap('Clear bar')
+    expect(beats()).toEqual(['1:-'])
+  })
+})
+
+describe('an emptied bar (autofill off)', () => {
+  it('keeps the dock working with no beat under the cursor', async () => {
+    setup()
+    await tap('Exercise settings')
+    await tap('Autofill rests')
+    await tap('Done')
+    await tap('Delete beat')
+    expect(within(screen.getByRole('list', { name: 'bar 1 hands' })).queryAllByRole('listitem')).toHaveLength(0)
+    expect(pressed('Snare')).toBe(false)
+    expect(button('R')).toHaveProperty('disabled', true)
+    expect(button('Delete beat')).toHaveProperty('disabled', true)
+    await tap('Snare')
+    expect(beats()[0]).toMatch(/:snare$/)
+  })
+})
+
+describe('the sheet', () => {
+  it('a tap on a beat selects it, and the toolbar shows its value', async () => {
+    setup()
+    await tap('Quarter')
+    await tap('Snare')
+    await userEvent.click(screen.getAllByRole('listitem')[0])
+    expect(cursorBeat()).toBe('4:snare')
+    expect(pressed('Quarter')).toBe(true)
+    await userEvent.click(screen.getAllByRole('listitem')[1])
+    expect(pressed('Half')).toBe(true)
+    expect(pressed('Dotted')).toBe(true)
   })
 })
 
@@ -317,13 +393,15 @@ describe('settings', () => {
     await userEvent.clear(tempo)
     await userEvent.type(tempo, '120')
     expect(within(dialog).getByText('3/8')).toBeTruthy()
+    await tap('More beats')
+    expect(within(dialog).getByText('4/8')).toBeTruthy()
     await tap('Done')
     expect(screen.queryByRole('dialog')).toBeNull()
     await tap('Save')
     const { exercise } = onSave.mock.calls[0][0]
     expect(exercise.title).toBe('Groove')
     expect(exercise.tempo.start).toBe(120)
-    expect(exercise.timeSignature).toEqual({ beats: 3, unit: 8 })
+    expect(exercise.timeSignature).toEqual({ beats: 4, unit: 8 })
   })
 
   it('a tempo out of range is not taken, and leaving the field shows the tempo again', async () => {

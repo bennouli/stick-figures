@@ -42,10 +42,10 @@ const hands = (s: EditorState, measure = 0) => shape(voiceOf(s.ex.measures[measu
 const feet = (s: EditorState, measure = 0) => shape(voiceOf(s.ex.measures[measure], 1))
 
 describe('opening an exercise', () => {
-  it('starts at the first beat with a quarter selected and nothing to undo', () => {
+  it('starts at the first beat with nothing to undo; a quarter is picked for new beats', () => {
     const s = open()
     expect(s.cursor).toEqual({ measure: 0, voice: 0, beat: 0 })
-    expect(s.palette).toEqual({ duration: 4, dots: 0 })
+    expect(selectedValue({ ...s, cursor: { measure: 0, voice: 0, beat: 99 } })).toEqual({ duration: 4, dots: 0 })
     expect(canUndo(s)).toBe(false)
     expect(isDirty(s)).toBe(false)
     expect(s.justSaved).toBe(false)

@@ -17,6 +17,39 @@ const twoVoices = (hands: Beat[], feet: Beat[]): Exercise => ({
 const eighthHats = () => Array.from({ length: 8 }, () => hit(8, 'hihat'))
 const drums = (beats: Beat[]) => beats.map((b) => b.notes.map((n) => n.instrument).join('+') || '-')
 
+const oneVoice = (beats: Beat[]): Exercise => ({ ...twoVoices(beats, []), measures: [{ voices: [beats] }] })
+
+describe('beat tools in the notation', () => {
+  it('draws a flam as one eighth grace note on the first hand-played drum', () => {
+    const tex = toAlphaTex(oneVoice([{ ...hit(4, 'kick', 'snare'), grace: 1 }, rest(4), rest(2)]))
+    expect(tex.match(/\{gr\}/g)).toHaveLength(1)
+  })
+
+  it('draws a drag as two sixteenth grace notes, a ruff as three', () => {
+    expect(toAlphaTex(oneVoice([{ ...hit(4, 'snare'), grace: 2 }, rest(4), rest(2)])).match(/\.16\{gr\}/g)).toHaveLength(2)
+    expect(toAlphaTex(oneVoice([{ ...hit(4, 'snare'), grace: 3 }, rest(4), rest(2)])).match(/\.16\{gr\}/g)).toHaveLength(3)
+  })
+
+  it('plays the grace notes on the hand drum, not on the kick', () => {
+    const onSnare = toAlphaTex(oneVoice([{ ...hit(4, 'kick', 'snare'), grace: 1 }, rest(4), rest(2)]))
+    const snareOnly = toAlphaTex(oneVoice([{ ...hit(4, 'snare'), grace: 1 }, rest(4), rest(2)]))
+    const grace = (tex: string) => tex.match(/(\S+)\.8\{gr\}/)![1]
+    expect(grace(onSnare)).toBe(grace(snareOnly))
+  })
+})
+
+describe('feet rests', () => {
+  const fallback = () => twoVoices([triplet(8, 'snare'), triplet(8, 'snare'), triplet(8, 'snare'), rest(4), rest(2)], [hit(8, 'kick'), hit(8, 'kick'), rest(4), rest(2)])
+
+  it('are hidden in a fallback bar of the single-voice convention', () => {
+    expect(toAlphaTex(fallback())).not.toContain('restdisplaypitch')
+  })
+
+  it('are shown when asked for (separate voices)', () => {
+    expect(toAlphaTex(fallback(), { mergeVoices: false, hideFeetRests: false })).toContain('restdisplaypitch')
+  })
+})
+
 describe('merging feet into the hands voice', () => {
   it('puts a kick on the hands beat that starts at the same time, sharing its stem', () => {
     const ex = twoVoices(eighthHats(), [hit(4, 'kick'), rest(4), hit(4, 'kick'), rest(4)])
