@@ -30,22 +30,8 @@
     -webkit-user-select: none;
   }
 
+  /* Lets taps fire without a double-tap zoom delay; touch-none can override it. */
   button {
-    font: inherit;
-    color: inherit;
-    background: var(--color-surface);
-    border: 0;
-    border-radius: 1rem;
-    cursor: pointer;
     touch-action: manipulation;
   }
-
-  button:active {
-    background: var(--color-surface-raised);
-  }
-
-  button:disabled {
-    opacity: 0.4;
-  }
-
 }
