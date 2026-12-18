@@ -1,13 +1,13 @@
 import { useRef } from 'react'
 import { MAX_BPM, MIN_BPM } from '../audio/metronome'
-import { useMetronome } from '../audio/useMetronome'
+import { useMetronomeContext } from '../audio/MetronomeContext'
 import './Metronome.css'
 
 const SUBDIVISIONS = [
-  { value: 1, label: '♩', title: 'Viertel' },
-  { value: 2, label: '♫', title: 'Achtel' },
-  { value: 3, label: '3', title: 'Triolen' },
-  { value: 4, label: '♬', title: 'Sechzehntel' },
+  { value: 1, label: '♩', title: 'Quarters' },
+  { value: 2, label: '♫', title: 'Eighths' },
+  { value: 3, label: '3', title: 'Triplets' },
+  { value: 4, label: '♬', title: 'Sixteenths' },
 ]
 
 /** Repeats an action while a button is held down, for fast BPM changes. */
@@ -33,7 +33,7 @@ function useRepeat(action: () => void) {
 }
 
 export function Metronome() {
-  const m = useMetronome()
+  const m = useMetronomeContext()
   const { bpm, beats, subdivision, accents, volume, subdivisionVolume } = m.settings
   const minus = useRepeat(() => m.nudgeBpm(-1))
   const plus = useRepeat(() => m.nudgeBpm(1))
@@ -42,14 +42,14 @@ export function Metronome() {
     <section className="metronome">
       <div className="tempo">
         <div className="bpm-row">
-          <button className="round" aria-label="Langsamer" {...minus}>
+          <button className="round" aria-label="Slower" {...minus}>
             −
           </button>
           <output className="bpm" aria-live="polite">
             {bpm}
             <small>BPM</small>
           </output>
-          <button className="round" aria-label="Schneller" {...plus}>
+          <button className="round" aria-label="Faster" {...plus}>
             +
           </button>
         </div>
@@ -78,7 +78,7 @@ export function Metronome() {
               key={i}
               className={`beat level-${level} ${m.position?.beat === i ? 'active' : ''}`}
               onClick={() => m.cycleAccent(i)}
-              aria-label={`Schlag ${i + 1}: ${['stumm', 'normal', 'betont'][level]}`}
+              aria-label={`Beat ${i + 1}: ${['muted', 'normal', 'accented'][level]}`}
             >
               {i + 1}
               {subdivision > 1 && (
@@ -91,24 +91,24 @@ export function Metronome() {
             </button>
           ))}
         </div>
-        <p className="hint">Tippe auf einen Schlag: betont → normal → stumm</p>
+        <p className="hint">Tap a beat: accented → normal → muted</p>
 
         <div className="controls">
           <label>
-            Schläge pro Takt
+            Beats per bar
             <span className="stepper">
-              <button onClick={() => m.setBeats(beats - 1)} aria-label="Weniger Schläge">
+              <button onClick={() => m.setBeats(beats - 1)} aria-label="Fewer beats">
                 −
               </button>
               <b>{beats}</b>
-              <button onClick={() => m.setBeats(beats + 1)} aria-label="Mehr Schläge">
+              <button onClick={() => m.setBeats(beats + 1)} aria-label="More beats">
                 +
               </button>
             </span>
           </label>
 
           <label>
-            Unterteilung
+            Subdivision
             <span className="segmented">
               {SUBDIVISIONS.map((s) => (
                 <button
@@ -124,7 +124,7 @@ export function Metronome() {
           </label>
 
           <label>
-            Lautstärke
+            Volume
             <input
               type="range"
               min={0}
@@ -136,7 +136,7 @@ export function Metronome() {
           </label>
 
           <label>
-            Lautstärke Unterteilung
+            Subdivision volume
             <input
               type="range"
               min={0}

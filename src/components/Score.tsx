@@ -1,0 +1,50 @@
+import { AlphaTabApi, LogLevel, model, NotationElement, Settings, StaveProfile } from '@coderline/alphatab'
+import { useEffect, useRef, useState } from 'react'
+import type { Exercise } from '../exercise/model'
+import { toAlphaTex } from '../exercise/toAlphaTex'
+import './Score.css'
+
+/** Renders an exercise as drum notation via alphaTab. No playback. */
+export default function Score({ exercise, scale = 1.1 }: { exercise: Exercise; scale?: number }) {
+  const host = useRef<HTMLDivElement>(null)
+  const api = useRef<AlphaTabApi | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    const settings = new Settings()
+    settings.core.fontDirectory = `${import.meta.env.BASE_URL}font/`
+    settings.core.useWorkers = false
+    settings.core.enableLazyLoading = false
+    settings.core.logLevel = LogLevel.Warning
+    settings.player.enablePlayer = false
+    settings.display.staveProfile = StaveProfile.Score
+    settings.display.scale = scale
+    // Feet voice in full black, not greyed out like a secondary voice.
+    settings.display.resources.secondaryGlyphColor = model.Color.fromJson('#000000')!
+    settings.notation.elements.set(NotationElement.ScoreTitle, false)
+    settings.notation.elements.set(NotationElement.EffectDynamics, false)
+    const a = new AlphaTabApi(host.current!, settings)
+    a.error.on((e) => setError(String((e as Error)?.message ?? e)))
+    a.renderFinished.on(() => setError(null))
+    api.current = a
+    return () => {
+      a.destroy()
+      api.current = null
+    }
+  }, [scale])
+
+  useEffect(() => {
+    try {
+      api.current?.tex(toAlphaTex(exercise))
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }, [exercise, scale])
+
+  return (
+    <div className="score">
+      {error && <p className="score-error">Could not render: {error}</p>}
+      <div ref={host} />
+    </div>
+  )
+}
