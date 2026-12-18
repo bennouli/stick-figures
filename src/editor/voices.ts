@@ -92,16 +92,16 @@ export function fitFeet(ex: Exercise): Exercise {
 export const toMode = (ex: Exercise, mode: VoiceMode): Exercise => (mode === 'separate' ? splitFeet(ex) : mergeFeetIntoHands(ex))
 
 /**
- * The music of a document, independent of voice mode and note order: two documents that print the
- * same in single-voice mode have the same key. Used to tell unsaved changes and no-op edits.
+ * A document's content as a string, independent of note order within a beat. Two documents in the
+ * same voice mode with the same key print the same. Used to tell unsaved changes and no-op edits.
  */
 export function musicKey(ex: Exercise): string {
-  const merged = mergeFeetIntoHands(normalize(ex))
-  const sorted = merged.measures.map((m) => ({
+  const n = normalize(ex)
+  const sorted = n.measures.map((m) => ({
     ...m,
     voices: m.voices.map((beats) =>
       beats.map((b) => ({ ...b, notes: [...b.notes].sort((x, y) => x.instrument.localeCompare(y.instrument)) })),
     ),
   }))
-  return JSON.stringify({ ...merged, measures: sorted })
+  return JSON.stringify({ ...n, measures: sorted })
 }

@@ -100,11 +100,17 @@ describe('fitFeet', () => {
 })
 
 describe('the music key', () => {
-  it('is the same for a document in either voice mode and any note order', () => {
+  it('is the same for any note order and for an empty feet voice', () => {
     const ex = exercise([rockBeat()])
     const reordered = exercise([rockBeat().map((b) => ({ ...b, notes: [...b.notes].reverse() }))])
-    expect(musicKey(splitFeet(ex))).toBe(musicKey(ex))
     expect(musicKey(reordered)).toBe(musicKey(ex))
+    expect(musicKey(exercise([rockBeat(), []]))).toBe(musicKey(ex))
+  })
+
+  it('differs when a feet value differs', () => {
+    const a = exercise([[hit(1, 'snare')], [hit(4, 'kick'), rest(4), rest(2)]])
+    const b = exercise([[hit(1, 'snare')], [hit(2, 'kick'), rest(2)]])
+    expect(musicKey(a)).not.toBe(musicKey(b))
   })
 
   it('differs when a note differs', () => {

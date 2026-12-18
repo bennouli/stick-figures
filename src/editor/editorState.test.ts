@@ -423,6 +423,18 @@ describe('separate hand and feet voices', () => {
     expect(feet(run(f, { type: 'next' }, enter('hihatPedal')))).toEqual(['4:kick', '4:hihatPedal', '4:kick', '4:-'])
   })
 
+  it('changing a feet value is an unsaved change', () => {
+    const s = run(open(groove(), { voices: 'separate' }), { type: 'switchVoice' }, { type: 'value', duration: 2 })
+    expect(feet(s)).toEqual(['2:kick', '4:kick', '4:-'])
+    expect(isDirty(s)).toBe(true)
+  })
+
+  it('switching modes there and back after a change keeps it a change; undoing it all is clean', () => {
+    const s = run(open(groove()), enter('crash', true), { type: 'voices', mode: 'separate' }, { type: 'voices', mode: 'single' })
+    expect(isDirty(s)).toBe(true)
+    expect(isDirty(run(s, { type: 'undo' }))).toBe(false)
+  })
+
   it('turning it off merges the feet back', () => {
     const s = run(open(groove(), { voices: 'separate' }), { type: 'voices', mode: 'single' })
     expect(s.ex.measures[0].voices).toHaveLength(1)

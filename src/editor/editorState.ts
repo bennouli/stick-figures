@@ -50,8 +50,8 @@ export interface EditorState extends EditorSettings, Snapshot {
   focus: Instrument | null
   past: Snapshot[]
   future: Snapshot[]
-  /** musicKey of the last saved (or opened) exercise. */
-  savedKey: string
+  /** The last saved (or opened) exercise, in the current voice mode. */
+  saved: Exercise
   /** "Saved ✓" until the next change. */
   justSaved: boolean
   /** Where the last entered note went, and where entry moved the cursor: the target of a chord. */
@@ -136,7 +136,7 @@ export function initEditor(initial: Exercise, settings: EditorSettings): EditorS
     focus: null,
     past: [],
     future: [],
-    savedKey: musicKey(ex),
+    saved: ex,
     justSaved: false,
     lastEntry: null,
   }
@@ -147,7 +147,7 @@ export function initEditor(initial: Exercise, settings: EditorSettings): EditorS
 export const cursorBeat = (s: EditorState): Beat | undefined => getBeat(s.ex, s.cursor)
 export const canUndo = (s: EditorState) => s.past.length > 0
 export const canRedo = (s: EditorState) => s.future.length > 0
-export const isDirty = (s: EditorState) => musicKey(s.ex) !== s.savedKey
+export const isDirty = (s: EditorState) => musicKey(s.ex) !== musicKey(s.saved)
 const hasHandDrum = (b?: Beat) => !!b?.notes.some((n) => !isFeet(n))
 export const hasHands = (s: EditorState) => hasHandDrum(cursorBeat(s))
 export const canSwitchVoice = (s: EditorState) => s.voices === 'separate' || voiceOf(s.ex.measures[s.cursor.measure], 1).length > 0
@@ -258,7 +258,7 @@ function setAutofill(s: EditorState, on: boolean): EditorState {
   return on ? commit(t, t.ex) : t
 }
 
-/** Reshapes the document and its history for the other mode. Not an undo step: the music is the same. */
+/** Reshapes the document, its history and the saved state for the other mode. Not an undo step: the music is the same. */
 function setVoices(s: EditorState, mode: VoiceMode): EditorState {
   const settings = { autofill: s.autofill, voices: mode }
   const reshape = (snap: Snapshot): Snapshot => {
@@ -266,7 +266,15 @@ function setVoices(s: EditorState, mode: VoiceMode): EditorState {
     return { ex, cursor: clampCursor(ex, snap.cursor) }
   }
   const now = reshape(s)
-  return { ...s, ...now, voices: mode, past: s.past.map(reshape), future: s.future.map(reshape), lastEntry: null }
+  return {
+    ...s,
+    ...now,
+    voices: mode,
+    past: s.past.map(reshape),
+    future: s.future.map(reshape),
+    saved: reshape({ ex: s.saved, cursor: s.cursor }).ex,
+    lastEntry: null,
+  }
 }
 
 // --- history -------------------------------------------------------------------------------
@@ -315,7 +323,7 @@ const HANDLERS: Handlers = {
   voices: (s, a) => setVoices(s, a.mode),
   undo: (s) => travel(s, 'past'),
   redo: (s) => travel(s, 'future'),
-  saved: (s) => ({ ...s, savedKey: musicKey(s.ex), justSaved: true }),
+  saved: (s) => ({ ...s, saved: s.ex, justSaved: true }),
 }
 
 export function editorReducer(s: EditorState, a: Action): EditorState {
