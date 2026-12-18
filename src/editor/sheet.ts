@@ -1,0 +1,374 @@
+/**
+ * Editor prototype B: edit the notation directly.
+ * Pure operations on the Exercise model, addressed by a cursor (bar, voice, beat index).
+ */
+import {
+  beatTicks,
+  type Beat,
+  type Duration,
+  type Exercise,
+  type Instrument,
+  KIT,
+  type Measure,
+  measureTicks,
+  type Note,
+  timeSignatures,
+  type Tuplet,
+  tupletIn,
+} from '../exercise/model'
+import { valuesFor } from '../exercise/toAlphaTex'
+
+export interface Cursor {
+  measure: number
+  voice: 0 | 1
+  /** May equal the voice's length: "append here". */
+  beat: number
+}
+
+export interface Palette {
+  duration: Duration
+  dots: 0 | 1
+  tuplet?: Tuplet
+}
+
+export function newSheetExercise(): Exercise {
+  return {
+    id: `own-${Date.now().toString(36)}`,
+    title: 'New exercise',
+    tempo: { start: 80 },
+    timeSignature: { beats: 4, unit: 4 },
+    measures: [{ voices: [fitVoice([], measureTicks({ beats: 4, unit: 4 }))] }],
+  }
+}
+
+/** Bar `mi` emptied to rests, so a new or cleared bar is valid even without autofill. */
+function restBar(ex: Exercise, mi: number): Exercise {
+  const ticks = measureTicks(timeSignatures(ex)[mi])
+  return updateMeasure(ex, mi, (m) => ({ ...m, voices: [fitVoice([], ticks)] }))
+}
+
+export const voiceOf = (m: Measure, v: 0 | 1): Beat[] => m.voices[v] ?? []
+
+function withVoice(ex: Exercise, mi: number, v: 0 | 1, fn: (beats: Beat[]) => Beat[]): Exercise {
+  return {
+    ...ex,
+    measures: ex.measures.map((m, i) => {
+      if (i !== mi) return m
+      const voices: [Beat[], Beat[]] = [voiceOf(m, 0), voiceOf(m, 1)]
+      voices[v] = fn(voices[v])
+      return { ...m, voices }
+    }),
+  }
+}
+
+export function getBeat(ex: Exercise, c: Cursor): Beat | undefined {
+  return voiceOf(ex.measures[c.measure], c.voice)[c.beat]
+}
+
+export function updateBeat(ex: Exercise, c: Cursor, fn: (b: Beat) => Beat): Exercise {
+  return withVoice(ex, c.measure, c.voice, (beats) => beats.map((b, i) => (i === c.beat ? fn(b) : b)))
+}
+
+/** Ticks used vs. available in the cursor's bar and voice. */
+export function fill(ex: Exercise, measure: number, voice: 0 | 1) {
+  const used = voiceOf(ex.measures[measure], voice).reduce((s, b) => s + beatTicks(b), 0)
+  const total = measureTicks(timeSignatures(ex)[measure])
+  return { used, total }
+}
+
+const restFrom = (p: Palette): Beat => ({
+  duration: p.duration,
+  notes: [],
+  ...(p.dots ? { dots: p.dots } : {}),
+  ...(p.tuplet ? { tuplet: p.tuplet } : {}),
+})
+
+/** Makes sure a beat exists at the cursor (creates a rest with the palette's value). */
+export function ensureBeat(ex: Exercise, c: Cursor, p: Palette): Exercise {
+  if (getBeat(ex, c)) return ex
+  return withVoice(ex, c.measure, c.voice, (beats) => [...beats, restFrom(p)])
+}
+
+export function toggleInstrument(ex: Exercise, c: Cursor, inst: Instrument, p: Palette): Exercise {
+  return updateBeat(ensureBeat(ex, c, p), c, (b) => {
+    const has = b.notes.some((n) => n.instrument === inst)
+    const notes: Note[] = has ? b.notes.filter((n) => n.instrument !== inst) : [...b.notes, { instrument: inst }]
+    const next: Beat = { ...b, notes }
+    // No hand-played drum left: sticking, grace notes and buzz no longer apply.
+    if (!notes.some((n) => KIT[n.instrument].voice === 0)) {
+      delete next.sticking
+      delete next.grace
+      delete next.graceInstrument
+      delete next.tremolo
+    }
+    return next
+  })
+}
+
+export function updateNote(ex: Exercise, c: Cursor, inst: Instrument, fn: (n: Note) => Note): Exercise {
+  return updateBeat(ex, c, (b) => ({ ...b, notes: b.notes.map((n) => (n.instrument === inst ? fn(n) : n)) }))
+}
+
+export function applyRhythm(ex: Exercise, c: Cursor, p: Palette): Exercise {
+  return updateBeat(ensureBeat(ex, c, p), c, (b) => {
+    const next: Beat = { ...b, duration: p.duration, dots: p.dots || undefined, tuplet: p.tuplet }
+    if (!next.dots) delete next.dots
+    if (!next.tuplet) delete next.tuplet
+    return next
+  })
+}
+
+export function deleteBeat(ex: Exercise, c: Cursor): Exercise {
+  return withVoice(ex, c.measure, c.voice, (beats) => beats.filter((_, i) => i !== c.beat))
+}
+
+export function insertRestBefore(ex: Exercise, c: Cursor, p: Palette): Exercise {
+  return withVoice(ex, c.measure, c.voice, (beats) => [...beats.slice(0, c.beat), restFrom(p), ...beats.slice(c.beat)])
+}
+
+/**
+ * Moves right like in notation software: to the next beat, or appends a new one
+ * while the bar has room, or continues in the next bar (created if needed).
+ */
+export function next(ex: Exercise, c: Cursor, p: Palette): { ex: Exercise; c: Cursor } {
+  const beats = voiceOf(ex.measures[c.measure], c.voice)
+  if (c.beat + 1 < beats.length) return { ex, c: { ...c, beat: c.beat + 1 } }
+  const { used, total } = fill(ex, c.measure, c.voice)
+  const at = { ...c, beat: beats.length }
+  if (used + beatTicks(restFrom(p)) <= total + 0.5 && c.beat < beats.length) {
+    return { ex: ensureBeat(ex, at, p), c: at }
+  }
+  let e = ex
+  if (c.measure + 1 >= e.measures.length) e = { ...e, measures: [...e.measures, { voices: [[], []] }] }
+  const nc: Cursor = { measure: c.measure + 1, voice: c.voice, beat: 0 }
+  return { ex: ensureBeat(e, nc, p), c: nc }
+}
+
+export function prev(ex: Exercise, c: Cursor): Cursor {
+  if (c.beat > 0) return { ...c, beat: c.beat - 1 }
+  if (c.measure === 0) return c
+  const m = c.measure - 1
+  return { measure: m, voice: c.voice, beat: Math.max(0, voiceOf(ex.measures[m], c.voice).length - 1) }
+}
+
+export function addBar(ex: Exercise, after: number, copy: boolean): Exercise {
+  const bar: Measure = copy ? structuredClone(ex.measures[after]) : { voices: [[]] }
+  delete bar.repeatStart
+  delete bar.repeatEnd
+  const next = { ...ex, measures: [...ex.measures.slice(0, after + 1), bar, ...ex.measures.slice(after + 1)] }
+  return copy ? next : restBar(next, after + 1)
+}
+
+export function deleteBar(ex: Exercise, index: number): Exercise {
+  if (ex.measures.length === 1) return restBar({ ...ex, measures: [{ voices: [[]] }] }, 0)
+  return { ...ex, measures: ex.measures.filter((_, i) => i !== index) }
+}
+
+export function updateMeasure(ex: Exercise, index: number, fn: (m: Measure) => Measure): Exercise {
+  return { ...ex, measures: ex.measures.map((m, i) => (i === index ? fn(m) : m)) }
+}
+
+/** Drops empty feet voices so exercises without kick stay single-voice. */
+export function normalize(ex: Exercise): Exercise {
+  const hasFeet = ex.measures.some((m) => voiceOf(m, 1).length > 0)
+  return {
+    ...ex,
+    measures: ex.measures.map((m) => ({
+      ...m,
+      voices: hasFeet ? [voiceOf(m, 0), voiceOf(m, 1)] : [voiceOf(m, 0)],
+    })),
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Autofill: keep bars full, like notation software does.
+// New notes overwrite following beats; gaps become rests; overflow is kept and flagged.
+
+/**
+ * Fills the remainder of a bar with rests. Never cuts anything: a bar that is
+ * too long stays too long (and is marked in the editor), so no input is lost.
+ */
+export function fitVoice(beats: Beat[], barTicks: number): Beat[] {
+  const t = beats.reduce((sum, b) => sum + beatTicks(b), 0)
+  if (t >= barTicks - 0.5) return beats
+  const gap = valuesFor(barTicks - t)
+  return gap ? [...beats, ...gap.map((v) => ({ ...v, notes: [] }))] : beats
+}
+
+export function fitAll(ex: Exercise): Exercise {
+  const sigs = timeSignatures(ex)
+  return {
+    ...ex,
+    measures: ex.measures.map((m, mi) => {
+      const bar = measureTicks(sigs[mi])
+      const feet = voiceOf(m, 1)
+      return {
+        ...m,
+        voices: feet.length ? [fitVoice(voiceOf(m, 0), bar), fitVoice(feet, bar)] : [fitVoice(voiceOf(m, 0), bar)],
+      }
+    }),
+  }
+}
+
+/**
+ * Sets the rhythm of the beat at the cursor, overwriting what follows.
+ * Choosing a tuplet starts a complete tuplet group (one beat + rests).
+ */
+export function overwriteRhythm(ex: Exercise, c: Cursor, p: Palette): Exercise {
+  return overwriteRhythmAt(ex, c, p).ex
+}
+
+const sumTicks = (bs: Beat[]) => bs.reduce((s, b) => s + beatTicks(b), 0)
+const restsOf = (vals: Pick<Beat, 'duration' | 'dots'>[], tuplet?: Tuplet): Beat[] =>
+  vals.map((v) => (tuplet ? { ...v, tuplet, notes: [] } : { ...v, notes: [] }))
+
+/** Rests filling `ticks` inside a tuplet (e.g. a triplet-16th rest), or null if impossible. */
+function tupletRests(ticks: number, t: Tuplet): Beat[] | null {
+  if (ticks < 0.5) return []
+  const vals = valuesFor((ticks * t.n) / tupletIn(t))
+  return vals ? restsOf(vals, t) : null
+}
+
+/**
+ * The tuplet group containing beat i: a run of beats with the same division that adds up to
+ * `in` plain notes of the first beat's value (three triplet eighths = one quarter).
+ */
+export function tupletGroup(beats: Beat[], i: number): { from: number; to: number; ticks: number } | null {
+  if (!beats[i]?.tuplet) return null
+  let k = 0
+  while (k < beats.length) {
+    const first = beats[k]
+    if (!first.tuplet) {
+      k++
+      continue
+    }
+    const goal = tupletIn(first.tuplet) * beatTicks({ duration: first.duration })
+    let sum = 0
+    let j = k
+    while (j < beats.length && beats[j].tuplet?.n === first.tuplet.n && sum < goal - 0.5) sum += beatTicks(beats[j++])
+    if (i >= k && i < j) return { from: k, to: j - 1, ticks: sum }
+    k = j
+  }
+  return null
+}
+
+/** Removes `surplus` ticks from the start of `beats`; whole tuplet groups are taken as one piece. */
+function consume(beats: Beat[], surplus: number): Beat[] | null {
+  let rest = beats
+  while (surplus > 0.5 && rest.length) {
+    const g = tupletGroup(rest, 0)
+    const n = g ? g.to + 1 : 1
+    const len = sumTicks(rest.slice(0, n))
+    rest = rest.slice(n)
+    if (len <= surplus + 0.5) surplus -= len
+    else {
+      const left = valuesFor(len - surplus)
+      if (!left) return null
+      rest = [...restsOf(left), ...rest]
+      surplus = 0
+    }
+  }
+  return rest
+}
+
+/**
+ * Like overwriteRhythm, and also returns where the edited beat ended up. Tuplet groups are kept
+ * whole: an edit inside a group stays inside it, and leaving or changing a tuplet rebuilds the whole
+ * group from its start. An edit that can't keep the bar consistent changes nothing.
+ */
+export function overwriteRhythmAt(ex: Exercise, c: Cursor, p: Palette): { ex: Exercise; beat: number } {
+  const beats = voiceOf(ex.measures[c.measure], c.voice)
+  const target = beats[c.beat]
+  const head = (t?: Tuplet): Beat => {
+    const b: Beat = { ...(target ?? { notes: [] }), duration: p.duration }
+    if (p.dots) b.dots = p.dots
+    else delete b.dots
+    if (t) b.tuplet = t
+    else delete b.tuplet
+    return b
+  }
+  const put = (bs: Beat[], beat: number) => ({ ex: withVoice(ex, c.measure, c.voice, () => bs), beat })
+  const g = target ? tupletGroup(beats, c.beat) : null
+
+  if (g && target.tuplet && p.tuplet?.n === target.tuplet.n) {
+    // Same division: the new value has to fit in the rest of this group.
+    const h = head(target.tuplet)
+    const before = beats.slice(g.from, c.beat)
+    if (sumTicks(before) + beatTicks(h) > g.ticks + 0.5) return { ex, beat: c.beat }
+    let after = beats.slice(c.beat + 1, g.to + 1)
+    let surplus = beatTicks(h) - beatTicks(target)
+    if (surplus < -0.5) {
+      const fill = tupletRests(-surplus, target.tuplet)
+      if (!fill) return { ex, beat: c.beat }
+      after = [...fill, ...after]
+    }
+    while (surplus > 0.5 && after.length) {
+      const b = after.shift()!
+      const len = beatTicks(b)
+      if (len <= surplus + 0.5) surplus -= len
+      else {
+        const left = tupletRests(len - surplus, target.tuplet)
+        if (!left) return { ex, beat: c.beat }
+        after = [...left, ...after]
+        surplus = 0
+      }
+    }
+    return put([...beats.slice(0, g.from), ...before, h, ...after, ...beats.slice(g.to + 1)], c.beat)
+  }
+
+  // A new group starts with one beat followed by rests of the same tuplet value.
+  const group: Beat[] = [head(p.tuplet)]
+  if (p.tuplet) for (let i = 1; i < p.tuplet.n; i++) group.push({ duration: p.duration, tuplet: p.tuplet, notes: [] })
+  const len = sumTicks(group)
+
+  if (g) {
+    // Leaving the tuplet or changing its division: rebuild the whole group span from its start.
+    const tail = beats.slice(g.to + 1)
+    if (len <= g.ticks + 0.5) {
+      const fill = valuesFor(g.ticks - len)
+      if (!fill) return { ex, beat: c.beat }
+      return put([...beats.slice(0, g.from), ...group, ...restsOf(fill), ...tail], g.from)
+    }
+    const after = consume(tail, len - g.ticks)
+    if (!after) return { ex, beat: c.beat }
+    return put([...beats.slice(0, g.from), ...group, ...after], g.from)
+  }
+
+  // Plain beat (or a new beat at the end): following beats are consumed as far as the new group is longer.
+  const after = consume(beats.slice(c.beat + 1), len - (target ? beatTicks(target) : 0))
+  if (!after) return { ex, beat: c.beat }
+  return put([...beats.slice(0, c.beat), ...group, ...after], c.beat)
+}
+
+/** Turns the beat at the cursor into a rest of the same length. */
+export function clearBeat(ex: Exercise, c: Cursor): Exercise {
+  return updateBeat(ex, c, (b) => ({ duration: b.duration, dots: b.dots, tuplet: b.tuplet, notes: [] }))
+}
+
+/**
+ * Delete with autofill on:
+ * - a note in a bar that isn't too long becomes a rest (keeps the rhythm),
+ * - a rest, or anything in a bar that is too long, is removed; the gap is refilled afterwards.
+ * Rests inside a tuplet go together with their neighbouring tuplet rests, so no broken groups remain.
+ */
+export function deleteWithAutofill(ex: Exercise, c: Cursor): { ex: Exercise; beat: number } {
+  const beats = voiceOf(ex.measures[c.measure], c.voice)
+  const b = beats[c.beat]
+  if (!b) return { ex, beat: c.beat }
+  const { used, total } = fill(ex, c.measure, c.voice)
+  if (b.notes.length && used <= total + 0.5) return { ex: clearBeat(ex, c), beat: c.beat }
+
+  let from = c.beat
+  let to = c.beat
+  if (!b.notes.length && b.tuplet) {
+    const same = (x?: Beat) => !!x && !x.notes.length && x.tuplet?.n === b.tuplet!.n
+    while (same(beats[from - 1])) from--
+    while (same(beats[to + 1])) to++
+  }
+  const next = withVoice(ex, c.measure, c.voice, (bs) => [...bs.slice(0, from), ...bs.slice(to + 1)])
+  return { ex: next, beat: Math.max(0, Math.min(from, beats.length - (to - from + 1) - 1)) }
+}
+
+export function clearBar(ex: Exercise, index: number): Exercise {
+  return restBar(ex, index)
+}

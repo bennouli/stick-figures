@@ -1,0 +1,107 @@
+/*
+ * Theme tokens. Tailwind's default theme is the primitive layer (palette,
+ * spacing, type, radius, shadow, z-index); this file adds semantic color
+ * tokens on top and the few values Tailwind has no default for.
+ * Palette colors appear only here. Components use the semantic names.
+ * See the "Tailwind and theme tokens" spec.
+ */
+
+/* Not inline: utilities emit var(--color-…), so overriding a token on an
+   element, e.g. for a theme, recolors everything below it.
+   Static: Tailwind emits only theme variables that utilities use; these must
+   also exist for JS (themeColor) and for theme overrides. The palette steps
+   they reference are emitted either way. */
+@theme static {
+  /* App chrome (dark). */
+  --color-bg: var(--color-zinc-950);
+  --color-surface: var(--color-zinc-900);
+  --color-surface-raised: var(--color-zinc-800);
+  --color-border: var(--color-zinc-800);
+  --color-fg: var(--color-zinc-100);
+  --color-fg-muted: var(--color-zinc-400);
+
+  --color-accent: var(--color-amber-400);
+  --color-accent-fg: var(--color-zinc-950);
+  --color-accent-soft: color-mix(in oklab, var(--color-accent) 10%, transparent);
+  --color-accent-selected: color-mix(in oklab, var(--color-accent) 28%, transparent);
+  --color-accent-ring: color-mix(in oklab, var(--color-accent) 60%, transparent);
+
+  --color-danger: var(--color-red-400);
+  --color-danger-fg: var(--color-zinc-950);
+  --color-danger-soft: color-mix(in oklab, var(--color-danger) 12%, transparent);
+  --color-danger-ring: color-mix(in oklab, var(--color-danger) 70%, transparent);
+
+  --color-ok: var(--color-emerald-400);
+  --color-scrim: color-mix(in oklab, var(--color-black) 50%, transparent);
+
+  /* The sheet is paper and stays light in every theme. */
+  --color-paper: var(--color-stone-50);
+  --color-paper-fg: var(--color-zinc-950);
+  --color-paper-fg-muted: var(--color-zinc-500);
+  --color-paper-warn: var(--color-amber-700);
+  --color-paper-danger: var(--color-red-700);
+
+  --color-voice-feet: var(--color-blue-400);
+
+  /* The platform UI font, as before the migration. Tailwind's default stack
+     lists emoji fonts, which turn symbols like ⚙ ◀ ▶ into color emoji. */
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  /* Bravura, for note-value, dot and tuplet glyphs on buttons. */
+  --font-notation: 'Bravura', serif;
+
+  /* Labels under note buttons; Tailwind's smallest step is 0.75rem. */
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: calc(1 / 0.6875);
+}
+
+/* Pages stack into one column on portrait screens and on narrow windows in
+   landscape (phones turned sideways); below Tailwind's md breakpoint. */
+@custom-variant stacked {
+  @media (orientation: portrait), (width < 48rem) {
+    @slot;
+  }
+}
+
+/* Page padding combines a size with the safe-area insets. The app shell has
+   no padding; each page applies the utility it needs. */
+:root {
+  --page-pad-size: calc(var(--spacing) * 6);
+  --page-pad-left: max(var(--page-pad-size), env(safe-area-inset-left));
+  --page-pad-right: max(var(--page-pad-size), env(safe-area-inset-right));
+  --page-pad-bottom: max(var(--page-pad-size), env(safe-area-inset-bottom));
+  /* The header sits under the status bar, with a smaller gap. */
+  --page-pad-top: max(calc(var(--spacing) * 4), env(safe-area-inset-top));
+}
+
+@utility page-pad {
+  padding-left: var(--page-pad-left);
+  padding-right: var(--page-pad-right);
+  padding-bottom: var(--page-pad-bottom);
+}
+
+@utility page-px {
+  padding-left: var(--page-pad-left);
+  padding-right: var(--page-pad-right);
+}
+
+@utility page-pt {
+  padding-top: var(--page-pad-top);
+}
+
+@utility page-pb {
+  padding-bottom: var(--page-pad-bottom);
+}
+
+/* Temporary aliases so CSS that is not migrated yet keeps working.
+   Removed once the sheet editor rebuild deletes SheetEditor.css. */
+:root {
+  --bg: var(--color-bg);
+  --surface: var(--color-surface);
+  --surface-2: var(--color-surface-raised);
+  --fg: var(--color-fg);
+  --muted: var(--color-fg-muted);
+  --accent: var(--color-accent);
+  --danger: var(--color-danger);
+  --page-pad: 0 var(--page-pad-right) var(--page-pad-bottom) var(--page-pad-left);
+}

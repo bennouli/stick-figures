@@ -1,3 +1,5 @@
+/// <reference types="vitest/config" />
+import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
@@ -6,6 +8,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 export default defineConfig({
   plugins: [
     react(),
+    tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'favicon.ico', 'apple-touch-icon-180x180.png'],
@@ -14,8 +17,9 @@ export default defineConfig({
         short_name: 'Stick Figures',
         description: 'Metronom, Übungen und Aufnahmen zum Schlagzeugüben',
         lang: 'de',
-        theme_color: '#111317',
-        background_color: '#111317',
+        // The bg token (zinc-950); the manifest needs a literal color.
+        theme_color: '#09090b',
+        background_color: '#09090b',
         display: 'standalone',
         orientation: 'any',
         icons: [
@@ -26,8 +30,16 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,ico}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
+        // alphaTab's worker is unused (useWorkers: false)
+        globIgnores: ['**/alphaTab.worker-*'],
+        maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
       },
     }),
   ],
+  test: {
+    environment: 'jsdom',
+    // Lets Testing Library unmount rendered trees after each test on its own.
+    globals: true,
+  },
 })
