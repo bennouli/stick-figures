@@ -157,10 +157,12 @@ describe('toolbar', () => {
     expect(beats()[0]).toBe('8:-')
   })
 
-  it('the dot shows the dotted selected value and toggles', async () => {
+  it('the dot always shows a dotted quarter and toggles the dot of the selected value', async () => {
     setup()
+    const dottedQuarter = `${button('Quarter').textContent}\uE1E7`
+    expect(button('Dotted').textContent).toBe(dottedQuarter)
     await tap('Half')
-    expect(button('Dotted').title).toBe('Dotted half')
+    expect(button('Dotted').textContent).toBe(dottedQuarter)
     await tap('Dotted')
     expect(pressed('Dotted')).toBe(true)
     expect(beats()[0]).toBe('2.:-')

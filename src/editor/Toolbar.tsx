@@ -17,8 +17,8 @@ const VALUES: { duration: Duration; glyph: string; name: string }[] = [
   { duration: 16, glyph: '\uE1D9', name: 'Sixteenth' },
   { duration: 32, glyph: '\uE1DB', name: 'Thirty-second' },
 ]
-/** SMuFL augmentation dot, drawn after a metronome-mark note glyph. */
-const DOT = '\uE1E7'
+/** A quarter note with the SMuFL augmentation dot: the dot button's icon, whatever value is selected. */
+const DOTTED_QUARTER = '\uE1D5\uE1E7'
 const ARTICULATIONS: { action: Action; name: string; glyph: string; on: (n: Note) => boolean }[] = [
   { action: { type: 'accent', mark: 'accent' }, name: 'Accent', glyph: '\uE4A0', on: (n) => n.accent === 'accent' },
   { action: { type: 'accent', mark: 'marcato' }, name: 'Marcato', glyph: '\uE4AC', on: (n) => n.accent === 'marcato' },
@@ -101,7 +101,6 @@ function Articulation({ state, dispatch }: Props) {
 /** Note values, dot, tuplet and articulation, always above the sheet. */
 export function Toolbar({ state, dispatch }: Props) {
   const selected = selectedValue(state)
-  const value = VALUES.find((v) => v.duration === selected.duration) ?? VALUES[2]
   return (
     <div role="toolbar" aria-label="Note value and articulation" className="flex flex-none flex-wrap items-center gap-x-2.5 gap-y-2">
       <div className="flex flex-wrap items-center gap-1.5">
@@ -120,12 +119,11 @@ export function Toolbar({ state, dispatch }: Props) {
         <Toggle
           pressed={selected.dots === 1}
           aria-label="Dotted"
-          title={`Dotted ${value.name.toLowerCase()}`}
+          title="Dotted"
           className={noteGlyph}
           onClick={() => dispatch({ type: 'dot' })}
         >
-          {value.glyph}
-          {DOT}
+          {DOTTED_QUARTER}
         </Toggle>
         <TupletButton state={state} dispatch={dispatch} />
       </div>
