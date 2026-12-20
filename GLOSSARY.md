@@ -10,7 +10,7 @@ Terms used in the code and the specs. Code names in `backticks`.
 - **Beat** (`Beat`): one rhythmic position in a voice: a value plus its notes. No notes means a **rest**.
 - **Note** (`Note`): one drum struck on a beat, with optional accent/marcato or ghost. Several notes on one beat form a **chord**.
 - **Value** (`Duration`, dots, tuplet): how long a beat lasts. Measured in **ticks**, 3360 per quarter (`TPQ`).
-- **Tuplet group**: a run of tuplet beats with the same division that adds up to `in` plain notes (three triplet eighths = one quarter). Edits keep groups whole.
+- **Tuplet group**: a run of tuplet beats with the same division that fills one plain value (three triplet eighths, or a triplet quarter and eighth = one quarter). Edits keep groups whole.
 - **Hand drum / feet drum**: `KIT[drum].voice` 0 or 1. Sticking, flam/drag/ruff and buzz apply only to beats with a hand drum.
 - **Valid bar**: every used voice adds up to exactly the time signature. Invalid bars are allowed and **marked**: too long (red) or short (yellow).
 

@@ -5,7 +5,7 @@
  * - separate: every bar has a hands voice (stems up) and a feet voice (stems down, rests shown).
  */
 import { type Beat, beatTicks, type Exercise, KIT, type Measure, measureTicks, type Note, timeSignatures } from '../exercise/model'
-import { mergeFeetIntoHands, valuesFor } from '../exercise/toAlphaTex'
+import { mergeFeetIntoHands, mergeMeasure, valuesFor } from '../exercise/toAlphaTex'
 import { fitVoice, normalize, voiceOf } from './sheet'
 
 export type VoiceMode = 'single' | 'separate'
@@ -58,17 +58,33 @@ const mirror = (hands: Beat[]): Beat[] =>
     notes: notes.filter(isFeet),
   }))
 
+const withoutFeet = (b: Beat): Beat => ({ ...b, notes: b.notes.filter((n) => !isFeet(n)) })
+
+/** Moves the feet notes of `hands` into an existing feet voice. One its rhythm has no place for stays in the hands. */
+function moveIntoFeet(hands: Beat[], feet: Beat[], barTicks: number): [Beat[], Beat[]] {
+  const left = [...hands]
+  let into = feet
+  hands.forEach((b, i) => {
+    if (!b.notes.some(isFeet)) return
+    const only = mirror(hands).map((x, k) => (k === i ? x : { ...x, notes: [] }))
+    const merged = mergeMeasure(into, only, barTicks)
+    if (!merged) return
+    into = merged
+    left[i] = withoutFeet(b)
+  })
+  return [left, into]
+}
+
 function splitMeasure(m: Measure, barTicks: number): Measure {
   const hands = voiceOf(m, 0)
   const feet = voiceOf(m, 1)
-  if (feet.some((b) => b.notes.length)) return { ...m, voices: [hands, feet] }
-  return {
-    ...m,
-    voices: [
-      hands.map((b) => ({ ...b, notes: b.notes.filter((n) => !isFeet(n)) })),
-      feetFromOnsets(hands, barTicks) ?? mirror(hands),
-    ],
-  }
+  const feetInHands = hands.some((b) => b.notes.some(isFeet))
+  // A feet voice of rests only is kept as written, unless feet notes from the hands take its place.
+  const keepsFeet = feet.some((b) => b.notes.length) || (feet.length > 0 && !feetInHands)
+  const voices: [Beat[], Beat[]] = keepsFeet
+    ? moveIntoFeet(hands, feet, barTicks)
+    : [hands.map(withoutFeet), feetFromOnsets(hands, barTicks) ?? mirror(hands)]
+  return { ...m, voices }
 }
 
 /** Moves kick and hi-hat pedal out of the hands into a feet voice in every bar. */
@@ -92,7 +108,7 @@ export function fitFeet(ex: Exercise): Exercise {
 export const toMode = (ex: Exercise, mode: VoiceMode): Exercise => (mode === 'separate' ? splitFeet(ex) : mergeFeetIntoHands(ex))
 
 /**
- * A document's content as a string, independent of note order within a beat. Two documents in the
+ * A document's content as a string, independent of note order within a beat and of property order. Two documents in the
  * same voice mode with the same key print the same. Used to tell unsaved changes and no-op edits.
  */
 export function musicKey(ex: Exercise): string {
@@ -103,5 +119,9 @@ export function musicKey(ex: Exercise): string {
       beats.map((b) => ({ ...b, notes: [...b.notes].sort((x, y) => x.instrument.localeCompare(y.instrument)) })),
     ),
   }))
-  return JSON.stringify({ ...n, measures: sorted })
+  return JSON.stringify({ ...n, measures: sorted }, sortKeys)
 }
+
+/** JSON.stringify replacer that writes the properties of every object in alphabetical order. */
+const sortKeys = (_: string, v: unknown) =>
+  v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v

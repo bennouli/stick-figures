@@ -17,6 +17,7 @@ import {
   type Palette,
   prev,
   toggleInstrument,
+  tupletGroup,
   updateNote,
   voiceOf,
 } from './sheet'
@@ -233,6 +234,19 @@ describe('deleting a beat with autofill', () => {
     expect(r.beat).toBe(0)
   })
 
+  it('keeps a tuplet rest while its group has notes', () => {
+    const ex = exercise([triplet(8, 'snare'), rest(8, { n: 3 }), triplet(8, 'snare'), rest(4), rest(2)])
+    expect(deleteWithAutofill(ex, at(1)).ex).toBe(ex)
+  })
+
+  it('removes only the group of rests it is in, not the one after it', () => {
+    const t3 = { n: 3 }
+    const ex = exercise([rest(8, t3), rest(8, t3), rest(8, t3), rest(8, t3), rest(8, t3), triplet(8, 'snare'), rest(2)])
+    const r = deleteWithAutofill(ex, at(2))
+    expect(shape(bar(r.ex))).toEqual(['8t3:-', '8t3:-', '8t3:snare', '2:-'])
+    expect(r.beat).toBe(0)
+  })
+
   it('does nothing at an append position', () => {
     const ex = exercise(quarters())
     expect(deleteWithAutofill(ex, at(4)).ex).toBe(ex)
@@ -264,6 +278,11 @@ describe('next', () => {
     const r = next(exercise(quarters(), quarters()), at(3), value(4))
     expect(r.c).toEqual(at(0, 1))
     expect(r.ex.measures).toHaveLength(2)
+  })
+
+  it('continues in the hands when the next bar has no feet voice', () => {
+    const ex: Exercise = { ...exercise([]), measures: [{ voices: [quarters(), quarters()] }, { voices: [quarters()] }] }
+    expect(next(ex, { measure: 0, voice: 1, beat: 3 }, value(4))).toEqual({ ex, c: at(0, 1) })
   })
 
   it('moves on when the selected value no longer fits in the bar', () => {
@@ -324,10 +343,51 @@ describe('tuplet edges', () => {
     expect(validate(r.ex)).toEqual([])
   })
 
-  it('deleting a tuplet note in a too-long bar removes only that note', () => {
+  it('deleting a tuplet note in a too-long bar keeps its group whole; the next delete removes the group', () => {
     const ex = exercise([triplet(8, 'snare'), rest(8, t3), rest(8, t3), ...quarters()])
     const r = deleteWithAutofill(ex, at(0))
-    expect(shape(bar(r.ex))).toEqual(['8t3:-', '8t3:-', '4:snare', '4:snare', '4:snare', '4:snare'])
+    expect(shape(bar(r.ex))).toEqual(['8t3:-', '8t3:-', '8t3:-', '4:snare', '4:snare', '4:snare', '4:snare'])
+    expect(shape(bar(deleteWithAutofill(r.ex, at(0)).ex))).toEqual(['4:snare', '4:snare', '4:snare', '4:snare'])
+  })
+
+  it('tells shuffle beats apart: each long-short pair is a group', () => {
+    const ex = exercise([triplet(4, 'hihat', 'kick'), triplet(8, 'hihat'), triplet(4, 'hihat', 'snare'), triplet(8, 'hihat'), rest(2)])
+    const r = overwriteRhythmAt(ex, at(2), value(4))
+    expect(r.beat).toBe(2)
+    expect(shape(bar(r.ex))).toEqual(['4t3:hihat+kick', '8t3:hihat', '4:hihat+snare', '2:-'])
+  })
+
+  it('a quintuplet with a longer first value ends with its beat', () => {
+    const q = (duration: Duration): Beat => ({ ...hit(duration, 'snare'), tuplet: { n: 5 } })
+    const beats = [q(8), q(16), q(16), q(16), q(16), q(16), q(16), q(16), q(16)]
+    expect(tupletGroup(beats, 0)).toMatchObject({ from: 0, to: 3 })
+    expect(tupletGroup(beats, 4)).toMatchObject({ from: 4, to: 8 })
+  })
+
+  it('splits an eighth triplet into sixteenths without ending its group early', () => {
+    const beats = [triplet(8, 'snare'), triplet(16, 'snare'), triplet(16, 'snare'), triplet(8, 'snare')]
+    expect(tupletGroup(beats, 3)).toMatchObject({ from: 0, to: 3 })
+  })
+
+  it.each([8, 4] as const)('a member of a %s-note triplet made shorter can be made longer again', (d) => {
+    const ex = exercise([triplet(d, 'snare'), triplet(d, 'tomHigh'), triplet(d, 'kick'), rest(2)])
+    const half = (d * 2) as Duration
+    const r = overwriteRhythmAt(ex, at(1), value(half, { tuplet: t3 }))
+    expect(shape(bar(r.ex))).toEqual([`${d}t3:snare`, `${half}t3:tomHigh`, `${half}t3:-`, `${d}t3:kick`, '2:-'])
+    expect(bar(overwriteRhythmAt(r.ex, at(1), value(d, { tuplet: t3 })).ex)).toEqual(bar(ex))
+  })
+
+  it('starting a tuplet drops the dot', () => {
+    const r = overwriteRhythmAt(exercise([{ ...hit(4, 'snare'), dots: 1 }, rest(8), rest(2)]), at(0), value(4, { dots: 1, tuplet: t3 }))
+    expect(shape(bar(r.ex))).toEqual(['4t3:snare', '4t3:-', '4t3:-', '2:-'])
+  })
+
+  it('fitting completes a group the bar ends in', () => {
+    expect(shape(bar(fitAll(exercise([rest(1, t3)]))))).toEqual(['1t3:-', '2t3:-'])
+    const long = fitAll(exercise([rest(8, t3), { ...rest(8, t3), dots: 1 }, rest(8, t3), rest(16, t3)]))
+    expect(validate(long)).toEqual([])
+    expect(shape(bar(fitAll(exercise([rest(8, t3)]))))).toEqual(['8t3:-', '8t3:-', '8t3:-', '2.:-'])
+    expect(shape(bar(fitAll(exercise([rest(4), rest(8, t3), rest(4, t3)]))))).toEqual(['4:-', '8t3:-', '4t3:-', '2:-'])
   })
 })
 
@@ -399,6 +459,11 @@ describe('prev', () => {
 
   it('moves to the last beat of the previous bar', () => {
     expect(prev(ex(), at(0, 1))).toEqual(at(1, 0))
+  })
+
+  it('goes to the last hands beat when the previous bar has no feet voice', () => {
+    const e: Exercise = { ...ex(), measures: [ex().measures[0], { voices: [quarters(), quarters()] }] }
+    expect(prev(e, { measure: 1, voice: 1, beat: 0 })).toEqual(at(1, 0))
   })
 
   it('stays at the very first beat', () => {

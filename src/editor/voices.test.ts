@@ -99,7 +99,38 @@ describe('fitFeet', () => {
   })
 })
 
+describe('splitting a bar that already has a feet voice', () => {
+  const straightKicks = () => [hit(8, 'kick'), hit(8, 'kick'), rest(4), rest(2)]
+  const tripletHands = (...first: Instrument[]) => [triplet(8, 'snare', ...first), triplet(8, 'snare'), triplet(8, 'snare'), hit(4, 'snare', 'kick'), rest(2)]
+
+  it('moves a kick in the hands to the feet voice', () => {
+    const [m] = splitFeet(exercise([tripletHands('hihatPedal'), straightKicks()])).measures
+    expect(shape(m.voices[0]).join()).not.toMatch(/kick|Pedal/)
+    expect(shape(m.voices[1]!)).toEqual(['8:kick+hihatPedal', '8:kick', '4:kick', '2:-'])
+  })
+
+  it('leaves only a kick the feet rhythm cannot take in the hands, so none is lost', () => {
+    const hands = [triplet(8, 'snare'), triplet(8, 'kick'), triplet(8, 'snare'), hit(4, 'snare', 'kick'), rest(2)]
+    const [m] = splitFeet(exercise([hands, straightKicks()])).measures
+    expect(shape(m.voices[0])).toEqual(['8t3:snare', '8t3:kick', '8t3:snare', '4:snare', '2:-'])
+    expect(shape(m.voices[1]!)).toEqual(['8:kick', '8:kick', '4:kick', '2:-'])
+  })
+
+  it('keeps a feet voice of rests, and splitting again changes nothing', () => {
+    const ex = exercise([[hit(1, 'snare')], [rest(4), { ...rest(2), dots: 1 }]])
+    expect(shape(splitFeet(ex).measures[0].voices[1]!)).toEqual(['4:-', '2.:-'])
+    const split = splitFeet(exercise([rockBeat()]))
+    expect(splitFeet(split)).toEqual(split)
+  })
+})
+
 describe('the music key', () => {
+  it('is the same for any order of properties and for properties set to undefined', () => {
+    const ex = exercise([[{ duration: 4, notes: [{ instrument: 'snare', accent: 'accent' }], dots: 1 }]])
+    const other = exercise([[{ dots: 1, tuplet: undefined, notes: [{ accent: 'accent', instrument: 'snare' }], duration: 4 }]])
+    expect(musicKey(other)).toBe(musicKey(ex))
+  })
+
   it('is the same for any note order and for an empty feet voice', () => {
     const ex = exercise([rockBeat()])
     const reordered = exercise([rockBeat().map((b) => ({ ...b, notes: [...b.notes].reverse() }))])

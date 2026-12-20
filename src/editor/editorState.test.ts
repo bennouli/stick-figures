@@ -532,3 +532,53 @@ describe('separate hand and feet voices', () => {
     expect(s.cursor.voice).toBe(1)
   })
 })
+
+describe('bugs found in review', () => {
+  const t3 = { n: 3 }
+  const triplet = (duration: Duration, ...drums: Instrument[]): Beat => ({ ...hit(duration, ...drums), tuplet: t3 })
+  const last = (beat: number, measure = 0, voice: 0 | 1 = 0): Action => ({ type: 'select', cursor: { measure, voice, beat } })
+
+  it('entering the last triplet of the last bar starts a whole group in the new bar', () => {
+    const s = run(open(exercise([rest(2), rest(4), triplet(8, 'snare'), triplet(8, 'snare'), rest(8)].map((b, i) => (i === 4 ? { ...b, tuplet: t3 } : b)))), last(4), enter('snare'))
+    expect(s.cursor).toEqual({ measure: 1, voice: 0, beat: 0 })
+    expect(hands(s, 1)).toEqual(['8t3:-', '8t3:-', '8t3:-', '2.:-'])
+    expect(validate(s.ex)).toEqual([])
+  })
+
+  it('a tuplet started on a dotted beat drops the dot, also for the next notes', () => {
+    const s = run(open(), { type: 'dot' }, { type: 'tuplet' })
+    expect(hands(s)).toEqual(['4t3:-', '4t3:-', '4t3:-', '4:-', '4:-'])
+    expect(s.palette).toMatchObject({ dots: 0, tuplet: t3 })
+  })
+
+  it('a dot inside a tuplet stays when its own division is picked again', () => {
+    const s = run(open(exercise([triplet(8, 'snare'), triplet(8, 'snare'), triplet(8, 'snare'), rest(4), rest(2)])), { type: 'dot' })
+    expect(hands(run(s, { type: 'tupletDivision', n: 3 }))).toEqual(hands(s))
+  })
+
+  it('switching a mark on and off again leaves nothing to save', () => {
+    const ex: Exercise = { ...exercise([hit(4, 'snare')]), measures: [{ repeatStart: true, voices: [[hit(1, 'snare')]] }] }
+    expect(isDirty(run(open(ex), { type: 'repeatStart' }, { type: 'repeatStart' }))).toBe(false)
+  })
+
+  it('an edit that changes nothing keeps redo', () => {
+    const s = run(open(exercise([{ notes: [{ instrument: 'snare' }], duration: 8 }]), { autofill: false }), { type: 'ghost' }, { type: 'undo' })
+    const same = run(s, { type: 'value', duration: 8 })
+    expect(canRedo(same)).toBe(true)
+    expect(canUndo(same)).toBe(false)
+  })
+
+  it('a kick at the end of the feet voice continues in the feet of a new bar when voices are separate', () => {
+    const s = run(open(exercise([hit(1, 'snare')]), { voices: 'separate' }), last(0, 0, 1), enter('kick'))
+    expect(s.cursor).toEqual({ measure: 1, voice: 1, beat: 0 })
+    expect(voiceOf(s.ex.measures[1], 0)).toHaveLength(1)
+  })
+
+  it('a single-voice exercise gets no feet voice in a new bar', () => {
+    const ex = { ...exercise([]), measures: [{ voices: [[triplet(4), triplet(4), triplet(4), rest(2)], [hit(2, 'kick'), hit(4, 'kick'), hit(4, 'kick')]] }] } as Exercise
+    const hard = { ...ex, measures: [{ voices: [[triplet(2, 'snare'), triplet(2, 'snare'), triplet(2, 'snare')], ex.measures[0].voices[1]!] }] } as Exercise
+    const s = run(open(hard), last(2, 0, 1), { type: 'next' })
+    expect(s.cursor).toEqual({ measure: 1, voice: 0, beat: 0 })
+    expect(feet(s, 1)).toEqual([])
+  })
+})

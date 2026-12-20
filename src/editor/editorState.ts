@@ -110,7 +110,7 @@ function clampCursor(ex: Exercise, c: Cursor): Cursor {
   return { measure, voice, beat: clamp(c.beat, 0, voiceOf(m, voice).length) }
 }
 
-const same = (a: Exercise, b: Exercise) => a === b || JSON.stringify(a) === JSON.stringify(b)
+const same = (a: Exercise, b: Exercise) => a === b || musicKey(a) === musicKey(b)
 
 /** The one way the exercise changes. An edit that changes nothing moves the cursor but records no step. */
 function commit(s: EditorState, ex: Exercise, cursor: Cursor = s.cursor): EditorState {
@@ -200,7 +200,7 @@ function enter(s: EditorState, drum: Instrument, chord: boolean): EditorState {
   const value = selectedValue(s)
   const edited = toggleAt(s, target, drum, value)
   if (chord || had) return { ...commit(s, edited.ex, chord ? s.cursor : edited.c), focus: drum }
-  const r = next(edited.ex, edited.c, value)
+  const r = next(edited.ex, edited.c, value, s.voices === 'separate')
   return { ...commit(s, r.ex, r.c), focus: drum, palette: value, lastEntry: { beat: edited.c, movedTo: r.c } }
 }
 
@@ -213,6 +213,10 @@ function setRhythm(s: EditorState, patch: Partial<Palette>): EditorState {
   const r = overwriteRhythmAt(s.ex, s.cursor, palette)
   return { ...commit(s, r.ex, { ...s.cursor, beat: r.beat }), palette }
 }
+
+/** Makes the cursor beat a tuplet of `n`. A new division starts a group without a dot; the beat's own one keeps it. */
+const setTuplet = (s: EditorState, n: TupletDivision) =>
+  setRhythm(s, { tuplet: { n }, ...(selectedValue(s).tuplet?.n === n ? {} : { dots: 0 }) })
 
 // --- articulation and beat tools ---------------------------------------------------
 
@@ -242,7 +246,7 @@ function beatTool<K extends 'sticking' | 'grace' | 'tremolo'>(s: EditorState, ke
 
 // Moving ends note entry: the cursor beat's value shows again, and a chord no longer joins the last note.
 function goNext(s: EditorState): EditorState {
-  const r = next(s.ex, s.cursor, selectedValue(s))
+  const r = next(s.ex, s.cursor, selectedValue(s), s.voices === 'separate')
   return { ...commit(s, r.ex, r.c), focus: null, lastEntry: null }
 }
 
@@ -316,8 +320,8 @@ const HANDLERS: Handlers = {
   enter: (s, a) => enter(s, a.drum, a.chord),
   value: (s, a) => setRhythm(s, { duration: a.duration }),
   dot: (s) => setRhythm(s, { dots: selectedValue(s).dots ? 0 : 1 }),
-  tuplet: (s) => setRhythm(s, { tuplet: selectedValue(s).tuplet ? undefined : { n: s.tupletN } }),
-  tupletDivision: (s, a) => setRhythm({ ...s, tupletN: a.n }, { tuplet: { n: a.n } }),
+  tuplet: (s) => (selectedValue(s).tuplet ? setRhythm(s, { tuplet: undefined }) : setTuplet(s, s.tupletN)),
+  tupletDivision: (s, a) => setTuplet({ ...s, tupletN: a.n }, a.n),
   accent: (s, a) => articulate(s, accent(a.mark)),
   ghost: (s) => articulate(s, ghost),
   sticking: (s, a) => beatTool(s, 'sticking', a.sticking),
