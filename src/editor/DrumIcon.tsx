@@ -42,7 +42,7 @@ export function DrumIcon({ instrument }: { instrument: Instrument }) {
   for (let l = -2; l >= line; l -= 2) ledgers.push(l)
   for (let l = 10; l <= line; l += 2) ledgers.push(l)
   return (
-    <svg className="block overflow-visible" viewBox={`0 0 ${W} ${H}`} width={W} height={H} aria-hidden>
+    <svg className="pointer-events-none block overflow-visible" viewBox={`0 0 ${W} ${H}`} width={W} height={H} aria-hidden>
       {[0, 2, 4, 6, 8].map((l) => (
         <line key={l} x1={2} x2={W - 2} y1={TOP + (l * S) / 2} y2={TOP + (l * S) / 2} strokeWidth={0.8} className="stroke-current opacity-45" />
       ))}

@@ -26,8 +26,11 @@ const ARTICULATIONS: { action: Action; name: string; glyph: string; on: (n: Note
   { action: { type: 'ghost' }, name: 'Ghost note', glyph: '\uE0F5\uE0A4\uE0F6', on: (n) => !!n.ghost },
 ]
 
-/** A square button showing a notation glyph. Size and baseline differ by glyph kind, so each picks one. */
-const glyphBase = 'inline-flex size-14 items-center justify-center font-notation leading-none'
+/**
+ * A square button showing a notation glyph. Size and baseline differ by glyph kind, so each picks one.
+ * Clipped, because a music font's line box is far taller than the glyph and would take the neighbours' taps.
+ */
+const glyphBase = 'inline-flex size-14 overflow-hidden items-center justify-center font-notation leading-none'
 /** Notes sit high in their em box: push them down. */
 const noteGlyph = clsx(glyphBase, 'pt-3.5 text-3xl')
 /** Articulation marks are small in the notation font: draw them larger. */

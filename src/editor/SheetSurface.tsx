@@ -10,6 +10,8 @@ import type { VoiceMode } from './voices'
 
 /** Narrowest cursor box, in px (rests and append positions are thin). */
 const MIN_CURSOR_W = 18
+/** What the sheet's minimum height always leaves free on a short screen: the toolbar and a row of note buttons. */
+const ROOM_BESIDE_SHEET = '13rem'
 
 interface Props {
   ex: Exercise
@@ -149,7 +151,7 @@ function BarMarkBox({ mark }: { mark: BarMark & Rect }) {
       className={clsx('pointer-events-none absolute rounded-md ring-2 ring-inset', over ? 'bg-paper-danger-soft ring-paper-danger' : 'bg-paper-warn-soft ring-paper-warn-ring')}
       style={place(mark)}
     >
-      <span className={clsx('absolute left-1 -bottom-5 text-xs font-semibold whitespace-nowrap', over ? 'text-paper-danger' : 'text-paper-warn')}>{mark.label}</span>
+      <span className={clsx('absolute left-1 text-xs font-semibold whitespace-nowrap', mark.voice === 1 ? '-bottom-9' : '-bottom-5', over ? 'text-paper-danger' : 'text-paper-warn')}>{mark.label}</span>
     </div>
   )
 }
@@ -171,7 +173,7 @@ function CursorBox({ rect, voice }: { rect: Rect; voice: 0 | 1 }) {
 function InfoLine({ ex, measure, controls, onToggleControls }: { ex: Exercise; measure: number; controls: boolean; onToggleControls: () => void }) {
   const info = infoLine(ex, measure)
   return (
-    <div className="sticky bottom-0 mt-auto flex cursor-default items-center justify-between gap-3 bg-linear-to-b from-transparent via-paper via-40% to-paper px-2 pt-1 pb-1.5 text-xs text-paper-fg-muted">
+    <div className="sticky bottom-0 mt-auto flex cursor-default items-center justify-between gap-3 bg-linear-to-b from-transparent via-paper via-40% to-paper px-2 pt-1 pb-1.5 text-xs text-paper-fg-muted" onClick={(e) => e.stopPropagation()}>
       <span>
         {info.bar}
         {info.problem && <span className="font-semibold text-paper-warn"> · {info.problem}</span>}
@@ -180,10 +182,7 @@ function InfoLine({ ex, measure, controls, onToggleControls }: { ex: Exercise; m
         type="button"
         className="flex-none cursor-pointer rounded-2xl bg-paper-subtle px-2.5 py-1 text-xs text-paper-fg-muted"
         aria-expanded={controls}
-        onClick={(e) => {
-          e.stopPropagation()
-          onToggleControls()
-        }}
+        onClick={onToggleControls}
       >
         {controls ? 'Hide controls ▾' : 'Show controls ▴'}
       </button>
@@ -210,7 +209,7 @@ export function SheetSurface({ ex, voices, cursor, onSelect, controls, onToggleC
       ref={sheet}
       data-testid="sheet"
       className="relative flex min-h-36 flex-1 basis-0 cursor-pointer touch-manipulation flex-col overflow-auto overscroll-contain rounded-2xl bg-paper px-2 pt-2 text-paper-fg"
-      style={{ minHeight: layout.minHeight }}
+      style={{ minHeight: layout.minHeight && `min(${layout.minHeight}px, 100% - ${ROOM_BESIDE_SHEET})` }}
       {...tap}
     >
       <div className="relative">

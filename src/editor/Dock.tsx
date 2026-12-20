@@ -76,7 +76,7 @@ function NoteButtons({ state, dispatch }: Props) {
           <span aria-hidden className="text-2xs font-semibold tracking-wider text-fg-muted uppercase">
             {g.name || ' '}
           </span>
-          <div className="flex gap-1.5">
+          <div className="flex flex-wrap gap-1.5">
             {g.drums.map((drum) => (
               <Toggle
                 key={drum}

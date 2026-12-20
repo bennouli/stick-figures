@@ -1,5 +1,6 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { Modal } from './Modal'
 
@@ -40,6 +41,57 @@ describe('Modal', () => {
     const onClose = renderModal()
     await userEvent.click(screen.getByRole('button', { name: 'Inside' }))
     expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('stays open when a press that began inside is released outside, as when selecting text', () => {
+    const onClose = renderModal()
+    const backdrop = screen.getByTestId('modal-backdrop')
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Inside' }))
+    fireEvent.click(backdrop)
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('takes the focus, makes the app behind it inert, and gives both back', async () => {
+    function Page() {
+      const [open, setOpen] = useState(false)
+      return (
+        <>
+          <button onClick={() => setOpen(true)}>Settings</button>
+          <Modal open={open} onClose={() => setOpen(false)} title="Exercise settings">
+            <button>Inside</button>
+          </Modal>
+        </>
+      )
+    }
+    const root = document.body.appendChild(document.createElement('div'))
+    root.id = 'root'
+    render(<Page />, { container: root })
+    await userEvent.click(screen.getByRole('button', { name: 'Settings' }))
+    expect(document.activeElement).toBe(screen.getByRole('dialog'))
+    expect(root.hasAttribute('inert')).toBe(true)
+    await userEvent.keyboard('{Escape}')
+    expect(root.hasAttribute('inert')).toBe(false)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Settings' }))
+    root.remove()
+  })
+
+  it('keeps the app inert until the last of two dialogs closes', () => {
+    const root = document.body.appendChild(document.createElement('div'))
+    root.id = 'root'
+    const both = (second: boolean) => (
+      <>
+        <Modal open onClose={() => {}} title="Settings">
+          text
+        </Modal>
+        <Modal open={second} onClose={() => {}} title="Discard?">
+          text
+        </Modal>
+      </>
+    )
+    const { rerender } = render(both(true))
+    rerender(both(false))
+    expect(root.hasAttribute('inert')).toBe(true)
+    root.remove()
   })
 
   it('can be an alertdialog', () => {

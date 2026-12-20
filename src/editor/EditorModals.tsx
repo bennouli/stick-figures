@@ -32,10 +32,16 @@ const MAX_BPM = 300
 
 /**
  * The start tempo as typed: the field keeps its own text, so it can be empty or hold a partial
- * number while typing. Only a tempo in range reaches the exercise; leaving the field shows it again.
+ * number while typing. Only a tempo in range reaches the exercise; leaving the field shows it again,
+ * and so does a change from elsewhere, like an undo.
  */
 function TempoField({ bpm, onChange }: { bpm: number; onChange: (bpm: number) => void }) {
   const [text, setText] = useState(String(bpm))
+  const [shown, setShown] = useState(bpm)
+  if (bpm !== shown) {
+    setShown(bpm)
+    if (Number(text) !== bpm) setText(String(bpm))
+  }
   return (
     <input
       aria-label="Start tempo (BPM)"

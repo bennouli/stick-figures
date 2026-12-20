@@ -18,6 +18,9 @@ export function useLongPress(onTap: () => void, onLong: () => void, ms = LONG_PR
   return {
     onPointerDown: (e: PointerEvent) => {
       if (e.button !== 0) return
+      // Touch captures the pointer; without letting go, sliding off the button sends no pointerleave.
+      const target = e.target as Element
+      if (target.hasPointerCapture?.(e.pointerId)) target.releasePointerCapture(e.pointerId)
       cancel()
       timer.current = window.setTimeout(() => {
         timer.current = null

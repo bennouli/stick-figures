@@ -139,12 +139,20 @@ describe('the sheet surface', () => {
 
   it('keeps room for two lines of bars', () => {
     setup(exercise([fourQuarters()]))
-    expect(screen.getByTestId('sheet').style.minHeight).toBe(`${20 + 300 + 20 + 48}px`)
+    expect(screen.getByTestId('sheet').style.minHeight).toContain(`${20 + 300 + 20 + 48}px`)
   })
 
   it('scrolls the cursor beat into view', () => {
     setup(exercise([fourQuarters()]))
     expect(scrollTo).toHaveBeenCalledWith({ top: 50 + 100 + 24 + 36, behavior: 'smooth' })
+  })
+
+  it('a tap on the info line does not select the beat behind it', () => {
+    const { onSelect } = setup(exercise([fourQuarters()]))
+    const line = screen.getByText('Bar 1/1')
+    fireEvent.pointerDown(line, { clientX: 105, clientY: 80 })
+    fireEvent.click(line, { clientX: 105, clientY: 80 })
+    expect(onSelect).not.toHaveBeenCalled()
   })
 
   it('toggles the controls without selecting', () => {

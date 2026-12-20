@@ -205,6 +205,19 @@ describe('toolbar', () => {
     }
   })
 
+  it('sliding a finger off the tuplet button cancels the press', () => {
+    setup()
+    const target = button('3-tuplet')
+    // Touch captures the pointer, which would keep pointerleave from firing.
+    target.hasPointerCapture = () => true
+    target.releasePointerCapture = vi.fn()
+    fireEvent.pointerDown(target, { button: 0, pointerId: 5 })
+    expect(target.releasePointerCapture).toHaveBeenCalledWith(5)
+    fireEvent.pointerLeave(target)
+    fireEvent.pointerUp(target)
+    expect(pressed('3-tuplet')).toBe(false)
+  })
+
   it('a short press does not open the divisions, even after the long-press time', () => {
     vi.useFakeTimers()
     try {
@@ -460,6 +473,17 @@ describe('settings', () => {
     await tap('Done')
     await tap('Save')
     expect(onSave.mock.calls[0][0].exercise.tempo.start).toBe(80)
+  })
+
+  it('the tempo field follows an undo', async () => {
+    setup()
+    await tap('Exercise settings')
+    const tempo = screen.getByRole('spinbutton', { name: 'Start tempo (BPM)' })
+    await userEvent.clear(tempo)
+    await userEvent.type(tempo, '130')
+    act(() => button('Done').focus())
+    for (let i = 0; i < 5 && (tempo as HTMLInputElement).value !== '80'; i++) await userEvent.keyboard('{Control>}z{/Control}')
+    expect(tempo).toHaveProperty('value', '80')
   })
 
   it('autofill can be turned off, and is remembered', async () => {
