@@ -69,7 +69,8 @@ function stripRhythm(b: Beat): Omit<Beat, 'duration' | 'dots' | 'tuplet'> {
   return rest
 }
 
-function mergeMeasure(hands: Beat[], feet: Beat[], barTicks: number): Beat[] | null {
+/** `hands` with the notes of `feet` on them, splitting plain beats where needed; null when the rhythms can't be combined. */
+export function mergeMeasure(hands: Beat[], feet: Beat[], barTicks: number): Beat[] | null {
   let beats: Beat[] = hands.map((b) => ({ ...b, notes: [...b.notes] }))
   const used = beats.reduce((s, b) => s + beatTicks(b), 0)
   if (used < barTicks - 0.5) {

@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { type ComponentProps, useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MetronomeProvider, useMetronomeContext } from '../audio/MetronomeContext'
 import { defaultExercises } from '../exercise/defaults'
@@ -17,11 +18,17 @@ function BeatsProbe() {
   return <output aria-label="beats per bar">{useMetronomeContext().settings.beats}</output>
 }
 
+/** Keeps the picked exercise, as the address does in the app. */
+function Page(props: Omit<ComponentProps<typeof Exercises>, 'selectedId' | 'onSelect'>) {
+  const [selectedId, setSelectedId] = useState<string>()
+  return <Exercises {...props} selectedId={selectedId} onSelect={setSelectedId} />
+}
+
 function renderExercises(own: StoredExercise[] = [], builtIn = defaultExercises) {
   const handlers = { onEdit: vi.fn(), onEditCopy: vi.fn(), onDelete: vi.fn() }
   const ui = (own: StoredExercise[]) => (
     <MetronomeProvider>
-      <Exercises builtIn={builtIn} own={own} {...handlers} />
+      <Page builtIn={builtIn} own={own} {...handlers} />
       <BeatsProbe />
     </MetronomeProvider>
   )

@@ -1,0 +1,8 @@
+/*
+ * Overrides for the DOM alphaTab renders.
+ * alphaTab draws glyphs from one font file only; this adds Bravura as the fallback for the noteheads
+ * Leland lacks. The element selector outranks alphaTab's own rule, which is injected later.
+ */
+.at-surface.at g.at {
+  font-family: var(--font-notation);
+}

@@ -1,7 +1,14 @@
 @import "tailwindcss";
 @import "./styles/theme.css";
+@import "./styles/alphatab.css";
 
-/* Notation font for glyph buttons (font-notation); alphaTab loads its own copy. */
+/* Notation fonts (font-notation): Leland, and Bravura for the glyphs Leland lacks. */
+@font-face {
+  font-family: 'Leland';
+  src: url('/font/Leland.woff2') format('woff2');
+  font-display: block;
+}
+
 @font-face {
   font-family: 'Bravura';
   src: url('/font/Bravura.woff2') format('woff2'), url('/font/Bravura.woff') format('woff');
