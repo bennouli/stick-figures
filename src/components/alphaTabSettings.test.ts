@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { EngravingSettings } from '@coderline/alphatab'
 import { alphaTabSettings } from './alphaTabSettings'
 
-vi.mock('../styles/themeColor', () => ({ themeColor: () => '#09090b' }))
+// themeColor needs a canvas, which jsdom lacks; these tests don't look at the ink.
+vi.mock('../styles/themeColor', () => ({ themeColor: () => null }))
 
 describe('music font', () => {
   const engraving = () => alphaTabSettings(1, []).display.resources.engravingSettings
