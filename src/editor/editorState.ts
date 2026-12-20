@@ -177,9 +177,14 @@ export function focusNote(s: EditorState): Note | undefined {
   return notes.find((n) => n.instrument === s.focus) ?? notes[0]
 }
 
-/** In separate mode each voice takes only its own drums; otherwise any voice takes any drum. */
-export const accepts = (s: Pick<EditorState, 'voices' | 'cursor'>, drum: Instrument) =>
-  s.voices === 'single' || (KIT[drum].voice === 1) === (s.cursor.voice === 1)
+/**
+ * In separate mode each voice takes only its own drums; otherwise any voice takes any drum. A drum the
+ * beat already has is always accepted, so a kick that had to stay in the hands can be removed.
+ */
+export const accepts = (s: Pick<EditorState, 'ex' | 'voices' | 'cursor'>, drum: Instrument) =>
+  s.voices === 'single' ||
+  (KIT[drum].voice === 1) === (s.cursor.voice === 1) ||
+  !!getBeat(s.ex, s.cursor)?.notes.some((n) => n.instrument === drum)
 
 // --- note entry ---------------------------------------------------------------------
 
@@ -193,9 +198,9 @@ function toggleAt(s: EditorState, c: Cursor, drum: Instrument, value: Palette): 
 
 /** A tap adds the drum and moves on (one undo step); a chord stays on the last entered beat; a tap on a drum the beat has removes it. */
 function enter(s: EditorState, drum: Instrument, chord: boolean): EditorState {
-  if (!accepts(s, drum)) return s
   const le = s.lastEntry
   const target = chord && le && sameCursor(le.movedTo, s.cursor) ? le.beat : s.cursor
+  if (!accepts({ ...s, cursor: target }, drum)) return s
   const had = !!getBeat(s.ex, target)?.notes.some((n) => n.instrument === drum)
   const value = selectedValue(s)
   const edited = toggleAt(s, target, drum, value)

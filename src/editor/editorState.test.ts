@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { type Beat, type Duration, type Exercise, type Instrument, validate } from '../exercise/model'
 import {
+  accepts,
   type Action,
   canRedo,
   canUndo,
@@ -580,5 +581,17 @@ describe('bugs found in review', () => {
     const s = run(open(hard), last(2, 0, 1), { type: 'next' })
     expect(s.cursor).toEqual({ measure: 1, voice: 0, beat: 0 })
     expect(feet(s, 1)).toEqual([])
+  })
+
+  it('a kick that had to stay in the hands can still be removed there when voices are separate', () => {
+    const hard: Exercise = {
+      ...exercise([]),
+      measures: [{ voices: [[triplet(8, 'snare'), triplet(8, 'snare', 'kick'), triplet(8, 'snare'), rest(4), rest(2)], [hit(8, 'kick'), hit(8, 'kick'), rest(4), rest(2)]] }],
+    }
+    const s = run(open(hard, { voices: 'separate' }), last(1))
+    expect(accepts(s, 'kick')).toBe(true)
+    const removed = run(s, enter('kick'))
+    expect(hands(removed)[1]).toBe('8t3:snare')
+    expect(accepts(removed, 'kick')).toBe(false)
   })
 })
