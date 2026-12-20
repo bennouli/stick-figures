@@ -77,8 +77,8 @@
   --page-pad-left: max(var(--page-pad-size), env(safe-area-inset-left));
   --page-pad-right: max(var(--page-pad-size), env(safe-area-inset-right));
   --page-pad-bottom: max(var(--page-pad-size), env(safe-area-inset-bottom));
-  /* The header sits under the status bar, with a smaller gap. */
-  --page-pad-top: max(calc(var(--spacing) * 4), env(safe-area-inset-top));
+  /* The header keeps a smaller gap, below the status bar where there is one. */
+  --page-pad-top: calc(env(safe-area-inset-top) + var(--spacing) * 4);
 }
 
 @utility page-pad {
