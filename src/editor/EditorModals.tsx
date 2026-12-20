@@ -117,7 +117,7 @@ interface ConfirmProps {
   onDiscard: () => void
 }
 
-/** Asked before closing with unsaved changes. Cancel has the focus, so Enter keeps the work. */
+/** Asked before leaving with unsaved changes. Cancel has the focus, so Enter keeps the work. */
 export function ConfirmDiscard({ open, title, onCancel, onDiscard }: ConfirmProps) {
   return (
     <Modal open={open} onClose={onCancel} title="Discard unsaved changes?" role="alertdialog">

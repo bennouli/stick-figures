@@ -1,5 +1,4 @@
 import { clsx } from 'clsx'
-import { useState } from 'react'
 import { useMetronomeContext } from '../audio/MetronomeContext'
 import type { Exercise } from '../exercise/model'
 import type { StoredExercise } from '../exercise/store'
@@ -17,16 +16,18 @@ interface Actions {
 interface Props extends Actions {
   builtIn: Exercise[]
   own: StoredExercise[]
+  /** The exercise shown; the first one while unset or unknown. */
+  selectedId?: string
+  onSelect: (id: string) => void
 }
 
-export function Exercises({ builtIn, own, ...actions }: Props) {
+export function Exercises({ builtIn, own, selectedId, onSelect, ...actions }: Props) {
   const all = [...builtIn, ...own.map((o) => o.exercise)]
-  const [selectedId, setSelectedId] = useState(all[0]?.id)
   const selected = all.find((e) => e.id === selectedId) ?? all[0]
   const m = useMetronomeContext()
 
   const select = (ex: Exercise) => {
-    setSelectedId(ex.id)
+    onSelect(ex.id)
     // Take over the exercise's time signature; keep the user's tempo.
     if (ex.timeSignature.beats !== m.settings.beats) m.setBeats(ex.timeSignature.beats)
   }

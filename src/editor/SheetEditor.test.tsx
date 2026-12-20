@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { createMemoryRouter, RouterProvider } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Beat, Exercise } from '../exercise/model'
 import { HEADER_SLOT_ID } from './HeaderActions'
@@ -44,18 +45,29 @@ vi.mock('./SheetSurface', () => ({
 
 beforeEach(() => localStorage.clear())
 
+/** The editor on its own page, reached from a page before it; closing goes on to a third. */
 function setup(initial: Exercise = newSheetExercise()) {
   const onSave = vi.fn()
-  const onClose = vi.fn()
-  render(
-    <>
-      <header>
-        <span id={HEADER_SLOT_ID} />
-      </header>
-      <SheetEditor initial={initial} onSave={onSave} onClose={onClose} />
-    </>,
+  const router = createMemoryRouter(
+    [
+      { path: '/before', element: <p>Page before</p> },
+      {
+        path: '/editor',
+        element: (
+          <>
+            <header>
+              <span id={HEADER_SLOT_ID} />
+            </header>
+            <SheetEditor initial={initial} onSave={onSave} onClose={() => router.navigate('/closed')} />
+          </>
+        ),
+      },
+      { path: '/closed', element: <p>Closed</p> },
+    ],
+    { initialEntries: ['/before', '/editor'] },
   )
-  return { onSave, onClose }
+  render(<RouterProvider router={router} />)
+  return { onSave, back: () => act(() => router.navigate(-1)) }
 }
 
 const button = (name: string | RegExp) => screen.getByRole('button', { name })
@@ -353,31 +365,61 @@ describe('header', () => {
   })
 
   it('closes right away when nothing changed', async () => {
-    const { onClose } = setup()
+    setup()
     await tap('Close editor')
-    expect(onClose).toHaveBeenCalledOnce()
+    expect(screen.getByText('Closed')).toBeTruthy()
   })
 
   it('asks before discarding unsaved changes, with Cancel focused', async () => {
-    const { onClose } = setup()
+    setup()
     await tap('Snare')
     await tap('Close editor')
     const dialog = screen.getByRole('alertdialog', { name: 'Discard unsaved changes?' })
     expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Cancel' }))
     await userEvent.keyboard('{Escape}')
     expect(screen.queryByRole('alertdialog')).toBeNull()
-    expect(onClose).not.toHaveBeenCalled()
+    expect(beats()[0]).toBe('1:snare')
     await tap('Close editor')
     await tap('Discard')
-    expect(onClose).toHaveBeenCalledOnce()
+    expect(screen.getByText('Closed')).toBeTruthy()
+  })
+
+  it('the browser’s back button asks too, and discarding goes back', async () => {
+    const { back } = setup()
+    await tap('Snare')
+    await back()
+    expect(screen.getByRole('alertdialog', { name: 'Discard unsaved changes?' })).toBeTruthy()
+    await tap('Cancel')
+    expect(beats()[0]).toBe('1:snare')
+    await back()
+    await tap('Discard')
+    expect(screen.getByText('Page before')).toBeTruthy()
+  })
+
+  it('saved changes leave without asking', async () => {
+    const { back } = setup()
+    await tap('Snare')
+    await tap('Save')
+    await back()
+    expect(screen.getByText('Page before')).toBeTruthy()
   })
 
   it('undoing back to the opened state closes without asking', async () => {
-    const { onClose } = setup()
+    setup()
     await tap('Snare')
     await tap('Undo')
     await tap('Close editor')
-    expect(onClose).toHaveBeenCalledOnce()
+    expect(screen.getByText('Closed')).toBeTruthy()
+  })
+
+  it('reloading or closing the browser tab asks only with unsaved changes', async () => {
+    setup()
+    const leavePage = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
+    expect(leavePage()).toBe(false)
+    await tap('Snare')
+    expect(leavePage()).toBe(true)
+    await tap('Save')
+    expect(leavePage()).toBe(false)
   })
 })
 

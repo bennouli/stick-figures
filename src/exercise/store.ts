@@ -42,5 +42,10 @@ export function useExercises() {
 
   const remove = useCallback((id: string) => setOwn((list) => list.filter((x) => x.exercise.id !== id)), [])
 
-  return { builtIn: defaultExercises, own, save, remove }
+  /** Any exercise by id, built-in or own. */
+  const find = (id: string) => [...defaultExercises, ...own.map((o) => o.exercise)].find((e) => e.id === id)
+
+  return { builtIn: defaultExercises, own, find, save, remove }
 }
+
+export type ExerciseStore = ReturnType<typeof useExercises>

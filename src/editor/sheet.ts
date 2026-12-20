@@ -31,9 +31,13 @@ export interface Palette {
   tuplet?: Tuplet
 }
 
-export function newSheetExercise(): Exercise {
+export const newExerciseId = () => `own-${Date.now().toString(36)}`
+
+export const copyExercise = (ex: Exercise, id: string): Exercise => ({ ...structuredClone(ex), id, title: `${ex.title} (copy)`, builtIn: undefined })
+
+export function newSheetExercise(id = newExerciseId()): Exercise {
   return {
-    id: `own-${Date.now().toString(36)}`,
+    id,
     title: 'New exercise',
     tempo: { start: 80 },
     timeSignature: { beats: 4, unit: 4 },
