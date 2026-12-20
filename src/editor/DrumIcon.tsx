@@ -24,6 +24,9 @@ const NOTATION: Record<Instrument, { line: number; head: string }> = {
   china: { line: -3, head: '\uE0F9' },
 }
 
+/** Where the stem meets the notehead, in staff spaces: 1.3 in Leland, other widths for the Bravura fallbacks. */
+const STEM_X: Record<string, number> = { '\uE0DD': 1, '\uE0F7': 1, '\uE0F8': 1.54, '\uE0F9': 1.54 }
+
 const S = 8 // staff space in px
 const TOP = 30 // y of the top staff line
 const W = 56
@@ -34,6 +37,7 @@ export function DrumIcon({ instrument }: { instrument: Instrument }) {
   const { line, head } = NOTATION[instrument]
   const y = TOP + (line * S) / 2
   const x = 20
+  const stem = x + S * (STEM_X[head] ?? 1.3) - 0.6
   const ledgers: number[] = []
   for (let l = -2; l >= line; l -= 2) ledgers.push(l)
   for (let l = 10; l <= line; l += 2) ledgers.push(l)
@@ -48,7 +52,7 @@ export function DrumIcon({ instrument }: { instrument: Instrument }) {
       <text x={x} y={y} fontSize={S * 4} className="fill-current font-notation">
         {head}
       </text>
-      <line x1={x + S * 1.18 - 0.6} x2={x + S * 1.18 - 0.6} y1={y - 1} y2={Math.max(1, y - S * 3.5)} strokeWidth={1.1} className="stroke-current" />
+      <line x1={stem} x2={stem} y1={y - 1} y2={Math.max(1, y - S * 3.5)} strokeWidth={1.1} className="stroke-current" />
     </svg>
   )
 }

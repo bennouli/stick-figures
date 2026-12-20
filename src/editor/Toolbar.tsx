@@ -8,7 +8,7 @@ import { type Action, type EditorState, focusNote, selectedDivision, selectedVal
 import { TupletIcon } from './TupletIcon'
 import { useLongPress } from './useLongPress'
 
-// SMuFL "individual notes" from Bravura, so all values share one size and baseline.
+// SMuFL "individual notes", so all values share one size and baseline.
 const VALUES: { duration: Duration; glyph: string; name: string }[] = [
   { duration: 1, glyph: '\uE1D2', name: 'Whole' },
   { duration: 2, glyph: '\uE1D3', name: 'Half' },
@@ -30,7 +30,7 @@ const ARTICULATIONS: { action: Action; name: string; glyph: string; on: (n: Note
 const glyphBase = 'inline-flex size-14 items-center justify-center font-notation leading-none'
 /** Notes sit high in their em box: push them down. */
 const noteGlyph = clsx(glyphBase, 'pt-3.5 text-3xl')
-/** Articulation marks are small in Bravura: draw them larger. */
+/** Articulation marks are small in the notation font: draw them larger. */
 const markGlyph = clsx(glyphBase, 'text-5xl')
 
 interface Props {

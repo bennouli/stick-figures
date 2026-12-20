@@ -1,5 +1,5 @@
 const S = 6.2 // staff space in px
-const HEAD_W = S * 1.18
+const HEAD_W = S * 1.3 // Leland's notehead width
 const GAP = S * 1.75
 const BASE = 36 // notehead baseline
 const STEM = S * 3.2

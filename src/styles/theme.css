@@ -54,8 +54,8 @@
      lists emoji fonts, which turn symbols like ⚙ ◀ ▶ into color emoji. */
   --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 
-  /* Bravura, for note-value, dot and tuplet glyphs on buttons. */
-  --font-notation: 'Bravura', serif;
+  /* Music glyphs, on buttons and in the score. Bravura fills in the glyphs Leland lacks. */
+  --font-notation: 'Leland', 'Bravura', serif;
 
   /* Labels under note buttons; Tailwind's smallest step is 0.75rem. */
   --text-2xs: 0.6875rem;
