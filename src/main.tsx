@@ -4,8 +4,9 @@ import { createBrowserRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import './index.css'
 import App from './App.tsx'
+import { ErrorPage } from './components/ErrorPage.tsx'
 
-const router = createBrowserRouter([{ path: '*', Component: App }])
+const router = createBrowserRouter([{ path: '*', Component: App, ErrorBoundary: ErrorPage }])
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

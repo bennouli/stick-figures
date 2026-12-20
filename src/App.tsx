@@ -1,7 +1,7 @@
 import { clsx } from 'clsx'
 import { lazy, Suspense, useState } from 'react'
-import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
-import { MetronomeProvider } from './audio/MetronomeContext'
+import { Link, Navigate, Route, Routes, useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router'
+import { MetronomeProvider, useMetronomeContext } from './audio/MetronomeContext'
 import { Exercises } from './components/Exercises'
 import { Metronome } from './components/Metronome'
 import { HEADER_SLOT_ID } from './editor/HeaderActions'
@@ -13,12 +13,13 @@ import { buttonBase, buttonVariant } from './ui/buttonStyles'
 const SheetEditor = lazy(() => import('./editor/SheetEditor'))
 
 const TABS = { exercises: '/exercises', metronome: '/metronome', editor: '/editor' }
-type TabName = keyof typeof TABS
+/** Sent along when the editor closes, so the Editor tab starts a new exercise next time. */
+const CLOSED_EDITOR = { closedEditor: true }
 
 /** The app shell. Needs a data router around it, since the editor blocks navigation while it has unsaved changes. */
 export default function App() {
   const store = useExercises()
-  const { active, paths, resetTab } = useTabs()
+  const { active, paths } = useTabs()
 
   return (
     <MetronomeProvider>
@@ -43,7 +44,7 @@ export default function App() {
             <Route path="/exercises/:id?" element={<ExercisesPage store={store} />} />
             <Route path="/metronome" element={<Metronome />} />
             <Route path="/editor" element={<NewExercise />} />
-            <Route path="/editor/:id" element={<EditorPage store={store} onClosed={() => resetTab('editor')} />} />
+            <Route path="/editor/:id" element={<EditorPage store={store} />} />
             <Route path="*" element={<Navigate to="/exercises" replace />} />
           </Routes>
         </main>
@@ -54,14 +55,17 @@ export default function App() {
 
 /** The tab for the current address, and the address each tab last showed, so a tab returns to it. */
 function useTabs() {
-  const { pathname, search } = useLocation()
+  const { pathname, search, state } = useLocation()
+  // Only the close itself counts, not coming back to the page it led to.
+  const closed = useNavigationType() === 'PUSH' && state?.closedEditor
   const path = pathname + search
   const active = pathname.split('/')[1]
   const [last, setLast] = useState({ path: '', paths: TABS })
-  // Only a new address is remembered, so a tab that was reset stays reset until then.
-  if (path !== last.path) setLast({ path, paths: active in TABS ? { ...last.paths, [active]: path } : last.paths })
-  const resetTab = (tab: TabName) => setLast((l) => ({ ...l, paths: { ...l.paths, [tab]: TABS[tab] } }))
-  return { active, paths: last.paths, resetTab }
+  if (path !== last.path) {
+    const paths = closed ? { ...last.paths, editor: TABS.editor } : last.paths
+    setLast({ path, paths: active in TABS ? { ...paths, [active]: path } : paths })
+  }
+  return { active, paths: last.paths }
 }
 
 /** Looks like a Toggle, but inverted when current, so it reads apart from selections. */
@@ -86,26 +90,25 @@ function ExercisesPage({ store }: { store: ExerciseStore }) {
       // Browsing the list replaces the address, so back leaves the list instead of stepping through it.
       onSelect={(next) => navigate(`/exercises/${next}`, { replace: true })}
       onEdit={(item) => navigate(`/editor/${item.exercise.id}`)}
-      onEditCopy={(ex) => navigate(`/editor/${newExerciseId()}?copyOf=${ex.id}`)}
+      onEditCopy={(ex) => navigate(editCopyPath(newExerciseId(), ex.id))}
       onDelete={store.remove}
     />
   )
 }
 
-/** Gives a new exercise its id, so its address stays the same once it is saved. */
-function NewExercise() {
+const editCopyPath = (id: string, copyOf: string) => `/editor/${id}?copyOf=${copyOf}`
+
+/** Gives a new exercise, or a copy, its id, so its address stays the same once it is saved. */
+function NewExercise({ copyOf }: { copyOf?: string }) {
   const [id] = useState(newExerciseId)
-  return <Navigate to={`/editor/${id}`} replace />
+  return <Navigate to={copyOf ? editCopyPath(id, copyOf) : `/editor/${id}`} replace />
 }
 
-interface EditorPageProps {
-  store: ExerciseStore
-  onClosed: () => void
-}
-
-function EditorPage(props: EditorPageProps) {
+/** Built-in exercises are read-only, so their address edits a copy. */
+function EditorPage({ store }: { store: ExerciseStore }) {
   const { id = '' } = useParams()
-  return <EditExercise key={id} id={id} {...props} />
+  const builtIn = store.builtIn.some((e) => e.id === id)
+  return builtIn ? <NewExercise copyOf={id} /> : <EditExercise key={id} id={id} store={store} />
 }
 
 /**
@@ -113,19 +116,19 @@ function EditorPage(props: EditorPageProps) {
  * Every saved exercise opens in the sheet editor, including ones the removed grid editor made: their
  * compiled exercise is complete, and saving replaces the grid source with the sheet's.
  */
-function EditExercise({ id, store, onClosed }: EditorPageProps & { id: string }) {
+function EditExercise({ id, store }: { id: string; store: ExerciseStore }) {
   const [params] = useSearchParams()
+  const { setBeats } = useMetronomeContext()
+  const original = store.find(params.get('copyOf') ?? '')
   const navigate = useNavigate()
-  const [initial] = useState(() => {
-    const saved = store.find(id)
-    if (saved) return saved
-    const original = store.find(params.get('copyOf') ?? '')
-    return original ? copyExercise(original, id) : newSheetExercise(id)
-  })
+  const [initial] = useState(() => store.find(id) ?? (original ? copyExercise(original, id) : newSheetExercise(id)))
 
+  /** Back to the exercise, or to what an unsaved copy was made from. */
   const close = () => {
-    onClosed()
-    navigate(`/exercises/${id}`)
+    const shown = store.find(id) ?? original
+    // As when it is picked from the list.
+    if (shown) setBeats(shown.timeSignature.beats)
+    navigate(shown ? `/exercises/${shown.id}` : '/exercises', { state: CLOSED_EDITOR })
   }
 
   return (
