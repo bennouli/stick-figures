@@ -79,6 +79,16 @@ describe('routes', () => {
     expect(current('Metronome')).toBe(true)
   })
 
+  it.each([
+    ['Impressum', '/impressum', 'Impressum'],
+    ['Privacy', '/privacy', 'Datenschutzerklärung'],
+  ])('the header links to the %s page', async (link, path, title) => {
+    const { address } = open()
+    await userEvent.click(tab(link))
+    expect(address()).toBe(path)
+    expect(await heading(title)).toBeTruthy()
+  })
+
   it('opens the metronome directly', () => {
     open('/metronome')
     expect(screen.getByRole('slider', { name: 'Tempo' })).toBeTruthy()

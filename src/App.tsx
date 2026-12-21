@@ -3,6 +3,7 @@ import { lazy, Suspense, useState } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router'
 import { MetronomeProvider, useMetronomeContext } from './audio/MetronomeContext'
 import { Exercises } from './components/Exercises'
+import { Impressum, Privacy } from './components/Legal'
 import { Metronome } from './components/Metronome'
 import { HEADER_SLOT_ID } from './editor/HeaderActions'
 import { copyExercise, newExerciseId, newSheetExercise } from './editor/sheet'
@@ -38,6 +39,7 @@ export default function App() {
             </Tab>
           </nav>
           <span id={HEADER_SLOT_ID} className="ml-auto flex items-center" />
+          <LegalLinks />
           <GitHubLink />
         </header>
         <main className="min-h-0 flex-1 overflow-auto">
@@ -46,6 +48,8 @@ export default function App() {
             <Route path="/metronome" element={<Metronome />} />
             <Route path="/editor" element={<NewExercise />} />
             <Route path="/editor/:id" element={<EditorPage store={store} />} />
+            <Route path="/impressum" element={<Impressum />} />
+            <Route path="/privacy" element={<Privacy />} />
             <Route path="*" element={<Navigate to="/exercises" replace />} />
           </Routes>
         </main>
@@ -77,6 +81,20 @@ function Tab({ current, ...props }: { to: string; current: boolean; children: st
       className={clsx(buttonBase, 'rounded-2xl min-h-11 px-4 py-2.5 font-semibold', current ? 'bg-fg text-bg' : buttonVariant('secondary'))}
       {...props}
     />
+  )
+}
+
+function LegalLinks() {
+  const linkClass = 'flex min-h-11 items-center px-1 text-sm text-fg-muted transition-colors hover:text-fg'
+  return (
+    <nav aria-label="Legal" className="flex gap-2">
+      <Link to="/impressum" className={linkClass}>
+        Impressum
+      </Link>
+      <Link to="/privacy" className={linkClass}>
+        Privacy
+      </Link>
+    </nav>
   )
 }
 
