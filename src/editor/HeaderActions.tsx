@@ -23,7 +23,7 @@ const icon = 'min-h-11 px-3 py-1.5 text-xl leading-none'
 export function HeaderActions(props: Props) {
   const [slot] = useState(() => document.getElementById(HEADER_SLOT_ID))
   const actions = (
-    <span className="ml-auto flex items-center gap-1.5">
+    <span className="flex items-center gap-1.5">
       <IconButton label="Undo" className={icon} disabled={!props.canUndo} onClick={props.onUndo}>
         ↶
       </IconButton>
