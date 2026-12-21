@@ -3,9 +3,9 @@ import { AnalyticsChoice } from '../consent/AnalyticsConsent'
 
 /** The person responsible for the app, named in the Impressum and the privacy policy. */
 const OPERATOR = {
-  name: '[NAME]',
-  street: '[STREET AND NUMBER]',
-  city: '[POSTCODE CITY]',
+  name: 'Benno Selig',
+  street: 'Grazer Damm 113',
+  city: '12157 Berlin',
   country: { de: 'Deutschland', en: 'Germany' },
   email: '[EMAIL]',
 }
@@ -101,9 +101,10 @@ export function Privacy() {
           <Section title="Web Analytics (nur mit Einwilligung)">
             <p>
               Wenn du es erlaubst, lädt die App Vercel Web Analytics. Damit sehen wir, wie viele Menschen die App nutzen und welche Seiten sie
-              aufrufen. Erfasst werden die aufgerufene Seite, der Referrer, Browser, Betriebssystem, Gerätetyp und das Land. Vercel setzt dafür
-              keine Cookies und erstellt kein Profil über dich. Besucher werden nur über einen Hash unterschieden, den Vercel aus der Anfrage
-              bildet und der nach einem Tag verfällt.
+              aufrufen. Erfasst werden Zeitpunkt, aufgerufene Seite (mit gefilterten
+              URL-Parametern), Referrer, ungefährer Standort (Land, Region, Stadt), Betriebssystem und Browser mit Version sowie der Gerätetyp.
+              Vercel setzt dafür keine Cookies. Besucher werden über einen Hash unterschieden, den Vercel aus der Anfrage bildet. Die Sitzung wird
+              nicht dauerhaft gespeichert und nach 24 Stunden verworfen.
             </p>
             <p>
               Rechtsgrundlage ist deine Einwilligung (Art. 6 Abs. 1 lit. a DSGVO, § 25 Abs. 1 TDDDG). Für den Anbieter, den Auftragsverarbeitungsvertrag
@@ -177,9 +178,10 @@ export function Privacy() {
 
           <Section title="Web Analytics (only with your consent)">
             <p>
-              If you allow it, the app loads Vercel Web Analytics. It shows us how many people use the app and which pages they open. It records
-              the page, the referrer, browser, operating system, device type and country. Vercel sets no cookies for this and builds no profile
-              of you. Visitors are told apart only by a hash that Vercel derives from the request and that expires after one day.
+              If you allow it, the app loads Vercel Web Analytics. It shows us how many people use the app and which pages they open. It records the time, the page (with
+              filtered URL parameters), the referrer, your approximate location (country, region, city), operating system and browser with their
+              versions, and the device type. Vercel sets no cookies for this. Visitors are told apart by a hash that Vercel derives from the
+              request. The session is not stored permanently and is discarded after 24 hours.
             </p>
             <p>
               The legal basis is your consent (Art. 6(1)(a) GDPR, § 25(1) TDDDG). The provider, the data processing agreement and the transfer to

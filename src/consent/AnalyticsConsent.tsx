@@ -14,7 +14,7 @@ export function AnalyticsConsent() {
       className="mx-auto flex max-w-prose flex-wrap items-center justify-center gap-3 page-px pt-3 text-sm text-fg-muted"
     >
       <p>
-        May Stick Figures count visits with Vercel Web Analytics? No cookies, no personal profile.{' '}
+        May Stick Figures count visits with Vercel Web Analytics? No cookies.{' '}
         <Link to="/privacy" className="underline">
           Details
         </Link>
