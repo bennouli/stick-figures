@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { AnalyticsChoice } from '../consent/AnalyticsConsent'
 
 /** The person responsible for the app, named in the Impressum and the privacy policy. */
 const OPERATOR = {
@@ -69,8 +70,9 @@ export function Privacy() {
           <h2 className="text-2xl font-bold">Datenschutzerklärung</h2>
           <Section title="Kurz gesagt">
             <p>
-              Stick Figures hat keine Benutzerkonten, setzt keine Cookies und verwendet keine Analyse- oder Tracking-Dienste. Deine Übungen und
-              Einstellungen bleiben auf deinem Gerät. Beim Laden der App verarbeitet nur unser Hosting-Anbieter technisch notwendige Daten.
+              Stick Figures hat keine Benutzerkonten und setzt keine Cookies. Deine Übungen und Einstellungen bleiben auf deinem Gerät. Beim
+              Laden der App verarbeitet unser Hosting-Anbieter technisch notwendige Daten. Besuche zählen wir mit Vercel Web Analytics nur, wenn
+              du es erlaubst.
             </p>
           </Section>
 
@@ -96,9 +98,24 @@ export function Privacy() {
             </p>
           </Section>
 
+          <Section title="Web Analytics (nur mit Einwilligung)">
+            <p>
+              Wenn du es erlaubst, lädt die App Vercel Web Analytics. Damit sehen wir, wie viele Menschen die App nutzen und welche Seiten sie
+              aufrufen. Erfasst werden die aufgerufene Seite, der Referrer, Browser, Betriebssystem, Gerätetyp und das Land. Vercel setzt dafür
+              keine Cookies und erstellt kein Profil über dich. Besucher werden nur über einen Hash unterschieden, den Vercel aus der Anfrage
+              bildet und der nach einem Tag verfällt.
+            </p>
+            <p>
+              Rechtsgrundlage ist deine Einwilligung (Art. 6 Abs. 1 lit. a DSGVO, § 25 Abs. 1 TDDDG). Für den Anbieter, den Auftragsverarbeitungsvertrag
+              und die Übermittlung in die USA gilt dasselbe wie beim Hosting. Du kannst deine Einwilligung jederzeit hier widerrufen; die
+              Verarbeitung bis dahin bleibt rechtmäßig.
+            </p>
+            <AnalyticsChoice lang="de" />
+          </Section>
+
           <Section title="Speicherung auf deinem Gerät">
             <p>
-              Deine eigenen Übungen und deine Einstellungen (zum Beispiel Tempo und Takt des Metronoms) speichert die App im lokalen Speicher
+              Deine eigenen Übungen, deine Einstellungen (zum Beispiel Tempo und Takt des Metronoms) und deine Antwort zu Web Analytics speichert die App im lokalen Speicher
               deines Browsers (localStorage). Damit die App offline funktioniert, legt sie außerdem ihre eigenen Dateien im Cache des Browsers ab
               (Service Worker). Diese Daten werden nicht an uns oder an Dritte übertragen. Wir haben keinen Zugriff darauf.
             </p>
@@ -132,8 +149,8 @@ export function Privacy() {
           <h2 className="text-2xl font-bold">Privacy policy</h2>
           <Section title="In short">
             <p>
-              Stick Figures has no user accounts, sets no cookies and uses no analytics or tracking services. Your exercises and settings stay on
-              your device. When the app loads, only our hosting provider processes technically necessary data.
+              Stick Figures has no user accounts and sets no cookies. Your exercises and settings stay on your device. When the app loads, our
+              hosting provider processes technically necessary data. We count visits with Vercel Web Analytics only if you allow it.
             </p>
           </Section>
 
@@ -158,9 +175,23 @@ export function Privacy() {
             </p>
           </Section>
 
+          <Section title="Web Analytics (only with your consent)">
+            <p>
+              If you allow it, the app loads Vercel Web Analytics. It shows us how many people use the app and which pages they open. It records
+              the page, the referrer, browser, operating system, device type and country. Vercel sets no cookies for this and builds no profile
+              of you. Visitors are told apart only by a hash that Vercel derives from the request and that expires after one day.
+            </p>
+            <p>
+              The legal basis is your consent (Art. 6(1)(a) GDPR, § 25(1) TDDDG). The provider, the data processing agreement and the transfer to
+              the USA are the same as for hosting. You can withdraw your consent here at any time; processing up to then remains lawful.
+            </p>
+            <AnalyticsChoice lang="en" />
+          </Section>
+
           <Section title="Storage on your device">
             <p>
-              The app keeps your own exercises and your settings (for example the metronome's tempo and time signature) in your browser's local
+              The app keeps your own exercises, your settings (for example the metronome's tempo and time signature) and your answer about Web
+              Analytics in your browser's local
               storage (localStorage). So that the app works offline, it also keeps its own files in the browser's cache (service worker). This
               data is not sent to us or to anyone else. We have no access to it.
             </p>

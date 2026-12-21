@@ -5,6 +5,7 @@ import { MetronomeProvider, useMetronomeContext } from './audio/MetronomeContext
 import { Exercises } from './components/Exercises'
 import { Impressum, Privacy } from './components/Legal'
 import { Metronome } from './components/Metronome'
+import { AnalyticsConsent } from './consent/AnalyticsConsent'
 import { HEADER_SLOT_ID } from './editor/HeaderActions'
 import { copyExercise, newExerciseId, newSheetExercise } from './editor/sheet'
 import { type ExerciseStore, useExercises } from './exercise/store'
@@ -52,6 +53,7 @@ export default function App() {
             <Route path="*" element={<Navigate to="/exercises" replace />} />
           </Routes>
         </main>
+        <AnalyticsConsent />
         <LegalFooter />
       </div>
     </MetronomeProvider>
