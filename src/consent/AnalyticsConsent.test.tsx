@@ -65,8 +65,25 @@ describe('AnalyticsChoice', () => {
     const consent = 'granted'
     localStorage.setItem(KEY, consent)
     show(<AnalyticsConsent />)
-    const withdrawal = new StorageEvent('storage', { key: KEY, oldValue: 'granted', newValue: 'denied' })
-    window.dispatchEvent(withdrawal)
+    localStorage.setItem(KEY, 'denied')
+    window.dispatchEvent(new StorageEvent('storage', { key: KEY, oldValue: 'granted', newValue: 'denied' }))
+    expect(reload).toHaveBeenCalled()
+  })
+
+  it('clearing storage in another tab reloads this one', () => {
+    const consent = 'granted'
+    localStorage.setItem(KEY, consent)
+    show(<AnalyticsConsent />)
+    localStorage.clear()
+    window.dispatchEvent(new StorageEvent('storage', { key: null }))
+    expect(reload).toHaveBeenCalled()
+  })
+
+  it('withdrawing in another tab after allowing here reloads this one', async () => {
+    show(<AnalyticsConsent />)
+    await userEvent.click(screen.getByRole('button', { name: 'Allow' }))
+    localStorage.setItem(KEY, 'denied')
+    window.dispatchEvent(new StorageEvent('storage', { key: KEY }))
     expect(reload).toHaveBeenCalled()
   })
 
