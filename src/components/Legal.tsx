@@ -7,7 +7,7 @@ const OPERATOR = {
   street: 'Grazer Damm 113',
   city: '12157 Berlin',
   country: { de: 'Deutschland', en: 'Germany' },
-  email: '[EMAIL]',
+  email: 'bennouli@pm.me',
 }
 
 const DOMAIN = 'stickfigures.online'
