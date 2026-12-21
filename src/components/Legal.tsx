@@ -5,108 +5,216 @@ const OPERATOR = {
   name: '[NAME]',
   street: '[STREET AND NUMBER]',
   city: '[POSTCODE CITY]',
-  country: 'Deutschland',
+  country: { de: 'Deutschland', en: 'Germany' },
   email: '[EMAIL]',
 }
 
-const LAST_UPDATED = '21. Dezember 2026'
+const DOMAIN = 'stickfigures.online'
+const LAST_UPDATED = { de: '21. Dezember 2026', en: '21 December 2026' }
+
+type Lang = keyof typeof LAST_UPDATED
 
 export function Impressum() {
   return (
-    <LegalPage title="Impressum">
-      <Section title="Angaben gemäß § 5 DDG">
-        <Address />
-      </Section>
-      <Section title="Kontakt">
-        <p>
-          E-Mail: <Email />
-        </p>
-      </Section>
-      <Section title="Verantwortlich für den Inhalt nach § 18 Abs. 2 MStV">
-        <Address />
-      </Section>
-      <Section title="Hinweis">
-        <p>Stick Figures ist ein privates, nicht-kommerzielles Projekt. Die App zeigt keine Werbung und verkauft nichts.</p>
-      </Section>
-    </LegalPage>
+    <LegalPage
+      de={
+        <>
+          <h2 className="text-2xl font-bold">Impressum</h2>
+          <Section title="Angaben gemäß § 5 DDG">
+            <Address lang="de" />
+          </Section>
+          <Section title="Kontakt">
+            <p>
+              E-Mail: <Email />
+            </p>
+          </Section>
+          <Section title="Verantwortlich für den Inhalt nach § 18 Abs. 2 MStV">
+            <Address lang="de" />
+          </Section>
+          <Section title="Hinweis">
+            <p>
+              Stick Figures ({DOMAIN}) ist ein privates, nicht-kommerzielles Projekt. Die App zeigt keine Werbung und verkauft nichts.
+            </p>
+          </Section>
+        </>
+      }
+      en={
+        <>
+          <h2 className="text-2xl font-bold">Legal notice</h2>
+          <Section title="Information according to § 5 DDG">
+            <Address lang="en" />
+          </Section>
+          <Section title="Contact">
+            <p>
+              Email: <Email />
+            </p>
+          </Section>
+          <Section title="Responsible for the content according to § 18 (2) MStV">
+            <Address lang="en" />
+          </Section>
+          <Section title="Note">
+            <p>Stick Figures ({DOMAIN}) is a private, non-commercial project. The app shows no ads and sells nothing.</p>
+          </Section>
+        </>
+      }
+    />
   )
 }
 
 export function Privacy() {
   return (
-    <LegalPage title="Datenschutzerklärung">
-      <Section title="Kurz gesagt">
-        <p>
-          Stick Figures hat keine Benutzerkonten, setzt keine Cookies und verwendet keine Analyse- oder Tracking-Dienste. Deine Übungen und
-          Einstellungen bleiben auf deinem Gerät. Beim Laden der App verarbeitet nur unser Hosting-Anbieter technisch notwendige Daten.
-        </p>
-      </Section>
+    <LegalPage
+      de={
+        <>
+          <h2 className="text-2xl font-bold">Datenschutzerklärung</h2>
+          <Section title="Kurz gesagt">
+            <p>
+              Stick Figures hat keine Benutzerkonten, setzt keine Cookies und verwendet keine Analyse- oder Tracking-Dienste. Deine Übungen und
+              Einstellungen bleiben auf deinem Gerät. Beim Laden der App verarbeitet nur unser Hosting-Anbieter technisch notwendige Daten.
+            </p>
+          </Section>
 
-      <Section title="Verantwortlicher">
-        <Address />
-        <p>
-          E-Mail: <Email />
-        </p>
-      </Section>
+          <Section title="Verantwortlicher">
+            <Address lang="de" />
+            <p>
+              E-Mail: <Email />
+            </p>
+          </Section>
 
-      <Section title="Hosting und Server-Logs">
-        <p>
-          Die App wird bei Vercel Inc. (USA) gehostet. Wenn du die App aufrufst, verarbeitet Vercel
-          die Daten, die dein Browser dabei automatisch sendet: IP-Adresse, Datum und Uhrzeit, aufgerufene Adresse, Referrer sowie Browser und
-          Betriebssystem (User-Agent). Vercel braucht diese Daten, um die App auszuliefern und den Betrieb abzusichern, und speichert sie in
-          Server-Logs für einen begrenzten Zeitraum.
-        </p>
-        <p>
-          Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO. Unser berechtigtes Interesse liegt darin, die App zuverlässig und sicher
-          bereitzustellen. Mit Vercel besteht ein Vertrag zur Auftragsverarbeitung nach Art. 28 DSGVO. Daten können dabei in die USA
-          übermittelt werden. Vercel ist nach dem EU-U.S. Data Privacy Framework zertifiziert (Art. 45 DSGVO); zusätzlich gelten
-          EU-Standardvertragsklauseln. Mehr dazu in der{' '}
-          <ExternalLink href="https://vercel.com/legal/privacy-policy">Datenschutzerklärung von Vercel</ExternalLink>.
-        </p>
-      </Section>
+          <Section title="Hosting und Server-Logs">
+            <p>
+              Die App wird bei Vercel Inc. (USA) gehostet. Wenn du die App aufrufst, verarbeitet Vercel die Daten, die dein Browser dabei
+              automatisch sendet: IP-Adresse, Datum und Uhrzeit, aufgerufene Adresse, Referrer sowie Browser und Betriebssystem (User-Agent).
+              Vercel braucht diese Daten, um die App auszuliefern und den Betrieb abzusichern, und speichert sie in Server-Logs für einen
+              begrenzten Zeitraum.
+            </p>
+            <p>
+              Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO. Unser berechtigtes Interesse liegt darin, die App zuverlässig und sicher
+              bereitzustellen. Mit Vercel besteht ein Vertrag zur Auftragsverarbeitung nach Art. 28 DSGVO. Daten können dabei in die USA
+              übermittelt werden. Vercel ist nach dem EU-U.S. Data Privacy Framework zertifiziert (Art. 45 DSGVO); zusätzlich gelten
+              EU-Standardvertragsklauseln. Mehr dazu in der <ExternalLink href={VERCEL_PRIVACY}>Datenschutzerklärung von Vercel</ExternalLink>.
+            </p>
+          </Section>
 
-      <Section title="Speicherung auf deinem Gerät">
-        <p>
-          Deine eigenen Übungen und deine Einstellungen (zum Beispiel Tempo und Takt des Metronoms) speichert die App im lokalen Speicher deines
-          Browsers (localStorage). Damit die App offline funktioniert, legt sie außerdem ihre eigenen Dateien im Cache des Browsers ab (Service
-          Worker). Diese Daten werden nicht an uns oder an Dritte übertragen. Wir haben keinen Zugriff darauf.
-        </p>
-        <p>
-          Diese Speicherung ist unbedingt erforderlich, damit die App die von dir gewünschten Funktionen bereitstellen kann (§ 25 Abs. 2 Nr. 2
-          TDDDG). Du kannst die Daten jederzeit löschen, indem du die Websitedaten in deinem Browser löschst oder die App von deinem Gerät
-          entfernst. Deine eigenen Übungen gehen dabei verloren.
-        </p>
-      </Section>
+          <Section title="Speicherung auf deinem Gerät">
+            <p>
+              Deine eigenen Übungen und deine Einstellungen (zum Beispiel Tempo und Takt des Metronoms) speichert die App im lokalen Speicher
+              deines Browsers (localStorage). Damit die App offline funktioniert, legt sie außerdem ihre eigenen Dateien im Cache des Browsers ab
+              (Service Worker). Diese Daten werden nicht an uns oder an Dritte übertragen. Wir haben keinen Zugriff darauf.
+            </p>
+            <p>
+              Diese Speicherung ist unbedingt erforderlich, damit die App die von dir gewünschten Funktionen bereitstellen kann (§ 25 Abs. 2 Nr.
+              2 TDDDG). Du kannst die Daten jederzeit löschen, indem du die Websitedaten in deinem Browser löschst oder die App von deinem Gerät
+              entfernst. Deine eigenen Übungen gehen dabei verloren.
+            </p>
+          </Section>
 
-      <Section title="Link zu GitHub">
-        <p>
-          Die App verlinkt auf ihren Quellcode bei GitHub. Erst wenn du den Link antippst, öffnet sich die Seite von GitHub; dann gilt die{' '}
-          <ExternalLink href="https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement">
-            Datenschutzerklärung von GitHub
-          </ExternalLink>
-          .
-        </p>
-      </Section>
+          <Section title="Link zu GitHub">
+            <p>
+              Die App verlinkt auf ihren Quellcode bei GitHub. Erst wenn du den Link antippst, öffnet sich die Seite von GitHub; dann gilt die{' '}
+              <ExternalLink href={GITHUB_PRIVACY}>Datenschutzerklärung von GitHub</ExternalLink>.
+            </p>
+          </Section>
 
-      <Section title="Deine Rechte">
-        <p>
-          Du hast das Recht auf Auskunft (Art. 15 DSGVO), Berichtigung (Art. 16), Löschung (Art. 17), Einschränkung der Verarbeitung (Art. 18),
-          Datenübertragbarkeit (Art. 20) und Widerspruch gegen die Verarbeitung (Art. 21). Schreib dazu eine E-Mail an <Email />. Außerdem
-          kannst du dich bei einer Datenschutz-Aufsichtsbehörde beschweren (Art. 77 DSGVO).
-        </p>
-      </Section>
+          <Section title="Deine Rechte">
+            <p>
+              Du hast das Recht auf Auskunft (Art. 15 DSGVO), Berichtigung (Art. 16), Löschung (Art. 17), Einschränkung der Verarbeitung (Art.
+              18), Datenübertragbarkeit (Art. 20) und Widerspruch gegen die Verarbeitung (Art. 21). Schreib dazu eine E-Mail an <Email />.
+              Außerdem kannst du dich bei einer Datenschutz-Aufsichtsbehörde beschweren (Art. 77 DSGVO).
+            </p>
+          </Section>
 
-      <p className="text-fg-muted">Stand: {LAST_UPDATED}</p>
-    </LegalPage>
+          <p className="text-fg-muted">Stand: {LAST_UPDATED.de}</p>
+        </>
+      }
+      en={
+        <>
+          <h2 className="text-2xl font-bold">Privacy policy</h2>
+          <Section title="In short">
+            <p>
+              Stick Figures has no user accounts, sets no cookies and uses no analytics or tracking services. Your exercises and settings stay on
+              your device. When the app loads, only our hosting provider processes technically necessary data.
+            </p>
+          </Section>
+
+          <Section title="Controller">
+            <Address lang="en" />
+            <p>
+              Email: <Email />
+            </p>
+          </Section>
+
+          <Section title="Hosting and server logs">
+            <p>
+              The app is hosted by Vercel Inc. (USA). When you open the app, Vercel processes the data your browser sends automatically: IP
+              address, date and time, the address requested, the referrer, and your browser and operating system (user agent). Vercel needs this
+              data to deliver the app and to keep it secure, and keeps it in server logs for a limited time.
+            </p>
+            <p>
+              The legal basis is Art. 6(1)(f) GDPR. Our legitimate interest is to provide the app reliably and securely. We have a data processing
+              agreement with Vercel under Art. 28 GDPR. Data may be transferred to the USA. Vercel is certified under the EU-U.S. Data Privacy
+              Framework (Art. 45 GDPR), and the EU Standard Contractual Clauses apply in addition. See{' '}
+              <ExternalLink href={VERCEL_PRIVACY}>Vercel's privacy policy</ExternalLink>.
+            </p>
+          </Section>
+
+          <Section title="Storage on your device">
+            <p>
+              The app keeps your own exercises and your settings (for example the metronome's tempo and time signature) in your browser's local
+              storage (localStorage). So that the app works offline, it also keeps its own files in the browser's cache (service worker). This
+              data is not sent to us or to anyone else. We have no access to it.
+            </p>
+            <p>
+              This storage is strictly necessary to provide the features you ask for (§ 25(2) no. 2 TDDDG). You can delete the data at any time
+              by clearing the site data in your browser or by removing the app from your device. Your own exercises are lost when you do.
+            </p>
+          </Section>
+
+          <Section title="Link to GitHub">
+            <p>
+              The app links to its source code on GitHub. GitHub's page opens only when you tap the link; from then on{' '}
+              <ExternalLink href={GITHUB_PRIVACY}>GitHub's privacy statement</ExternalLink> applies.
+            </p>
+          </Section>
+
+          <Section title="Your rights">
+            <p>
+              You have the right of access (Art. 15 GDPR), rectification (Art. 16), erasure (Art. 17), restriction of processing (Art. 18), data
+              portability (Art. 20) and to object to processing (Art. 21). To use them, email <Email />. You can also lodge a complaint with a
+              data protection supervisory authority (Art. 77 GDPR).
+            </p>
+          </Section>
+
+          <p className="text-fg-muted">Last updated: {LAST_UPDATED.en}</p>
+        </>
+      }
+    />
   )
 }
 
-function LegalPage({ title, children }: { title: string; children: ReactNode }) {
+const VERCEL_PRIVACY = 'https://vercel.com/legal/privacy-policy'
+const GITHUB_PRIVACY = 'https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement'
+
+/** The German text, which is binding, then the English translation. */
+function LegalPage({ de, en }: Record<Lang, ReactNode>) {
   return (
-    <article lang="de" className="flex max-w-prose flex-col gap-6 page-pad">
-      <h2 className="text-2xl font-bold">{title}</h2>
-      {children}
-    </article>
+    <div className="flex max-w-prose flex-col gap-10 page-pad">
+      <nav aria-label="Language" className="flex gap-4 text-sm text-fg-muted">
+        <a className="underline" href="#de">
+          Deutsch
+        </a>
+        <a className="underline" href="#en">
+          English
+        </a>
+      </nav>
+      <article id="de" lang="de" className="flex flex-col gap-6">
+        {de}
+      </article>
+      <article id="en" lang="en" className="flex flex-col gap-6 border-t border-border pt-10">
+        <p className="text-fg-muted">English translation. The German version is binding.</p>
+        {en}
+      </article>
+    </div>
   )
 }
 
@@ -119,7 +227,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-function Address() {
+function Address({ lang }: { lang: Lang }) {
   return (
     <address className="not-italic">
       {OPERATOR.name}
@@ -128,7 +236,7 @@ function Address() {
       <br />
       {OPERATOR.city}
       <br />
-      {OPERATOR.country}
+      {OPERATOR.country[lang]}
     </address>
   )
 }

@@ -82,7 +82,7 @@ describe('routes', () => {
   it.each([
     ['Impressum', '/impressum', 'Impressum'],
     ['Privacy', '/privacy', 'Datenschutzerklärung'],
-  ])('the header links to the %s page', async (link, path, title) => {
+  ])('the footer links to the %s page', async (link, path, title) => {
     const { address } = open()
     await userEvent.click(tab(link))
     expect(address()).toBe(path)

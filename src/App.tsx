@@ -39,7 +39,6 @@ export default function App() {
             </Tab>
           </nav>
           <span id={HEADER_SLOT_ID} className="ml-auto flex items-center" />
-          <LegalLinks />
           <GitHubLink />
         </header>
         <main className="min-h-0 flex-1 overflow-auto">
@@ -53,6 +52,7 @@ export default function App() {
             <Route path="*" element={<Navigate to="/exercises" replace />} />
           </Routes>
         </main>
+        <LegalFooter />
       </div>
     </MetronomeProvider>
   )
@@ -84,17 +84,17 @@ function Tab({ current, ...props }: { to: string; current: boolean; children: st
   )
 }
 
-function LegalLinks() {
-  const linkClass = 'flex min-h-11 items-center px-1 text-sm text-fg-muted transition-colors hover:text-fg'
+function LegalFooter() {
+  const linkClass = 'flex min-h-11 items-center px-2 transition-colors hover:text-fg'
   return (
-    <nav aria-label="Legal" className="flex gap-2">
+    <footer className="flex justify-center gap-2 safe-pb text-xs text-fg-muted">
       <Link to="/impressum" className={linkClass}>
         Impressum
       </Link>
       <Link to="/privacy" className={linkClass}>
         Privacy
       </Link>
-    </nav>
+    </footer>
   )
 }
 
