@@ -3,7 +3,9 @@ import { lazy, Suspense, useState } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router'
 import { MetronomeProvider, useMetronomeContext } from './audio/MetronomeContext'
 import { Exercises } from './components/Exercises'
+import { Impressum, Privacy } from './components/Legal'
 import { Metronome } from './components/Metronome'
+import { AnalyticsConsent } from './consent/AnalyticsConsent'
 import { HEADER_SLOT_ID } from './editor/HeaderActions'
 import { copyExercise, newExerciseId, newSheetExercise } from './editor/sheet'
 import { type ExerciseStore, useExercises } from './exercise/store'
@@ -46,9 +48,13 @@ export default function App() {
             <Route path="/metronome" element={<Metronome />} />
             <Route path="/editor" element={<NewExercise />} />
             <Route path="/editor/:id" element={<EditorPage store={store} />} />
+            <Route path="/impressum" element={<Impressum />} />
+            <Route path="/privacy" element={<Privacy />} />
             <Route path="*" element={<Navigate to="/exercises" replace />} />
           </Routes>
         </main>
+        <AnalyticsConsent />
+        <LegalFooter />
       </div>
     </MetronomeProvider>
   )
@@ -77,6 +83,20 @@ function Tab({ current, ...props }: { to: string; current: boolean; children: st
       className={clsx(buttonBase, 'rounded-2xl min-h-11 px-4 py-2.5 font-semibold', current ? 'bg-fg text-bg' : buttonVariant('secondary'))}
       {...props}
     />
+  )
+}
+
+function LegalFooter() {
+  const linkClass = 'flex min-h-11 items-center px-2 transition-colors hover:text-fg'
+  return (
+    <footer className="flex justify-center gap-2 safe-pb text-xs text-fg-muted">
+      <Link to="/impressum" className={linkClass}>
+        Impressum
+      </Link>
+      <Link to="/privacy" className={linkClass}>
+        Privacy
+      </Link>
+    </footer>
   )
 }
 

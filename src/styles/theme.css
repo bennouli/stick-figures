@@ -99,3 +99,8 @@
 @utility page-pb {
   padding-bottom: var(--page-pad-bottom);
 }
+
+/* Only the inset, for chrome below the pages (the footer). */
+@utility safe-pb {
+  padding-bottom: env(safe-area-inset-bottom);
+}
