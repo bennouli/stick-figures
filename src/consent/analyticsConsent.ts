@@ -38,7 +38,14 @@ function subscribe(listener: () => void) {
 
 /** The visitor's answer to the analytics question, undefined until they answer. */
 export function useAnalyticsConsent() {
-  return useSyncExternalStore(subscribe, read)
+  return useSyncExternalStore(subscribe, snapshot)
+}
+
+/** Marks the tab as soon as a render may mount the script, before any subscription exists. */
+function snapshot() {
+  const consent = read()
+  if (consent === 'granted') scriptLoaded = true
+  return consent
 }
 
 export function setAnalyticsConsent(consent: AnalyticsConsent) {
