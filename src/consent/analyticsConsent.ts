@@ -4,26 +4,31 @@ export type AnalyticsConsent = 'granted' | 'denied'
 
 const KEY = 'stick-figures.analytics-consent'
 const listeners = new Set<() => void>()
-/** The answer this tab last acted on, to tell a withdrawal in another tab apart from other changes. */
-let known: AnalyticsConsent | undefined
+/** Whether this tab may run the analytics script. Only a reload clears it, since the script cannot be unloaded. */
+let scriptLoaded: boolean | undefined
 
 function read(): AnalyticsConsent | undefined {
   const stored = localStorage.getItem(KEY)
   return stored === 'granted' || stored === 'denied' ? stored : undefined
 }
 
+function mayRunScript() {
+  scriptLoaded ??= read() === 'granted'
+  return scriptLoaded
+}
+
+/** Reloads when consent is gone from a tab that may run the script, else tells subscribers. */
+function settle(consent: AnalyticsConsent | undefined) {
+  if (mayRunScript() && consent !== 'granted') return window.location.reload()
+  if (consent === 'granted') scriptLoaded = true
+  listeners.forEach((listener) => listener())
+}
+
 function subscribe(listener: () => void) {
+  mayRunScript()
   listeners.add(listener)
-  known = read()
   // A null key means another tab cleared all storage.
-  const onStorage = (e: StorageEvent) => {
-    if (e.key !== KEY && e.key !== null) return
-    const previous = known
-    known = read()
-    // Another tab withdrew consent; this tab's script may already run.
-    if (previous === 'granted' && known !== 'granted') window.location.reload()
-    else listener()
-  }
+  const onStorage = (e: StorageEvent) => (e.key === KEY || e.key === null) && settle(read())
   window.addEventListener('storage', onStorage)
   return () => {
     listeners.delete(listener)
@@ -36,11 +41,7 @@ export function useAnalyticsConsent() {
   return useSyncExternalStore(subscribe, read)
 }
 
-/** Withdrawing consent reloads the page, since the analytics script cannot be unloaded once it runs. */
 export function setAnalyticsConsent(consent: AnalyticsConsent) {
-  const withdrawn = read() === 'granted' && consent === 'denied'
   localStorage.setItem(KEY, consent)
-  known = consent
-  if (withdrawn) window.location.reload()
-  else listeners.forEach((listener) => listener())
+  settle(consent)
 }
