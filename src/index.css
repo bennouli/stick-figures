@@ -15,6 +15,25 @@
   font-display: block;
 }
 
+/* Home-screen iPadOS blurs the top of the page, over the header, unless an
+   opaque fixed element spans the top edge; then it draws a solid status bar.
+   WebKit samples only elements at least 90% wide and over 10px tall. */
+.status-bar-band {
+  display: none;
+}
+
+@media (display-mode: standalone) {
+  .status-bar-band {
+    display: block;
+    position: fixed;
+    inset: 0 0 auto;
+    height: max(12px, env(safe-area-inset-top));
+    background: var(--color-bg);
+    pointer-events: none;
+    z-index: 100;
+  }
+}
+
 /* Element defaults sit in the base layer so utilities override them. */
 @layer base {
   :root {
