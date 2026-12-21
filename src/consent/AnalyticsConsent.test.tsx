@@ -61,6 +61,15 @@ describe('AnalyticsChoice', () => {
     expect(reload).toHaveBeenCalled()
   })
 
+  it('withdrawing consent in another tab reloads this one', () => {
+    const consent = 'granted'
+    localStorage.setItem(KEY, consent)
+    show(<AnalyticsConsent />)
+    const withdrawal = new StorageEvent('storage', { key: KEY, oldValue: 'granted', newValue: 'denied' })
+    window.dispatchEvent(withdrawal)
+    expect(reload).toHaveBeenCalled()
+  })
+
   it('allows from the privacy policy without a reload', async () => {
     show(
       <>

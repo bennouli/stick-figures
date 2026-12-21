@@ -12,7 +12,12 @@ function read(): AnalyticsConsent | undefined {
 
 function subscribe(listener: () => void) {
   listeners.add(listener)
-  const onStorage = (e: StorageEvent) => e.key === KEY && listener()
+  const onStorage = (e: StorageEvent) => {
+    if (e.key !== KEY) return
+    // Another tab withdrew consent; this tab's script may already run.
+    if (e.oldValue === 'granted' && e.newValue !== 'granted') window.location.reload()
+    else listener()
+  }
   window.addEventListener('storage', onStorage)
   return () => {
     listeners.delete(listener)
