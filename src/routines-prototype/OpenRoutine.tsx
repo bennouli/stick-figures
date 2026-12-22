@@ -211,7 +211,7 @@ function EditBody({ api, builtIn, own, all, routine }: { api: Api; builtIn: Exer
                       </IconButton>
                     </div>
                   ) : (
-                    <Button variant="raised" className="mt-2 flex min-h-9 items-center gap-2 px-3 text-sm text-fg-muted" onClick={() => setNoteOf(item.id)}>
+                    <Button variant="raised" className="mt-2 flex min-h-11 items-center gap-1.5 px-3" onClick={() => setNoteOf(item.id)}>
                       Add note
                       <PenIcon />
                     </Button>
@@ -222,7 +222,7 @@ function EditBody({ api, builtIn, own, all, routine }: { api: Api; builtIn: Exer
                     variant="raised"
                     aria-label={`Tempo ${item.tempo}, change`}
                     aria-expanded={tempoOf === item.id}
-                    className="flex min-h-11 items-center gap-1.5 px-3 text-lg font-semibold tabular-nums"
+                    className="flex min-h-11 items-center gap-1.5 px-3 tabular-nums"
                     onClick={() => setTempoOf(tempoOf === item.id ? undefined : item.id)}
                   >
                     {item.tempo}
@@ -260,7 +260,7 @@ function EditBody({ api, builtIn, own, all, routine }: { api: Api; builtIn: Exer
 
 function PenIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className="size-5 shrink-0 text-fg-muted opacity-60" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M4 20h4L19 9l-4-4L4 16v4Z" />
       <path d="m13.5 6.5 4 4" />
     </svg>
