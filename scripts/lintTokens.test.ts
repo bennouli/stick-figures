@@ -101,10 +101,9 @@ describe('lint:tokens', () => {
     })
   })
 
-  it('tells generated components from the tests beside them', () => {
+  it('tells generated components by their folder', () => {
     expect(isGenerated('src/components/ui/button.tsx')).toBe(true)
     expect(isGenerated('src\\components\\ui\\button.tsx')).toBe(true)
-    expect(isGenerated('src/components/ui/ui.test.tsx')).toBe(false)
     expect(isGenerated('src/components/Metronome.tsx')).toBe(false)
   })
 

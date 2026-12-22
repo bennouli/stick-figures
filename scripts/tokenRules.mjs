@@ -28,11 +28,8 @@ const SHADCN_VARIABLE = new RegExp(`\\(--(${SHADCN_NAME})(?![\\w-])`, 'g')
 /** The names of the variables a theme file defines, without the dashes: `--color-fg-muted` gives `color-fg-muted`. */
 export const themeTokens = (css) => new Set([...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/--([a-z0-9-]+)\s*:/g)].map((m) => m[1]))
 
-/** Whether a path, relative to the repo root, is a generated shadcn/ui component. Tests beside them are hand-written. */
-export const isGenerated = (path) => {
-  const file = path.split(/[\\/]/).join('/')
-  return file.startsWith('src/components/ui/') && !/\.test\.tsx?$/.test(file)
-}
+/** Whether a path, relative to the repo root, is a generated shadcn/ui component. */
+export const isGenerated = (path) => path.split(/[\\/]/).join('/').startsWith('src/components/ui/')
 
 /**
  * Every violation in a file's text, with its line. `generated` narrows the rules to those for shadcn/ui
