@@ -5,9 +5,20 @@ import { toAlphaTex } from '../exercise/toAlphaTex'
 import { alphaTabSettings } from './alphaTabSettings'
 import { ScoreFrame } from './ScoreFrame'
 
+interface Props {
+  exercise: Exercise
+  scale?: number
+  /** Called each time the notation has been drawn and has its size, also when drawing it failed. */
+  onDrawn?: () => void
+}
+
 /** Renders an exercise as drum notation via alphaTab. No playback. */
-export default function Score({ exercise, scale = 1.1 }: { exercise: Exercise; scale?: number }) {
+export default function Score({ exercise, scale = 1.1, onDrawn }: Props) {
   const host = useRef<HTMLDivElement>(null)
+  const drawn = useRef(onDrawn)
+  useEffect(() => {
+    drawn.current = onDrawn
+  })
   // The alphaTab instance, from when it can draw.
   const api = useRef<AlphaTabApi | null>(null)
   const [ready, setReady] = useState<AlphaTabApi | null>(null)
@@ -18,6 +29,7 @@ export default function Score({ exercise, scale = 1.1 }: { exercise: Exercise; s
     const a = new AlphaTabApi(host.current!, settings)
     a.error.on((e) => setError(String((e as Error)?.message ?? e)))
     a.renderFinished.on(() => setError(null))
+    a.postRenderFinished.on(() => drawn.current?.())
     // alphaTab can draw once it has checked its fonts. Asked earlier, it draws at every later font
     // report and never stops listening, which drew every score but the first one twice.
     let stopWaiting: (() => void) | undefined
@@ -42,6 +54,11 @@ export default function Score({ exercise, scale = 1.1 }: { exercise: Exercise; s
       setError((e as Error).message)
     }
   }, [exercise, ready])
+
+  // A failed drawing is done as well, once its message is shown.
+  useEffect(() => {
+    if (error) drawn.current?.()
+  }, [error])
 
   return (
     <ScoreFrame>
