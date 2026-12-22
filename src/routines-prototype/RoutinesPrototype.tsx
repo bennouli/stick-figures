@@ -1,33 +1,30 @@
-// PROTOTYPE route for the wayfinder ticket "Building a routine", round two.
-// /routines is a catalog of routines drawn as sheet thumbnails. Opening one shows it in variant D or E,
-// switchable via ?variant=D|E. Routines live in memory and reset on reload.
-// Round one (variants A, B, C: list and detail, library beside routine, strips) was rejected; see the branch history.
+// PROTOTYPE route for the wayfinder ticket "Building a routine", round three.
+// /routines is a catalog of routines drawn as sheet thumbnails. ?routine=<id> opens one as its sheet;
+// &edit=1 is the explicit edit state. Routines live in memory and reset on reload.
+// Earlier rounds (variants A to E) are in the branch history.
 import { useSearchParams } from 'react-router'
 import type { ExerciseStore } from '../exercise/store'
 import { Catalog } from './Catalog'
-import { PrototypeSwitcher } from './PrototypeSwitcher'
+import { OpenRoutine } from './OpenRoutine'
 import { useProtoRoutines } from './shared'
-import { VariantD } from './VariantD'
-import { VariantE } from './VariantE'
-
-const VARIANTS = { D: 'Edit on the sheet', E: 'List beside the sheet' }
 
 export function RoutinesPrototype({ store }: { store: ExerciseStore }) {
   const [params, setParams] = useSearchParams()
   const api = useProtoRoutines()
-  const asked = params.get('variant') ?? 'D'
-  const variant = asked in VARIANTS ? asked : 'D'
   const builtIn = store.builtIn
   const own = store.own.map((o) => o.exercise)
   const routine = api.routines.find((r) => r.id === params.get('routine'))
-  const open = (id?: string) => setParams(id ? { variant, routine: id } : { variant })
-  const props = { api, builtIn, own }
+  const show = (id?: string, edit = false) => setParams(id ? (edit ? { routine: id, edit: '1' } : { routine: id }) : {})
+  if (!routine) return <Catalog api={api} all={[...builtIn, ...own]} onOpen={show} onCreate={() => show(api.create(), true)} />
   return (
-    <>
-      {!routine && <Catalog api={api} all={[...builtIn, ...own]} onOpen={open} />}
-      {routine && variant === 'D' && <VariantD {...props} routine={routine} onBack={() => open()} />}
-      {routine && variant === 'E' && <VariantE {...props} routine={routine} onBack={() => open()} />}
-      <PrototypeSwitcher variants={VARIANTS} current={variant} />
-    </>
+    <OpenRoutine
+      api={api}
+      builtIn={builtIn}
+      own={own}
+      routine={routine}
+      editing={params.has('edit')}
+      onEditing={(edit) => show(routine.id, edit)}
+      onBack={() => show()}
+    />
   )
 }

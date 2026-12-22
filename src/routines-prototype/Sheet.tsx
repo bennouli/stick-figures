@@ -1,5 +1,5 @@
 // PROTOTYPE: a routine drawn as one music sheet, and thumbnails cut from it.
-import { type ReactNode, useMemo } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { LazyScore as Score } from '../components/LazyScore'
 import type { Exercise } from '../exercise/model'
 import type { Item, Routine } from './shared'
@@ -53,11 +53,32 @@ export function RoutineSheet({ routine, all, heading, footer }: SheetProps) {
   )
 }
 
-/** Something drawn at page width, shrunk to `width` and cut to `ratio` (height / width). */
-export function Shrunk({ width, ratio = A4, from = PAGE_W, children }: { width: number; ratio?: number; from?: number; children: ReactNode }) {
+interface ShrunkProps {
+  width: number
+  /** Height / width of a fixed frame. Ignored with `fit`. */
+  ratio?: number
+  /** The frame is as tall as what it shows, within these heights. */
+  fit?: { min: number; max: number }
+  /** The width the content is drawn at before shrinking. */
+  from?: number
+  children: ReactNode
+}
+
+/** Something drawn at page width, shrunk to `width`, in a frame of fixed shape or one that follows its content. */
+export function Shrunk({ width, ratio = A4, fit, from = PAGE_W, children }: ShrunkProps) {
+  const inner = useRef<HTMLDivElement>(null)
+  const [drawn, setDrawn] = useState(0)
+  useEffect(() => {
+    if (!fit || !inner.current) return
+    const observer = new ResizeObserver(([entry]) => setDrawn(entry.contentRect.height))
+    observer.observe(inner.current)
+    return () => observer.disconnect()
+  }, [fit])
+  const scale = width / from
+  const height = fit ? Math.min(fit.max, Math.max(fit.min, drawn * scale)) : width * ratio
   return (
-    <div className="overflow-hidden rounded-lg bg-paper" style={{ width, height: width * ratio }}>
-      <div aria-hidden className="pointer-events-none origin-top-left" style={{ width: from, transform: `scale(${width / from})` }}>
+    <div className="overflow-hidden rounded-lg bg-paper" style={{ width, height }}>
+      <div ref={inner} aria-hidden className="pointer-events-none origin-top-left" style={{ width: from, transform: `scale(${scale})` }}>
         {children}
       </div>
     </div>
@@ -73,10 +94,13 @@ export function SheetThumb({ routine, all, width }: { routine: Routine; all: Exe
   )
 }
 
-/** The start of one exercise's notation, as a thumbnail. */
+const FIT = { min: 0.3, max: 1.3 }
+
+/** One exercise's notation as a thumbnail, as tall as the notation is (within limits), so short ones stay small and long ones aren't cut. */
 export function ExerciseThumb({ exercise, width }: { exercise: Exercise; width: number }) {
+  const fit = useMemo(() => ({ min: width * FIT.min, max: width * FIT.max }), [width])
   return (
-    <Shrunk width={width} ratio={0.42} from={460}>
+    <Shrunk width={width} fit={fit} from={460}>
       <ItemScore exercise={exercise} tempo={exercise.tempo.start} scale={0.9} />
     </Shrunk>
   )
