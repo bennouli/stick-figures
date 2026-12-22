@@ -146,6 +146,15 @@ describe('an item whose exercise cannot be found', () => {
     expect((await screen.findByRole('alertdialog', { name: 'Delete "Warm-up"?' })).textContent).toContain('The routine and its 2 exercises go.')
   })
 
+  it('is not counted by what Delete routine says either when its exercise went while the routine was being edited', async () => {
+    storeOwn(own('own-1', 'My fill'))
+    store(routine('r1', 'Warm-up', item('i1', 'own-1'), item('i2', 'shuffle'), item('i3', 'paradiddle')))
+    open('/routines/r1/edit')
+    elsewhere(() => localStorage.removeItem(EXERCISES), EXERCISES)
+    await tap('Delete routine')
+    expect((await screen.findByRole('alertdialog', { name: 'Delete "Warm-up"?' })).textContent).toContain('The routine and its 2 exercises go.')
+  })
+
   it('goes without a word: nothing is shown, logged or sent', () => {
     const logged = (['log', 'info', 'warn', 'error', 'debug'] as const).map((level) => vi.spyOn(console, level))
     // The two ways a page sends something by itself. jsdom has no sendBeacon of its own.
