@@ -379,7 +379,7 @@ function PrototypeBar({ variant, move, keep, set }: BarProps) {
   })
   const select = 'min-h-9 rounded-lg bg-bg px-2 text-fg'
   return (
-    <div className="fixed bottom-2 left-1/2 z-40 flex w-max max-w-[calc(100vw-1rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-2xl bg-fg px-3 py-1 text-sm whitespace-nowrap text-bg shadow-lg">
+    <div className="fixed bottom-2 left-1/2 z-40 flex w-max max-w-full -translate-x-1/2 flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-2xl bg-fg px-3 py-1 text-sm whitespace-nowrap text-bg shadow-lg">
       <b>PROTOTYPE</b>
       <button type="button" aria-label="Previous layout" className="size-9 cursor-pointer text-xl" onClick={() => cycle(-1)}>
         ←
