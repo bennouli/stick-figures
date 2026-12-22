@@ -402,10 +402,11 @@ function WithList(v: View & { listOpen: boolean; onList: (open: boolean) => void
       </Top>
       <div className="flex min-h-0 flex-1 gap-4 stacked:flex-col">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
-          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto">
+          {/* The title and the note are on the paper, as on the routine sheet. */}
+          <div className="min-h-0 flex-1 overflow-auto rounded-lg bg-paper p-5 text-paper-fg">
             <h3 className="text-3xl font-bold">{titleOf(v)}</h3>
-            {v.item.note && <p className="rounded-2xl bg-surface px-4 py-3 text-lg">{v.item.note}</p>}
-            <div className="flex-1 rounded-lg bg-paper p-4 text-paper-fg">{v.exercise && <ItemScore exercise={v.exercise} tempo={v.tempo} scale={v.listOpen ? 1.4 : 1.5} />}</div>
+            {v.item.note && <p className="mt-1 text-lg text-paper-fg-muted italic">{v.item.note}</p>}
+            {v.exercise && <ItemScore exercise={v.exercise} tempo={v.tempo} scale={v.listOpen ? 1.4 : 1.5} />}
           </div>
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
             <Button className={move} aria-label="Previous exercise" disabled={v.index === 0} onClick={() => v.go(v.index - 1)}>
