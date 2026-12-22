@@ -17,7 +17,7 @@ How can a one-person business in Germany take payment for a web app from custome
 | Who sells to the customer | The seller | The MoR, as reseller |
 | Who owes the VAT on the customer sale | The seller | The MoR |
 | Who issues the customer invoice | The seller (the processor can generate it) | The MoR |
-| What the seller sells | The app, to each customer | The app, to one business customer (the MoR) |
+| What the seller sells | The app, to each customer | The app, to the MoR as reseller (stated by Paddle and Polar; not described in the Stripe Managed Payments pages read) |
 | Examples checked | Stripe, with or without Stripe Tax | Stripe Managed Payments, Paddle, Polar, Creem, Dodo Payments, FastSpring |
 
 Lemon Squeezy is no longer an option for a new seller: sign-ups closed on 2026-11-16 and it stops processing payments on 2027-03-31 ([goodbye post](https://www.lemonsqueezy.com/blog/saying-goodbye-to-lemon-squeezy), [pricing page banner](https://www.lemonsqueezy.com/pricing)).
@@ -31,7 +31,7 @@ These are the rules the "seller stays responsible" model leaves with the seller.
 - **One-Stop-Shop (OSS, EU scheme).** Above the threshold, the alternative to registering in each customer country is OSS registration in Germany with the Bundeszentralamt für Steuern (BZSt): applied for with the USt-IdNr through the BZStOnline portal, effective from the first day of the quarter after the application, one registration for all member states. Returns are quarterly, due at the end of the month after the quarter (30 April, 31 July, 31 October, 31 January), nil returns included. Payment is by transfer by the same date; direct debit is not possible. Records must be kept ten years. The page lists no fee ([BZSt, OSS EU-Regelung](https://www.bzst.de/DE/Unternehmen/Umsatzsteuer/One-Stop-Shop_EU/one_stop_shop_eu_node.html)).
 - **B2B in another EU country.** The place of supply is where the business customer is established ([§ 3a Abs. 2 UStG](https://www.gesetze-im-internet.de/ustg_1980/__3a.html)); the customer accounts for the VAT by reverse charge ([Your Europe](https://europa.eu/youreurope/business/taxation/vat/cross-border-vat/index_en.htm)).
 - **Kleinunternehmer (§ 19 UStG).** The exemption applies when total turnover did not exceed €25,000 in the previous calendar year and does not exceed €100,000 in the current one ([§ 19 UStG](https://www.gesetze-im-internet.de/ustg_1980/__19.html)). How § 19 interacts with § 3a Abs. 5, the €10,000 threshold and OSS was **not verified**.
-- **Fees bought from foreign providers.** § 13b Abs. 5 UStG makes the recipient liable for the tax on services from a foreign business and states that this holds "auch dann, wenn die entsprechenden Leistungen des Leistungsempfängers nach § 19 Absatz 1 oder 4 steuerfrei sind" ([§ 13b UStG](https://www.gesetze-im-internet.de/ustg_1980/__13b.html)). Whether and how that applies to a given provider's fees was **not verified**.
+- **Fees bought from providers abroad.** § 13b UStG shifts the tax liability to the recipient in the cases it lists: "schuldet der Leistungsempfänger die Steuer, wenn er ein Unternehmer oder eine juristische Person ist" (Abs. 5 Satz 1, [§ 13b UStG](https://www.gesetze-im-internet.de/ustg_1980/__13b.html)). Which cases cover a given provider's fees, and what follows for a Kleinunternehmer, was **not verified**.
 - **Outside the EU.** Each country has its own rules and thresholds. Stripe Tax monitors thresholds per country ([Stripe Tax, EU](https://docs.stripe.com/tax/supported-countries/european-union)); Stripe Managed Payments lists the countries where it takes the liability ([tax compliance](https://docs.stripe.com/payments/managed-payments/tax-compliance)). No tax-authority source outside the EU was checked.
 
 ## Summary table
@@ -42,10 +42,10 @@ Fees are list prices for a new account. "Fixed cost" means anything owed before 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Model | Processor | MoR | MoR | MoR | MoR | MoR | MoR |
 | Base fee | 1.5% + €0.25 (standard EEA card) | Card fee + 3.5% | 5% + 50¢ | 5% + 50¢ (Starter) | 3.9% + 40¢ | 4% + 40¢ (US domestic) | Not published |
-| Common surcharges | +0.7% Billing (subscriptions), +0.5% Tax Basic, 2.8% premium EEA, 2.5% UK, 3.15% non-EEA cards, +2% conversion | +0.7% Billing (subscriptions) | Products under $10 need bespoke pricing | +1.5% for cards issued outside the US | "No international card fees" | +1.5% outside the US, +0.5% subscriptions | — |
+| Common surcharges | +0.7% Billing (subscriptions), +0.5% Tax Basic, 2.8% premium EEA, 2.5% UK, 3.15% non-EEA cards, +2% conversion | Card rates as in the Stripe column; 3.5% is on the tax-inclusive total; +0.7% Billing (subscriptions) | Products under $10 need bespoke pricing | +1.5% for cards issued outside the US | "No international card fees" | +1.5% outside the US, +0.5% subscriptions | — |
 | Fixed cost | None | None | None | None on Starter | None | None | Not stated |
 | VAT on customer sales | Seller | Stripe, in 80+ countries | Paddle | Polar | Creem | Dodo | FastSpring |
-| Subscriptions / one-time | Both | Both | Both | Both | Both (subscriptions listed) | Both | Both |
+| Subscriptions / one-time | Both | Both | Both | Both | Subscriptions listed; one-time not checked | Both | Subscriptions listed; one-time not checked |
 | Seller in Germany | Yes | Listed; access by eligibility review | Not on the unsupported list | Payouts to Germany listed | Listed | Not checked | Not checked |
 | Leaving | PAN export to a PCI DSS Level 1 processor; Link credentials excluded | Same Stripe account and export | Vault transfer on request, "within 2 weeks" | Support-assisted; payouts paused 120+ days | Not checked | Not checked | Not checked |
 
@@ -77,7 +77,7 @@ Fee on a 10.00 sale (tax-inclusive total, EU consumer, standard EEA card, subscr
 
 ### What the seller still does for VAT
 
-- **Without Stripe Tax:** everything. Stripe moves the money; rates, evidence of customer location, invoices, registrations and returns are the seller's.
+- **Without Stripe Tax:** tax calculation and collection are a separate product ("Verfügbar mit Tax"), so nothing is calculated or collected for the seller; the seller is the merchant of record ("Ihr Unternehmen") ([comparison table](https://docs.stripe.com/payments/managed-payments)).
 - **With Stripe Tax:** Stripe calculates and collects tax, but only where the seller has added a registration: "Ohne eine Registrierung am Standort des Kunden/der Kundin ergibt die Berechnung eine Steuer von null." The seller must register with the authority first ([set up](https://docs.stripe.com/tax/set-up)).
 - Stripe Tax has a small-seller option that applies the home-country rate and tracks total EU sales against the €10,000 threshold, then notifies the seller. After that the seller registers per country or for OSS in the home country and enters the registration in Stripe ([EU guide](https://docs.stripe.com/tax/supported-countries/european-union)).
 - **Returns:** the seller files. Stripe provides per-country exports, including for countries covered by an OSS registration. Stripe's own automated filing covers the non-Union OSS via Ireland (for non-EU businesses), Canada and the US; other filings go through partners such as Taxually ([EU guide](https://docs.stripe.com/tax/supported-countries/european-union), [set up](https://docs.stripe.com/tax/set-up)).
