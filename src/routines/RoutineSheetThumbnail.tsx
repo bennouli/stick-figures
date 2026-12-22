@@ -12,7 +12,7 @@ import { canTellWhatIsSeen, useSeen } from './useSeen'
  * that reach above the cut. From then on it stays drawn. Where the browser cannot tell what is in view,
  * the whole sheet is drawn and the page cuts it.
  */
-export function SheetThumbnail({ routine, find, width }: { routine: Routine; find: FindExercise; width: number }) {
+export function RoutineSheetThumbnail({ routine, find, width }: { routine: Routine; find: FindExercise; width: number }) {
   const page = useRef<HTMLDivElement>(null)
   const seen = useSeen(page)
   return (

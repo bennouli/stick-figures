@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils'
 import { type FindExercise, itemCountText, type Routine, routineName } from './model'
 import { routinePath } from './paths'
 import { A4 } from './RoutineSheet'
-import { SheetThumbnail } from './SheetThumbnail'
+import { RoutineSheetThumbnail } from './RoutineSheetThumbnail'
 
 /** The width of a tile's page. */
 const PAGE = 200
@@ -24,7 +24,7 @@ export function Catalog({ routines, find, onCreate }: { routines: Routine[]; fin
       {routines.map((routine) => (
         <li key={routine.id}>
           <Link to={routinePath(routine.id)} className={tile}>
-            <SheetThumbnail routine={routine} find={find} width={PAGE} />
+            <RoutineSheetThumbnail routine={routine} find={find} width={PAGE} />
             <span className="max-w-48 truncate font-semibold">{routineName(routine)}</span>
             <span className="-mt-2 text-sm font-normal text-fg-muted">{itemCountText(routine.items.length)}</span>
           </Link>
