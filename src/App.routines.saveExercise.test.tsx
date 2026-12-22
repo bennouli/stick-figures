@@ -62,6 +62,15 @@ describe('saving an exercise that routines use', () => {
     expect(storedExercises()).toEqual([GROOVE])
   })
 
+  it('warns on every save, also one with nothing changed, as the rule goes by use alone', async () => {
+    open('/editor/own-1')
+    await tap('Save')
+    expect(listed()).toEqual(['Warm-up', 'Untitled'])
+    await tap('Overwrite')
+    await tap('Saved ✓')
+    expect(listed()).toEqual(['Warm-up', 'Untitled'])
+  })
+
   it('overwriting saves the exercise under its id, so the routines change with it', async () => {
     const { path } = open('/editor/own-1')
     await tap('Kick')
