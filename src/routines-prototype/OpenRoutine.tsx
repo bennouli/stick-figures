@@ -70,7 +70,7 @@ export function OpenRoutine({ api, builtIn, own, routine, editing, onEditing, on
 /** The sheet as a scrolling preview beside the list. */
 function SheetPreview({ routine, all }: { routine: Routine; all: Exercise[] }) {
   return (
-    <div className="min-h-0 shrink-0 overflow-auto rounded-lg stacked:max-h-96">
+    <div className="min-h-0 shrink-0 overflow-auto rounded-lg bg-paper stacked:max-h-96">
       {/* zoom, unlike a transform, also shrinks the space the sheet takes, so it can scroll */}
       <div style={{ zoom: 0.6 }}>
         <RoutineSheet routine={routine} all={all} />
@@ -183,9 +183,13 @@ function EditBody({ api, builtIn, own, all, routine }: { api: Api; builtIn: Exer
                 >
                   ⠿
                 </span>
-                {ex && <ExerciseThumb exercise={ex} width={110} tempo={item.tempo} />}
+                {ex && (
+                  <div className="flex shrink-0 items-center self-stretch rounded-lg bg-paper">
+                    <ExerciseThumb exercise={ex} width={110} tempo={item.tempo} />
+                  </div>
+                )}
                 <div className="min-w-0 flex-1">
-                  <p className="flex min-h-11 items-center font-semibold">
+                  <p className="font-semibold">
                     {i + 1}. {ex?.title ?? 'Missing exercise'}
                   </p>
                   {noteOf === item.id ? (
@@ -199,21 +203,21 @@ function EditBody({ api, builtIn, own, all, routine }: { api: Api; builtIn: Exer
                       placeholder="Note for this exercise in this routine"
                       className="mt-1 min-h-11 w-full rounded-lg bg-surface-raised px-2 text-sm"
                     />
-                  ) : (
-                    <button
-                      type="button"
-                      aria-label={item.note ? 'Edit note' : undefined}
-                      onClick={() => setNoteOf(item.id)}
-                      className="mt-1 flex min-h-9 max-w-full cursor-pointer items-start gap-2 text-left text-sm text-fg-muted"
-                    >
-                      <span className="line-clamp-3 min-w-0">{item.note ?? 'Add note'}</span>
-                      <span className="mt-0.5">
+                  ) : item.note ? (
+                    <div className="relative mt-2 rounded-xl bg-surface-raised py-2 pr-12 pl-3 text-sm text-fg-muted">
+                      <p className="line-clamp-3">{item.note}</p>
+                      <IconButton label="Edit note" round className="absolute right-1 bottom-1 size-9" onClick={() => setNoteOf(item.id)}>
                         <PenIcon />
-                      </span>
-                    </button>
+                      </IconButton>
+                    </div>
+                  ) : (
+                    <Button variant="raised" className="mt-2 flex min-h-9 items-center gap-2 px-3 text-sm text-fg-muted" onClick={() => setNoteOf(item.id)}>
+                      Add note
+                      <PenIcon />
+                    </Button>
                   )}
                 </div>
-                <div className="relative shrink-0">
+                <div className="relative -my-2.5 shrink-0">
                   <Button
                     variant="raised"
                     aria-label={`Tempo ${item.tempo}, change`}
@@ -238,7 +242,7 @@ function EditBody({ api, builtIn, own, all, routine }: { api: Api; builtIn: Exer
                     ))}
                   </Popover>
                 </div>
-                <IconButton label="Remove from routine" variant="danger" className="size-11 shrink-0 opacity-70" onClick={() => api.removeItem(routine.id, item.id)}>
+                <IconButton label="Remove from routine" variant="danger" className="-my-2.5 size-11 shrink-0 opacity-70" onClick={() => api.removeItem(routine.id, item.id)}>
                   ✕
                 </IconButton>
               </li>
