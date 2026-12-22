@@ -1,7 +1,7 @@
 // PROTOTYPE for the wayfinder ticket "Practising a routine". Throwaway: lives on branch prototype/practising-a-routine only.
-// Layouts of practising, switchable via ?variant= (D from round two, a mix of B and C; A, B, C from round one) on /routines?routine=<id>&practise=1, plus two behaviours
-// to try in the floating bar: what the metronome does on a move (&move=run|stop) and when a changed tempo is kept
-// (&keep=now|move|end). The item being practised is &item=<n>, so leaving the tab and coming back resumes.
+// Layouts of practising, switchable via ?variant= (D from round two, a mix of B and C; A, B, C from round one) on
+// /routines?routine=<id>&practise=1. The item being practised is &item=<n>. Settled with Benno: a toggle beside the metronome
+// says whether the click keeps running on a move (&move=stop when off), and a tempo changed here is never saved.
 import { clsx } from 'clsx'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
@@ -10,17 +10,14 @@ import { clampBpm } from '../audio/metronome'
 import type { Exercise } from '../exercise/model'
 import { Button } from '../ui/Button'
 import { IconButton } from '../ui/IconButton'
-import { Modal } from '../ui/Modal'
+import { Toggle } from '../ui/Toggle'
 import type { Api, Item, Routine } from './shared'
 import { ItemScore, PAGE_W, RoutineSheet } from './Sheet'
 
 const VARIANTS = { D: 'One exercise, list that closes', A: 'Whole sheet, current marked', B: 'One exercise at a time', C: 'Exercise beside the list' }
-const MOVE = { run: 'keeps running', stop: 'stops' }
-const KEEP = { now: 'saved at once', move: 'asked when moving on', end: 'asked at the end' }
 type Variant = keyof typeof VARIANTS
-type Keep = keyof typeof KEEP
 
-/** Tempos changed while practising and not yet kept or dropped. Outside React so they survive leaving the tab. */
+/** Tempos changed while practising. They last for this practice only and are never saved to the routine. */
 let pending: { routine: string; tempos: Record<string, number> } = { routine: '', tempos: {} }
 
 interface Props {
@@ -45,14 +42,16 @@ interface View {
   go: (index: number) => void
   nudge: (delta: number) => void
   done: () => void
+  /** Whether a running click carries on when moving to another item. */
+  keepRunning: boolean
+  onKeepRunning: (keep: boolean) => void
 }
 
-export function Practise({ api, all, routine, onDone }: Props) {
+export function Practise({ all, routine, onDone }: Props) {
   const [params, setParams] = useSearchParams()
   const m = useMetronomeContext()
   const variant = (params.get('variant') ?? 'D') in VARIANTS ? ((params.get('variant') ?? 'D') as Variant) : 'D'
   const move = params.get('move') === 'stop' ? 'stop' : 'run'
-  const keep = ((params.get('keep') ?? 'now') in KEEP ? params.get('keep') ?? 'now' : 'now') as Keep
   const set = (key: string, value: string) =>
     setParams((p) => {
       p.set(key, value)
@@ -69,8 +68,6 @@ export function Practise({ api, all, routine, onDone }: Props) {
     pending = { routine: routine.id, tempos }
   }, [routine.id, tempos])
   const tempoOf = (i: Item) => tempos[i.id] ?? i.tempo
-  const changed = routine.items.filter((i) => tempoOf(i) !== i.tempo)
-  const drop = (id: string) => setTempos((t) => Object.fromEntries(Object.entries(t).filter(([k]) => k !== id)))
 
   /** Points the metronome at an item: its tempo and its exercise's beats per bar. */
   const aim = (i: Item) => {
@@ -86,43 +83,22 @@ export function Practise({ api, all, routine, onDone }: Props) {
     aim(item)
   })
 
-  const [askMove, setAskMove] = useState<number>()
-  const [askEnd, setAskEnd] = useState<Record<string, boolean>>()
-
-  const jump = (to: number) => {
+  const go = (to: number) => {
+    if (to < 0 || to > last || to === index) return
     if (move === 'stop' && m.running) m.toggle()
     aim(routine.items[to])
     set('item', String(to + 1))
   }
-  const go = (to: number) => {
-    if (to < 0 || to > last || to === index) return
-    if (keep === 'move' && tempoOf(item) !== item.tempo) setAskMove(to)
-    else jump(to)
-  }
-  const leave = () => {
+  /** Leaving practice stops the click and forgets the tempos tried: the routine's item tempos are as they were. */
+  const done = () => {
     if (m.running) m.toggle()
     pending = { routine: '', tempos: {} }
     onDone()
   }
-  const done = () => {
-    if (keep === 'move' && tempoOf(item) !== item.tempo) setAskMove(-1)
-    else if (keep === 'end' && changed.length > 0) setAskEnd(Object.fromEntries(changed.map((i) => [i.id, true])))
-    else leave()
-  }
   const nudge = (delta: number) => {
     const tempo = clampBpm(tempoOf(item) + delta)
     m.setBpm(tempo)
-    if (keep === 'now') api.setTempo(routine.id, item.id, tempo)
-    else setTempos((t) => ({ ...t, [item.id]: tempo }))
-  }
-  /** Answers "keep this tempo?" for the item being left, then goes where the user was heading. */
-  const answer = (kept: boolean) => {
-    if (kept) api.setTempo(routine.id, item.id, tempoOf(item))
-    drop(item.id)
-    const to = askMove ?? -1
-    setAskMove(undefined)
-    if (to === -1) leave()
-    else jump(to)
+    setTempos((t) => ({ ...t, [item.id]: tempo }))
   }
 
   const view: View = {
@@ -137,82 +113,25 @@ export function Practise({ api, all, routine, onDone }: Props) {
     go,
     nudge,
     done,
+    keepRunning: move === 'run',
+    onKeepRunning: (keep) => set('move', keep ? 'run' : 'stop'),
   }
 
   // Practising covers the whole screen: no app header, tabs or footer.
   return (
     <div className="fixed inset-0 z-30 flex flex-col gap-4 bg-bg page-pad page-pt pb-16">
-      {variant === 'D' && <WithList {...view} listOpen={params.get('list') !== '0'} onList={(open) => set('list', open ? '1' : '0')} />}
+      {variant === 'D' && <WithList {...view} listOpen={params.get('list') === '1'} onList={(open) => set('list', open ? '1' : '0')} />}
       {variant === 'A' && <WholeSheet {...view} />}
       {variant === 'B' && <OneAtATime {...view} />}
       {variant === 'C' && <BesideTheList {...view} />}
 
-      <Modal open={askMove !== undefined} onClose={() => setAskMove(undefined)} title={`Keep ${tempoOf(item)} for next time?`} role="alertdialog">
-        <p className="text-fg-muted">
-          {index + 1}. {exercise?.title} was at {item.tempo} in this routine.
-        </p>
-        <div className="flex justify-end gap-2">
-          <Button variant="raised" className="px-4 py-3" onClick={() => answer(false)}>
-            Back to {item.tempo}
-          </Button>
-          <Button variant="primary" className="px-4 py-3 font-semibold" onClick={() => answer(true)}>
-            Keep {tempoOf(item)}
-          </Button>
-        </div>
-      </Modal>
-
-      <Modal open={askEnd !== undefined} onClose={() => setAskEnd(undefined)} title="Keep these tempos for next time?" role="alertdialog">
-        <ul className="flex flex-col gap-1">
-          {changed.map((i) => (
-            <li key={i.id}>
-              <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl bg-surface-raised px-3">
-                <input type="checkbox" className="size-5" checked={askEnd?.[i.id] ?? false} onChange={(e) => setAskEnd((a) => ({ ...a, [i.id]: e.target.checked }))} />
-                <span className="min-w-0 flex-1 truncate">
-                  {routine.items.indexOf(i) + 1}. {all.find((e) => e.id === i.exerciseId)?.title}
-                </span>
-                <span className="tabular-nums text-fg-muted">
-                  {i.tempo} → <b className="text-fg">{tempoOf(i)}</b>
-                </span>
-              </label>
-            </li>
-          ))}
-        </ul>
-        <div className="flex justify-end gap-2">
-          <Button variant="raised" className="px-4 py-3" onClick={leave}>
-            Keep none
-          </Button>
-          <Button
-            variant="primary"
-            className="px-4 py-3 font-semibold"
-            onClick={() => {
-              for (const i of changed) if (askEnd?.[i.id]) api.setTempo(routine.id, i.id, tempoOf(i))
-              leave()
-            }}
-          >
-            Keep ticked
-          </Button>
-        </div>
-      </Modal>
-
-      <PrototypeBar
-        variant={variant}
-        move={move}
-        keep={keep}
-        set={(key, value) => {
-          // Trying another way of keeping tempos starts clean: unkept changes go and the click returns to the stored tempo.
-          if (key === 'keep') {
-            setTempos({})
-            m.setBpm(item.tempo)
-          }
-          set(key, value)
-        }}
-      />
+      <PrototypeBar variant={variant} set={set} />
     </div>
   )
 }
 
 /** Start and stop, the tempo with its steps, and the beat lights. */
-function Transport({ tempo, was, nudge, big }: Pick<View, 'tempo' | 'was' | 'nudge'> & { big?: boolean }) {
+function Transport({ tempo, was, nudge, keepRunning, onKeepRunning, big }: Pick<View, 'tempo' | 'was' | 'nudge' | 'keepRunning' | 'onKeepRunning'> & { big?: boolean }) {
   const m = useMetronomeContext()
   const step = clsx('min-w-13 px-3 font-semibold', big ? 'h-16 text-xl' : 'h-13 text-lg')
   return (
@@ -220,6 +139,17 @@ function Transport({ tempo, was, nudge, big }: Pick<View, 'tempo' | 'was' | 'nud
       <Button variant={m.running ? 'danger-solid' : 'primary'} className={clsx('min-w-24 px-3 font-semibold', big ? 'h-16 text-xl' : 'h-13 text-lg')} onClick={m.toggle}>
         {m.running ? 'Stop' : 'Click'}
       </Button>
+      <Toggle
+        pressed={keepRunning}
+        onPressedChange={onKeepRunning}
+        aria-label="Keep the click running when moving to another exercise"
+        title="Keep the click running when moving to another exercise"
+        className={clsx('px-3 text-sm leading-tight font-semibold', big ? 'h-16' : 'h-13')}
+      >
+        Keep
+        <br />
+        running
+      </Toggle>
       <IconButton label="5 BPM slower" className={step} onClick={() => nudge(-5)}>
         −5
       </IconButton>
@@ -228,7 +158,7 @@ function Transport({ tempo, was, nudge, big }: Pick<View, 'tempo' | 'was' | 'nud
       </IconButton>
       <span className="min-w-20 text-center leading-none">
         <span className={clsx('font-bold tabular-nums', big ? 'text-5xl' : 'text-3xl')}>{tempo}</span>
-        <small className="block text-xs text-fg-muted">{was === undefined ? 'BPM' : `was ${was}`}</small>
+        <small className="block text-xs text-fg-muted">{was === undefined ? 'BPM' : `routine: ${was}`}</small>
       </span>
       <IconButton label="1 BPM faster" className={step} onClick={() => nudge(1)}>
         +
@@ -471,13 +401,11 @@ function WithList(v: View & { listOpen: boolean; onList: (open: boolean) => void
 
 interface BarProps {
   variant: Variant
-  move: string
-  keep: string
   set: (key: string, value: string) => void
 }
 
-/** Not part of the design: switches the layout and the two behaviours under test. Arrow keys switch the layout too. */
-function PrototypeBar({ variant, move, keep, set }: BarProps) {
+/** Not part of the design: switches the layout. Arrow keys do too. */
+function PrototypeBar({ variant, set }: BarProps) {
   const keys = Object.keys(VARIANTS) as Variant[]
   const cycle = (by: number) => set('variant', keys[(keys.indexOf(variant) + by + keys.length) % keys.length])
   useEffect(() => {
@@ -489,7 +417,6 @@ function PrototypeBar({ variant, move, keep, set }: BarProps) {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   })
-  const select = 'min-h-9 rounded-lg bg-bg px-2 text-fg'
   return (
     <div className="fixed bottom-2 left-1/2 z-40 flex w-max max-w-full -translate-x-1/2 flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-2xl bg-fg px-3 py-1 text-sm whitespace-nowrap text-bg shadow-lg">
       <b>PROTOTYPE</b>
@@ -502,26 +429,6 @@ function PrototypeBar({ variant, move, keep, set }: BarProps) {
       <button type="button" aria-label="Next layout" className="size-9 cursor-pointer text-xl" onClick={() => cycle(1)}>
         →
       </button>
-      <label className="flex items-center gap-1.5">
-        On a move the click
-        <select className={select} value={move} onChange={(e) => set('move', e.target.value)}>
-          {Object.entries(MOVE).map(([k, label]) => (
-            <option key={k} value={k}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="flex items-center gap-1.5">
-        A changed tempo is
-        <select className={select} value={keep} onChange={(e) => set('keep', e.target.value)}>
-          {Object.entries(KEEP).map(([k, label]) => (
-            <option key={k} value={k}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
     </div>
   )
 }
