@@ -9,6 +9,7 @@ import { AnalyticsConsent } from './consent/AnalyticsConsent'
 import { HEADER_SLOT_ID } from './editor/HeaderActions'
 import { copyExercise, newExerciseId, newSheetExercise } from './editor/sheet'
 import { type ExerciseStore, useExercises } from './exercise/store'
+import { practisedAt } from './routines/practising'
 import { Routines } from './routines/Routines'
 import { useRoutines } from './routines/store'
 import { buttonBase, buttonVariant } from './ui/buttonStyles'
@@ -26,29 +27,33 @@ export default function App() {
   // After the exercises, so that routines are also written after them: see useRoutines.
   const routines = useRoutines()
   const { active, paths } = useTabs()
+  // Practising takes the whole screen: nothing of the shell is shown around it.
+  const practising = !!practisedAt(useLocation().pathname, routines.find, store.find)
 
   return (
     <MetronomeProvider>
       <div className="flex h-full flex-col">
-        <header className="flex flex-wrap items-center gap-4 page-px page-pt pb-4">
-          <h1 className="text-xl font-bold">Stick Figures</h1>
-          <nav className="ml-4 flex gap-1.5">
-            <Tab to={paths.exercises} current={active === 'exercises'}>
-              Exercises
-            </Tab>
-            <Tab to={paths.routines} current={active === 'routines'}>
-              Routines
-            </Tab>
-            <Tab to={paths.metronome} current={active === 'metronome'}>
-              Metronome
-            </Tab>
-            <Tab to={paths.editor} current={active === 'editor'}>
-              Editor
-            </Tab>
-          </nav>
-          <span id={HEADER_SLOT_ID} className="ml-auto flex items-center" />
-          <GitHubLink />
-        </header>
+        {!practising && (
+          <header className="flex flex-wrap items-center gap-4 page-px page-pt pb-4">
+            <h1 className="text-xl font-bold">Stick Figures</h1>
+            <nav className="ml-4 flex gap-1.5">
+              <Tab to={paths.exercises} current={active === 'exercises'}>
+                Exercises
+              </Tab>
+              <Tab to={paths.routines} current={active === 'routines'}>
+                Routines
+              </Tab>
+              <Tab to={paths.metronome} current={active === 'metronome'}>
+                Metronome
+              </Tab>
+              <Tab to={paths.editor} current={active === 'editor'}>
+                Editor
+              </Tab>
+            </nav>
+            <span id={HEADER_SLOT_ID} className="ml-auto flex items-center" />
+            <GitHubLink />
+          </header>
+        )}
         <main className="min-h-0 flex-1 overflow-auto">
           <Routes>
             <Route path="/exercises/:id?" element={<ExercisesPage store={store} />} />
@@ -61,8 +66,8 @@ export default function App() {
             <Route path="*" element={<Navigate to="/exercises" replace />} />
           </Routes>
         </main>
-        <AnalyticsConsent />
-        <LegalFooter />
+        {!practising && <AnalyticsConsent />}
+        {!practising && <LegalFooter />}
       </div>
     </MetronomeProvider>
   )

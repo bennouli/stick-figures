@@ -67,3 +67,6 @@ export const foundItems = (routine: Routine, find: FindExercise): FoundItem[] =>
 
 /** The routines that use the exercise: those with at least one item that points at it. */
 export const routinesUsing = (routines: Routine[], exerciseId: string) => routines.filter((routine) => routine.items.some((item) => item.exerciseId === exerciseId))
+
+/** Whether there is anything to practise: a routine with no item that can be shown cannot be practised. */
+export const canPractise = (routine: Routine, find: FindExercise) => foundItems(routine, find).length > 0
