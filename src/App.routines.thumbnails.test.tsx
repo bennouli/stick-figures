@@ -18,14 +18,18 @@ const notation = vi.hoisted(() => {
 })
 
 vi.mock('./components/LazyScore', async () => {
-  const { useEffect } = await import('react')
+  const { useEffect, useRef } = await import('react')
   return {
     LazyScore: ({ exercise, onDrawn }: { exercise: Exercise; onDrawn?: () => void }) => {
+      const latest = useRef(onDrawn)
       useEffect(() => {
-        const score = { title: exercise.title, drawn: () => onDrawn?.() }
+        latest.current = onDrawn
+      })
+      useEffect(() => {
+        const score = { title: exercise.title, drawn: () => latest.current?.() }
         notation.asked.push(score)
         return () => void notation.asked.splice(notation.asked.indexOf(score), 1)
-      }, [exercise.title, onDrawn])
+      }, [exercise.title])
       return <span data-score>{`[notation: ${exercise.title} at ${exercise.tempo.start}]`}</span>
     },
   }
@@ -212,6 +216,31 @@ describe('a thumbnail in the catalog', () => {
     expect(rows(tile('Warm-up'))[0]).toBe('1. Exercise 1, short[notation: Exercise 1, short at 80]')
     expect(rows(tile('Fills'))[0]).toBe('1. Exercise 1, short[notation: Exercise 1, short at 80]')
     expect(rows(tile('Warm-up'))).toHaveLength(5)
+  })
+
+  it('drops the items that an edited exercise pushed entirely below the cut, and asks for them again when they are back', async () => {
+    storeOwn(...SIX)
+    store(routine('r1', 'Warm-up', ...sixItems('r1')))
+    open('/routines')
+    await scroll('Warm-up')
+    drawAll()
+
+    // Another tab makes the first exercise so long that the third row starts at 1200.
+    drawnHeights = { 'Exercise 1, long': 800 }
+    storeOwn(own('own-1', 'Exercise 1, long'), ...SIX.slice(1))
+    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: EXERCISES })))
+    drawAll()
+    expect(notation.titles()).toEqual(['Exercise 2', 'Exercise 1, long'])
+
+    // And short again: the third row is asked for anew, and the fourth only once the third is drawn.
+    storeOwn(...SIX)
+    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: EXERCISES })))
+    draw(notation.asked.find((score) => score.title === 'Exercise 1')!)
+    expect(notation.titles()).toEqual(['Exercise 2', 'Exercise 1', 'Exercise 3'])
+    draw(notation.asked[0])
+    expect(notation.titles()).toEqual(['Exercise 2', 'Exercise 1', 'Exercise 3'])
+    drawAll()
+    expect(rows(tile('Warm-up'))).toHaveLength(4)
   })
 
   it('draws the whole sheet where the browser cannot tell what is in view', () => {

@@ -18,9 +18,12 @@ export function useItemsAbove(cut: number | undefined, ids: string[]) {
     drawn.current.add(id)
     if (cut === undefined || !list.current) return
     const rows = [...list.current.children] as HTMLElement[]
-    // An item that grew may have pushed later ones below the cut.
+    // An item that grew may have pushed later ones below the cut. They go, and with them their drawings.
     const below = rows.findIndex((row, i) => i > 0 && row.offsetTop >= cut)
-    if (below > 0) return setCount(below)
+    if (below > 0) {
+      for (const gone of ids.slice(below)) drawn.current.delete(gone)
+      return setCount(below)
+    }
     // The next item starts under the last one, which ends where it does only once it is drawn.
     if (!rows.every((_, i) => drawn.current.has(ids[i]))) return
     const last = rows[rows.length - 1]
