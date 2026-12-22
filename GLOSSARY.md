@@ -31,5 +31,5 @@ Terms used in the code and the specs. Code names in `backticks`.
 
 ## Styling
 
-- **Token**: a semantic color in `src/styles/theme.css` (`accent`, `surface`, `paper-fg`, …). Components use tokens only; `npm run lint:tokens` enforces it.
+- **Token**: a semantic color in `src/styles/theme.css` (`brand`, `surface`, `paper-fg`, …). App code uses tokens only; `npm run lint:tokens` enforces it. shadcn/ui's own color names (`primary`, `accent`, `muted`, …) are aliases of tokens, for its generated components in `src/components/ui` only.
 - **Paper**: the sheet's light surface and ink (`paper-*` tokens). It stays light in every theme.

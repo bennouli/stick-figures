@@ -163,7 +163,7 @@ function CursorBox({ rect, voice }: { rect: Rect; voice: 0 | 1 }) {
       data-testid="cursor"
       className={clsx(
         'pointer-events-none absolute rounded-md transition-all duration-75',
-        voice === 0 ? 'border-t-3 border-accent bg-accent-selected' : 'border-b-3 border-voice-feet bg-voice-feet-soft',
+        voice === 0 ? 'border-t-3 border-brand bg-brand-selected' : 'border-b-3 border-voice-feet bg-voice-feet-soft',
       )}
       style={place(rect, 4)}
     />

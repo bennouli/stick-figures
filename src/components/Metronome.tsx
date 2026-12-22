@@ -17,16 +17,16 @@ const SUBDIVISIONS = [
 // Literal class names, so Tailwind finds them; the bar shows up to 8 beats per row.
 const BEAT_COLUMNS = ['', 'grid-cols-1', 'grid-cols-2', 'grid-cols-3', 'grid-cols-4', 'grid-cols-5', 'grid-cols-6', 'grid-cols-7', 'grid-cols-8']
 
-const range = 'h-10 w-full accent-accent'
+const range = 'h-10 w-full accent-brand'
 
 /** Look of a beat button: accent border when accented, dim when muted, filled while it sounds. */
 function beatClass(level: number, active: boolean) {
-  const fill = !active ? 'bg-surface text-fg' : level > 0 ? 'bg-accent text-accent-fg' : 'bg-surface-raised text-fg'
+  const fill = !active ? 'bg-surface text-fg' : level > 0 ? 'bg-brand text-brand-fg' : 'bg-surface-raised text-fg'
   return clsx(
     buttonBase,
     'flex aspect-square flex-col items-center justify-center gap-1.5 rounded-2xl border-3 text-2xl font-bold transition-colors duration-75',
     fill,
-    level === 2 ? 'border-accent' : 'border-transparent',
+    level === 2 ? 'border-brand' : 'border-transparent',
     level === 0 && 'opacity-35',
   )
 }

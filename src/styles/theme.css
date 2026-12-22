@@ -4,6 +4,11 @@
  * tokens on top and the few values Tailwind has no default for.
  * Palette colors appear only here. Components use the semantic names.
  * See the "Tailwind and theme tokens" spec.
+ *
+ * shadcn/ui's components (src/components/ui) use shadcn's own color names.
+ * Those are aliases of the app's tokens, defined at the end of the theme
+ * block, so there is one palette. The aliases resolve on :root: a theme
+ * that sets tokens there recolors shadcn's components with the rest.
  */
 
 /* Not inline: utilities emit var(--color-…), so overriding a token on an
@@ -20,11 +25,11 @@
   --color-fg: var(--color-zinc-100);
   --color-fg-muted: var(--color-zinc-400);
 
-  --color-accent: var(--color-amber-400);
-  --color-accent-fg: var(--color-zinc-950);
-  --color-accent-soft: color-mix(in oklab, var(--color-accent) 10%, transparent);
-  --color-accent-selected: color-mix(in oklab, var(--color-accent) 28%, transparent);
-  --color-accent-ring: color-mix(in oklab, var(--color-accent) 60%, transparent);
+  --color-brand: var(--color-amber-400);
+  --color-brand-fg: var(--color-zinc-950);
+  --color-brand-soft: color-mix(in oklab, var(--color-brand) 10%, transparent);
+  --color-brand-selected: color-mix(in oklab, var(--color-brand) 28%, transparent);
+  --color-brand-ring: color-mix(in oklab, var(--color-brand) 60%, transparent);
 
   --color-danger: var(--color-red-400);
   --color-danger-fg: var(--color-zinc-950);
@@ -41,8 +46,8 @@
   --color-paper-warn: var(--color-amber-700);
   --color-paper-danger: var(--color-red-700);
   /* Bar marks: a tint over the bar, an outline in the stronger color. */
-  --color-paper-warn-soft: color-mix(in oklab, var(--color-accent) 10%, transparent);
-  --color-paper-warn-ring: color-mix(in oklab, var(--color-accent) 60%, transparent);
+  --color-paper-warn-soft: color-mix(in oklab, var(--color-brand) 10%, transparent);
+  --color-paper-warn-ring: color-mix(in oklab, var(--color-brand) 60%, transparent);
   --color-paper-danger-soft: color-mix(in oklab, var(--color-danger) 12%, transparent);
   /* Quiet controls on paper (the Hide/Show controls toggle). */
   --color-paper-subtle: color-mix(in oklab, var(--color-paper-fg) 6%, transparent);
@@ -50,9 +55,32 @@
   --color-voice-feet: var(--color-blue-400);
   --color-voice-feet-soft: color-mix(in oklab, var(--color-voice-feet) 22%, transparent);
 
+  /* shadcn/ui's color names, as aliases. In shadcn, primary is the brand color
+     and accent the quiet highlight of a hovered or focused item. */
+  --color-background: var(--color-bg);
+  --color-foreground: var(--color-fg);
+  --color-card: var(--color-surface);
+  --color-card-foreground: var(--color-fg);
+  --color-popover: var(--color-surface);
+  --color-popover-foreground: var(--color-fg);
+  --color-primary: var(--color-brand);
+  --color-primary-foreground: var(--color-brand-fg);
+  --color-secondary: var(--color-surface-raised);
+  --color-secondary-foreground: var(--color-fg);
+  --color-muted: var(--color-surface-raised);
+  --color-muted-foreground: var(--color-fg-muted);
+  --color-accent: var(--color-surface-raised);
+  --color-accent-foreground: var(--color-fg);
+  --color-destructive: var(--color-danger);
+  /* The border and fill of fields and switches; a step lighter than border. */
+  --color-input: var(--color-zinc-700);
+  --color-ring: var(--color-brand);
+
   /* The platform UI font, as before the migration. Tailwind's default stack
      lists emoji fonts, which turn symbols like ⚙ ◀ ▶ into color emoji. */
   --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  /* shadcn/ui sets titles in font-heading. */
+  --font-heading: var(--font-sans);
 
   /* Music glyphs, on buttons and in the score. Bravura fills in the glyphs Leland lacks. */
   --font-notation: 'Leland', 'Bravura', serif;
@@ -61,6 +89,15 @@
   --text-2xs: 0.6875rem;
   --text-2xs--line-height: calc(1 / 0.6875);
 }
+
+/* A few shadcn/ui components read colors as plain variables, not through utilities. */
+:root {
+  --foreground: var(--color-foreground);
+  --secondary: var(--color-secondary);
+}
+
+/* shadcn/ui's dark: variants follow the class on <html>, not the system setting: the app is dark for everyone. */
+@custom-variant dark (&:where(.dark, .dark *));
 
 /* Pages stack into one column on portrait screens and on narrow windows in
    landscape (phones turned sideways); below Tailwind's md breakpoint. */
