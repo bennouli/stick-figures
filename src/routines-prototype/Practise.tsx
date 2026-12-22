@@ -403,7 +403,8 @@ function WithList(v: View & { listOpen: boolean; onList: (open: boolean) => void
       <div className="flex min-h-0 flex-1 gap-4 stacked:flex-col">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
           {/* The title and the note are on the paper, as on the routine sheet. */}
-          <div className="min-h-0 flex-1 overflow-auto rounded-lg bg-paper p-5 text-paper-fg">
+          {/* Leland has no letters, so the text takes the font alphaTab sets the tempo mark in (Georgia, serif). */}
+          <div className="min-h-0 flex-1 overflow-auto rounded-lg bg-paper p-5 text-paper-fg" style={{ fontFamily: 'Georgia, serif' }}>
             <h3 className="text-3xl font-bold">{titleOf(v)}</h3>
             {v.item.note && <p className="mt-1 text-lg text-paper-fg-muted italic">{v.item.note}</p>}
             {v.exercise && <ItemScore exercise={v.exercise} tempo={v.tempo} scale={v.listOpen ? 1.4 : 1.5} />}
