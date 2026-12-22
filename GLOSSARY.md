@@ -17,7 +17,8 @@ Terms used in the code and the specs. Code names in `backticks`.
 ## Practice
 
 - **Practice routine** (short: **routine**): an ordered list of one or more routine items, built by the user and practised from first to last.
-- **Routine item**: one entry in a routine. It stands for one exercise; the same exercise can be in many routines.
+- **Routine item**: one entry in a routine: an exercise's place in it. It has its own item tempo and an optional note. The same exercise can be in many routines, and more than once in one routine; each place is its own item.
+- **Item tempo**: the tempo a routine item is practised at. It begins as the exercise's start tempo and then belongs to the item: changing it changes neither the exercise nor any other item.
 
 ## Editor
 
