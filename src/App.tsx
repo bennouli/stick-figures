@@ -9,10 +9,11 @@ import { AnalyticsConsent } from './consent/AnalyticsConsent'
 import { HEADER_SLOT_ID } from './editor/HeaderActions'
 import { copyExercise, newExerciseId, newSheetExercise } from './editor/sheet'
 import { type ExerciseStore, useExercises } from './exercise/store'
+import { useDeleteExercise } from './routines/DeleteExerciseWarning'
 import { type Routine, routinesUsing } from './routines/model'
 import { practisedAt } from './routines/practising'
 import { Routines } from './routines/Routines'
-import { useRoutines } from './routines/store'
+import { type RoutineStore, useRoutines } from './routines/store'
 import { buttonBase, buttonVariant } from './ui/buttonStyles'
 
 // alphaTab is large; load the sheet editor on demand.
@@ -57,7 +58,7 @@ export default function App() {
         )}
         <main className="min-h-0 flex-1 overflow-auto">
           <Routes>
-            <Route path="/exercises/:id?" element={<ExercisesPage store={store} />} />
+            <Route path="/exercises/:id?" element={<ExercisesPage store={store} routines={routines} />} />
             <Route path="/routines/*" element={<Routines store={routines} exercises={store} />} />
             <Route path="/metronome" element={<Metronome />} />
             <Route path="/editor" element={<NewExercise />} />
@@ -133,20 +134,25 @@ function GitHubLink() {
   )
 }
 
-function ExercisesPage({ store }: { store: ExerciseStore }) {
+function ExercisesPage({ store, routines }: { store: ExerciseStore; routines: RoutineStore }) {
   const { id } = useParams()
   const navigate = useNavigate()
+  const deleting = useDeleteExercise(store, routines)
   return (
-    <Exercises
-      builtIn={store.builtIn}
-      own={store.own}
-      selectedId={id}
-      // Browsing the list replaces the address, so back leaves the list instead of stepping through it.
-      onSelect={(next) => navigate(`/exercises/${next}`, { replace: true })}
-      onEdit={(item) => navigate(`/editor/${item.exercise.id}`)}
-      onEditCopy={(ex) => navigate(editCopyPath(newExerciseId(), ex.id))}
-      onDelete={store.remove}
-    />
+    <>
+      <Exercises
+        builtIn={store.builtIn}
+        own={store.own}
+        selectedId={id}
+        // Browsing the list replaces the address, so back leaves the list instead of stepping through it.
+        onSelect={(next) => navigate(`/exercises/${next}`, { replace: true })}
+        onEdit={(item) => navigate(`/editor/${item.exercise.id}`)}
+        onEditCopy={(ex) => navigate(editCopyPath(newExerciseId(), ex.id))}
+        // One that routines use asks first.
+        onDelete={deleting.remove}
+      />
+      {deleting.warning}
+    </>
   )
 }
 
