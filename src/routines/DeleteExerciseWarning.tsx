@@ -11,13 +11,14 @@ import {
 } from '@/components/ui/alert-dialog'
 import type { Exercise } from '../exercise/model'
 import type { ExerciseStore } from '../exercise/store'
-import { type Routine, routineName, routinesUsing } from './model'
+import { type Routine, routinesUsing } from './model'
 import type { RoutineStore } from './store'
+import { UsedByList } from './UsedByList'
 
 /** A delete that waits for its answer: the exercise, and the routines that use it. */
 interface Asked {
   exercise: Exercise
-  usedIn: Routine[]
+  usedBy: Routine[]
 }
 
 /**
@@ -31,9 +32,9 @@ export function useDeleteExercise(exercises: ExerciseStore, routines: RoutineSto
 
   const remove = (id: string) => {
     const exercise = exercises.find(id)
-    const usedIn = routinesUsing(routines.routines, id)
-    if (!exercise || usedIn.length === 0) return exercises.remove(id)
-    setAsked({ exercise, usedIn })
+    const usedBy = routinesUsing(routines.routines, id)
+    if (!exercise || usedBy.length === 0) return exercises.remove(id)
+    setAsked({ exercise, usedBy })
     setOpen(true)
   }
 
@@ -51,14 +52,10 @@ export function useDeleteExercise(exercises: ExerciseStore, routines: RoutineSto
           <AlertDialogTitle>Delete "{asked.exercise.title}"?</AlertDialogTitle>
           {/* A list cannot stand inside the paragraph that a description is by default. */}
           <AlertDialogDescription render={<div />} className="flex w-full flex-col gap-2">
-            <p>{asked.usedIn.length === 1 ? 'The exercise goes, also from the routine that uses it:' : 'The exercise goes, also from the routines that use it:'}</p>
+            <p>{asked.usedBy.length === 1 ? 'The exercise goes, also from the routine that uses it:' : 'The exercise goes, also from the routines that use it:'}</p>
             {/* Many routines scroll inside the dialog, as in shadcn's example of a dialog with long content. */}
-            <ul className="max-h-48 list-disc overflow-y-auto pl-5 text-left text-fg">
-              {asked.usedIn.map((routine) => (
-                <li key={routine.id}>{routineName(routine)}</li>
-              ))}
-            </ul>
-            <p>{asked.usedIn.length === 1 ? 'The routine itself stays.' : 'The routines themselves stay.'}</p>
+            <UsedByList usedBy={asked.usedBy} className="max-h-48 text-left text-fg" />
+            <p>{asked.usedBy.length === 1 ? 'The routine itself stays.' : 'The routines themselves stay.'}</p>
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

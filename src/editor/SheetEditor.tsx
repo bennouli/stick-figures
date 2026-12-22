@@ -61,7 +61,7 @@ export default function SheetEditor({ initial, onSave, onClose, justSaved, usedB
       />
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} state={state} dispatch={dispatch} />
       <ConfirmDiscard open={leaving.asking} title={state.ex.title} onCancel={leaving.stay} onDiscard={leaving.leave} />
-      <SaveWarning open={warning} routines={usedBy} onCancel={() => setWarning(false)} onOverwrite={overwrite} onSaveCopy={saveCopy} />
+      <SaveWarning open={warning} usedBy={usedBy} onCancel={() => setWarning(false)} onOverwrite={overwrite} onSaveCopy={saveCopy} />
       <Toolbar state={state} dispatch={dispatch} />
       <SheetSurface
         ex={state.ex}
