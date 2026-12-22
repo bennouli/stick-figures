@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { canPractise, type FindExercise, type Routine, routineName } from './model'
 import { CATALOG_PATH } from './paths'
-import { RoutineSheet } from './RoutineSheet'
+import { SheetViewer } from './SheetViewer'
 
 interface Props {
   routine: Routine
@@ -30,11 +30,7 @@ export function ReadRoutine({ routine, find, onEdit, onPractise }: Props) {
           Practise
         </Button>
       </div>
-      <div className="min-h-0 flex-1 overflow-auto">
-        <div className="mx-auto w-fit overflow-hidden rounded-lg">
-          <RoutineSheet routine={routine} find={find} />
-        </div>
-      </div>
+      <SheetViewer routine={routine} find={find} />
     </div>
   )
 }

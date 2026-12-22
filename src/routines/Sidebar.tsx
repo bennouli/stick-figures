@@ -22,11 +22,14 @@
  * - Hidden, it is not rendered at all, and the main content has the whole width.
  * - It never takes the focus, traps it, or hides on Escape or on a tap beside it: only the toggle hides
  *   it. The paper and the controls around it stay usable while it floats.
+ * - Floating, it covers the right of the main content. What must stay in reach there asks
+ *   `useCoveredBySidebar()` how many px that is and keeps out of them.
  */
 import { cn } from 'cn'
 import { PanelRightCloseIcon, PanelRightOpenIcon } from 'lucide-react'
 import { type ComponentProps, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { CoveredBySidebar } from './coveredBySidebar'
 
 /** The room between the main content and the sidebar standing beside it, in px. */
 const GAP = 24
@@ -57,7 +60,9 @@ export function SidebarLayout({ open, id, label, width, mainMinWidth, sidebar, c
 
   return (
     <div ref={layout} className="relative flex min-h-0 min-w-0 flex-1" style={{ gap: GAP }}>
-      <div className="flex min-h-0 min-w-0 flex-1">{children}</div>
+      <div className="flex min-h-0 min-w-0 flex-1">
+        <CoveredBySidebar value={open && floating ? width : 0}>{children}</CoveredBySidebar>
+      </div>
       {open && (
         // One element for both placements: what is open or typed in a row outlives a rotation.
         <aside

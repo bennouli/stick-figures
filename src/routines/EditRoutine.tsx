@@ -18,7 +18,8 @@ import type { ExerciseStore } from '../exercise/store'
 import { ExercisePicker } from './ExercisePicker'
 import { ItemList } from './ItemList'
 import { addItem, exerciseCount, foundItems, type Routine, routineName } from './model'
-import { RoutineSheet, SHEET_WIDTH } from './RoutineSheet'
+import { SHEET_WIDTH } from './RoutineSheet'
+import { SheetViewer } from './SheetViewer'
 import { SidebarLayout, SidebarToggle } from './Sidebar'
 
 interface Props {
@@ -36,8 +37,11 @@ interface Props {
   onCancel: () => void
 }
 
-/** How much smaller than full size the preview draws the routine sheet. */
-const PREVIEW_ZOOM = 0.6
+/**
+ * The least width the paper keeps beside the list: the routine sheet at 60 %. With less, the list floats
+ * over the paper, which then has the whole width to fit the sheet to.
+ */
+const PAPER_MIN_WIDTH = SHEET_WIDTH * 0.6
 /** The width of the sidebar with the list of items: room for a row's picture, title, tempo and remove button. */
 const LIST_WIDTH = 448
 
@@ -115,7 +119,7 @@ export function EditRoutine({ initial, exercises, isNew, onSave, onDelete, onCan
         id={listId}
         label="Exercise list"
         width={LIST_WIDTH}
-        mainMinWidth={SHEET_WIDTH * PREVIEW_ZOOM}
+        mainMinWidth={PAPER_MIN_WIDTH}
         sidebar={
           <>
             <ItemList items={items} onEdit={setDraft} />
@@ -123,15 +127,8 @@ export function EditRoutine({ initial, exercises, isNew, onSave, onDelete, onCan
           </>
         }
       >
-        {/* A live preview of the routine sheet, in the middle of its room and filling its height with paper. */}
-        <div className="flex min-w-0 flex-1 justify-center">
-          <div className="min-h-0 max-w-full overflow-auto rounded-lg bg-paper">
-            {/* zoom, unlike a transform, also shrinks the room the sheet takes, so the preview can scroll. */}
-            <div style={{ zoom: PREVIEW_ZOOM }}>
-              <RoutineSheet routine={draft} find={exercises.find} />
-            </div>
-          </div>
-        </div>
+        {/* A live preview of the routine sheet, as the read view shows it. */}
+        <SheetViewer routine={draft} find={exercises.find} />
       </SidebarLayout>
     </div>
   )
