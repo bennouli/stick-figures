@@ -31,12 +31,28 @@ export function OpenRoutine({ api, builtIn, own, routine, editing, onEditing, on
     setBefore(routine)
     onEditing(true)
   }
-  const cancel = () => {
+  const [asking, setAsking] = useState(false)
+  const changed = before !== undefined && JSON.stringify(before) !== JSON.stringify(routine)
+  const discard = () => {
     if (before) api.replace(before)
+    setAsking(false)
     onEditing(false)
   }
+  /** Cancel asks before it throws changes away; with nothing changed it just leaves. */
+  const cancel = () => (changed ? setAsking(true) : onEditing(false))
   return (
     <div className="flex h-full flex-col gap-4 page-pad">
+      <Modal open={asking} onClose={() => setAsking(false)} title="Discard your changes?" role="alertdialog">
+        <p className="text-fg-muted">The routine goes back to how it was before you tapped Edit.</p>
+        <div className="flex justify-end gap-2">
+          <Button variant="raised" className="px-4 py-3" onClick={() => setAsking(false)}>
+            Keep editing
+          </Button>
+          <Button variant="danger-solid" className="px-4 py-3 font-semibold" onClick={discard}>
+            Discard
+          </Button>
+        </div>
+      </Modal>
       {editing ? (
         <EditBar api={api} routine={routine} onSave={() => onEditing(false)} onCancel={cancel} onDeleted={onBack} />
       ) : (
