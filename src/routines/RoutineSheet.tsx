@@ -19,6 +19,7 @@ export function RoutineSheet({ routine, find, cut }: { routine: Routine; find: F
   const above = useItemsAbove(
     cut,
     items.map(({ item }) => item.id),
+    routine,
   )
   return (
     <article className="relative bg-paper px-10 py-8 text-paper-fg" style={{ width: SHEET_WIDTH, minHeight: SHEET_WIDTH * A4 }}>

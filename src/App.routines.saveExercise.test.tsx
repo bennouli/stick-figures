@@ -1,21 +1,18 @@
-import { render, screen, within } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter, RouterProvider } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import App from './App'
 import { newSheetExercise } from './editor/sheet'
 import type { StoredExercise } from './exercise/store'
 import type { Routine } from './routines/model'
+import { open, tap } from './test/app'
+import { EXERCISES, ROUTINES, stored } from './test/routines'
 
 // Saving an exercise that routines use, through the app with the real editor and its guard; only the
 // alphaTab views, which do not run in jsdom, are stubbed.
 vi.mock('./components/LazyScore', () => ({ LazyScore: () => null }))
 vi.mock('./editor/SheetSurface', () => ({ SheetSurface: () => null }))
 
-const EXERCISES = 'stick-figures.exercises'
-const ROUTINES = 'stick-figures.routines'
 const storedExercises = () => JSON.parse(localStorage.getItem(EXERCISES) ?? '[]') as StoredExercise[]
-const storedRoutines = () => JSON.parse(localStorage.getItem(ROUTINES) ?? '[]') as Routine[]
 
 /** An exercise of the user's own, as the editor stores it. */
 const own = (id: string, title: string): StoredExercise => ({ exercise: { ...newSheetExercise(id), title } })
@@ -39,13 +36,6 @@ beforeEach(() => {
   localStorage.setItem(ROUTINES, JSON.stringify(ROUTINES_STORED))
 })
 
-function open(url: string) {
-  const router = createMemoryRouter([{ path: '*', Component: App }], { initialEntries: [url] })
-  render(<RouterProvider router={router} />)
-  return { path: () => router.state.location.pathname }
-}
-
-const tap = async (name: string, role = 'button') => userEvent.click(await screen.findByRole(role, { name }))
 const warning = () => screen.queryByRole('alertdialog')
 /** The routines the warning lists, as their names. */
 const listed = () =>
@@ -79,7 +69,7 @@ describe('saving an exercise that routines use', () => {
     expect(warning()).toBeNull()
     expect(storedExercises().map((o) => [o.exercise.id, o.exercise.title])).toEqual([['own-1', 'Groove']])
     expect(storedExercises()[0].exercise.measures).not.toEqual(GROOVE.exercise.measures)
-    expect(storedRoutines()).toEqual(ROUTINES_STORED)
+    expect(stored()).toEqual(ROUTINES_STORED)
     expect(path()).toBe('/editor/own-1')
     expect(screen.getByRole('button', { name: 'Saved ✓' })).toBeTruthy()
   })
@@ -97,7 +87,7 @@ describe('saving an exercise that routines use', () => {
     expect(copy.exercise.id).not.toBe('own-1')
     expect(copy.exercise.title).toBe('Groove (copy)')
     expect(copy.exercise.measures).not.toEqual(GROOVE.exercise.measures)
-    expect(storedRoutines()).toEqual(ROUTINES_STORED)
+    expect(stored()).toEqual(ROUTINES_STORED)
     expect(path()).toBe(`/editor/${copy.exercise.id}`)
   })
 
@@ -162,6 +152,6 @@ describe('saving an exercise that no routine uses', () => {
     expect(warning()).toBeNull()
     expect(storedExercises().map((o) => o.exercise.title)).toEqual(['Groove', 'Single paradiddle (copy)'])
     expect(path()).toBe(`/editor/${storedExercises()[1].exercise.id}`)
-    expect(storedRoutines()).toEqual(ROUTINES_STORED)
+    expect(stored()).toEqual(ROUTINES_STORED)
   })
 })

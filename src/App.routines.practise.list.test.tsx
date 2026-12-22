@@ -1,107 +1,35 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import App from './App'
-import type { MetronomeSettings } from './audio/metronome'
-import type { Exercise } from './exercise/model'
-import type { Routine, RoutineItem } from './routines/model'
+import { open, tap } from './test/app'
+import { engine, resetEngine } from './test/metronomeEngine'
+import { LANDSCAPE, PORTRAIT, resizeTo, watchSizes } from './test/room'
+import { store, warmUpOfThree as warmUp } from './test/routines'
 
 // The sidebar with the list of items while practising, inside the app (tests 11 and 15 of the spec, for
 // practising). alphaTab does not run in jsdom, so the notation is a line that says what was asked for.
 // The metronome is the app's own down to its engine, which only says what it was told.
-vi.mock('./components/LazyScore', () => ({
-  LazyScore: ({ exercise }: { exercise: Exercise }) => `[notation: ${exercise.title} at ${exercise.tempo.start}]`,
-}))
+vi.mock('./components/LazyScore', async () => ({ LazyScore: (await import('./test/notation')).NotationLine }))
 vi.mock('./editor/SheetEditor', () => ({ default: () => null }))
 
-/** What the metronome's engine was last told, and whether it is clicking. */
-const engine = vi.hoisted(() => ({ settings: undefined as MetronomeSettings | undefined, running: false }))
 vi.mock('./audio/metronome', async (original) => ({
   ...(await original<typeof import('./audio/metronome')>()),
-  Metronome: class {
-    audioContext = null
-    get isRunning() {
-      return engine.running
-    }
-    update(settings: MetronomeSettings) {
-      engine.settings = settings
-    }
-    async start() {
-      engine.running = true
-    }
-    stop() {
-      engine.running = false
-    }
-    drainDue() {
-      return []
-    }
-    dispose() {}
-  },
+  Metronome: (await import('./test/metronomeEngine')).SilentEngine,
 }))
 
-const ROUTINES = 'stick-figures.routines'
-const store = (...routines: Routine[]) => localStorage.setItem(ROUTINES, JSON.stringify(routines))
-const routine = (id: string, name: string, ...items: RoutineItem[]): Routine => ({ id, name, items })
-/** Three items: the paradiddle twice, at its own tempo each time, around a built-in exercise in 6/8. */
-const warmUp = () =>
-  routine('r1', 'Warm-up', { id: 'i1', exerciseId: 'paradiddle', tempo: 66 }, { id: 'i2', exerciseId: 'six-eight', tempo: 72 }, { id: 'i3', exerciseId: 'paradiddle', tempo: 104 })
-
-/**
- * The width the screen has for the paper and the sidebar together. jsdom lays nothing out, so the test
- * says it: every element reports this width, and `resizeTo` tells whoever watches a size.
- */
-let room = 0
-const watchers = new Set<() => void>()
-class WatchedSize implements ResizeObserver {
-  private watched = new Set<Element>()
-  private changed: () => void
-  constructor(callback: ResizeObserverCallback) {
-    const entry = (target: Element) => ({ target, contentRect: { width: room, height: 0 } }) as ResizeObserverEntry
-    this.changed = () => callback([...this.watched].map(entry), this)
-  }
-  observe(target: Element) {
-    this.watched.add(target)
-    watchers.add(this.changed)
-  }
-  unobserve(target: Element) {
-    this.watched.delete(target)
-  }
-  disconnect() {
-    watchers.delete(this.changed)
-  }
-}
-const resizeTo = (width: number) =>
-  act(() => {
-    room = width
-    for (const changed of watchers) changed()
-  })
-
-/** What a 1180 px, a 820 px and a 2560 px wide window leave between the page's paddings. */
-const LANDSCAPE = 1132
-const PORTRAIT = 772
+/** What a 2560 px wide window leaves between the page's paddings. */
 const VERY_WIDE = 2512
 
 beforeEach(() => {
   localStorage.clear()
-  engine.settings = undefined
-  engine.running = false
-  room = 0
-  watchers.clear()
-  vi.stubGlobal('ResizeObserver', WatchedSize)
-  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => room)
+  resetEngine()
+  watchSizes()
 })
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
 
-function open(url: string) {
-  const router = createMemoryRouter([{ path: '*', Component: App }], { initialEntries: [url] })
-  render(<RouterProvider router={router} />)
-}
-
-const tap = async (name: string | RegExp, role = 'button') => userEvent.click(await screen.findByRole(role, { name }))
 const sidebar = () => screen.queryByRole('complementary', { name: 'Exercise list' })
 /** Whether the sidebar stands beside the paper or floats over it. */
 const placement = () => sidebar()?.getAttribute('data-placement')
@@ -118,7 +46,7 @@ const current = () => rows().filter((row) => row.getAttribute('aria-current'))
 describe('the sidebar while practising', () => {
   it.each([PORTRAIT, LANDSCAPE, VERY_WIDE])('is closed when practice starts, at a width of %i px', (width) => {
     store(warmUp())
-    room = width
+    resizeTo(width)
     open('/routines/r1/practise')
     expect(sidebar()).toBeNull()
     const show = screen.getByRole('button', { name: 'Show list' })
@@ -176,7 +104,7 @@ describe('the sidebar while practising', () => {
     ['floating', PORTRAIT],
   ])('a tap on a row moves to its item and leaves the sidebar as it is, %s', async (where, width) => {
     store(warmUp())
-    room = width
+    resizeTo(width)
     open('/routines/r1/practise')
     await tap('Show list')
     expect(placement()).toBe(where)
@@ -208,28 +136,24 @@ describe('the sidebar while practising', () => {
   it('keeps the item being practised in sight in a long list', async () => {
     const scrolled: (string | null)[] = []
     // As newer browsers have it: scrolling returns a promise.
-    Element.prototype.scrollIntoView = function (this: Element) {
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
       scrolled.push(this.textContent)
       return Promise.resolve() as unknown as void
-    }
-    try {
-      store(warmUp())
-      open('/routines/r1/practise')
-      await tap('Next')
-      await tap('Show list')
-      expect(scrolled).toEqual(['2. 6/8 groove 72 BPM'])
-      await tap('Next')
-      expect(scrolled).toEqual(['2. 6/8 groove 72 BPM', '3. Single paradiddle 104 BPM'])
-      await tap('Hide list')
-      expect(sidebar()).toBeNull()
-    } finally {
-      delete (Element.prototype as Partial<Element>).scrollIntoView
-    }
+    })
+    store(warmUp())
+    open('/routines/r1/practise')
+    await tap('Next')
+    await tap('Show list')
+    expect(scrolled).toEqual(['2. 6/8 groove 72 BPM'])
+    await tap('Next')
+    expect(scrolled).toEqual(['2. 6/8 groove 72 BPM', '3. Single paradiddle 104 BPM'])
+    await tap('Hide list')
+    expect(sidebar()).toBeNull()
   })
 
   it('stands beside the paper where both fit, and floats over it below that width', async () => {
     store(warmUp())
-    room = LANDSCAPE
+    resizeTo(LANDSCAPE)
     open('/routines/r1/practise')
     await tap('Show list')
     expect(placement()).toBe('standing')
@@ -250,7 +174,7 @@ describe('the sidebar while practising', () => {
 
   it('stays open through a change of width, at the item practice is at', async () => {
     store(warmUp())
-    room = LANDSCAPE
+    resizeTo(LANDSCAPE)
     open('/routines/r1/practise')
     await tap('Show list')
     await tap(/^2\. 6\/8 groove/)
@@ -269,7 +193,7 @@ describe('the sidebar while practising', () => {
 
   it('stays hidden through a change of width, and comes back in the place the new width gives it', async () => {
     store(warmUp())
-    room = LANDSCAPE
+    resizeTo(LANDSCAPE)
     open('/routines/r1/practise')
 
     resizeTo(PORTRAIT)
@@ -286,7 +210,7 @@ describe('the sidebar while practising', () => {
 
   it('does not hide on Escape or on a tap on the paper while it floats', async () => {
     store(warmUp())
-    room = PORTRAIT
+    resizeTo(PORTRAIT)
     open('/routines/r1/practise')
     await tap('Show list')
     await tap(/^2\. 6\/8 groove/)
@@ -329,7 +253,7 @@ describe('the line beside Next', () => {
 
   it('is not shown while the sidebar is open, standing or floating: the list says it', async () => {
     store(warmUp())
-    room = LANDSCAPE
+    resizeTo(LANDSCAPE)
     open('/routines/r1/practise')
     await tap('Show list')
     expect(upNext()).toBeUndefined()
@@ -361,7 +285,7 @@ describe('the line beside Next', () => {
 describe('the row with Previous, the metronome and Next', () => {
   it('is outside what the sidebar shares with the paper, so the sidebar neither narrows nor covers it', async () => {
     store(warmUp())
-    room = LANDSCAPE
+    resizeTo(LANDSCAPE)
     open('/routines/r1/practise')
     await tap('Show list')
     const shared = sidebar()!.parentElement!

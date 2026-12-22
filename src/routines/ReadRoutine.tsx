@@ -1,4 +1,4 @@
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeftIcon } from 'lucide-react'
 import { Link } from 'react-router'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { canPractise, type FindExercise, type Routine, routineName } from './model'
@@ -18,7 +18,7 @@ export function ReadRoutine({ routine, find, onEdit, onPractise }: Props) {
     <div className="flex h-full flex-col gap-4 page-pad">
       <div className="flex shrink-0 flex-wrap items-center gap-2">
         <Link to={CATALOG_PATH} aria-label="Back to Routines" className={buttonVariants({ variant: 'secondary' })}>
-          <ArrowLeft aria-hidden />
+          <ArrowLeftIcon aria-hidden />
           Routines
         </Link>
         {/* The sheet below carries the heading. */}

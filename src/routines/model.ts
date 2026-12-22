@@ -33,7 +33,7 @@ export const newId = (prefix: string) => `${prefix}-${Date.now().toString(36)}${
 export const newRoutineId = () => newId('routine')
 
 /** What the dashed tile starts from. It is not stored until it is saved. */
-export const newRoutine = (id = newRoutineId()): Routine => ({ id, name: 'New routine', items: [] })
+export const newRoutine = (id: string): Routine => ({ id, name: 'New routine', items: [] })
 
 /** The name to show: a routine saved without one is still listed. */
 export const routineName = (routine: Routine) => routine.name.trim() || 'Untitled'
@@ -44,7 +44,8 @@ export const newItem = (exercise: Exercise): RoutineItem => ({ id: newId('item')
 /** The routine with the exercise added as a new item at the end, also when it is in the routine already. */
 export const addItem = (routine: Routine, exercise: Exercise): Routine => ({ ...routine, items: [...routine.items, newItem(exercise)] })
 
-export const exerciseCount = (routine: Routine) => (routine.items.length === 1 ? '1 exercise' : `${routine.items.length} exercises`)
+/** How many routine items there are, in the words shown to the user: "1 exercise", "3 exercises". */
+export const itemCountText = (count: number) => (count === 1 ? '1 exercise' : `${count} exercises`)
 
 /** Looks an exercise up by its id, among the built-in ones and the user's own. */
 export type FindExercise = (id: string) => Exercise | undefined

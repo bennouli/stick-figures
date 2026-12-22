@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, X } from 'lucide-react'
+import { ArrowLeftIcon, ArrowRightIcon, XIcon } from 'lucide-react'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { ItemScore } from './ItemScore'
@@ -40,7 +40,7 @@ export function Practise({ routine, find, onLeave, onKeepRunning }: Props) {
     <div className="flex h-full flex-col gap-4 page-pad page-pt">
       <header className="flex shrink-0 flex-wrap items-center gap-2">
         <Button variant="secondary" onClick={onLeave}>
-          <X aria-hidden />
+          <XIcon aria-hidden />
           Stop practising
         </Button>
         <h1 className="min-w-0 flex-1 truncate px-2 text-xl font-bold">
@@ -65,7 +65,7 @@ export function Practise({ routine, find, onLeave, onKeepRunning }: Props) {
       */}
       <div className="@container flex shrink-0 flex-wrap items-center justify-between gap-3">
         <Button variant="secondary" size="icon" aria-label="Previous exercise" disabled={practice.isFirst} onClick={() => practice.go(index - 1)}>
-          <ArrowLeft aria-hidden />
+          <ArrowLeftIcon aria-hidden />
         </Button>
         <span className="hidden flex-1 @5xl:block" />
         <PractiseMetronome tempo={practice.tempo} itemTempo={item.tempo} onTempo={practice.tryTempo} keepRunning={keepsRunning(routine)} onKeepRunning={onKeepRunning} />
@@ -81,7 +81,7 @@ export function Practise({ routine, find, onLeave, onKeepRunning }: Props) {
         ) : (
           <Button className="min-w-20" onClick={() => practice.go(index + 1)}>
             Next
-            <ArrowRight aria-hidden />
+            <ArrowRightIcon aria-hidden />
           </Button>
         )}
       </div>

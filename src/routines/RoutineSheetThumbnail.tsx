@@ -1,6 +1,7 @@
 import { useRef } from 'react'
 import type { FindExercise, Routine } from './model'
 import { A4, RoutineSheet, SHEET_WIDTH } from './RoutineSheet'
+import { ScaledPaper } from './ScaledPaper'
 import { canTellWhatIsSeen, useSeen } from './useSeen'
 
 /**
@@ -11,16 +12,12 @@ import { canTellWhatIsSeen, useSeen } from './useSeen'
  * that reach above the cut. From then on it stays drawn. Where the browser cannot tell what is in view,
  * the whole sheet is drawn and the page cuts it.
  */
-export function SheetThumbnail({ routine, find, width }: { routine: Routine; find: FindExercise; width: number }) {
+export function RoutineSheetThumbnail({ routine, find, width }: { routine: Routine; find: FindExercise; width: number }) {
   const page = useRef<HTMLDivElement>(null)
   const seen = useSeen(page)
   return (
-    <div ref={page} className="overflow-hidden rounded-lg bg-paper" style={{ width, height: width * A4 }}>
-      {seen && (
-        <div aria-hidden className="pointer-events-none origin-top-left" style={{ width: SHEET_WIDTH, transform: `scale(${width / SHEET_WIDTH})` }}>
-          <RoutineSheet routine={routine} find={find} cut={canTellWhatIsSeen() ? SHEET_WIDTH * A4 : undefined} />
-        </div>
-      )}
-    </div>
+    <ScaledPaper ref={page} width={width} height={width * A4} drawnWidth={SHEET_WIDTH}>
+      {seen && <RoutineSheet routine={routine} find={find} cut={canTellWhatIsSeen() ? SHEET_WIDTH * A4 : undefined} />}
+    </ScaledPaper>
   )
 }

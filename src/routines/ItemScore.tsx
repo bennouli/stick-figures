@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
-import { LazyScore } from '@/components/LazyScore'
-import type { Exercise } from '@/exercise/model'
+import { LazyScore } from '../components/LazyScore'
+import type { Exercise } from '../exercise/model'
 
 interface Props {
   exercise: Exercise

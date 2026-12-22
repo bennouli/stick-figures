@@ -7,7 +7,8 @@ import { useBlocker } from 'react-router'
  * Needs a data router around it.
  */
 export function useConfirmLeave(dirty: boolean) {
-  const settled = useRef(false)
+  // True only while a way off the page that `pass` was given is being taken.
+  const passing = useRef(false)
 
   useEffect(() => {
     if (!dirty) return
@@ -16,7 +17,7 @@ export function useConfirmLeave(dirty: boolean) {
     return () => window.removeEventListener('beforeunload', ask)
   }, [dirty])
 
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && !settled.current && currentLocation.pathname !== nextLocation.pathname)
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && !passing.current && currentLocation.pathname !== nextLocation.pathname)
 
   return {
     /** A way off the page is waiting for an answer. */
@@ -27,11 +28,17 @@ export function useConfirmLeave(dirty: boolean) {
     leave: () => blocker.proceed?.(),
     /**
      * Runs a way off the page that settles the changes itself, such as a save that then leaves:
-     * it is not asked about. The page must be gone afterwards, as nothing is asked from then on.
+     * it is not asked about. Only what `go` itself navigates to is let through, and only at once, as
+     * `navigate(path)` does: a step in the history (`navigate(-1)`) happens later and is asked about.
+     * If `go` leaves nothing, the page is held as before.
      */
     pass: (go: () => void) => {
-      settled.current = true
-      go()
+      passing.current = true
+      try {
+        go()
+      } finally {
+        passing.current = false
+      }
     },
   }
 }

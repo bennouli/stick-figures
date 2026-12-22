@@ -11,6 +11,7 @@ import { copyExercise, newExerciseId, newSheetExercise } from './editor/sheet'
 import { type ExerciseStore, useExercises } from './exercise/store'
 import { useDeleteExercise } from './routines/DeleteExerciseWarning'
 import { type Routine, routinesUsing } from './routines/model'
+import { CATALOG_PATH, ROUTINES_ROUTE } from './routines/paths'
 import { practisedAt } from './routines/practising'
 import { Routines } from './routines/Routines'
 import { type RoutineStore, useRoutines } from './routines/store'
@@ -19,18 +20,18 @@ import { buttonBase, buttonVariant } from './ui/buttonStyles'
 // alphaTab is large; load the sheet editor on demand.
 const SheetEditor = lazy(() => import('./editor/SheetEditor'))
 
-const TABS = { exercises: '/exercises', routines: '/routines', metronome: '/metronome', editor: '/editor' }
+const TABS = { exercises: '/exercises', routines: CATALOG_PATH, metronome: '/metronome', editor: '/editor' }
 /** Sent along when the editor closes, so the Editor tab starts a new exercise next time. */
 const CLOSED_EDITOR = { closedEditor: true }
 
 /** The app shell. Needs a data router around it, since the editor blocks navigation while it has unsaved changes. */
 export default function App() {
-  const store = useExercises()
+  const exerciseStore = useExercises()
   // After the exercises, so that routines are also written after them: see useRoutines.
-  const routines = useRoutines()
+  const routineStore = useRoutines()
   const { active, paths } = useTabs()
   // Practising takes the whole screen: the header, the analytics question and the footer are not shown around it.
-  const practising = !!practisedAt(useLocation().pathname, routines.find, store.find)
+  const practising = !!practisedAt(useLocation().pathname, routineStore.find, exerciseStore.find)
 
   return (
     <MetronomeProvider>
@@ -58,11 +59,11 @@ export default function App() {
         )}
         <main className="min-h-0 flex-1 overflow-auto">
           <Routes>
-            <Route path="/exercises/:id?" element={<ExercisesPage store={store} routines={routines} />} />
-            <Route path="/routines/*" element={<Routines store={routines} exercises={store} />} />
+            <Route path="/exercises/:id?" element={<ExercisesPage exerciseStore={exerciseStore} routineStore={routineStore} />} />
+            <Route path={ROUTINES_ROUTE} element={<Routines routineStore={routineStore} exerciseStore={exerciseStore} />} />
             <Route path="/metronome" element={<Metronome />} />
             <Route path="/editor" element={<NewExercise />} />
-            <Route path="/editor/:id" element={<EditorPage store={store} routines={routines.routines} />} />
+            <Route path="/editor/:id" element={<EditorPage exerciseStore={exerciseStore} routines={routineStore.routines} />} />
             <Route path="/impressum" element={<Impressum />} />
             <Route path="/privacy" element={<Privacy />} />
             <Route path="*" element={<Navigate to="/exercises" replace />} />
@@ -134,15 +135,15 @@ function GitHubLink() {
   )
 }
 
-function ExercisesPage({ store, routines }: { store: ExerciseStore; routines: RoutineStore }) {
+function ExercisesPage({ exerciseStore, routineStore }: { exerciseStore: ExerciseStore; routineStore: RoutineStore }) {
   const { id } = useParams()
   const navigate = useNavigate()
-  const deleting = useDeleteExercise(store, routines)
+  const deleting = useDeleteExercise(exerciseStore, routineStore)
   return (
     <>
       <Exercises
-        builtIn={store.builtIn}
-        own={store.own}
+        builtIn={exerciseStore.builtIn}
+        own={exerciseStore.own}
         selectedId={id}
         // Browsing the list replaces the address, so back leaves the list instead of stepping through it.
         onSelect={(next) => navigate(`/exercises/${next}`, { replace: true })}
@@ -165,9 +166,9 @@ function NewExercise({ copyOf }: { copyOf?: string }) {
 }
 
 /** Built-in exercises are read-only, so their address edits a copy. */
-function EditorPage({ store, routines }: { store: ExerciseStore; routines: Routine[] }) {
+function EditorPage({ exerciseStore, routines }: { exerciseStore: ExerciseStore; routines: Routine[] }) {
   const { id = '' } = useParams()
-  const builtIn = store.builtIn.some((e) => e.id === id)
+  const builtIn = exerciseStore.builtIn.some((e) => e.id === id)
   const navigate = useNavigate()
   // Kept here and not in the address, so a reload opens the copy like any saved exercise.
   const [savedCopy, setSavedCopy] = useState('')
@@ -182,7 +183,7 @@ function EditorPage({ store, routines }: { store: ExerciseStore; routines: Routi
   return builtIn ? (
     <NewExercise copyOf={id} />
   ) : (
-    <EditExercise key={id} id={id} store={store} usedBy={routinesUsing(routines, id)} justSaved={id === savedCopy} onSavedCopy={editCopy} />
+    <EditExercise key={id} id={id} exerciseStore={exerciseStore} usedBy={routinesUsing(routines, id)} justSaved={id === savedCopy} onSavedCopy={editCopy} />
   )
 }
 
@@ -191,16 +192,16 @@ function EditorPage({ store, routines }: { store: ExerciseStore; routines: Routi
  * Every saved exercise opens in the sheet editor, including ones the removed grid editor made: their
  * compiled exercise is complete, and saving replaces the grid source with the sheet's.
  */
-function EditExercise({ id, store, ...editor }: { id: string; store: ExerciseStore } & Pick<ComponentProps<typeof SheetEditor>, 'usedBy' | 'justSaved' | 'onSavedCopy'>) {
+function EditExercise({ id, exerciseStore, ...editor }: { id: string; exerciseStore: ExerciseStore } & Pick<ComponentProps<typeof SheetEditor>, 'usedBy' | 'justSaved' | 'onSavedCopy'>) {
   const [params] = useSearchParams()
   const { setBeats } = useMetronomeContext()
-  const original = store.find(params.get('copyOf') ?? '')
+  const original = exerciseStore.find(params.get('copyOf') ?? '')
   const navigate = useNavigate()
-  const [initial] = useState(() => store.find(id) ?? (original ? copyExercise(original, id) : newSheetExercise(id)))
+  const [initial] = useState(() => exerciseStore.find(id) ?? (original ? copyExercise(original, id) : newSheetExercise(id)))
 
   /** Back to the exercise, or to what an unsaved copy was made from. */
   const close = () => {
-    const shown = store.find(id) ?? original
+    const shown = exerciseStore.find(id) ?? original
     // As when it is picked from the list.
     if (shown) setBeats(shown.timeSignature.beats)
     navigate(shown ? `/exercises/${shown.id}` : '/exercises', { state: CLOSED_EDITOR })
@@ -208,7 +209,7 @@ function EditExercise({ id, store, ...editor }: { id: string; store: ExerciseSto
 
   return (
     <Suspense fallback={<p className="page-pad">Loading editor…</p>}>
-      <SheetEditor initial={initial} onSave={store.save} onClose={close} {...editor} />
+      <SheetEditor initial={initial} onSave={exerciseStore.save} onClose={close} {...editor} />
     </Suspense>
   )
 }

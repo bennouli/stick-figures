@@ -1,10 +1,10 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import App from './App'
 import type { Exercise } from './exercise/model'
-import type { Routine, RoutineItem } from './routines/model'
+import type { RoutineItem } from './routines/model'
+import { open } from './test/app'
+import { EXERCISES, own, ROUTINES, routine, store, storeOwn } from './test/routines'
 
 // What the catalog's thumbnails ask to have drawn. alphaTab does not run in jsdom, so the notation is
 // stubbed by a line that says what was asked for, and the test says when it is drawn and how tall.
@@ -36,14 +36,6 @@ vi.mock('./components/LazyScore', async () => {
 })
 vi.mock('./editor/SheetEditor', () => ({ default: () => null }))
 
-const ROUTINES = 'stick-figures.routines'
-const EXERCISES = 'stick-figures.exercises'
-const store = (...routines: Routine[]) => localStorage.setItem(ROUTINES, JSON.stringify(routines))
-const routine = (id: string, name: string, ...items: RoutineItem[]): Routine => ({ id, name, items })
-const own = (id: string, title: string) => ({
-  exercise: { id, title, tempo: { start: 80 }, timeSignature: { beats: 4, unit: 4 }, measures: [] } satisfies Exercise,
-})
-const storeOwn = (...items: ReturnType<typeof own>[]) => localStorage.setItem(EXERCISES, JSON.stringify(items))
 /** Six of the user's exercises, "Exercise 1" to "Exercise 6", and a routine of all six in that order. */
 const SIX = [1, 2, 3, 4, 5, 6].map((n) => own(`own-${n}`, `Exercise ${n}`))
 const sixItems = (routineId: string) => SIX.map(({ exercise }, i): RoutineItem => ({ id: `${routineId}-i${i + 1}`, exerciseId: exercise.id, tempo: 80 }))
@@ -72,11 +64,13 @@ const UNDRAWN = 150
 let drawnHeights: Record<string, number> = {}
 const drawnRows = new WeakSet<Element>()
 const isRow = (element: Element) => element.tagName === 'LI' && !!element.closest('article')
+/** A long note wraps and makes its row taller: here by 1 px for each of its characters. */
+const noteHeight = (row: Element) => row.querySelector('.italic')?.textContent?.length ?? 0
 const rowHeight = (row: Element) => {
   const score = row.querySelector('[data-score]')
-  if (!score || !drawnRows.has(score)) return UNDRAWN
+  if (!score || !drawnRows.has(score)) return UNDRAWN + noteHeight(row)
   const title = /notation: (.*) at/.exec(score.textContent ?? '')?.[1] ?? ''
-  return drawnHeights[title] ?? 300
+  return (drawnHeights[title] ?? 300) + noteHeight(row)
 }
 function rowTop(row: Element): number {
   const before = row.previousElementSibling
@@ -101,10 +95,6 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function open(url: string) {
-  const router = createMemoryRouter([{ path: '*', Component: App }], { initialEntries: [url] })
-  render(<RouterProvider router={router} />)
-}
 const tile = (name: string) => screen.getByRole('link', { name: new RegExp(`^${name}`) })
 /** Scrolls a routine's tile into view, or out of it. */
 const scroll = (name: string, inView = true) =>
@@ -241,6 +231,37 @@ describe('a thumbnail in the catalog', () => {
     expect(notation.titles()).toEqual(['Exercise 2', 'Exercise 1', 'Exercise 3'])
     drawAll()
     expect(rows(tile('Warm-up'))).toHaveLength(4)
+  })
+
+  it('shows an item that another tab adds at the end, when it reaches above the cut', async () => {
+    storeOwn(...SIX)
+    const items = sixItems('r1')
+    store(routine('r1', 'Warm-up', ...items.slice(0, 2)))
+    open('/routines')
+    await scroll('Warm-up')
+    drawAll()
+    expect(rows(tile('Warm-up'))).toHaveLength(2)
+
+    // The third row starts at 700, above the cut.
+    store(routine('r1', 'Warm-up', ...items.slice(0, 3)))
+    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: ROUTINES })))
+    expect(notation.titles()).toEqual(['Exercise 1', 'Exercise 2', 'Exercise 3'])
+  })
+
+  it('shows the item that reaches above the cut once the rows above it move up, though no notation is drawn again', async () => {
+    storeOwn(...SIX)
+    const items = sixItems('r1')
+    // A note of 200 characters makes the first row 500 high: the third ends at 1200, so the fourth starts below the cut.
+    store(routine('r1', 'Warm-up', { ...items[0], note: 'Slow. '.repeat(34).slice(0, 200) }, ...items.slice(1)))
+    open('/routines')
+    await scroll('Warm-up')
+    drawAll()
+    expect(notation.titles()).toEqual(['Exercise 1', 'Exercise 2', 'Exercise 3'])
+
+    // Another tab takes the note away. No notation changes, but the fourth row now starts at 1000.
+    store(routine('r1', 'Warm-up', ...items))
+    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: ROUTINES })))
+    expect(notation.titles()).toEqual(['Exercise 1', 'Exercise 2', 'Exercise 3', 'Exercise 4'])
   })
 
   it('draws the whole sheet where the browser cannot tell what is in view', () => {

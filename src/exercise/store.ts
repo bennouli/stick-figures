@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
+import { onStorageChange, storedList } from '../lib/storage'
 import { defaultExercises } from './defaults'
 import type { Exercise } from './model'
 
 export const EXERCISES_KEY = 'stick-figures.exercises'
-const KEY = EXERCISES_KEY
 
 /** User exercises, kept in localStorage for now (moves to a DB later). */
 export interface StoredExercise {
@@ -13,14 +13,7 @@ export interface StoredExercise {
 }
 
 /** What is stored, or no exercises when that is not a list. */
-function load(): StoredExercise[] {
-  try {
-    const stored: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]')
-    return Array.isArray(stored) ? (stored as StoredExercise[]) : []
-  } catch {
-    return []
-  }
-}
+const load = () => storedList<StoredExercise>(EXERCISES_KEY)
 
 /**
  * The ids of every exercise there is at this moment: the built-in ones and those in storage. They are read
@@ -32,16 +25,12 @@ export function useExercises() {
   const [own, setOwn] = useState<StoredExercise[]>(load)
 
   useEffect(() => {
-    localStorage.setItem(KEY, JSON.stringify(own))
+    localStorage.setItem(EXERCISES_KEY, JSON.stringify(own))
   }, [own])
 
   // Keep several open views in sync. A null key means another tab cleared all storage: a tab that kept its
   // exercises then would write them back later, after routines that point at them.
-  useEffect(() => {
-    const onStorage = (e: StorageEvent) => (e.key === KEY || e.key === null) && setOwn(load())
-    window.addEventListener('storage', onStorage)
-    return () => window.removeEventListener('storage', onStorage)
-  }, [])
+  useEffect(() => onStorageChange([EXERCISES_KEY], () => setOwn(load())), [])
 
   const save = useCallback((item: StoredExercise) => {
     setOwn((list) => {

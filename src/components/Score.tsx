@@ -19,14 +19,14 @@ export default function Score({ exercise, scale = 1.1, onDrawn }: Props) {
   useEffect(() => {
     drawn.current = onDrawn
   })
-  // The alphaTab instance, from when it can draw.
-  const api = useRef<AlphaTabApi | null>(null)
-  const [ready, setReady] = useState<AlphaTabApi | null>(null)
+  // Draws on the alphaTab instance, from when it can draw. Nothing is asked of an instance that is destroyed.
+  const [draw, setDraw] = useState<((tex: string) => void) | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     const settings = alphaTabSettings(scale, [NotationElement.ScoreTitle, NotationElement.EffectDynamics])
     const a = new AlphaTabApi(host.current!, settings)
+    let destroyed = false
     a.error.on((e) => setError(String((e as Error)?.message ?? e)))
     a.renderFinished.on(() => setError(null))
     a.postRenderFinished.on(() => drawn.current?.())
@@ -35,25 +35,27 @@ export default function Score({ exercise, scale = 1.1, onDrawn }: Props) {
     let stopWaiting: (() => void) | undefined
     const use = () => {
       stopWaiting?.()
-      api.current = a
-      setReady(a)
+      setDraw(() => (tex: string) => {
+        if (!destroyed) a.tex(tex)
+      })
     }
     if (a.uiFacade.canRender) use()
     else stopWaiting = a.uiFacade.canRenderChanged.on(use)
     return () => {
       stopWaiting?.()
+      destroyed = true
       a.destroy()
-      api.current = null
     }
   }, [scale])
 
+  // Only here is the notation handed over, so it is drawn once: when it changes, and when alphaTab can first draw.
   useEffect(() => {
     try {
-      api.current?.tex(toAlphaTex(exercise))
+      draw?.(toAlphaTex(exercise))
     } catch (e) {
       setError((e as Error).message)
     }
-  }, [exercise, ready])
+  }, [exercise, draw])
 
   // A failed drawing is done as well, once its message is shown.
   useEffect(() => {

@@ -1,38 +1,17 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import App from './App'
-import type { Exercise } from './exercise/model'
-import type { Routine, RoutineItem } from './routines/model'
+import { open, tap } from './test/app'
+import { EXERCISES, own, routine, store, stored, storeOwn } from './test/routines'
 
 // Working on a routine's items in edit state, inside the app. alphaTab does not run in jsdom, so the
 // notation is stubbed by a line that says what was asked for: which exercise, at which tempo mark.
-vi.mock('./components/LazyScore', () => ({
-  LazyScore: ({ exercise }: { exercise: Exercise }) => <span>{`[notation: ${exercise.title} at ${exercise.tempo.start}]`}</span>,
-}))
+vi.mock('./components/LazyScore', async () => ({ LazyScore: (await import('./test/notation')).NotationLine }))
 vi.mock('./editor/SheetEditor', () => ({ default: () => null }))
 
-const ROUTINES = 'stick-figures.routines'
-const EXERCISES = 'stick-figures.exercises'
-const stored = () => JSON.parse(localStorage.getItem(ROUTINES) ?? '[]') as Routine[]
 const storedExercises = () => localStorage.getItem(EXERCISES)
-const store = (...routines: Routine[]) => localStorage.setItem(ROUTINES, JSON.stringify(routines))
-const routine = (id: string, name: string, ...items: RoutineItem[]): Routine => ({ id, name, items })
-const own = (id: string, title: string, start = 80) => ({
-  exercise: { id, title, tempo: { start }, timeSignature: { beats: 4, unit: 4 }, measures: [] } satisfies Exercise,
-})
-const storeOwn = (...items: ReturnType<typeof own>[]) => localStorage.setItem(EXERCISES, JSON.stringify(items))
 
 beforeEach(() => localStorage.clear())
-
-function open(url: string) {
-  const router = createMemoryRouter([{ path: '*', Component: App }], { initialEntries: [url] })
-  render(<RouterProvider router={router} />)
-  return { path: () => router.state.location.pathname }
-}
-
-const tap = async (name: string | RegExp, role = 'button') => userEvent.click(await screen.findByRole(role, { name }))
 
 /** The rows of the item list beside the preview, and each by its title "{n}. {exercise name}". */
 const itemList = () => screen.getByRole('list', { name: 'Exercises in this routine' })
@@ -451,5 +430,33 @@ describe('reordering by drag', () => {
     // Dropped on the shuffle, the paradiddle lands before it; the item without a row is not counted as a
     // place, and is not stored again.
     expect(stored()[0].items.map((item) => item.id)).toEqual(['i3', 'i1'])
+  })
+
+  it('with a mouse: the handle is pressed, the row is moved over another place and let go there', async () => {
+    open('/routines/r1/edit')
+    // The first row lies at 0 to 90, the third at 200 to 290.
+    fireEvent.mouseDown(within(rows()[0]).getByRole('button', { name: 'Drag to reorder' }), { button: 0, clientX: 20, clientY: 45 })
+    await settle()
+    fireEvent.mouseMove(document, { clientX: 20, clientY: 245 })
+    await settle()
+    expect(titles()).toEqual(['3. Single paradiddle', '1. Rock beat – eighths', '2. Single paradiddle'])
+    fireEvent.mouseUp(document)
+    await settle()
+    expect(titles()).toEqual(['1. Rock beat – eighths', '2. Single paradiddle', '3. Single paradiddle'])
+    expect(sheetRows()[2]).toBe('3. Single paradiddleSlow and even.[notation: Single paradiddle at 66]')
+  })
+
+  it('with a finger: the handle is touched, the row is moved over another place and let go there', async () => {
+    open('/routines/r1/edit')
+    const handle = within(rows()[2]).getByRole('button', { name: 'Drag to reorder' })
+    fireEvent.touchStart(handle, { touches: [{ clientX: 20, clientY: 245 }] })
+    await settle()
+    // A finger's moves are reported to the element it first touched, wherever it goes.
+    fireEvent.touchMove(handle, { touches: [{ clientX: 20, clientY: 145 }] })
+    await settle()
+    expect(titles()).toEqual(['1. Single paradiddle', '3. Rock beat – eighths', '2. Single paradiddle'])
+    fireEvent.touchEnd(handle, { changedTouches: [{ clientX: 20, clientY: 145 }] })
+    await settle()
+    expect(titles()).toEqual(['1. Single paradiddle', '2. Single paradiddle', '3. Rock beat – eighths'])
   })
 })

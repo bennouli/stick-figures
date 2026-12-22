@@ -1,29 +1,16 @@
-import { act, render, screen, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
-import { createMemoryRouter, RouterProvider } from 'react-router'
+import { act, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import App from './App'
-import type { Exercise } from './exercise/model'
-import type { Routine, RoutineItem } from './routines/model'
+import type { RoutineItem } from './routines/model'
+import { open, tap } from './test/app'
+import { EXERCISES, own, ROUTINES, routine, store, stored, storeOwn } from './test/routines'
 
 // What happens to routines when an exercise they use goes: deleted by the user, or missing from storage.
 // alphaTab does not run in jsdom, so the notation is a line that says which exercise was asked for.
-vi.mock('./components/LazyScore', () => ({
-  LazyScore: ({ exercise }: { exercise: Exercise }) => <span>{`[notation: ${exercise.title}]`}</span>,
-}))
+vi.mock('./components/LazyScore', async () => ({ LazyScore: (await import('./test/notation')).NotationLine }))
 vi.mock('./editor/SheetEditor', () => ({ default: () => null }))
 
-const ROUTINES = 'stick-figures.routines'
-const EXERCISES = 'stick-figures.exercises'
-const own = (id: string, title: string) => ({
-  exercise: { id, title, tempo: { start: 80 }, timeSignature: { beats: 4, unit: 4 }, measures: [] } satisfies Exercise,
-})
-const routine = (id: string, name: string, ...items: RoutineItem[]): Routine => ({ id, name, items })
 const item = (id: string, exerciseId: string): RoutineItem => ({ id, exerciseId, tempo: 60 })
-const storeOwn = (...items: ReturnType<typeof own>[]) => localStorage.setItem(EXERCISES, JSON.stringify(items))
-const store = (...routines: Routine[]) => localStorage.setItem(ROUTINES, JSON.stringify(routines))
 const storedOwn = () => (JSON.parse(localStorage.getItem(EXERCISES) ?? '[]') as ReturnType<typeof own>[]).map((o) => o.exercise.id)
-const stored = () => JSON.parse(localStorage.getItem(ROUTINES) ?? '[]') as Routine[]
 
 beforeEach(() => localStorage.clear())
 afterEach(() => {
@@ -31,12 +18,6 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function open(url: string) {
-  const router = createMemoryRouter([{ path: '*', Component: App }], { initialEntries: [url] })
-  render(<RouterProvider router={router} />)
-}
-
-const tap = async (name: string | RegExp, role = 'button') => userEvent.click(await screen.findByRole(role, { name }))
 const warning = () => screen.queryByRole('alertdialog')
 
 describe('deleting an exercise', () => {
@@ -103,7 +84,7 @@ describe('deleting an exercise', () => {
     expect(stored()).toEqual([routine('r1', 'Warm-up', item('i2', 'shuffle'), item('i4', 'own-2')), routine('r2', 'Grooves', item('i5', 'own-2')), routine('r3', 'Only fills')])
 
     await tap('Routines', 'link')
-    expect(screen.getByRole('link', { name: /^Warm-up\s*2 exercises$/ }).textContent).toContain('1. Shuffle[notation: Shuffle]2. My groove[notation: My groove]')
+    expect(screen.getByRole('link', { name: /^Warm-up\s*2 exercises$/ }).textContent).toContain('1. Shuffle[notation: Shuffle at 60]2. My groove[notation: My groove at 60]')
     expect(screen.getByRole('link', { name: /^Only fills\s*0 exercises$/ }).textContent).toContain('Empty routine')
   })
 
@@ -129,7 +110,7 @@ describe('an item whose exercise cannot be found', () => {
     store(routine('r1', 'Warm-up', item('i1', 'gone'), item('i2', 'shuffle'), item('i3', 'gone')), routine('r2', 'Grooves', item('i4', 'paradiddle')))
     open('/routines')
     expect(stored()).toEqual([routine('r1', 'Warm-up', item('i2', 'shuffle')), routine('r2', 'Grooves', item('i4', 'paradiddle'))])
-    expect(tile(/^Warm-up\s*1 exercise$/).textContent).toContain('1. Shuffle[notation: Shuffle]')
+    expect(tile(/^Warm-up\s*1 exercise$/).textContent).toContain('1. Shuffle[notation: Shuffle at 60]')
   })
 
   it('leaves a routine that loses its last item in place, shown as empty', () => {
@@ -176,7 +157,7 @@ describe('an item whose exercise cannot be found', () => {
     open('/routines')
     expect(tile(/^Warm-up\s*2 exercises$/)).toBeTruthy()
     elsewhere(() => localStorage.removeItem(EXERCISES), EXERCISES)
-    expect(tile(/^Warm-up\s*1 exercise$/).textContent).toContain('1. Shuffle[notation: Shuffle]')
+    expect(tile(/^Warm-up\s*1 exercise$/).textContent).toContain('1. Shuffle[notation: Shuffle at 60]')
     expect(tile(/^Only fills\s*0 exercises$/)).toBeTruthy()
     expect(stored()).toEqual([routine('r1', 'Warm-up', item('i2', 'shuffle')), routine('r2', 'Only fills')])
   })
@@ -196,7 +177,7 @@ describe('an item whose exercise cannot be found', () => {
     )
     await tap('Save')
     expect(stored()).toEqual([routine('r1', 'Warm-up', item('i2', 'shuffle'))])
-    expect(screen.getByRole('article').textContent).toContain('1. Shuffle[notation: Shuffle]')
+    expect(screen.getByRole('article').textContent).toContain('1. Shuffle[notation: Shuffle at 60]')
   })
 })
 
@@ -217,7 +198,7 @@ describe('a tab that is behind', () => {
     expect(tile(/^Evening\s*1 exercise$/)).toBeTruthy()
     // The exercise follows, and the item is drawn.
     elsewhere(() => {}, EXERCISES)
-    expect(tile(/^Evening\s*1 exercise$/).textContent).toContain('1. My fill[notation: My fill]')
+    expect(tile(/^Evening\s*1 exercise$/).textContent).toContain('1. My fill[notation: My fill at 60]')
     expect(stored()).toEqual([routine('r1', 'Evening', item('i1', 'own-1'))])
     expect(storedOwn()).toEqual(['own-1'])
   })

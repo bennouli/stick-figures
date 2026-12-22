@@ -17,16 +17,22 @@ const fake = vi.hoisted(() => {
     }
   }
   const instances: AlphaTabApi[] = []
+  /** Whether a new instance finds its fonts checked already, as one could that is made after the fonts are loaded. */
+  const fonts = { checked: false }
   class AlphaTabApi {
     drawings: string[] = []
+    /** What was asked of it after it was destroyed. */
+    askedWhenDestroyed: string[] = []
+    destroyed = false
     error = emitter()
     renderFinished = emitter()
     postRenderFinished = emitter()
-    uiFacade = { canRender: false, canRenderChanged: emitter() }
+    uiFacade = { canRender: fonts.checked, canRenderChanged: emitter() }
     constructor() {
       instances.push(this)
     }
     tex(text: string) {
+      if (this.destroyed) return void this.askedWhenDestroyed.push(text)
       if (text.includes('Broken')) throw new Error('no such drum')
       const draw = () => {
         this.drawings.push(text)
@@ -41,9 +47,11 @@ const fake = vi.hoisted(() => {
       this.uiFacade.canRender = true
       this.uiFacade.canRenderChanged.trigger()
     }
-    destroy() {}
+    destroy() {
+      this.destroyed = true
+    }
   }
-  return { instances, AlphaTabApi }
+  return { instances, fonts, AlphaTabApi }
 })
 
 vi.mock('@coderline/alphatab', () => ({ AlphaTabApi: fake.AlphaTabApi, NotationElement: {} }))
@@ -56,6 +64,7 @@ const fontReports = () => act(() => alphaTab().fontReports())
 
 beforeEach(() => {
   fake.instances.length = 0
+  fake.fonts.checked = false
 })
 
 describe('Score', () => {
@@ -94,5 +103,25 @@ describe('Score', () => {
     render(<Score exercise={exercise('Broken')} onDrawn={onDrawn} />)
     fontReports()
     expect(onDrawn).toHaveBeenCalledTimes(1)
+  })
+
+  it('draws the notation once where alphaTab can draw from the start', () => {
+    fake.fonts.checked = true
+    render(<Score exercise={exercise('Paradiddle')} />)
+    expect(alphaTab().drawings).toEqual(['tex of Paradiddle'])
+  })
+
+  it('at another scale draws once on a new alphaTab, and asks nothing more of the one it destroyed', () => {
+    const { rerender } = render(<Score exercise={exercise('Paradiddle')} scale={1} />)
+    fontReports()
+    const [first] = fake.instances
+    // The scale and the exercise change in one go.
+    fake.fonts.checked = true
+    rerender(<Score exercise={exercise('Shuffle')} scale={2} />)
+    expect(fake.instances).toHaveLength(2)
+    expect(first.destroyed).toBe(true)
+    expect(first.askedWhenDestroyed).toEqual([])
+    expect(first.drawings).toEqual(['tex of Paradiddle'])
+    expect(alphaTab().drawings).toEqual(['tex of Shuffle'])
   })
 })

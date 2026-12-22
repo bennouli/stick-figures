@@ -1,11 +1,11 @@
-import { Plus } from 'lucide-react'
+import { cn } from 'cn'
+import { PlusIcon } from 'lucide-react'
 import { Link } from 'react-router'
 import { Button, buttonVariants } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
-import { exerciseCount, type FindExercise, type Routine, routineName } from './model'
+import { type FindExercise, itemCountText, type Routine, routineName } from './model'
 import { routinePath } from './paths'
 import { A4 } from './RoutineSheet'
-import { SheetThumbnail } from './SheetThumbnail'
+import { RoutineSheetThumbnail } from './RoutineSheetThumbnail'
 
 /** The width of a tile's page. */
 const PAGE = 200
@@ -24,16 +24,16 @@ export function Catalog({ routines, find, onCreate }: { routines: Routine[]; fin
       {routines.map((routine) => (
         <li key={routine.id}>
           <Link to={routinePath(routine.id)} className={tile}>
-            <SheetThumbnail routine={routine} find={find} width={PAGE} />
+            <RoutineSheetThumbnail routine={routine} find={find} width={PAGE} />
             <span className="max-w-48 truncate font-semibold">{routineName(routine)}</span>
-            <span className="-mt-2 text-sm font-normal text-fg-muted">{exerciseCount(routine)}</span>
+            <span className="-mt-2 text-sm font-normal text-fg-muted">{itemCountText(routine.items.length)}</span>
           </Link>
         </li>
       ))}
       <li>
         <Button variant="ghost" className={tile} onClick={onCreate}>
           <span className="flex items-center justify-center rounded-lg border-2 border-dashed text-fg-muted" style={{ width: PAGE, height: PAGE * A4 }}>
-            <Plus aria-hidden className="size-10" />
+            <PlusIcon aria-hidden className="size-10" />
           </span>
           <span className="font-semibold">New routine</span>
         </Button>

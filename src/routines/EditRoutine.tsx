@@ -13,11 +13,11 @@ import {
 import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { useConfirmLeave } from '@/lib/useConfirmLeave'
 import type { ExerciseStore } from '../exercise/store'
+import { useConfirmLeave } from '../lib/useConfirmLeave'
 import { ExercisePicker } from './ExercisePicker'
 import { ItemList } from './ItemList'
-import { addItem, exerciseCount, foundItems, type Routine, routineName } from './model'
+import { addItem, foundItems, itemCountText, type Routine, routineName } from './model'
 import { SHEET_WIDTH } from './RoutineSheet'
 import { SheetViewer } from './SheetViewer'
 import { SidebarLayout, SidebarToggle } from './Sidebar'
@@ -26,7 +26,7 @@ interface Props {
   /** The routine as it is stored, or a new one that is not stored yet. */
   initial: Routine
   /** Where the routine's exercises are looked up and picked from. */
-  exercises: ExerciseStore
+  exerciseStore: ExerciseStore
   /** The routine was never saved. */
   isNew: boolean
   /** Stores the routine and leaves. */
@@ -45,23 +45,23 @@ const PAPER_MIN_WIDTH = SHEET_WIDTH * 0.6
 /** The width of the sidebar with the list of items: room for a row's picture, title, tempo and remove button. */
 const LIST_WIDTH = 448
 
-/** What edit state changes. Keep running is saved on its own and never makes a routine dirty. */
-const edited = (routine: Routine) => JSON.stringify([routine.name, routine.items])
+/** What edit state changes, as a string to compare by. Keep running is saved on its own and never makes a routine dirty. */
+const editedKey = (routine: Routine) => JSON.stringify([routine.name, routine.items])
 
 /**
  * A routine's edit state: entered with Edit or the dashed tile, left with Save or Cancel.
  * It works on its own copy, so nothing is stored before Save.
  */
-export function EditRoutine({ initial, exercises, isNew, onSave, onDelete, onCancel }: Props) {
+export function EditRoutine({ initial, exerciseStore, isNew, onSave, onDelete, onCancel }: Props) {
   const [draft, setDraft] = useState(initial)
-  const leaving = useConfirmLeave(edited(draft) !== edited(initial))
+  const leaving = useConfirmLeave(editedKey(draft) !== editedKey(initial))
   const nameId = useId()
   // Open on every entry into edit state, and kept only as long as this edit state lasts.
   const [listOpen, setListOpen] = useState(true)
   const listId = useId()
   // The items that have a row. One whose exercise went while the routine is being edited has none; it is
   // left in the copy, since only the storage can tell that it is lost, and is not stored again on Save.
-  const items = foundItems(draft, exercises.find)
+  const items = foundItems(draft, exerciseStore.find)
 
   return (
     <div className="flex h-full flex-col gap-4 page-pad">
@@ -79,7 +79,7 @@ export function EditRoutine({ initial, exercises, isNew, onSave, onDelete, onCan
             <AlertDialogHeader>
               <AlertDialogTitle>Delete "{routineName(draft)}"?</AlertDialogTitle>
               <AlertDialogDescription>
-                {items.length === 0 ? 'The routine goes.' : `The routine and its ${exerciseCount({ ...draft, items: items.map((found) => found.item) })} go.`} The exercises themselves stay.
+                {items.length === 0 ? 'The routine goes.' : `The routine and its ${itemCountText(items.length)} go.`} The exercises themselves stay.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
@@ -123,12 +123,12 @@ export function EditRoutine({ initial, exercises, isNew, onSave, onDelete, onCan
         sidebar={
           <>
             <ItemList items={items} onEdit={setDraft} />
-            <ExercisePicker routine={draft} builtIn={exercises.builtIn} own={exercises.own.map((o) => o.exercise)} onAdd={(exercise) => setDraft((d) => addItem(d, exercise))} />
+            <ExercisePicker routine={draft} builtIn={exerciseStore.builtIn} own={exerciseStore.own.map((o) => o.exercise)} onAdd={(exercise) => setDraft((d) => addItem(d, exercise))} />
           </>
         }
       >
         {/* A live preview of the routine sheet, as the read view shows it. */}
-        <SheetViewer routine={draft} find={exercises.find} />
+        <SheetViewer routine={draft} find={exerciseStore.find} />
       </SidebarLayout>
     </div>
   )

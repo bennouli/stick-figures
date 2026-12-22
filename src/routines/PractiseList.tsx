@@ -23,7 +23,7 @@ export function PractiseList({ items, index, tempoOf, onGo }: Props) {
   const current = useRef<HTMLLIElement>(null)
   // The current item is in sight when the list is shown and after every move, also in a long routine.
   useEffect(() => {
-    current.current?.scrollIntoView?.({ block: 'nearest' })
+    current.current?.scrollIntoView({ block: 'nearest' })
   }, [index])
   return (
     <ol aria-label="Exercises in this routine" className="flex flex-col gap-2">

@@ -1,45 +1,19 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter, RouterProvider } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import App from './App'
-import type { Routine } from './routines/model'
+import { open, tap } from './test/app'
+import { ROUTINES, routine, store, stored } from './test/routines'
 
 // The Routines tab inside the app, with its addresses, the tabs and the browser's storage.
 // Only the alphaTab views, which do not run in jsdom, are stubbed.
 vi.mock('./components/LazyScore', () => ({ LazyScore: () => null }))
 vi.mock('./editor/SheetEditor', () => ({ default: () => null }))
 
-const KEY = 'stick-figures.routines'
-const stored = () => JSON.parse(localStorage.getItem(KEY) ?? '[]') as Routine[]
-const store = (...routines: Routine[]) => localStorage.setItem(KEY, JSON.stringify(routines))
-const routine = (id: string, name: string): Routine => ({ id, name, items: [] })
-
 beforeEach(() => localStorage.clear())
 
-const tap = async (name: string | RegExp, role = 'button') => userEvent.click(await screen.findByRole(role, { name }))
 const tiles = () => within(screen.getByRole('list', { name: 'Routines' })).getAllByRole('listitem')
 const nameField = () => screen.findByRole('textbox', { name: 'Routine name' })
 const question = () => screen.queryByRole('alertdialog')
-
-/** The app opened at `url`, with the browser's back button and reload. */
-function open(url: string) {
-  const start = (entry: string) => {
-    const router = createMemoryRouter([{ path: '*', Component: App }], { initialEntries: [entry] })
-    return { router, ...render(<RouterProvider router={router} />) }
-  }
-  let page = start(url)
-  const path = () => page.router.state.location.pathname
-  return {
-    path,
-    back: () => act(() => page.router.navigate(-1)),
-    reload: () => {
-      const here = path()
-      page.unmount()
-      page = start(here)
-    },
-  }
-}
 
 describe('the Routines tab', () => {
   it('is the second tab', () => {
@@ -330,8 +304,8 @@ describe('storage', () => {
     expect(tiles()).toHaveLength(2)
     // The other tab writes; this one only hears of it.
     const written = JSON.stringify([routine('r1', 'Warm-up, slow'), routine('r2', 'Fills to learn')])
-    localStorage.setItem(KEY, written)
-    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: KEY, newValue: written })))
+    localStorage.setItem(ROUTINES, written)
+    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: ROUTINES, newValue: written })))
     expect(screen.getByRole('link', { name: /^Warm-up, slow\s*0 exercises$/ })).toBeTruthy()
     expect(screen.getByRole('link', { name: /^Fills to learn\s*0 exercises$/ })).toBeTruthy()
   })
@@ -339,8 +313,8 @@ describe('storage', () => {
   it('a routine deleted in another tab is no address any more', () => {
     store(routine('r1', 'Warm-up'))
     const { path } = open('/routines/r1')
-    localStorage.setItem(KEY, '[]')
-    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: KEY, newValue: '[]' })))
+    localStorage.setItem(ROUTINES, '[]')
+    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: ROUTINES, newValue: '[]' })))
     expect(path()).toBe('/routines')
   })
 
@@ -353,7 +327,7 @@ describe('storage', () => {
   })
 
   it.each(['{', 'null', '"routines"'])('stored text that is no list of routines (%s) counts as no routines', (text) => {
-    localStorage.setItem(KEY, text)
+    localStorage.setItem(ROUTINES, text)
     open('/routines')
     expect(tiles()).toHaveLength(1)
   })

@@ -9,3 +9,6 @@ class ResizeObserverStub implements ResizeObserver {
 }
 
 globalThis.ResizeObserver ??= ResizeObserverStub
+
+/** Nothing scrolls: jsdom has no layout to scroll in. */
+Element.prototype.scrollIntoView ??= () => {}
