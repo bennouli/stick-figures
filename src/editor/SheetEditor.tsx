@@ -1,8 +1,8 @@
 import { clsx } from 'clsx'
-import { useEffect, useState } from 'react'
-import { useBlocker } from 'react-router'
+import { useState } from 'react'
 import type { Exercise } from '../exercise/model'
 import type { StoredExercise } from '../exercise/store'
+import { useConfirmLeave } from '../lib/useConfirmLeave'
 import { Dock } from './Dock'
 import { ConfirmDiscard, SettingsModal } from './EditorModals'
 import { HeaderActions } from './HeaderActions'
@@ -14,20 +14,6 @@ interface Props {
   initial: Exercise
   onSave: (item: StoredExercise) => void
   onClose: () => void
-}
-
-/**
- * Holds every way off the page while there are unsaved changes: the close button, a tab or the browser's
- * back button wait for an answer; a reload gets the browser's own question.
- */
-function useConfirmLeave(dirty: boolean) {
-  useEffect(() => {
-    if (!dirty) return
-    const ask = (e: BeforeUnloadEvent) => e.preventDefault()
-    window.addEventListener('beforeunload', ask)
-    return () => window.removeEventListener('beforeunload', ask)
-  }, [dirty])
-  return useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname)
 }
 
 /** Write drum exercises on the rendered sheet: toolbar, sheet and dock fill the screen below the header. */
@@ -51,7 +37,7 @@ export default function SheetEditor({ initial, onSave, onClose }: Props) {
         onClose={onClose}
       />
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} state={state} dispatch={dispatch} />
-      <ConfirmDiscard open={leaving.state === 'blocked'} title={state.ex.title} onCancel={() => leaving.reset?.()} onDiscard={() => leaving.proceed?.()} />
+      <ConfirmDiscard open={leaving.asking} title={state.ex.title} onCancel={leaving.stay} onDiscard={leaving.leave} />
       <Toolbar state={state} dispatch={dispatch} />
       <SheetSurface
         ex={state.ex}
