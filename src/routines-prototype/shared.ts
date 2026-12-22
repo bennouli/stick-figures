@@ -1,6 +1,6 @@
 // PROTOTYPE for the wayfinder ticket "Building a routine". Throwaway: lives on branch prototype/building-a-routine only.
 // Three variants of the Routines tab, switchable via ?variant=, on a new /routines route. State is in memory.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { clampBpm } from '../audio/metronome'
 import type { Exercise } from '../exercise/model'
 
@@ -52,8 +52,14 @@ const seed = (): Routine[] => [
   { id: uid('routine'), name: 'Fills to learn', items: [] },
 ]
 
+// Kept outside React so the routines survive leaving the Routines tab and coming back (they still reset on reload).
+let memory: Routine[] | undefined
+
 export function useProtoRoutines() {
-  const [routines, setRoutines] = useState(seed)
+  const [routines, setRoutines] = useState(() => (memory ??= seed()))
+  useEffect(() => {
+    memory = routines
+  }, [routines])
   const edit = (rid: string, f: (r: Routine) => Routine) => setRoutines((list) => list.map((r) => (r.id === rid ? f(r) : r)))
   const editItems = (rid: string, f: (items: Item[]) => Item[]) => edit(rid, (r) => ({ ...r, items: f(r.items) }))
   return {

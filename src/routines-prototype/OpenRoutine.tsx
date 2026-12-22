@@ -21,9 +21,10 @@ interface Props {
   editing: boolean
   onEditing: (editing: boolean) => void
   onBack: () => void
+  onPractise: () => void
 }
 
-export function OpenRoutine({ api, builtIn, own, routine, editing, onEditing, onBack }: Props) {
+export function OpenRoutine({ api, builtIn, own, routine, editing, onEditing, onBack, onPractise }: Props) {
   const all = [...builtIn, ...own]
   // The routine as it was when edit state began, to put back on Cancel. A routine created just now starts empty.
   const [before, setBefore] = useState<Routine | undefined>(editing ? { ...routine, items: [] } : undefined)
@@ -64,7 +65,7 @@ export function OpenRoutine({ api, builtIn, own, routine, editing, onEditing, on
           <Button className="px-5 py-3 font-semibold" onClick={edit}>
             Edit
           </Button>
-          <Button variant="primary" className="px-5 py-3 font-semibold" disabled={routine.items.length === 0}>
+          <Button variant="primary" className="px-5 py-3 font-semibold" disabled={routine.items.length === 0} onClick={onPractise}>
             Practise
           </Button>
         </header>

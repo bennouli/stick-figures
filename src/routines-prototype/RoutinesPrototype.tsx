@@ -6,6 +6,7 @@ import { useSearchParams } from 'react-router'
 import type { ExerciseStore } from '../exercise/store'
 import { Catalog } from './Catalog'
 import { OpenRoutine } from './OpenRoutine'
+import { Practise } from './Practise'
 import { useProtoRoutines } from './shared'
 
 export function RoutinesPrototype({ store }: { store: ExerciseStore }) {
@@ -16,6 +17,8 @@ export function RoutinesPrototype({ store }: { store: ExerciseStore }) {
   const routine = api.routines.find((r) => r.id === params.get('routine'))
   const show = (id?: string, edit = false) => setParams(id ? (edit ? { routine: id, edit: '1' } : { routine: id }) : {})
   if (!routine) return <Catalog api={api} all={[...builtIn, ...own]} onOpen={show} onCreate={() => show(api.create(), true)} />
+  // PROTOTYPE for the wayfinder ticket "Practising a routine": &practise=1, see Practise.tsx.
+  if (params.has('practise') && routine.items.length > 0) return <Practise api={api} all={[...builtIn, ...own]} routine={routine} onDone={() => show(routine.id)} />
   return (
     <OpenRoutine
       api={api}
@@ -25,6 +28,7 @@ export function RoutinesPrototype({ store }: { store: ExerciseStore }) {
       editing={params.has('edit')}
       onEditing={(edit) => show(routine.id, edit)}
       onBack={() => show()}
+      onPractise={() => setParams({ routine: routine.id, practise: '1' })}
     />
   )
 }

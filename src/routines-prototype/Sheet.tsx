@@ -1,4 +1,5 @@
 // PROTOTYPE: a routine drawn as one music sheet, and thumbnails cut from it.
+import { clsx } from 'clsx'
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { LazyScore as Score } from '../components/LazyScore'
 import type { Exercise } from '../exercise/model'
@@ -9,7 +10,7 @@ export const PAGE_W = 760
 const A4 = 297 / 210
 
 /** The exercise's notation with the item tempo as its tempo mark. */
-function ItemScore({ exercise, tempo, scale = 1.2 }: { exercise: Exercise; tempo: number; scale?: number }) {
+export function ItemScore({ exercise, tempo, scale = 1.2 }: { exercise: Exercise; tempo: number; scale?: number }) {
   const shown = useMemo(() => ({ ...exercise, tempo: { ...exercise.tempo, start: tempo } }), [exercise, tempo])
   return <Score exercise={shown} scale={scale} />
 }
@@ -21,9 +22,12 @@ interface SheetProps {
   heading?: (item: Item, index: number, exercise: Exercise | undefined) => ReactNode
   /** Goes after the last exercise, on the page. */
   footer?: ReactNode
+  /** Practising: the item being practised is marked, the others fade. */
+  current?: string
+  onPick?: (index: number) => void
 }
 
-export function RoutineSheet({ routine, all, heading, footer }: SheetProps) {
+export function RoutineSheet({ routine, all, heading, footer, current, onPick }: SheetProps) {
   return (
     <div className="bg-paper px-10 py-8 text-paper-fg" style={{ width: PAGE_W, minHeight: PAGE_W * A4 }}>
       <h2 className="text-center text-3xl font-bold">{routine.name || 'Untitled'}</h2>
@@ -32,7 +36,16 @@ export function RoutineSheet({ routine, all, heading, footer }: SheetProps) {
         {routine.items.map((item, i) => {
           const ex = all.find((e) => e.id === item.exerciseId)
           return (
-            <li key={item.id}>
+            <li
+              key={item.id}
+              data-item={item.id}
+              onClick={onPick && (() => onPick(i))}
+              className={clsx(
+                'rounded-lg py-1 transition-opacity',
+                onPick && 'cursor-pointer',
+                current !== undefined && (item.id === current ? 'bg-paper-warn-soft outline-3 outline-paper-warn-ring' : 'opacity-35'),
+              )}
+            >
               {heading ? (
                 heading(item, i, ex)
               ) : (
