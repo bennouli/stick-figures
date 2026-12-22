@@ -192,7 +192,19 @@ export function Practise({ api, all, routine, onDone }: Props) {
         </div>
       </Modal>
 
-      <PrototypeBar variant={variant} move={move} keep={keep} set={set} />
+      <PrototypeBar
+        variant={variant}
+        move={move}
+        keep={keep}
+        set={(key, value) => {
+          // Trying another way of keeping tempos starts clean: unkept changes go and the click returns to the stored tempo.
+          if (key === 'keep') {
+            setTempos({})
+            m.setBpm(item.tempo)
+          }
+          set(key, value)
+        }}
+      />
     </div>
   )
 }
