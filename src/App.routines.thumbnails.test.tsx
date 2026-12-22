@@ -72,11 +72,13 @@ const UNDRAWN = 150
 let drawnHeights: Record<string, number> = {}
 const drawnRows = new WeakSet<Element>()
 const isRow = (element: Element) => element.tagName === 'LI' && !!element.closest('article')
+/** A long note wraps and makes its row taller: here by 1 px for each of its characters. */
+const noteHeight = (row: Element) => row.querySelector('.italic')?.textContent?.length ?? 0
 const rowHeight = (row: Element) => {
   const score = row.querySelector('[data-score]')
-  if (!score || !drawnRows.has(score)) return UNDRAWN
+  if (!score || !drawnRows.has(score)) return UNDRAWN + noteHeight(row)
   const title = /notation: (.*) at/.exec(score.textContent ?? '')?.[1] ?? ''
-  return drawnHeights[title] ?? 300
+  return (drawnHeights[title] ?? 300) + noteHeight(row)
 }
 function rowTop(row: Element): number {
   const before = row.previousElementSibling
@@ -241,6 +243,37 @@ describe('a thumbnail in the catalog', () => {
     expect(notation.titles()).toEqual(['Exercise 2', 'Exercise 1', 'Exercise 3'])
     drawAll()
     expect(rows(tile('Warm-up'))).toHaveLength(4)
+  })
+
+  it('shows an item that another tab adds at the end, when it reaches above the cut', async () => {
+    storeOwn(...SIX)
+    const items = sixItems('r1')
+    store(routine('r1', 'Warm-up', ...items.slice(0, 2)))
+    open('/routines')
+    await scroll('Warm-up')
+    drawAll()
+    expect(rows(tile('Warm-up'))).toHaveLength(2)
+
+    // The third row starts at 700, above the cut.
+    store(routine('r1', 'Warm-up', ...items.slice(0, 3)))
+    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: ROUTINES })))
+    expect(notation.titles()).toEqual(['Exercise 1', 'Exercise 2', 'Exercise 3'])
+  })
+
+  it('shows the item that reaches above the cut once the rows above it move up, though no notation is drawn again', async () => {
+    storeOwn(...SIX)
+    const items = sixItems('r1')
+    // A note of 200 characters makes the first row 500 high: the third ends at 1200, so the fourth starts below the cut.
+    store(routine('r1', 'Warm-up', { ...items[0], note: 'Slow. '.repeat(34).slice(0, 200) }, ...items.slice(1)))
+    open('/routines')
+    await scroll('Warm-up')
+    drawAll()
+    expect(notation.titles()).toEqual(['Exercise 1', 'Exercise 2', 'Exercise 3'])
+
+    // Another tab takes the note away. No notation changes, but the fourth row now starts at 1000.
+    store(routine('r1', 'Warm-up', ...items))
+    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: ROUTINES })))
+    expect(notation.titles()).toEqual(['Exercise 1', 'Exercise 2', 'Exercise 3', 'Exercise 4'])
   })
 
   it('draws the whole sheet where the browser cannot tell what is in view', () => {
