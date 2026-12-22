@@ -60,7 +60,7 @@ function PractisePage({ store, exercises }: { store: RoutineStore; exercises: Ex
    * into it again. That is a step back when the read view started the practice, as the back button does.
    */
   const leave = () => (state?.fromReadView ? navigate(-1) : navigate(routinePath(id), { replace: true }))
-  if (routine) return <Practise key={routine.id} routine={routine} find={exercises.find} onLeave={leave} />
+  if (routine) return <Practise key={routine.id} routine={routine} find={exercises.find} onLeave={leave} onKeepRunning={(keepRunning) => store.setKeepRunning(routine.id, keepRunning)} />
   return store.find(id) ? <Navigate to={routinePath(id)} replace /> : toCatalog
 }
 

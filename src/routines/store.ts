@@ -32,16 +32,24 @@ export function useRoutines() {
     return () => window.removeEventListener('storage', onStorage)
   }, [])
 
-  /** Stores a new routine at the end, or replaces the one with its id. */
+  /**
+   * Stores a new routine at the end, or replaces the one with its id. A stored routine keeps its Keep
+   * running as it is stored now: the routine handed in may be older than the last toggle.
+   */
   const save = useCallback((routine: Routine) => {
-    setRoutines((list) => (list.some((r) => r.id === routine.id) ? list.map((r) => (r.id === routine.id ? routine : r)) : [...list, routine]))
+    setRoutines((list) => (list.some((r) => r.id === routine.id) ? list.map((r) => (r.id === routine.id ? { ...routine, keepRunning: r.keepRunning } : r)) : [...list, routine]))
+  }, [])
+
+  /** Sets a stored routine's Keep running, at once and on its own: it is not part of what edit state saves. */
+  const setKeepRunning = useCallback((id: string, keepRunning: boolean) => {
+    setRoutines((list) => list.map((r) => (r.id === id ? { ...r, keepRunning } : r)))
   }, [])
 
   const remove = useCallback((id: string) => setRoutines((list) => list.filter((r) => r.id !== id)), [])
 
   const find = (id: string) => routines.find((r) => r.id === id)
 
-  return { routines, find, save, remove }
+  return { routines, find, save, setKeepRunning, remove }
 }
 
 export type RoutineStore = ReturnType<typeof useRoutines>

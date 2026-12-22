@@ -2,7 +2,7 @@ import { ArrowLeft, ArrowRight, X } from 'lucide-react'
 import { useLayoutEffect, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { ItemScore } from './ItemScore'
-import { type FindExercise, type FoundItem, foundItems, type Routine, routineName } from './model'
+import { type FindExercise, type FoundItem, foundItems, keepsRunning, type Routine, routineName } from './model'
 import { PractiseMetronome } from './PractiseMetronome'
 import { usePractice } from './usePractice'
 import { useStaffInset } from './useStaffInset'
@@ -12,14 +12,16 @@ interface Props {
   find: FindExercise
   /** Practice is over: by Stop practising, or by Finish on the last item. */
   onLeave: () => void
+  /** Keep running was toggled. It is the routine's, and is stored at once. */
+  onKeepRunning: (keepRunning: boolean) => void
 }
 
 /**
  * Practising a routine: one exercise at a time on paper, moved through by hand. It takes the whole
  * screen: a top bar, the paper, and one row with Previous, the metronome and Next.
  */
-export function Practise({ routine, find, onLeave }: Props) {
-  const practice = usePractice(foundItems(routine, find))
+export function Practise({ routine, find, onLeave, onKeepRunning }: Props) {
+  const practice = usePractice(foundItems(routine, find), keepsRunning(routine))
   const { index, item, exercise } = practice
   return (
     <div className="flex h-full flex-col gap-4 page-pad page-pt">
@@ -44,7 +46,7 @@ export function Practise({ routine, find, onLeave }: Props) {
         <Button variant="secondary" size="icon" aria-label="Previous exercise" disabled={practice.isFirst} onClick={() => practice.go(index - 1)}>
           <ArrowLeft aria-hidden />
         </Button>
-        <PractiseMetronome tempo={practice.tempo} />
+        <PractiseMetronome tempo={practice.tempo} itemTempo={item.tempo} onTempo={practice.tryTempo} keepRunning={keepsRunning(routine)} onKeepRunning={onKeepRunning} />
         {practice.isLast ? (
           <Button onClick={onLeave}>Finish</Button>
         ) : (

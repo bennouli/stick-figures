@@ -101,3 +101,6 @@ export const moveItem = (routine: Routine, itemId: string, ontoItemId: string): 
 
 /** Whether there is anything to practise: a routine with no item that can be shown cannot be practised. */
 export const canPractise = (routine: Routine, find: FindExercise) => foundItems(routine, find).length > 0
+
+/** Whether a running click carries on through a move. A routine that says nothing about it keeps it running. */
+export const keepsRunning = (routine: Routine) => routine.keepRunning ?? true
