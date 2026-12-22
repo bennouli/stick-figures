@@ -3,6 +3,9 @@
  * A routine points at its exercises by id, so an edit to an exercise shows in every routine that uses it.
  */
 
+import { clampBpm } from '../audio/metronome'
+import type { Exercise } from '../exercise/model'
+
 /** An exercise's place in a routine. The same exercise can have several, each its own item. */
 export interface RoutineItem {
   id: string
@@ -35,4 +38,32 @@ export const newRoutine = (id = newRoutineId()): Routine => ({ id, name: 'New ro
 /** The name to show: a routine saved without one is still listed. */
 export const routineName = (routine: Routine) => routine.name.trim() || 'Untitled'
 
+/** A new place for the exercise in a routine. Its item tempo starts as the exercise's start tempo. */
+export const newItem = (exercise: Exercise): RoutineItem => ({ id: newId('item'), exerciseId: exercise.id, tempo: clampBpm(exercise.tempo.start) })
+
+/** The routine with the exercise added as a new item at the end, also when it is in the routine already. */
+export const addItem = (routine: Routine, exercise: Exercise): Routine => ({ ...routine, items: [...routine.items, newItem(exercise)] })
+
 export const exerciseCount = (routine: Routine) => (routine.items.length === 1 ? '1 exercise' : `${routine.items.length} exercises`)
+
+/** Looks an exercise up by its id, among the built-in ones and the user's own. */
+export type FindExercise = (id: string) => Exercise | undefined
+
+/** A routine item together with the exercise it points at. */
+export interface FoundItem {
+  item: RoutineItem
+  exercise: Exercise
+}
+
+/**
+ * A routine's items in order, each with its exercise. An item whose exercise cannot be found is left
+ * out, so the numbering runs over the items that are shown.
+ */
+export const foundItems = (routine: Routine, find: FindExercise): FoundItem[] =>
+  routine.items.flatMap((item) => {
+    const exercise = find(item.exerciseId)
+    return exercise ? [{ item, exercise }] : []
+  })
+
+/** The routines that use the exercise: those with at least one item that points at it. */
+export const routinesUsing = (routines: Routine[], exerciseId: string) => routines.filter((routine) => routine.items.some((item) => item.exerciseId === exerciseId))
