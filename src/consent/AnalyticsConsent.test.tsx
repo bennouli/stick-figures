@@ -4,9 +4,10 @@ import type { ReactNode } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('@vercel/analytics/react', () => ({ Analytics: () => <p>Analytics loaded</p> }))
+vi.mock('./Beacon', () => ({ Beacon: () => <p>Analytics loaded</p> }))
 
-const KEY = 'stick-figures.analytics-consent'
+const KEY = 'stick-figures.analytics-consent.cloudflare'
+const OLD_KEY = 'stick-figures.analytics-consent'
 const reload = vi.fn()
 
 /** The consent components as a freshly loaded tab has them; the store keeps per-tab state. */
@@ -124,5 +125,25 @@ describe('AnalyticsChoice', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Erlauben' }))
     expect(loaded()).toBeTruthy()
     expect(reload).not.toHaveBeenCalled()
+  })
+})
+
+describe('an answer given about the previous analytics provider', () => {
+  it('does not count as consent: the visitor is asked again and nothing loads', async () => {
+    localStorage.setItem(OLD_KEY, 'granted')
+    const { AnalyticsConsent } = await openTab()
+    show(<AnalyticsConsent />)
+    expect(banner()).toBeTruthy()
+    expect(loaded()).toBeNull()
+    expect(localStorage.getItem(OLD_KEY)).toBeNull()
+  })
+
+  it('carries over when it was a refusal', async () => {
+    localStorage.setItem(OLD_KEY, 'denied')
+    const { AnalyticsConsent } = await openTab()
+    show(<AnalyticsConsent />)
+    expect(banner()).toBeNull()
+    expect(loaded()).toBeNull()
+    expect(localStorage.getItem(KEY)).toBe('denied')
   })
 })
