@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { moveItem, removeItem, type Routine, routinesUsing, setItemNote, setItemTempo } from './model'
+import { moveItem, removeItem, type Routine, routinesUsing, setItemNote, setItemTempo, withoutMissingItems } from './model'
 
 const routine = (id: string, ...exerciseIds: string[]): Routine => ({
   id,
@@ -80,5 +80,26 @@ describe('setItemNote', () => {
     const noted = setItemNote(withItems('a'), 'a', 'Slow')
     expect(setItemNote(noted, 'a', '').items).toEqual(withItems('a').items)
     expect('note' in setItemNote(noted, 'a', '').items[0]).toBe(false)
+  })
+})
+
+describe('withoutMissingItems', () => {
+  const has = (id: string) => id !== 'gone'
+
+  it('takes out every item whose exercise is not there, and keeps the rest in order', () => {
+    const [a, b] = withoutMissingItems([routine('a', 'gone', 'shuffle', 'gone', 'paradiddle'), routine('b', 'shuffle')], has)
+    expect(a.items.map((item) => item.id)).toEqual(['a-1', 'a-3'])
+    expect(a).toMatchObject({ id: 'a', name: 'a' })
+    expect(b).toEqual(routine('b', 'shuffle'))
+  })
+
+  it('keeps a routine that loses its last item, with what else it holds', () => {
+    const only: Routine = { ...routine('a', 'gone'), keepRunning: false }
+    expect(withoutMissingItems([only], has)).toEqual([{ id: 'a', name: 'a', items: [], keepRunning: false }])
+  })
+
+  it('gives back the same list when nothing is missing, so that nothing changes', () => {
+    const routines = [routine('a', 'shuffle'), routine('b')]
+    expect(withoutMissingItems(routines, has)).toBe(routines)
   })
 })
