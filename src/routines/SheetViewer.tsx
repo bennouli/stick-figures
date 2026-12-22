@@ -61,7 +61,8 @@ export function SheetViewer({ routine, find }: { routine: Routine; find: FindExe
           zoom={zoom}
           shown={percent(scale)}
           onChange={(next) => {
-            keepInView()
+            // Only before a change that draws the page again: the place noted is put back by that drawing.
+            if (next !== zoom) keepInView()
             setZoom(next)
           }}
         />
