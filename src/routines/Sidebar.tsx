@@ -2,6 +2,12 @@
  * The sidebar: a list beside the paper that can be hidden, and that floats over the paper where the two
  * do not fit side by side. A layout primitive of the app; the rows come from whoever uses it.
  *
+ * It is not shadcn's `sidebar`, which keeps its state in a cookie, floats below a fixed window width of
+ * 768 px instead of where the two no longer fit, has one open state for wide and another for narrow, and
+ * is pinned to the window's edge at full height. Nor is the floating placement shadcn's `sheet`: its scrim
+ * covers the paper also when it is not modal, Escape in a row hides the whole sidebar, and its portal
+ * mounts the rows anew when the placement changes.
+ *
  * The contract:
  *
  * - The screen owns the state: `const [open, setOpen] = useState(<its default>)`, plus an id from `useId()`.
