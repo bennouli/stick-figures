@@ -106,7 +106,7 @@ export function EditRoutine({ initial, exercises, isNew, onSave, onDelete, onCan
           </div>
         </div>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-y-auto">
-          <ItemList items={foundItems(draft, exercises.find)} />
+          <ItemList items={foundItems(draft, exercises.find)} onEdit={setDraft} />
           <ExercisePicker routine={draft} builtIn={exercises.builtIn} own={exercises.own.map((o) => o.exercise)} onAdd={(exercise) => setDraft((d) => addItem(d, exercise))} />
         </div>
       </div>
