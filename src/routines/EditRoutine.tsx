@@ -17,7 +17,7 @@ import { useConfirmLeave } from '@/lib/useConfirmLeave'
 import type { ExerciseStore } from '../exercise/store'
 import { ExercisePicker } from './ExercisePicker'
 import { ItemList } from './ItemList'
-import { addItem, exerciseCount, foundItems, type Routine, routineName } from './model'
+import { addItem, foundItems, itemCountText, type Routine, routineName } from './model'
 import { SHEET_WIDTH } from './RoutineSheet'
 import { SheetViewer } from './SheetViewer'
 import { SidebarLayout, SidebarToggle } from './Sidebar'
@@ -79,7 +79,7 @@ export function EditRoutine({ initial, exerciseStore, isNew, onSave, onDelete, o
             <AlertDialogHeader>
               <AlertDialogTitle>Delete "{routineName(draft)}"?</AlertDialogTitle>
               <AlertDialogDescription>
-                {items.length === 0 ? 'The routine goes.' : `The routine and its ${exerciseCount({ ...draft, items: items.map((found) => found.item) })} go.`} The exercises themselves stay.
+                {items.length === 0 ? 'The routine goes.' : `The routine and its ${itemCountText(items.length)} go.`} The exercises themselves stay.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
