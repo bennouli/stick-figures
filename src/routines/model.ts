@@ -112,3 +112,6 @@ export const withoutMissingItems = (routines: Routine[], has: (exerciseId: strin
     ? routines.map((routine) => (routine.items.some(missing) ? { ...routine, items: routine.items.filter((item) => !missing(item)) } : routine))
     : routines
 }
+
+/** Whether a running click carries on through a move. A routine that says nothing about it keeps it running. */
+export const keepsRunning = (routine: Routine) => routine.keepRunning ?? true
