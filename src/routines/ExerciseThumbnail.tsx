@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Exercise } from '@/exercise/model'
 import { ItemScore } from './ItemScore'
+import { ScaledPaper } from './ScaledPaper'
 
 /** The width the notation is drawn at before it is shrunk. */
 const DRAWN_WIDTH = 460
@@ -28,13 +29,10 @@ export function ExerciseThumbnail({ exercise, width, tempo = exercise.tempo.star
     return () => observer.disconnect()
   }, [])
 
-  const scale = width / DRAWN_WIDTH
-  const height = Math.min(width * HEIGHT.max, Math.max(width * HEIGHT.min, drawnHeight * scale))
+  const height = Math.min(width * HEIGHT.max, Math.max(width * HEIGHT.min, drawnHeight * (width / DRAWN_WIDTH)))
   return (
-    <div className="overflow-hidden rounded-lg bg-paper" style={{ width, height }}>
-      <div ref={drawn} aria-hidden className="pointer-events-none origin-top-left" style={{ width: DRAWN_WIDTH, transform: `scale(${scale})` }}>
-        <ItemScore exercise={exercise} tempo={tempo} scale={0.9} />
-      </div>
-    </div>
+    <ScaledPaper width={width} height={height} drawnWidth={DRAWN_WIDTH} drawnRef={drawn}>
+      <ItemScore exercise={exercise} tempo={tempo} scale={0.9} />
+    </ScaledPaper>
   )
 }

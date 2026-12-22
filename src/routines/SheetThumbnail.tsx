@@ -1,6 +1,7 @@
 import { useRef } from 'react'
 import type { FindExercise, Routine } from './model'
 import { A4, RoutineSheet, SHEET_WIDTH } from './RoutineSheet'
+import { ScaledPaper } from './ScaledPaper'
 import { canTellWhatIsSeen, useSeen } from './useSeen'
 
 /**
@@ -15,12 +16,8 @@ export function SheetThumbnail({ routine, find, width }: { routine: Routine; fin
   const page = useRef<HTMLDivElement>(null)
   const seen = useSeen(page)
   return (
-    <div ref={page} className="overflow-hidden rounded-lg bg-paper" style={{ width, height: width * A4 }}>
-      {seen && (
-        <div aria-hidden className="pointer-events-none origin-top-left" style={{ width: SHEET_WIDTH, transform: `scale(${width / SHEET_WIDTH})` }}>
-          <RoutineSheet routine={routine} find={find} cut={canTellWhatIsSeen() ? SHEET_WIDTH * A4 : undefined} />
-        </div>
-      )}
-    </div>
+    <ScaledPaper ref={page} width={width} height={width * A4} drawnWidth={SHEET_WIDTH}>
+      {seen && <RoutineSheet routine={routine} find={find} cut={canTellWhatIsSeen() ? SHEET_WIDTH * A4 : undefined} />}
+    </ScaledPaper>
   )
 }
