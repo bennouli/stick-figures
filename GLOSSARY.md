@@ -14,6 +14,11 @@ Terms used in the code and the specs. Code names in `backticks`.
 - **Hand drum / feet drum**: `KIT[drum].voice` 0 or 1. Sticking, flam/drag/ruff and buzz apply only to beats with a hand drum.
 - **Valid bar**: every used voice adds up to exactly the time signature. Invalid bars are allowed and **marked**: too long (red) or short (yellow).
 
+## Practice
+
+- **Practice routine** (short: **routine**): an ordered list of one or more routine items, built by the user and practised from first to last.
+- **Routine item**: one entry in a routine. It stands for one exercise; the same exercise can be in many routines.
+
 ## Editor
 
 - **Cursor** (`Cursor`): bar, voice, beat index. The beat index may be one past the last beat: the **append position**.
