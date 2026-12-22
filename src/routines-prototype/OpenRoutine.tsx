@@ -168,7 +168,7 @@ function EditBody({ api, builtIn, own, all, routine }: { api: Api; builtIn: Exer
           {routine.items.map((item, i) => {
             const ex = all.find((e) => e.id === item.exerciseId)
             return (
-              <li key={item.id} className={clsx('flex items-center gap-3 rounded-2xl bg-surface py-3 pr-3', item.id === dragging && 'outline-2 outline-accent-ring')}>
+              <li key={item.id} className={clsx('flex items-start gap-3 rounded-2xl bg-surface py-3 pr-3', item.id === dragging && 'outline-2 outline-accent-ring')}>
                 <span
                   role="button"
                   aria-label="Drag to reorder"
@@ -185,7 +185,7 @@ function EditBody({ api, builtIn, own, all, routine }: { api: Api; builtIn: Exer
                 </span>
                 {ex && <ExerciseThumb exercise={ex} width={110} tempo={item.tempo} />}
                 <div className="min-w-0 flex-1">
-                  <p className="font-semibold">
+                  <p className="flex min-h-11 items-center font-semibold">
                     {i + 1}. {ex?.title ?? 'Missing exercise'}
                   </p>
                   {noteOf === item.id ? (
@@ -204,10 +204,12 @@ function EditBody({ api, builtIn, own, all, routine }: { api: Api; builtIn: Exer
                       type="button"
                       aria-label={item.note ? 'Edit note' : undefined}
                       onClick={() => setNoteOf(item.id)}
-                      className="flex min-h-9 max-w-full cursor-pointer items-center gap-2 text-left text-sm text-fg-muted"
+                      className="mt-1 flex min-h-9 max-w-full cursor-pointer items-start gap-2 text-left text-sm text-fg-muted"
                     >
-                      <span className="min-w-0">{item.note ?? 'Add note'}</span>
-                      <PenIcon />
+                      <span className="line-clamp-3 min-w-0">{item.note ?? 'Add note'}</span>
+                      <span className="mt-0.5">
+                        <PenIcon />
+                      </span>
                     </button>
                   )}
                 </div>

@@ -30,7 +30,7 @@ const seed = (): Routine[] => [
     items: [
       it('paradiddle', 60, 'Slow and even. Left hand lead on the repeat.'),
       it('rock-8ths', 80),
-      it('paradiddle', 100, 'Same again, faster'),
+      it('paradiddle', 100, 'Same again, faster. '.repeat(14).trim()),
     ],
   },
   {
