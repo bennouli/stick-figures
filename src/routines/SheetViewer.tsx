@@ -36,12 +36,14 @@ export function SheetViewer({ routine, find }: { routine: Routine; find: FindExe
   const covered = useCoveredBySidebar()
   const [zoom, setZoom] = useState<Zoom>('fit')
   const scale = zoom === 'fit' ? fitScale(room, PAGE) : zoom / 100
+  const [scroller, keepInView] = useKeepInView()
 
   return (
     <div ref={area} className="relative min-h-0 min-w-0 flex-1">
       {/* A box that always has scrollbars, to learn how much room this browser's scrollbars take. */}
       <div ref={scrollbars} aria-hidden className="invisible absolute size-16 overflow-scroll" />
-      <div className="absolute inset-0 flex overflow-auto">
+      {/* Isolated: the notation stacks its parts, and none of them may come to lie over the zoom control. */}
+      <div ref={scroller} className="absolute inset-0 isolate flex overflow-auto">
         {/* Auto margins centre the page while it is smaller than the area and let go once it is larger. */}
         <div className="m-auto shrink-0 overflow-hidden rounded-lg">
           {/* zoom, unlike a transform, also scales the room the sheet takes, so the area can scroll. */}
@@ -55,7 +57,14 @@ export function SheetViewer({ routine, find }: { routine: Routine; find: FindExe
         right by an auto margin, so where the area is too narrow for all that it stays at the left edge.
       */}
       <div className="pointer-events-none absolute inset-x-0 flex" style={{ bottom: scrollbar + EDGE, paddingLeft: EDGE, paddingRight: covered + scrollbar + EDGE }}>
-        <ZoomControl zoom={zoom} shown={percent(scale)} onChange={setZoom} />
+        <ZoomControl
+          zoom={zoom}
+          shown={percent(scale)}
+          onChange={(next) => {
+            keepInView()
+            setZoom(next)
+          }}
+        />
       </div>
     </div>
   )
@@ -94,6 +103,31 @@ function ZoomControl({ zoom, shown, onChange }: { zoom: Zoom; shown: number; onC
       </Button>
     </div>
   )
+}
+
+/**
+ * Zooming keeps the place. Gives the ref for the scrolling area and a function to call before the scale
+ * changes: it notes what is in the middle of the area, and once the page is drawn at its new size that
+ * is in the middle again.
+ */
+function useKeepInView() {
+  const scroller = useRef<HTMLDivElement>(null)
+  // The middle of what is seen, as a part of the whole in each direction.
+  const middle = useRef<{ x: number; y: number } | null>(null)
+  useLayoutEffect(() => {
+    const el = scroller.current
+    const at = middle.current
+    if (!el || !at) return
+    middle.current = null
+    el.scrollLeft = at.x * el.scrollWidth - el.clientWidth / 2
+    el.scrollTop = at.y * el.scrollHeight - el.clientHeight / 2
+  })
+  const note = () => {
+    const el = scroller.current
+    if (!el || !el.scrollWidth || !el.scrollHeight) return
+    middle.current = { x: (el.scrollLeft + el.clientWidth / 2) / el.scrollWidth, y: (el.scrollTop + el.clientHeight / 2) / el.scrollHeight }
+  }
+  return [scroller, note] as const
 }
 
 /**
