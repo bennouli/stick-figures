@@ -2,7 +2,7 @@ import { useCallback, useEffect, useReducer, useState } from 'react'
 import type { Exercise } from '../exercise/model'
 import type { StoredExercise } from '../exercise/store'
 import { canRedo, canUndo, editorReducer, type EditorSettings, initEditor, isDirty } from './editorState'
-import { normalize } from './sheet'
+import { copyExercise, normalize } from './sheet'
 
 const AUTOFILL_KEY = 'stick-figures.editor.autofill'
 const VOICES_KEY = 'stick-figures.editor.voices'
@@ -25,8 +25,8 @@ function historyKey(e: KeyboardEvent): 'undo' | 'redo' | null {
 }
 
 /** All sheet editor state and actions; the UI parts only render it and dispatch. */
-export function useSheetEditor(initial: Exercise, onSave: (item: StoredExercise) => void) {
-  const [state, dispatch] = useReducer(editorReducer, initial, (ex) => initEditor(ex, storedSettings()))
+export function useSheetEditor(initial: Exercise, onSave: (item: StoredExercise) => void, justSaved = false) {
+  const [state, dispatch] = useReducer(editorReducer, initial, (ex) => initEditor(ex, storedSettings(), justSaved))
   const [controls, setControls] = useState(() => localStorage.getItem(CONTROLS_KEY) !== 'hidden')
 
   useEffect(() => localStorage.setItem(AUTOFILL_KEY, String(state.autofill)), [state.autofill])
@@ -44,15 +44,27 @@ export function useSheetEditor(initial: Exercise, onSave: (item: StoredExercise)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  const store = (doc: Exercise) => onSave({ exercise: normalize(doc), source: { editor: 'sheet', doc } })
+
   const save = () => {
-    onSave({ exercise: normalize(state.ex), source: { editor: 'sheet', doc: state.ex } })
+    store(state.ex)
     dispatch({ type: 'saved' })
+  }
+
+  /**
+   * Saves what is on the sheet as another exercise, under `id`. The one being edited stays as it was saved.
+   * The copy is told apart by its title: a new one if it was given one, else the old one marked as a copy.
+   */
+  const saveCopy = (id: string) => {
+    const copy = copyExercise(state.ex, id)
+    store(state.ex.title === state.saved.title ? copy : { ...copy, title: state.ex.title })
   }
 
   return {
     state,
     dispatch,
     save,
+    saveCopy,
     dirty: isDirty(state),
     canUndo: canUndo(state),
     canRedo: canRedo(state),

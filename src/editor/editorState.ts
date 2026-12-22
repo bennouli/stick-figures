@@ -126,7 +126,8 @@ function commit(s: EditorState, ex: Exercise, cursor: Cursor = s.cursor): Editor
   }
 }
 
-export function initEditor(initial: Exercise, settings: EditorSettings): EditorState {
+/** `justSaved` is for an exercise that was saved on the way into the editor. */
+export function initEditor(initial: Exercise, settings: EditorSettings, justSaved = false): EditorState {
   const ex = shapeEx(settings, toMode(initial, settings.voices))
   return {
     ...settings,
@@ -138,7 +139,7 @@ export function initEditor(initial: Exercise, settings: EditorSettings): EditorS
     past: [],
     future: [],
     saved: ex,
-    justSaved: false,
+    justSaved,
     lastEntry: null,
   }
 }
