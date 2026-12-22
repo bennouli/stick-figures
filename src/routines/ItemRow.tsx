@@ -1,0 +1,57 @@
+import { useSortable } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
+import { cn } from 'cn'
+import { GripVerticalIcon, XIcon } from 'lucide-react'
+import { useId } from 'react'
+import { Button } from '@/components/ui/button'
+import { ExerciseThumbnail } from './ExerciseThumbnail'
+import { ItemNote } from './ItemNote'
+import { ItemTempo } from './ItemTempo'
+import { type FoundItem, removeItem, type Routine, setItemNote, setItemTempo } from './model'
+
+/** The width of the notation's picture in a row. */
+const THUMBNAIL_WIDTH = 110
+
+interface Props {
+  /** The row's number, as on the routine sheet. */
+  number: number
+  found: FoundItem
+  onEdit: (edit: (routine: Routine) => Routine) => void
+}
+
+/**
+ * One routine item in edit state: its handle, its notation as a picture, "{n}. {exercise name}", its
+ * note, its item tempo and a way to remove it. The name is the exercise's and is not edited here.
+ */
+export function ItemRow({ number, found: { item, exercise }, onEdit }: Props) {
+  const titleId = useId()
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: item.id })
+
+  return (
+    <li
+      ref={setNodeRef}
+      aria-labelledby={titleId}
+      className={cn('relative flex items-start gap-3 rounded-2xl bg-surface py-3 pr-3', isDragging && 'z-10 outline-2 outline-brand-ring')}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+    >
+      {/* Only the handle drags the row. A finger on it must not scroll the list, hence touch-none. */}
+      <Button ref={setActivatorNodeRef} {...attributes} {...listeners} variant="ghost" size="icon" className="ml-1 h-auto cursor-grab touch-none self-stretch text-fg-muted">
+        <GripVerticalIcon />
+        <span className="sr-only">Drag to reorder</span>
+      </Button>
+      <div className="flex shrink-0 items-center self-stretch rounded-lg bg-paper">
+        <ExerciseThumbnail exercise={exercise} width={THUMBNAIL_WIDTH} tempo={item.tempo} />
+      </div>
+      <div className="min-w-0 flex-1">
+        <p id={titleId} className="font-semibold">
+          {number}. {exercise.title}
+        </p>
+        <ItemNote note={item.note} onChange={(note) => onEdit((routine) => setItemNote(routine, item.id, note))} />
+      </div>
+      <ItemTempo tempo={item.tempo} onChange={(tempo) => onEdit((routine) => setItemTempo(routine, item.id, tempo))} />
+      <Button variant="destructive" size="icon" aria-label="Remove from routine" className="shrink-0" onClick={() => onEdit((routine) => removeItem(routine, item.id))}>
+        <XIcon />
+      </Button>
+    </li>
+  )
+}

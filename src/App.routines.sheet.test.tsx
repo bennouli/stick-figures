@@ -68,12 +68,12 @@ describe('the routine sheet', () => {
   })
 })
 
-/** The list of items beside the preview in edit state, as its rows' texts. */
+/** The list of items beside the preview in edit state, as its rows' titles. */
 const itemList = () => screen.getByRole('list', { name: 'Exercises in this routine' })
 const itemRows = () =>
   within(itemList())
     .queryAllByRole('listitem')
-    .map((row) => row.textContent)
+    .map((row) => document.getElementById(row.getAttribute('aria-labelledby') ?? '')?.textContent)
 
 describe('edit state', () => {
   it('lists the items beside the preview as "{n}. {exercise name}"', () => {
