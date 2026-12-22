@@ -67,8 +67,8 @@ const paper = () => screen.getByRole('article')
 /** Whether the sidebar stands beside the paper or floats over it. */
 const placement = () => sidebar()?.getAttribute('data-placement')
 
-// The preview's paper is 456 px wide (the 760 px sheet at 0.6), the sidebar 448 px, and 24 px lie between
-// them: side by side they need 928 px.
+// Beside the sidebar the paper keeps at least 456 px (the 760 px sheet at 60 %), the sidebar is 448 px wide,
+// and 24 px lie between them: side by side they need 928 px.
 const BOTH_FIT = 928
 /** What a 1180 px and a 820 px wide window leave between the page's paddings. */
 const LANDSCAPE = 1132
