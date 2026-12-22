@@ -59,7 +59,7 @@ export function EditRoutine({ initial, exercises, isNew, onSave, onDelete, onCan
   return (
     <div className="flex h-full flex-col gap-4 page-pad">
       <div className="flex shrink-0 flex-wrap items-center gap-2">
-        <Field className="min-w-0 flex-1">
+        <Field className="min-w-40 flex-1">
           <FieldLabel htmlFor={nameId} className="sr-only">
             Routine name
           </FieldLabel>
