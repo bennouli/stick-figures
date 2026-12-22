@@ -52,7 +52,7 @@ export default function App() {
         <main className="min-h-0 flex-1 overflow-auto">
           <Routes>
             <Route path="/exercises/:id?" element={<ExercisesPage store={store} />} />
-            <Route path="/routines/*" element={<Routines store={routines} />} />
+            <Route path="/routines/*" element={<Routines store={routines} exercises={store} />} />
             <Route path="/metronome" element={<Metronome />} />
             <Route path="/editor" element={<NewExercise />} />
             <Route path="/editor/:id" element={<EditorPage store={store} />} />

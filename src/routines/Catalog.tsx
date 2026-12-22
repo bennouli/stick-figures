@@ -2,9 +2,10 @@ import { Plus } from 'lucide-react'
 import { Link } from 'react-router'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import { exerciseCount, type Routine, routineName } from './model'
+import { exerciseCount, type FindExercise, type Routine, routineName } from './model'
 import { routinePath } from './paths'
-import { A4, SheetThumbnail } from './RoutineSheet'
+import { A4 } from './RoutineSheet'
+import { SheetThumbnail } from './SheetThumbnail'
 
 /** The width of a tile's page. */
 const PAGE = 200
@@ -13,7 +14,7 @@ const PAGE = 200
 const tile = cn(buttonVariants({ variant: 'ghost' }), 'h-auto flex-col gap-2 rounded-2xl p-2 text-base whitespace-normal')
 
 /** The routines as pages, like a files app. The last tile is a blank dashed page that starts a new routine. */
-export function Catalog({ routines, onCreate }: { routines: Routine[]; onCreate: () => void }) {
+export function Catalog({ routines, find, onCreate }: { routines: Routine[]; find: FindExercise; onCreate: () => void }) {
   return (
     <ul
       aria-label="Routines"
@@ -23,7 +24,7 @@ export function Catalog({ routines, onCreate }: { routines: Routine[]; onCreate:
       {routines.map((routine) => (
         <li key={routine.id}>
           <Link to={routinePath(routine.id)} className={tile}>
-            <SheetThumbnail routine={routine} width={PAGE} />
+            <SheetThumbnail routine={routine} find={find} width={PAGE} />
             <span className="max-w-48 truncate font-semibold">{routineName(routine)}</span>
             <span className="-mt-2 text-sm font-normal text-fg-muted">{exerciseCount(routine)}</span>
           </Link>

@@ -14,12 +14,17 @@ import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { useConfirmLeave } from '@/lib/useConfirmLeave'
-import { exerciseCount, type Routine, routineName } from './model'
+import type { ExerciseStore } from '../exercise/store'
+import { ExercisePicker } from './ExercisePicker'
+import { ItemList } from './ItemList'
+import { addItem, exerciseCount, foundItems, type Routine, routineName } from './model'
 import { RoutineSheet } from './RoutineSheet'
 
 interface Props {
   /** The routine as it is stored, or a new one that is not stored yet. */
   initial: Routine
+  /** Where the routine's exercises are looked up and picked from. */
+  exercises: ExerciseStore
   /** The routine was never saved. */
   isNew: boolean
   /** Stores the routine and leaves. */
@@ -37,7 +42,7 @@ const edited = (routine: Routine) => JSON.stringify([routine.name, routine.items
  * A routine's edit state: entered with Edit or the dashed tile, left with Save or Cancel.
  * It works on its own copy, so nothing is stored before Save.
  */
-export function EditRoutine({ initial, isNew, onSave, onDelete, onCancel }: Props) {
+export function EditRoutine({ initial, exercises, isNew, onSave, onDelete, onCancel }: Props) {
   const [draft, setDraft] = useState(initial)
   const leaving = useConfirmLeave(edited(draft) !== edited(initial))
   const nameId = useId()
@@ -97,8 +102,12 @@ export function EditRoutine({ initial, isNew, onSave, onDelete, onCancel }: Prop
         <div className="min-h-0 shrink-0 overflow-auto rounded-lg bg-paper">
           {/* zoom, unlike a transform, also shrinks the room the sheet takes, so the preview can scroll. */}
           <div style={{ zoom: 0.6 }}>
-            <RoutineSheet routine={draft} />
+            <RoutineSheet routine={draft} find={exercises.find} />
           </div>
+        </div>
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-y-auto">
+          <ItemList items={foundItems(draft, exercises.find)} />
+          <ExercisePicker routine={draft} builtIn={exercises.builtIn} own={exercises.own.map((o) => o.exercise)} onAdd={(exercise) => setDraft((d) => addItem(d, exercise))} />
         </div>
       </div>
     </div>
