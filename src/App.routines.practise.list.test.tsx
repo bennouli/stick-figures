@@ -207,8 +207,10 @@ describe('the sidebar while practising', () => {
 
   it('keeps the item being practised in sight in a long list', async () => {
     const scrolled: (string | null)[] = []
+    // As newer browsers have it: scrolling returns a promise.
     Element.prototype.scrollIntoView = function (this: Element) {
       scrolled.push(this.textContent)
+      return Promise.resolve() as unknown as void
     }
     try {
       store(warmUp())
@@ -218,6 +220,8 @@ describe('the sidebar while practising', () => {
       expect(scrolled).toEqual(['2. 6/8 groove 72 BPM'])
       await tap('Next')
       expect(scrolled).toEqual(['2. 6/8 groove 72 BPM', '3. Single paradiddle 104 BPM'])
+      await tap('Hide list')
+      expect(sidebar()).toBeNull()
     } finally {
       delete (Element.prototype as Partial<Element>).scrollIntoView
     }

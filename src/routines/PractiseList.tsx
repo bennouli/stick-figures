@@ -22,7 +22,9 @@ interface Props {
 export function PractiseList({ items, index, tempoOf, onGo }: Props) {
   const current = useRef<HTMLLIElement>(null)
   // The current item is in sight when the list is shown and after every move, also in a long routine.
-  useEffect(() => current.current?.scrollIntoView?.({ block: 'nearest' }), [index])
+  useEffect(() => {
+    current.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [index])
   return (
     <ol aria-label="Exercises in this routine" className="flex flex-col gap-2">
       {items.map(({ item, exercise }, i) => (
@@ -30,7 +32,8 @@ export function PractiseList({ items, index, tempoOf, onGo }: Props) {
           <Button
             variant="secondary"
             aria-current={i === index ? 'step' : undefined}
-            className={cn('w-full justify-between gap-3', i === index && 'border-brand-ring bg-brand-selected font-semibold hover:bg-brand-selected')}
+            // The focus ring is drawn inside the row: the sidebar scrolls, and would cut off one drawn around it.
+            className={cn('w-full justify-between gap-3 ring-inset', i === index && 'border-brand-ring bg-brand-selected font-semibold hover:bg-brand-selected')}
             onClick={() => onGo(i)}
           >
             <span className="min-w-0 truncate">

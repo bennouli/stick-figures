@@ -25,7 +25,8 @@ const PAPER_MIN_WIDTH = 640
 
 /**
  * Practising a routine: one exercise at a time on paper, moved through by hand. It takes the whole
- * screen: a top bar, the paper, and one row with Previous, the metronome and Next.
+ * screen: a top bar, the paper, and one row with Previous, the metronome and Next. The whole routine is
+ * in the sidebar, which is hidden until it is asked for.
  */
 export function Practise({ routine, find, onLeave, onKeepRunning }: Props) {
   const items = foundItems(routine, find)
@@ -59,7 +60,8 @@ export function Practise({ routine, find, onLeave, onKeepRunning }: Props) {
         of its own, which is kept empty, and whose size does not follow what it says.
         Where the row is wide enough, the place is beside Next: the room left over is halved, one half
         before the metronome and one after it, and the line has the second. Where it is not, the place is
-        a line of its own above the row's right end.
+        a line of its own above the row's right end. Wide enough is 64rem (@5xl): the buttons and the
+        metronome take about 730 px of it, which leaves the line some 150 px, two short lines.
       */}
       <div className="@container flex shrink-0 flex-wrap items-center justify-between gap-3">
         <Button variant="secondary" size="icon" aria-label="Previous exercise" disabled={practice.isFirst} onClick={() => practice.go(index - 1)}>
@@ -71,10 +73,13 @@ export function Practise({ routine, find, onLeave, onKeepRunning }: Props) {
           {/* With the sidebar open its rows say what comes next. */}
           {!listOpen && next && <UpNext number={index + 2} title={next.exercise.title} tempo={practice.tempoOf(next.item)} />}
         </div>
+        {/* Both as wide as each other, so the row is the same on the last item as on the others. */}
         {practice.isLast ? (
-          <Button onClick={onLeave}>Finish</Button>
+          <Button className="min-w-20" onClick={onLeave}>
+            Finish
+          </Button>
         ) : (
-          <Button onClick={() => practice.go(index + 1)}>
+          <Button className="min-w-20" onClick={() => practice.go(index + 1)}>
             Next
             <ArrowRight aria-hidden />
           </Button>
