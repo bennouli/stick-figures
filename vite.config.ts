@@ -33,6 +33,9 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
         // alphaTab's worker is unused (useWorkers: false)
         globIgnores: ['**/alphaTab.worker-*'],
+        // Cloudflare serves its own pages under /cdn-cgi/ (security checks, trace).
+        // Navigations there must reach the network, not the cached app.
+        navigateFallbackDenylist: [/^\/cdn-cgi\//],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
       },
     }),
