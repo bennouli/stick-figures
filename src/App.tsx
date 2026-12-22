@@ -9,12 +9,13 @@ import { AnalyticsConsent } from './consent/AnalyticsConsent'
 import { HEADER_SLOT_ID } from './editor/HeaderActions'
 import { copyExercise, newExerciseId, newSheetExercise } from './editor/sheet'
 import { type ExerciseStore, useExercises } from './exercise/store'
+import { RoutinesPrototype } from './routines-prototype/RoutinesPrototype'
 import { buttonBase, buttonVariant } from './ui/buttonStyles'
 
 // alphaTab is large; load the sheet editor on demand.
 const SheetEditor = lazy(() => import('./editor/SheetEditor'))
 
-const TABS = { exercises: '/exercises', metronome: '/metronome', editor: '/editor' }
+const TABS = { exercises: '/exercises', routines: '/routines', metronome: '/metronome', editor: '/editor' }
 /** Sent along when the editor closes, so the Editor tab starts a new exercise next time. */
 const CLOSED_EDITOR = { closedEditor: true }
 
@@ -32,6 +33,9 @@ export default function App() {
             <Tab to={paths.exercises} current={active === 'exercises'}>
               Exercises
             </Tab>
+            <Tab to={paths.routines} current={active === 'routines'}>
+              Routines
+            </Tab>
             <Tab to={paths.metronome} current={active === 'metronome'}>
               Metronome
             </Tab>
@@ -45,6 +49,8 @@ export default function App() {
         <main className="min-h-0 flex-1 overflow-auto">
           <Routes>
             <Route path="/exercises/:id?" element={<ExercisesPage store={store} />} />
+            {/* PROTOTYPE: wayfinder ticket "Building a routine" */}
+            <Route path="/routines" element={<RoutinesPrototype store={store} />} />
             <Route path="/metronome" element={<Metronome />} />
             <Route path="/editor" element={<NewExercise />} />
             <Route path="/editor/:id" element={<EditorPage store={store} />} />
