@@ -27,7 +27,7 @@
  */
 import { cn } from 'cn'
 import { PanelRightCloseIcon, PanelRightOpenIcon } from 'lucide-react'
-import { type ComponentProps, type ReactNode, useLayoutEffect, useRef, useState } from 'react'
+import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { CoveredBySidebar } from './coveredBySidebar'
 
@@ -98,7 +98,7 @@ function useWidth(element: { current: HTMLElement | null }) {
   return width
 }
 
-interface ToggleProps extends Omit<ComponentProps<typeof Button>, 'children' | 'onClick'> {
+interface ToggleProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   /** The `id` given to the `SidebarLayout`. */
@@ -109,9 +109,9 @@ interface ToggleProps extends Omit<ComponentProps<typeof Button>, 'children' | '
  * Show list / Hide list: a button that discloses the sidebar. It keeps the focus when used, and tells
  * assistive technology whether the sidebar is shown and, while it is, which element it is.
  */
-export function SidebarToggle({ open, onOpenChange, controls, variant = 'secondary', ...props }: ToggleProps) {
+export function SidebarToggle({ open, onOpenChange, controls }: ToggleProps) {
   return (
-    <Button variant={variant} aria-expanded={open} aria-controls={open ? controls : undefined} onClick={() => onOpenChange(!open)} {...props}>
+    <Button variant="secondary" aria-expanded={open} aria-controls={open ? controls : undefined} onClick={() => onOpenChange(!open)}>
       {open ? <PanelRightCloseIcon aria-hidden /> : <PanelRightOpenIcon aria-hidden />}
       {open ? 'Hide list' : 'Show list'}
     </Button>
