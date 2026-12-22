@@ -39,6 +39,7 @@ Standing constraints the reader will judge against (not judged here): near-zero 
 - Pro costs $20/month as a platform fee and that fee includes $20 of monthly usage credit. The credit applies to all managed infrastructure resources from the first unit used, and unused credit expires at the end of the month. [V8]
 - On Pro, Blob storage and operations are "Usage-based" with no separate included amount; Blob Data Transfer is listed as "Flat Rate CDN". [V1]
 - Flat Rate CDN is a Pro feature that must be switched on. Its lowest tier is included with Pro and has a capacity of 1 million CDN requests and 1 TB of data transfer a month. While it is on, CDN Requests, Fast Data Transfer and Blob Data Transfer are covered by the tier and not billed per unit. Fast Origin Transfer is not in the covered list. [V13]
+- Flat Rate CDN is "not eligible for", among others, "Large-scale delivery of media or files where such delivery constitutes a majority of bandwidth usage" and "Use of the CDN as a storage or file hosting system". If usage falls in those categories "as determined by Vercel", Vercel may move projects to its Flex CDN tier, require migration to another plan or product, or limit service. [V13]
 
 ### Prices
 
@@ -248,7 +249,7 @@ Each cell is size x rate. Example: 10 hours compressed on Vercel Blob with a sig
 
 With `fra1` storage ($0.025) the Vercel storage rows become $0.0014, $0.0144, $0.0159 and $0.1588.
 
-On Vercel Pro with Flat Rate CDN switched on, Blob Data Transfer and Fast Data Transfer are covered by the tier (1 TB a month on the included tier) [V13], which leaves Fast Origin Transfer: $0.06/GB on the signed URL path, $0.12/GB through a Function.
+On Vercel Pro with Flat Rate CDN switched on, Blob Data Transfer and Fast Data Transfer are covered by the tier (1 TB a month on the included tier) [V13], which leaves Fast Origin Transfer: $0.06/GB on the signed URL path, $0.12/GB through a Function. This holds only while the usage is eligible: media delivery that makes up the majority of bandwidth is listed as out of scope for Flat Rate CDN. [V13]
 
 ### Operations
 
@@ -287,6 +288,7 @@ Storage only, whole users, nothing else in the account.
 - **Whether the Hobby "non-commercial" clause is breached by an app with no revenue yet.** Only the wording of the terms was read.
 - **Whether Cloudflare requires a payment card to enable the R2 free tier**, and whether its terms restrict commercial use. Not checked.
 - **Backblaze B2 and Supabase Storage** beyond the figures quoted; Tigris not at all.
+- **Whether an app whose bandwidth is mostly users' recordings stays eligible for Flat Rate CDN.** The out-of-scope list is quoted above; Vercel decides.
 - **Fair use.** Vercel's fair use guidelines list "Media hosting for hot-linking" under "Never fair use" [V18]; whether serving users' own recordings back to them falls under that was not established.
 - The quoted prices are list prices on the date checked; taxes and enterprise terms are excluded.
 
