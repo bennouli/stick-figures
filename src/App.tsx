@@ -28,7 +28,7 @@ export default function App() {
   // After the exercises, so that routines are also written after them: see useRoutines.
   const routines = useRoutines()
   const { active, paths } = useTabs()
-  // Practising takes the whole screen: nothing of the shell is shown around it.
+  // Practising takes the whole screen: the header, the analytics question and the footer are not shown around it.
   const practising = !!practisedAt(useLocation().pathname, routines.find, store.find)
 
   return (
@@ -67,7 +67,7 @@ export default function App() {
             <Route path="*" element={<Navigate to="/exercises" replace />} />
           </Routes>
         </main>
-        {!practising && <AnalyticsConsent />}
+        <AnalyticsConsent hidden={practising} />
         {!practising && <LegalFooter />}
       </div>
     </MetronomeProvider>

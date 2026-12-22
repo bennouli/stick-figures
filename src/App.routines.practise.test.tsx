@@ -148,6 +148,13 @@ describe('the practise address', () => {
     expect(screen.queryByRole('link', { name: 'Impressum' })).toBeNull()
     expect(screen.queryByRole('region', { name: 'Analytics consent' })).toBeNull()
   })
+
+  it('asks about analytics again once practice is left: the question was only out of sight', async () => {
+    store(warmUp())
+    open('/routines/r1/practise')
+    await tap('Stop practising')
+    expect(screen.getByRole('region', { name: 'Analytics consent' })).toBeTruthy()
+  })
 })
 
 describe('the practise screen', () => {
