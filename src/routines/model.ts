@@ -99,6 +99,9 @@ export const moveItem = (routine: Routine, itemId: string, ontoItemId: string): 
   return { ...routine, items }
 }
 
+/** Whether there is anything to practise: a routine with no item that can be shown cannot be practised. */
+export const canPractise = (routine: Routine, find: FindExercise) => foundItems(routine, find).length > 0
+
 /**
  * Every routine without the items whose exercise is not there, as `has` tells. Nothing else changes: no
  * routine goes, also not one left empty. A list that loses no item is given back as it is.

@@ -58,6 +58,41 @@ describe('AnalyticsConsent', () => {
   })
 })
 
+describe('AnalyticsConsent hidden, while a screen takes the whole display', () => {
+  it('does not show the question, and loads nothing', async () => {
+    const { AnalyticsConsent } = await openTab()
+    show(<AnalyticsConsent hidden />)
+    expect(banner()).toBeNull()
+    expect(loaded()).toBeNull()
+    expect(localStorage.getItem(KEY)).toBeNull()
+  })
+
+  it('keeps analytics loaded once allowed', async () => {
+    localStorage.setItem(KEY, 'granted')
+    const { AnalyticsConsent } = await openTab()
+    show(<AnalyticsConsent hidden />)
+    expect(banner()).toBeNull()
+    expect(loaded()).toBeTruthy()
+  })
+
+  it('stays silent once declined', async () => {
+    localStorage.setItem(KEY, 'denied')
+    const { AnalyticsConsent } = await openTab()
+    show(<AnalyticsConsent hidden />)
+    expect(banner()).toBeNull()
+    expect(loaded()).toBeNull()
+  })
+
+  it('still reloads the tab when consent is withdrawn from another tab', async () => {
+    localStorage.setItem(KEY, 'granted')
+    const { AnalyticsConsent } = await openTab()
+    show(<AnalyticsConsent hidden />)
+    localStorage.setItem(KEY, 'denied')
+    storageEvent(KEY)
+    expect(reload).toHaveBeenCalled()
+  })
+})
+
 describe('withdrawing consent reloads a tab that runs analytics', () => {
   const granted = 'granted'
 
