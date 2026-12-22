@@ -26,7 +26,7 @@ interface Props {
   /** The routine as it is stored, or a new one that is not stored yet. */
   initial: Routine
   /** Where the routine's exercises are looked up and picked from. */
-  exercises: ExerciseStore
+  exerciseStore: ExerciseStore
   /** The routine was never saved. */
   isNew: boolean
   /** Stores the routine and leaves. */
@@ -52,7 +52,7 @@ const edited = (routine: Routine) => JSON.stringify([routine.name, routine.items
  * A routine's edit state: entered with Edit or the dashed tile, left with Save or Cancel.
  * It works on its own copy, so nothing is stored before Save.
  */
-export function EditRoutine({ initial, exercises, isNew, onSave, onDelete, onCancel }: Props) {
+export function EditRoutine({ initial, exerciseStore, isNew, onSave, onDelete, onCancel }: Props) {
   const [draft, setDraft] = useState(initial)
   const leaving = useConfirmLeave(edited(draft) !== edited(initial))
   const nameId = useId()
@@ -61,7 +61,7 @@ export function EditRoutine({ initial, exercises, isNew, onSave, onDelete, onCan
   const listId = useId()
   // The items that have a row. One whose exercise went while the routine is being edited has none; it is
   // left in the copy, since only the storage can tell that it is lost, and is not stored again on Save.
-  const items = foundItems(draft, exercises.find)
+  const items = foundItems(draft, exerciseStore.find)
 
   return (
     <div className="flex h-full flex-col gap-4 page-pad">
@@ -123,12 +123,12 @@ export function EditRoutine({ initial, exercises, isNew, onSave, onDelete, onCan
         sidebar={
           <>
             <ItemList items={items} onEdit={setDraft} />
-            <ExercisePicker routine={draft} builtIn={exercises.builtIn} own={exercises.own.map((o) => o.exercise)} onAdd={(exercise) => setDraft((d) => addItem(d, exercise))} />
+            <ExercisePicker routine={draft} builtIn={exerciseStore.builtIn} own={exerciseStore.own.map((o) => o.exercise)} onAdd={(exercise) => setDraft((d) => addItem(d, exercise))} />
           </>
         }
       >
         {/* A live preview of the routine sheet, as the read view shows it. */}
-        <SheetViewer routine={draft} find={exercises.find} />
+        <SheetViewer routine={draft} find={exerciseStore.find} />
       </SidebarLayout>
     </div>
   )

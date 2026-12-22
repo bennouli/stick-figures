@@ -25,23 +25,23 @@ interface Asked {
  * Deleting one of the user's exercises. One that no routine uses goes at once. One that routines use goes
  * only after `warning`, which lists them, and takes its items in those routines with it.
  */
-export function useDeleteExercise(exercises: ExerciseStore, routines: RoutineStore) {
+export function useDeleteExercise(exerciseStore: ExerciseStore, routineStore: RoutineStore) {
   // Kept after the answer, so the texts stay while the dialog closes.
   const [asked, setAsked] = useState<Asked>()
   const [open, setOpen] = useState(false)
 
   const remove = (id: string) => {
-    const exercise = exercises.find(id)
-    const usedBy = routinesUsing(routines.routines, id)
-    if (!exercise || usedBy.length === 0) return exercises.remove(id)
+    const exercise = exerciseStore.find(id)
+    const usedBy = routinesUsing(routineStore.routines, id)
+    if (!exercise || usedBy.length === 0) return exerciseStore.remove(id)
     setAsked({ exercise, usedBy })
     setOpen(true)
   }
 
   /** Both in one go, so the exercises are written first and the routines right after them. */
   const confirm = (id: string) => {
-    exercises.remove(id)
-    routines.removeExercise(id)
+    exerciseStore.remove(id)
+    routineStore.removeExercise(id)
     setOpen(false)
   }
 
