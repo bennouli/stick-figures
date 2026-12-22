@@ -15,8 +15,12 @@ npm run build
 ```
 
 Microphone access and service workers need a secure context, so test on the tablet against
-`localhost`, a Vercel preview deploy, or `vite --host` with HTTPS.
+`localhost`, a Cloudflare preview deploy, or `vite --host` with HTTPS.
 
 ## Deploy
 
-Vercel detects Vite automatically: import the repo, no settings needed.
+Cloudflare builds and deploys every push to `main`, and gives each pull request a preview address. The hosting config is
+`wrangler.jsonc`; `npm run deploy` deploys by hand.
+
+Analytics needs the build variable `VITE_CF_ANALYTICS_TOKEN` (the site token from Cloudflare Web Analytics), set in the Worker's
+build settings. Without it the app loads no analytics script.

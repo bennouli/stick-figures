@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('@vercel/analytics/react', () => ({ Analytics: () => <p>Analytics loaded</p> }))
+vi.mock('./Beacon', () => ({ Beacon: () => <p>Analytics loaded</p> }))
 
 const KEY = 'stick-figures.analytics-consent'
 const reload = vi.fn()
