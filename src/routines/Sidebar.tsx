@@ -12,8 +12,9 @@
  *   What must not move when the sidebar opens, such as a row of controls under the paper, goes outside it.
  * - `<SidebarToggle>` is Show list / Hide list. The screen puts it wherever its own bar has room; it must
  *   be outside `<SidebarLayout>`, so the floating sidebar can never cover it.
- * - The sidebar is at the right edge and `width` px wide, never wider. The main content gets the rest
- *   and lays itself out in it (the layout does not centre or size it).
+ * - The sidebar is at the right edge and `width` px wide, never wider. The main content gets the rest:
+ *   it is the one flex item of a row as high as the layout, so `min-w-0 flex-1` on it fills the room.
+ *   The layout does not centre or size it.
  * - Standing or floating follows the width of the layout itself, never the window or its orientation:
  *   it floats when that width is less than `mainMinWidth + 24 + width`. Floating, it lies over the right
  *   of the main content, which then has the whole width. Either way it is the same element with the same
@@ -56,7 +57,7 @@ export function SidebarLayout({ open, id, label, width, mainMinWidth, sidebar, c
 
   return (
     <div ref={layout} className="relative flex min-h-0 min-w-0 flex-1" style={{ gap: GAP }}>
-      <div className="min-h-0 min-w-0 flex-1">{children}</div>
+      <div className="flex min-h-0 min-w-0 flex-1">{children}</div>
       {open && (
         // One element for both placements: what is open or typed in a row outlives a rotation.
         <aside

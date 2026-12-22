@@ -55,6 +55,9 @@ export function EditRoutine({ initial, exercises, isNew, onSave, onDelete, onCan
   // Open on every entry into edit state, and kept only as long as this edit state lasts.
   const [listOpen, setListOpen] = useState(true)
   const listId = useId()
+  // The items that have a row. One whose exercise went while the routine is being edited has none; it is
+  // left in the copy, since only the storage can tell that it is lost, and is not stored again on Save.
+  const items = foundItems(draft, exercises.find)
 
   return (
     <div className="flex h-full flex-col gap-4 page-pad">
@@ -72,7 +75,7 @@ export function EditRoutine({ initial, exercises, isNew, onSave, onDelete, onCan
             <AlertDialogHeader>
               <AlertDialogTitle>Delete "{routineName(draft)}"?</AlertDialogTitle>
               <AlertDialogDescription>
-                {draft.items.length === 0 ? 'The routine goes.' : `The routine and its ${exerciseCount(draft)} go.`} The exercises themselves stay.
+                {items.length === 0 ? 'The routine goes.' : `The routine and its ${exerciseCount({ ...draft, items: items.map((found) => found.item) })} go.`} The exercises themselves stay.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
@@ -115,13 +118,13 @@ export function EditRoutine({ initial, exercises, isNew, onSave, onDelete, onCan
         mainMinWidth={SHEET_WIDTH * PREVIEW_ZOOM}
         sidebar={
           <>
-            <ItemList items={foundItems(draft, exercises.find)} onEdit={setDraft} />
+            <ItemList items={items} onEdit={setDraft} />
             <ExercisePicker routine={draft} builtIn={exercises.builtIn} own={exercises.own.map((o) => o.exercise)} onAdd={(exercise) => setDraft((d) => addItem(d, exercise))} />
           </>
         }
       >
         {/* A live preview of the routine sheet, in the middle of its room and filling its height with paper. */}
-        <div className="flex h-full justify-center">
+        <div className="flex min-w-0 flex-1 justify-center">
           <div className="min-h-0 max-w-full overflow-auto rounded-lg bg-paper">
             {/* zoom, unlike a transform, also shrinks the room the sheet takes, so the preview can scroll. */}
             <div style={{ zoom: PREVIEW_ZOOM }}>

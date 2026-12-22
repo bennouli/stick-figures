@@ -434,8 +434,13 @@ describe('reordering by drag', () => {
   })
 
   it('goes by the items, so one whose exercise cannot be found, and so has no row, does not shift the drop', async () => {
-    store(routine('r1', 'Warm-up', { id: 'i1', exerciseId: 'shuffle', tempo: 90 }, { id: 'i2', exerciseId: 'gone', tempo: 66 }, { id: 'i3', exerciseId: 'paradiddle', tempo: 100 }))
+    storeOwn(own('own-1', 'My fill'))
+    store(routine('r1', 'Warm-up', { id: 'i1', exerciseId: 'shuffle', tempo: 90 }, { id: 'i2', exerciseId: 'own-1', tempo: 66 }, { id: 'i3', exerciseId: 'paradiddle', tempo: 100 }))
     open('/routines/r1/edit')
+    // The exercise goes in another tab while the routine is being edited: its item is still in the
+    // routine as it was when edit state began, without a row.
+    localStorage.removeItem(EXERCISES)
+    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: EXERCISES })))
     expect(titles()).toEqual(['1. Shuffle', '2. Single paradiddle'])
     within(rows()[1]).getByRole('button', { name: 'Drag to reorder' }).focus()
     await press(' ')
@@ -443,7 +448,8 @@ describe('reordering by drag', () => {
     await press(' ')
     expect(titles()).toEqual(['1. Single paradiddle', '2. Shuffle'])
     await tap('Save')
-    // Dropped on the shuffle, the paradiddle lands before it; the item without a row is not counted as a place.
-    expect(stored()[0].items.map((item) => item.id)).toEqual(['i3', 'i1', 'i2'])
+    // Dropped on the shuffle, the paradiddle lands before it; the item without a row is not counted as a
+    // place, and is not stored again.
+    expect(stored()[0].items.map((item) => item.id)).toEqual(['i3', 'i1'])
   })
 })

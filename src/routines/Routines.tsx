@@ -1,16 +1,20 @@
 import { useState } from 'react'
-import { Navigate, Route, Routes, useNavigate, useParams } from 'react-router'
+import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router'
 import { Catalog } from './Catalog'
 import { EditRoutine } from './EditRoutine'
 import { newRoutine, newRoutineId, type Routine } from './model'
-import { CATALOG_PATH, editPath, routinePath } from './paths'
+import { CATALOG_PATH, editPath, practisePath, routinePath } from './paths'
+import { Practise } from './Practise'
+import { practisedAt } from './practising'
 import { ReadRoutine } from './ReadRoutine'
 import type { RoutineStore } from './store'
 import type { ExerciseStore } from '../exercise/store'
 
 const toCatalog = <Navigate to={CATALOG_PATH} replace />
+/** Sent along when the read view starts a practice: the read view is then the step before it in the history. */
+const FROM_READ_VIEW = { fromReadView: true }
 
-/** The Routines tab: the catalog, and under their own addresses a routine's read view and its edit state. */
+/** The Routines tab: the catalog, and under their own addresses a routine's read view, its edit state and practising it. */
 export function Routines({ store, exercises }: { store: RoutineStore; exercises: ExerciseStore }) {
   const navigate = useNavigate()
   /**
@@ -30,6 +34,7 @@ export function Routines({ store, exercises }: { store: RoutineStore; exercises:
       <Route index element={<Catalog routines={store.routines} find={exercises.find} onCreate={create} />} />
       <Route path=":id" element={<ReadPage store={store} exercises={exercises} />} />
       <Route path=":id/edit" element={<EditPage store={store} exercises={exercises} started={started} onLeave={() => setStarted(undefined)} />} />
+      <Route path=":id/practise" element={<PractisePage store={store} exercises={exercises} />} />
       <Route path="*" element={toCatalog} />
     </Routes>
   )
@@ -40,7 +45,23 @@ function ReadPage({ store, exercises }: { store: RoutineStore; exercises: Exerci
   const { id = '' } = useParams()
   const navigate = useNavigate()
   const routine = store.find(id)
-  return routine ? <ReadRoutine routine={routine} find={exercises.find} onEdit={() => navigate(editPath(id))} /> : toCatalog
+  if (!routine) return toCatalog
+  return <ReadRoutine routine={routine} find={exercises.find} onEdit={() => navigate(editPath(id))} onPractise={() => navigate(practisePath(id), { state: FROM_READ_VIEW })} />
+}
+
+/** Practising a stored routine. One with nothing to practise shows its read view; any other id is no address. */
+function PractisePage({ store, exercises }: { store: RoutineStore; exercises: ExerciseStore }) {
+  const { id = '' } = useParams()
+  const navigate = useNavigate()
+  const { pathname, state } = useLocation()
+  const routine = practisedAt(pathname, store.find, exercises.find)
+  /**
+   * To the read view in one step, with practice gone from the history, so the back button does not lead
+   * into it again. That is a step back when the read view started the practice, as the back button does.
+   */
+  const leave = () => (state?.fromReadView ? navigate(-1) : navigate(routinePath(id), { replace: true }))
+  if (routine) return <Practise key={routine.id} routine={routine} find={exercises.find} onLeave={leave} />
+  return store.find(id) ? <Navigate to={routinePath(id)} replace /> : toCatalog
 }
 
 interface EditPageProps {
