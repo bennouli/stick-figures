@@ -139,8 +139,9 @@ export function Practise({ api, all, routine, onDone }: Props) {
     done,
   }
 
+  // Practising covers the whole screen: no app header, tabs or footer.
   return (
-    <div className="flex h-full flex-col gap-4 page-pad pb-16">
+    <div className="fixed inset-0 z-30 flex flex-col gap-4 bg-bg page-pad page-pt pb-16">
       {variant === 'A' && <WholeSheet {...view} />}
       {variant === 'B' && <OneAtATime {...view} />}
       {variant === 'C' && <BesideTheList {...view} />}
