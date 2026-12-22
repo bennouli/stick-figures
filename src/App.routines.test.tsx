@@ -351,4 +351,10 @@ describe('storage', () => {
     expect(JSON.parse(localStorage.getItem('stick-figures.exercises') ?? 'null')).toEqual([])
     expect(stored()).toHaveLength(1)
   })
+
+  it.each(['{', 'null', '"routines"'])('stored text that is no list of routines (%s) counts as no routines', (text) => {
+    localStorage.setItem(KEY, text)
+    open('/routines')
+    expect(tiles()).toHaveLength(1)
+  })
 })

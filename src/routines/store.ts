@@ -3,9 +3,11 @@ import type { Routine } from './model'
 
 const KEY = 'stick-figures.routines'
 
+/** What is stored, or no routines when that is not a list. */
 function load(): Routine[] {
   try {
-    return JSON.parse(localStorage.getItem(KEY) ?? '[]') as Routine[]
+    const stored: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]')
+    return Array.isArray(stored) ? (stored as Routine[]) : []
   } catch {
     return []
   }
