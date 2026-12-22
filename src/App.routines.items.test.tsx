@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -451,5 +451,33 @@ describe('reordering by drag', () => {
     // Dropped on the shuffle, the paradiddle lands before it; the item without a row is not counted as a
     // place, and is not stored again.
     expect(stored()[0].items.map((item) => item.id)).toEqual(['i3', 'i1'])
+  })
+
+  it('with a mouse: the handle is pressed, the row is moved over another place and let go there', async () => {
+    open('/routines/r1/edit')
+    // The first row lies at 0 to 90, the third at 200 to 290.
+    fireEvent.mouseDown(within(rows()[0]).getByRole('button', { name: 'Drag to reorder' }), { button: 0, clientX: 20, clientY: 45 })
+    await settle()
+    fireEvent.mouseMove(document, { clientX: 20, clientY: 245 })
+    await settle()
+    expect(titles()).toEqual(['3. Single paradiddle', '1. Rock beat – eighths', '2. Single paradiddle'])
+    fireEvent.mouseUp(document)
+    await settle()
+    expect(titles()).toEqual(['1. Rock beat – eighths', '2. Single paradiddle', '3. Single paradiddle'])
+    expect(sheetRows()[2]).toBe('3. Single paradiddleSlow and even.[notation: Single paradiddle at 66]')
+  })
+
+  it('with a finger: the handle is touched, the row is moved over another place and let go there', async () => {
+    open('/routines/r1/edit')
+    const handle = within(rows()[2]).getByRole('button', { name: 'Drag to reorder' })
+    fireEvent.touchStart(handle, { touches: [{ clientX: 20, clientY: 245 }] })
+    await settle()
+    // A finger's moves are reported to the element it first touched, wherever it goes.
+    fireEvent.touchMove(handle, { touches: [{ clientX: 20, clientY: 145 }] })
+    await settle()
+    expect(titles()).toEqual(['1. Single paradiddle', '3. Rock beat – eighths', '2. Single paradiddle'])
+    fireEvent.touchEnd(handle, { changedTouches: [{ clientX: 20, clientY: 145 }] })
+    await settle()
+    expect(titles()).toEqual(['1. Single paradiddle', '2. Single paradiddle', '3. Rock beat – eighths'])
   })
 })
