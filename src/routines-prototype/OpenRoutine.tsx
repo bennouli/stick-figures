@@ -189,7 +189,7 @@ function EditBody({ api, builtIn, own, all, routine }: { api: Api; builtIn: Exer
                   </div>
                 )}
                 <div className="min-w-0 flex-1">
-                  <p className="font-semibold">
+                  <p className="mt-1 font-semibold">
                     {i + 1}. {ex?.title ?? 'Missing exercise'}
                   </p>
                   {noteOf === item.id ? (
@@ -223,7 +223,7 @@ function EditBody({ api, builtIn, own, all, routine }: { api: Api; builtIn: Exer
                     </Button>
                   )}
                 </div>
-                <div className="relative -my-2.5 shrink-0">
+                <div className="relative -mt-1 shrink-0">
                   <Button
                     variant="raised"
                     aria-label={`Tempo ${item.tempo}, change`}
@@ -248,7 +248,7 @@ function EditBody({ api, builtIn, own, all, routine }: { api: Api; builtIn: Exer
                     ))}
                   </Popover>
                 </div>
-                <IconButton label="Remove from routine" variant="danger" className="-my-2.5 size-11 shrink-0 opacity-70" onClick={() => api.removeItem(routine.id, item.id)}>
+                <IconButton label="Remove from routine" variant="danger-raised" className="-mt-1 size-11 shrink-0" onClick={() => api.removeItem(routine.id, item.id)}>
                   ✕
                 </IconButton>
               </li>
