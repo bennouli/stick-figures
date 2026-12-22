@@ -3,11 +3,11 @@ import { useEffect } from 'react'
 import { useSearchParams } from 'react-router'
 
 export function PrototypeSwitcher({ variants, current }: { variants: Record<string, string>; current: string }) {
-  const [, setParams] = useSearchParams()
+  const [params, setParams] = useSearchParams()
   const keys = Object.keys(variants)
   const go = (delta: number) => {
     const next = keys[(keys.indexOf(current) + delta + keys.length) % keys.length]
-    setParams({ variant: next }, { replace: true })
+    setParams({ ...Object.fromEntries(params), variant: next }, { replace: true })
   }
 
   useEffect(() => {
