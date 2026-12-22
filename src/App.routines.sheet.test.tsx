@@ -1,37 +1,16 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter, RouterProvider } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import App from './App'
-import type { Exercise } from './exercise/model'
-import type { Routine, RoutineItem } from './routines/model'
+import { open, tap } from './test/app'
+import { EXERCISES, own, routine, store, stored, storeOwn } from './test/routines'
 
 // The routine sheet and the exercise picker inside the app. alphaTab does not run in jsdom, so the
 // notation is stubbed by a line that says what was asked for: which exercise, at which tempo mark.
-vi.mock('./components/LazyScore', () => ({
-  LazyScore: ({ exercise }: { exercise: Exercise }) => <span>{`[notation: ${exercise.title} at ${exercise.tempo.start}]`}</span>,
-}))
+vi.mock('./components/LazyScore', async () => ({ LazyScore: (await import('./test/notation')).NotationLine }))
 vi.mock('./editor/SheetEditor', () => ({ default: () => null }))
-
-const ROUTINES = 'stick-figures.routines'
-const EXERCISES = 'stick-figures.exercises'
-const stored = () => JSON.parse(localStorage.getItem(ROUTINES) ?? '[]') as Routine[]
-const store = (...routines: Routine[]) => localStorage.setItem(ROUTINES, JSON.stringify(routines))
-const routine = (id: string, name: string, ...items: RoutineItem[]): Routine => ({ id, name, items })
-const own = (id: string, title: string, start = 80) => ({
-  exercise: { id, title, tempo: { start }, timeSignature: { beats: 4, unit: 4 }, measures: [] } satisfies Exercise,
-})
-const storeOwn = (...items: ReturnType<typeof own>[]) => localStorage.setItem(EXERCISES, JSON.stringify(items))
 
 beforeEach(() => localStorage.clear())
 
-function open(url: string) {
-  const router = createMemoryRouter([{ path: '*', Component: App }], { initialEntries: [url] })
-  render(<RouterProvider router={router} />)
-  return { path: () => router.state.location.pathname }
-}
-
-const tap = async (name: string | RegExp, role = 'button') => userEvent.click(await screen.findByRole(role, { name }))
 /** The rows of the routine sheet on screen, as their text. */
 const sheetRows = () =>
   within(screen.getByRole('article'))

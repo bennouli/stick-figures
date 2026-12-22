@@ -1,77 +1,27 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter, RouterProvider } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import App from './App'
-import type { MetronomeSettings } from './audio/metronome'
-import type { Exercise } from './exercise/model'
-import type { Routine, RoutineItem } from './routines/model'
+import type { Routine } from './routines/model'
+import { open, tap } from './test/app'
+import { engine, resetEngine } from './test/metronomeEngine'
+import { ROUTINES, routine, store, stored, warmUpOfThree as warmUp } from './test/routines'
 
 // The tempo and Keep running while practising, inside the app. The notation is a line that says what was
 // asked for, and the metronome is the app's own down to its engine, which only says what it was told.
-vi.mock('./components/LazyScore', () => ({
-  LazyScore: ({ exercise }: { exercise: Exercise }) => <span>{`[notation: ${exercise.title} at ${exercise.tempo.start}]`}</span>,
-}))
+vi.mock('./components/LazyScore', async () => ({ LazyScore: (await import('./test/notation')).NotationLine }))
 vi.mock('./editor/SheetEditor', () => ({ default: () => null }))
 
-/** What the metronome's engine was last told, and whether it is clicking. */
-const engine = vi.hoisted(() => ({ settings: undefined as MetronomeSettings | undefined, running: false }))
 vi.mock('./audio/metronome', async (original) => ({
   ...(await original<typeof import('./audio/metronome')>()),
-  Metronome: class {
-    audioContext = null
-    get isRunning() {
-      return engine.running
-    }
-    update(settings: MetronomeSettings) {
-      engine.settings = settings
-    }
-    async start() {
-      engine.running = true
-    }
-    stop() {
-      engine.running = false
-    }
-    drainDue() {
-      return []
-    }
-    dispose() {}
-  },
+  Metronome: (await import('./test/metronomeEngine')).SilentEngine,
 }))
 
-const ROUTINES = 'stick-figures.routines'
 const METRONOME = 'stick-figures.metronome'
-const store = (...routines: Routine[]) => localStorage.setItem(ROUTINES, JSON.stringify(routines))
-const stored = () => JSON.parse(localStorage.getItem(ROUTINES) ?? '[]') as Routine[]
-const routine = (id: string, name: string, ...items: RoutineItem[]): Routine => ({ id, name, items })
-
-/** Three items: the paradiddle twice, at its own tempo each time, around a built-in exercise in 6/8. */
-const warmUp = (): Routine =>
-  routine('r1', 'Warm-up', { id: 'i1', exerciseId: 'paradiddle', tempo: 66 }, { id: 'i2', exerciseId: 'six-eight', tempo: 72 }, { id: 'i3', exerciseId: 'paradiddle', tempo: 104 })
 
 beforeEach(() => {
   localStorage.clear()
-  engine.settings = undefined
-  engine.running = false
+  resetEngine()
 })
-
-/** The app opened at `url`, with a reload. */
-function open(url: string) {
-  const start = (entry: string) => {
-    const router = createMemoryRouter([{ path: '*', Component: App }], { initialEntries: [entry] })
-    return { router, ...render(<RouterProvider router={router} />) }
-  }
-  let page = start(url)
-  const path = () => page.router.state.location.pathname
-  return {
-    path,
-    reload: () => {
-      const here = path()
-      page.unmount()
-      page = start(here)
-    },
-  }
-}
 
 /** Another tab stores the routines: this one hears of it. */
 const fromAnotherTab = (...routines: Routine[]) => {
@@ -79,7 +29,6 @@ const fromAnotherTab = (...routines: Routine[]) => {
   act(() => void window.dispatchEvent(new StorageEvent('storage', { key: ROUTINES })))
 }
 
-const tap = async (name: string | RegExp, role = 'button') => userEvent.click(await screen.findByRole(role, { name }))
 const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>('button', { name })
 const paper = () => screen.getByRole('article')
 const place = () => screen.getByRole('heading', { level: 1 }).textContent

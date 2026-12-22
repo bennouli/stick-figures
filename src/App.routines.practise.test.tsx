@@ -1,11 +1,9 @@
-import { act, render, screen, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
-import { createMemoryRouter, RouterProvider } from 'react-router'
+import { screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import App from './App'
-import type { MetronomeSettings } from './audio/metronome'
 import type { Exercise } from './exercise/model'
-import type { Routine, RoutineItem } from './routines/model'
+import { open, tap } from './test/app'
+import { engine, resetEngine } from './test/metronomeEngine'
+import { own, routine, store, storeOwn } from './test/routines'
 
 // Practising a routine inside the app: its address, the history, the screen and the metronome.
 // alphaTab does not run in jsdom, so the notation is a line that says what was asked for, with a drawing
@@ -23,40 +21,12 @@ vi.mock('./components/LazyScore', () => ({
 }))
 vi.mock('./editor/SheetEditor', () => ({ default: () => null }))
 
-/** What the metronome's engine was last told, and whether it is clicking. */
-const engine = vi.hoisted(() => ({ settings: undefined as MetronomeSettings | undefined, running: false }))
 vi.mock('./audio/metronome', async (original) => ({
   ...(await original<typeof import('./audio/metronome')>()),
-  Metronome: class {
-    audioContext = null
-    get isRunning() {
-      return engine.running
-    }
-    update(settings: MetronomeSettings) {
-      engine.settings = settings
-    }
-    async start() {
-      engine.running = true
-    }
-    stop() {
-      engine.running = false
-    }
-    drainDue() {
-      return []
-    }
-    dispose() {}
-  },
+  Metronome: (await import('./test/metronomeEngine')).SilentEngine,
 }))
 
-const ROUTINES = 'stick-figures.routines'
-const EXERCISES = 'stick-figures.exercises'
 const METRONOME = 'stick-figures.metronome'
-const store = (...routines: Routine[]) => localStorage.setItem(ROUTINES, JSON.stringify(routines))
-const routine = (id: string, name: string, ...items: RoutineItem[]): Routine => ({ id, name, items })
-const own = (id: string, title: string, beats = 4) => ({
-  exercise: { id, title, tempo: { start: 80 }, timeSignature: { beats, unit: 4 }, measures: [] } satisfies Exercise,
-})
-const storeOwn = (...items: ReturnType<typeof own>[]) => localStorage.setItem(EXERCISES, JSON.stringify(items))
 
 /** Three items: the paradiddle twice, at its own tempo each time, around a built-in exercise in 6/8. */
 const warmUp = () =>
@@ -70,32 +40,11 @@ const warmUp = () =>
 
 beforeEach(() => {
   localStorage.clear()
-  engine.settings = undefined
-  engine.running = false
+  resetEngine()
 })
 
 afterEach(() => vi.restoreAllMocks())
 
-/** The app opened at `url`, with the browser's back button and reload. */
-function open(url: string) {
-  const start = (entry: string) => {
-    const router = createMemoryRouter([{ path: '*', Component: App }], { initialEntries: [entry] })
-    return { router, ...render(<RouterProvider router={router} />) }
-  }
-  let page = start(url)
-  const path = () => page.router.state.location.pathname
-  return {
-    path,
-    back: () => act(() => page.router.navigate(-1)),
-    reload: () => {
-      const here = path()
-      page.unmount()
-      page = start(here)
-    },
-  }
-}
-
-const tap = async (name: string | RegExp, role = 'button') => userEvent.click(await screen.findByRole(role, { name }))
 const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>('button', { name })
 /** The paper with the exercise being practised. */
 const paper = () => screen.getByRole('article')

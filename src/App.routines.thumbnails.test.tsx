@@ -1,10 +1,10 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import App from './App'
 import type { Exercise } from './exercise/model'
-import type { Routine, RoutineItem } from './routines/model'
+import type { RoutineItem } from './routines/model'
+import { open } from './test/app'
+import { EXERCISES, own, ROUTINES, routine, store, storeOwn } from './test/routines'
 
 // What the catalog's thumbnails ask to have drawn. alphaTab does not run in jsdom, so the notation is
 // stubbed by a line that says what was asked for, and the test says when it is drawn and how tall.
@@ -36,14 +36,6 @@ vi.mock('./components/LazyScore', async () => {
 })
 vi.mock('./editor/SheetEditor', () => ({ default: () => null }))
 
-const ROUTINES = 'stick-figures.routines'
-const EXERCISES = 'stick-figures.exercises'
-const store = (...routines: Routine[]) => localStorage.setItem(ROUTINES, JSON.stringify(routines))
-const routine = (id: string, name: string, ...items: RoutineItem[]): Routine => ({ id, name, items })
-const own = (id: string, title: string) => ({
-  exercise: { id, title, tempo: { start: 80 }, timeSignature: { beats: 4, unit: 4 }, measures: [] } satisfies Exercise,
-})
-const storeOwn = (...items: ReturnType<typeof own>[]) => localStorage.setItem(EXERCISES, JSON.stringify(items))
 /** Six of the user's exercises, "Exercise 1" to "Exercise 6", and a routine of all six in that order. */
 const SIX = [1, 2, 3, 4, 5, 6].map((n) => own(`own-${n}`, `Exercise ${n}`))
 const sixItems = (routineId: string) => SIX.map(({ exercise }, i): RoutineItem => ({ id: `${routineId}-i${i + 1}`, exerciseId: exercise.id, tempo: 80 }))
@@ -103,10 +95,6 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function open(url: string) {
-  const router = createMemoryRouter([{ path: '*', Component: App }], { initialEntries: [url] })
-  render(<RouterProvider router={router} />)
-}
 const tile = (name: string) => screen.getByRole('link', { name: new RegExp(`^${name}`) })
 /** Scrolls a routine's tile into view, or out of it. */
 const scroll = (name: string, inView = true) =>
