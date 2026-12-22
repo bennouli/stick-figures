@@ -351,7 +351,6 @@ function BesideTheList(v: View) {
                   className={clsx(
                     'flex min-h-13 w-full cursor-pointer items-center gap-3 rounded-2xl px-4 py-2 text-left',
                     i === v.index ? 'bg-accent-selected font-semibold outline-2 outline-accent-ring' : 'bg-surface',
-                    i < v.index && 'text-fg-muted',
                   )}
                 >
                   <span className="min-w-0 flex-1 truncate">{titleOf(v, i)}</span>
@@ -456,7 +455,6 @@ function WithList(v: View & { listOpen: boolean; onList: (open: boolean) => void
                   className={clsx(
                     'flex min-h-13 w-full cursor-pointer items-center gap-3 rounded-2xl px-4 py-2 text-left',
                     i === v.index ? 'bg-accent-selected font-semibold outline-2 -outline-offset-2 outline-accent-ring' : 'bg-surface',
-                    i < v.index && 'text-fg-muted',
                   )}
                 >
                   <span className="min-w-0 flex-1 truncate">{titleOf(v, i)}</span>
