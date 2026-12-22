@@ -8,5 +8,7 @@
     "directory": "./dist/",
     // Unknown paths get index.html, so client-side routes survive a reload.
     "not_found_handling": "single-page-application"
-  }
+  },
+  // Lets Cloudflare build a preview for every pull request. Empty: previews use the settings above.
+  "previews": {}
 }
