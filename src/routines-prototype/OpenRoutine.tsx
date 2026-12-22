@@ -1,6 +1,6 @@
-// PROTOTYPE: an opened routine. Outside edit state it is only its sheet, with Practise and Edit.
-// Edit state (explicit, left with Done) puts a list with all the controls beside a live preview of the sheet:
-// rename, delete, add, item tempo, note, drag to reorder, remove.
+// PROTOTYPE: an opened routine: its sheet beside a list of its items. Both are read-only until Edit.
+// Read-only rows show the notation thumbnail, "{n}. {exercise name}", the note if there is one, and the tempo by a faint metronome.
+// Edit state is left with Save or Cancel; Cancel puts the routine back as it was. The edit rows are not designed yet.
 import { clsx } from 'clsx'
 import { useRef, useState } from 'react'
 import type { Exercise } from '../exercise/model'
@@ -9,7 +9,7 @@ import { IconButton } from '../ui/IconButton'
 import { Modal } from '../ui/Modal'
 import { ExercisePicker } from './Catalog'
 import { type Api, count, type Routine } from './shared'
-import { ExerciseThumb, PAGE_W, RoutineSheet } from './Sheet'
+import { ExerciseThumb, RoutineSheet } from './Sheet'
 
 interface Props {
   api: Api
@@ -23,17 +23,27 @@ interface Props {
 
 export function OpenRoutine({ api, builtIn, own, routine, editing, onEditing, onBack }: Props) {
   const all = [...builtIn, ...own]
+  // The routine as it was when edit state began, to put back on Cancel. A routine created just now starts empty.
+  const [before, setBefore] = useState<Routine | undefined>(editing ? { ...routine, items: [] } : undefined)
+  const edit = () => {
+    setBefore(routine)
+    onEditing(true)
+  }
+  const cancel = () => {
+    if (before) api.replace(before)
+    onEditing(false)
+  }
   return (
     <div className="flex h-full flex-col gap-4 page-pad">
       {editing ? (
-        <EditBar api={api} routine={routine} onDone={() => onEditing(false)} onDeleted={onBack} />
+        <EditBar api={api} routine={routine} onSave={() => onEditing(false)} onCancel={cancel} onDeleted={onBack} />
       ) : (
         <header className="flex shrink-0 flex-wrap items-center gap-2">
           <Button className="px-4 py-3" onClick={onBack}>
             ← Routines
           </Button>
           <h2 className="min-w-0 flex-1 truncate px-2 text-xl font-bold">{routine.name || 'Untitled'}</h2>
-          <Button className="px-5 py-3 font-semibold" onClick={() => onEditing(true)}>
+          <Button className="px-5 py-3 font-semibold" onClick={edit}>
             Edit
           </Button>
           <Button variant="primary" className="px-5 py-3 font-semibold" disabled={routine.items.length === 0}>
@@ -45,17 +55,66 @@ export function OpenRoutine({ api, builtIn, own, routine, editing, onEditing, on
       {editing ? (
         <EditBody api={api} builtIn={builtIn} own={own} all={all} routine={routine} />
       ) : (
-        <div className="min-h-0 flex-1 overflow-auto pb-8">
-          <div className="mx-auto overflow-hidden rounded-lg" style={{ width: PAGE_W }}>
-            <RoutineSheet routine={routine} all={all} />
-          </div>
+        <div className="flex min-h-0 flex-1 gap-6 stacked:flex-col">
+          <SheetPreview routine={routine} all={all} />
+          <ol className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-y-auto pb-8">
+            {routine.items.length === 0 && <li className="rounded-2xl bg-surface px-6 py-8 text-center text-fg-muted">This routine is empty.</li>}
+            {routine.items.map((item, i) => {
+              const ex = all.find((e) => e.id === item.exerciseId)
+              return (
+                <li key={item.id} className="flex items-center gap-4 rounded-2xl bg-surface p-3">
+                  {ex && <ExerciseThumb exercise={ex} width={110} tempo={item.tempo} />}
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold">
+                      {i + 1}. {ex?.title ?? 'Missing exercise'}
+                    </p>
+                    {item.note && <p className="mt-0.5 text-sm text-fg-muted">{item.note}</p>}
+                  </div>
+                  <span className="flex shrink-0 items-center gap-1.5 text-lg font-semibold tabular-nums">
+                    {item.tempo}
+                    <MetronomeIcon />
+                  </span>
+                </li>
+              )
+            })}
+          </ol>
         </div>
       )}
     </div>
   )
 }
 
-function EditBar({ api, routine, onDone, onDeleted }: { api: Api; routine: Routine; onDone: () => void; onDeleted: () => void }) {
+/** The sheet as a scrolling preview beside the list. */
+function SheetPreview({ routine, all }: { routine: Routine; all: Exercise[] }) {
+  return (
+    <div className="min-h-0 shrink-0 overflow-auto rounded-lg stacked:max-h-96">
+      {/* zoom, unlike a transform, also shrinks the space the sheet takes, so it can scroll */}
+      <div style={{ zoom: 0.6 }}>
+        <RoutineSheet routine={routine} all={all} />
+      </div>
+    </div>
+  )
+}
+
+function MetronomeIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="size-5 text-fg-muted opacity-60" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M9 3h6l4 18H5L9 3Z" />
+      <path d="M6.2 16h11.6" />
+      <path d="M12 16 17.5 5.5" />
+    </svg>
+  )
+}
+
+interface EditBarProps {
+  api: Api
+  routine: Routine
+  onSave: () => void
+  onCancel: () => void
+  onDeleted: () => void
+}
+
+function EditBar({ api, routine, onSave, onCancel, onDeleted }: EditBarProps) {
   const [deleting, setDeleting] = useState(false)
   return (
     <header className="flex shrink-0 flex-wrap items-center gap-2">
@@ -69,8 +128,11 @@ function EditBar({ api, routine, onDone, onDeleted }: { api: Api; routine: Routi
       <Button variant="danger" className="px-4 py-3" onClick={() => setDeleting(true)}>
         Delete routine
       </Button>
-      <Button variant="primary" className="px-5 py-3 font-semibold" onClick={onDone}>
-        Done
+      <Button className="px-5 py-3" onClick={onCancel}>
+        Cancel
+      </Button>
+      <Button variant="primary" className="px-5 py-3 font-semibold" onClick={onSave}>
+        Save
       </Button>
       <Modal open={deleting} onClose={() => setDeleting(false)} title={`Delete "${routine.name}"?`} role="alertdialog">
         <p className="text-fg-muted">The routine and its {count(routine)} go. The exercises themselves stay.</p>
@@ -113,12 +175,7 @@ function EditBody({ api, builtIn, own, all, routine }: { api: Api; builtIn: Exer
   const step = 'size-11 shrink-0 text-xl'
   return (
     <div className="flex min-h-0 flex-1 gap-6 stacked:flex-col">
-      <div className="min-h-0 shrink-0 overflow-auto rounded-lg stacked:max-h-96">
-        {/* zoom, unlike a transform, also shrinks the space the sheet takes, so it can scroll */}
-        <div style={{ zoom: 0.6 }}>
-          <RoutineSheet routine={routine} all={all} />
-        </div>
-      </div>
+      <SheetPreview routine={routine} all={all} />
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-y-auto pb-8">
         {routine.items.length === 0 && <p className="rounded-2xl bg-surface px-6 py-8 text-center text-fg-muted">This routine is empty.</p>}
@@ -144,7 +201,7 @@ function EditBody({ api, builtIn, own, all, routine }: { api: Api; builtIn: Exer
                 <div className="flex min-w-0 flex-1 flex-col gap-1 py-3 pr-3">
                   <div className="flex items-center gap-3">
                     <span className="text-fg-muted">{i + 1}</span>
-                    {ex && <ExerciseThumb exercise={ex} width={110} />}
+                    {ex && <ExerciseThumb exercise={ex} width={110} tempo={item.tempo} />}
                     <span className="min-w-0 flex-1 font-semibold">{ex?.title ?? 'Missing exercise'}</span>
                     <IconButton label="Slower" variant="raised" className={step} onClick={() => api.setTempo(routine.id, item.id, item.tempo - 5)}>
                       −

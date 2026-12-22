@@ -97,11 +97,11 @@ export function SheetThumb({ routine, all, width }: { routine: Routine; all: Exe
 const FIT = { min: 0.3, max: 1.3 }
 
 /** One exercise's notation as a thumbnail, as tall as the notation is (within limits), so short ones stay small and long ones aren't cut. */
-export function ExerciseThumb({ exercise, width }: { exercise: Exercise; width: number }) {
+export function ExerciseThumb({ exercise, width, tempo = exercise.tempo.start }: { exercise: Exercise; width: number; tempo?: number }) {
   const fit = useMemo(() => ({ min: width * FIT.min, max: width * FIT.max }), [width])
   return (
     <Shrunk width={width} fit={fit} from={460}>
-      <ItemScore exercise={exercise} tempo={exercise.tempo.start} scale={0.9} />
+      <ItemScore exercise={exercise} tempo={tempo} scale={0.9} />
     </Shrunk>
   )
 }

@@ -64,6 +64,8 @@ export function useProtoRoutines() {
       return id
     },
     rename: (rid: string, name: string) => edit(rid, (r) => ({ ...r, name })),
+    /** Puts a routine back as it was (dismissing edits). */
+    replace: (routine: Routine) => edit(routine.id, () => routine),
     remove: (rid: string) => setRoutines((list) => list.filter((r) => r.id !== rid)),
     restore: (routine: Routine, index: number) => setRoutines((list) => [...list.slice(0, index), routine, ...list.slice(index)]),
     add: (rid: string, ex: Exercise) => editItems(rid, (items) => [...items, it(ex.id, ex.tempo.start)]),
