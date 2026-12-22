@@ -1,6 +1,6 @@
 # Cloudflare or Netlify for hosting Next.js
 
-Research ticket. Facts only, no recommendation. Every source was fetched on **2026-12-22**; that is the "date checked" for every claim below unless a different date is given. Text in "quotation marks" was copied from the raw page source (Markdown, HTML or PDF text). Everything else is paraphrase.
+Research ticket. Facts only, no recommendation. Every source was fetched on **2026-12-22**; that is the "date checked" for every claim below unless a different date is given. Text in "quotation marks" was copied from the raw page source (Markdown, HTML or PDF text), with link markup removed. Everything else is paraphrase; a paraphrase marked "(as relayed)" was read only through a fetch tool's summary of the page.
 
 Question: can a Next.js app with a paywall be hosted for free on Cloudflare (Workers / Pages) or on Netlify, how do the two compare, and how does Vercel (Hobby, Pro) look in the same terms?
 
@@ -21,6 +21,7 @@ Question: can a Next.js app with a paywall be hosted for free on Cloudflare (Wor
 | CF-TOS | https://www.cloudflare.com/terms/ (Self-Serve Subscription Agreement, current version) |
 | CF-TOS-2027 | https://www.cloudflare.com/terms-update/ (version in effect from 2027-01-15) |
 | CF-DEVTERMS | https://www.cloudflare.com/service-specific-terms-developer-platform/ (last updated 2026-12-14) |
+| CF-APPTERMS | https://www.cloudflare.com/service-specific-terms-application-services/ (last updated 2026-12-14) |
 | CF-PRICE | https://developers.cloudflare.com/workers/platform/pricing/ (modified 2026-12-21) |
 | CF-LIMITS | https://developers.cloudflare.com/workers/platform/limits/ (modified 2026-12-22) |
 | CF-NEXT | https://developers.cloudflare.com/workers/framework-guides/web-apps/nextjs/ (modified 2026-11-05) |
@@ -93,15 +94,16 @@ Question: can a Next.js app with a paywall be hosted for free on Cloudflare (Wor
 
 ### Cloudflare
 
-- No clause restricting free plans to personal or non-commercial use was found in the Self-Serve Subscription Agreement or in the Developer Platform service-specific terms. The only occurrences of "commercial" in the agreement are in the US-government-use section and "commercially reasonable" phrases. [CF-TOS, CF-DEVTERMS]
+- No clause restricting free plans to personal or non-commercial use was found in the Self-Serve Subscription Agreement or in the Developer Platform service-specific terms. Every occurrence of "commercial" was listed in the raw text of each: in the agreement (current and 2027-01-15 versions) the word appears only in the US-government-use section ("commercial computer software") and in the name of the arbitration rules; in the Developer Platform terms only in a sentence about "commercial email". "Non-commercial" and "personal use" do not occur. [CF-TOS, CF-TOS-2027, CF-DEVTERMS]
 - The agreement does contain this restriction, section 2.2.1 (you may not): "(h) process or collect personal or business credit card information on any web property that is receiving Free Services (as defined below);" [CF-TOS]
 - The version that takes effect on 2027-01-15 keeps it: "(h) process or collect personal or business credit card information on any Internet Property (as defined below) that is receiving Free Services (as defined below);" [CF-TOS-2027]
 - "Free Services" are defined in section 2.6: "We may offer free or trial versions of the Services (“Free Services”) from time to time." The same section allows "termination of the Free Service by Cloudflare in our sole discretion" and says "We will have no liability for any harm or damage arising out of or in connection with any Free Services." [CF-TOS]
-- Developer Platform terms: Cloudflare "may temporarily limit your storage and/or the number of requests you can make or receive" (as relayed by the fetch tool, not copied from raw source). [CF-DEVTERMS]
+- Developer Platform terms (Workers, Pages, KV, D1, Durable Objects, Hyperdrive, R2 and others): "Cloudflare may temporarily limit your storage and/or the number of requests you can make or receive using the Developer Platform if processing such requests would put an undue burden on the Cloudflare network". Also: "Unlike most Cloudflare products, the Developer Platform can be used to host content." [CF-DEVTERMS]
+- Application Services terms, on the CDN for non-Enterprise customers: "Cloudflare offers specific Paid Services (e.g., the Developer Platform, Images, and Stream) that you must use in order to serve video and other large files via the CDN. Cloudflare reserves the right to disable or limit your access to or use of the CDN, or to limit your End Users’ access to certain of your resources through the CDN, if you use or are suspected of using the CDN without such Paid Services to serve video or a disproportionate percentage of pictures, audio files, or other large files." [CF-APPTERMS]
 
 ### Netlify
 
-- No clause restricting the free plan to personal or non-commercial use was found in the Self-Serve Subscription Agreement, the Acceptable Use Policy or the Terms of Use. [N-SSA, N-AUP, N-TOU]
+- No clause restricting the free plan to personal or non-commercial use was found in the Self-Serve Subscription Agreement, the Acceptable Use Policy or the Terms of Use. In the raw text, "commercial" occurs in the agreement only inside "commercially reasonable"; it does not occur in the Terms of Use or the Acceptable Use Policy; "non-commercial" and "personal use" occur in none of the three. [N-SSA, N-AUP, N-TOU]
 - Free plan in the agreement, section 4.1: "Customer will not be charged for use on the Free Usage Tier, and Netlify may pause the affected Services if that use exceeds the capacity included in the Free Usage Tier." [N-SSA]
 - Section 5.1: "Netlify offers the Free Usage Tier at its sole discretion and may change its features, limits, or availability, or discontinue it, at any time. Netlify may suspend, disable, or remove any site or application on the Free Usage Tier at any time, with or without notice, for any reason or no reason". Also: "Netlify makes no service level commitments for it." [N-SSA]
 - Acceptable Use Policy on payment data (all plans): "Users must not use Netlify Forms, Functions, Edge Functions, Async Workloads, Blobs, Netlify Database, build environments, or logs to collect, store, process, or transmit payment card account data, including primary account numbers and sensitive authentication data. Payment card data must be collected directly by a PCI DSS-compliant payment provider through a hosted payment page, iframe, redirect, or client-side tokenization." [N-AUP]
@@ -114,7 +116,7 @@ Question: can a Next.js app with a paywall be hosted for free on Cloudflare (Wor
 | Price | $0 | $20 per developer seat per month, includes $20 monthly usage credit [V-HOBBY, V-PRO] | $0 | "minimum charge of $5 USD per month for an account" [CF-PRICE] | $0 | Personal $9/month; Pro $20/month "with unlimited members" [N-PRICE] |
 | Included server usage | 1,000,000 function invocations, 4 CPU-hrs Active CPU, 360 GB-hrs provisioned memory per month [V-HOBBY] | Billed on demand against the credit: invocations $0.60 per 1M, Active CPU from $0.128/hour, memory from $0.0106/GB-hr [V-FAIR] | 100,000 Worker requests per day, 10 ms CPU per invocation [CF-PRICE] | 10M requests/month then $0.30 per million; 30M CPU-ms/month then $0.02 per million CPU-ms [CF-PRICE] | 300 credits/month, one pool for everything [N-CREDITS] | Personal 1,000 credits/month; Pro from 3,000 credits/month (5,000 for $33, 10,000 for $63, 15,000 for $95, 20,000 for $126) [N-CREDITS, N-PRICE] |
 | Included static / transfer | 100 GB Fast Data Transfer, 1,000,000 CDN requests per month [V-HOBBY] | "Flat Rate CDN" [V-FAIR] | "Requests to static assets are free and unlimited."; no egress charges [CF-PRICE] | Same [CF-PRICE] | Paid from the credit pool: bandwidth 20 credits per GB, web requests 2 credits per 10,000 [N-CREDITS] | Same rates [N-CREDITS] |
-| At the limit | Paused, not billed (see below) | Billed on demand; spend management configurable [V-PRO] | Requests fail (Error 1027) until midnight UTC; not billed (see below) | Billed for overage; optional spending limit [CF-LIMITS] | All projects paused until next cycle; not billed (see below) | Paused unless credits are bought; auto recharge off by default [N-PAUSED] |
+| At the limit | Paused, not billed (see below) | Billed on demand; spend management configurable [V-PRO] | Worker requests fail (Error 1027) until midnight UTC; Workers, KV, D1, Durable Objects and Hyperdrive are not billed on Free. Exception: R2 needs its own subscription and bills usage above its free tier (see below) | Billed for overage; optional spending limit [CF-LIMITS] | All projects paused until next cycle; not billed (see below) | Paused unless credits are bought; auto recharge off by default [N-PAUSED] |
 | Commercial-use clause | Hobby: personal or non-commercial only [V-TOS] | None found | None found; card-data clause on Free Services (section 2) [CF-TOS] | None found | None found [N-SSA] | None found |
 
 ### Vercel details
@@ -160,11 +162,11 @@ Question: can a Next.js app with a paywall be hosted for free on Cloudflare (Wor
 Three documented paths exist; Pages is no longer the full-stack path.
 
 1. **vinext (Cloudflare's recommended path).** "Cloudflare recommends vinext as the default way to run Next.js applications on Cloudflare Workers." [CF-NEXT]
-   - It is not the Next.js build. The README title line: "Run Next.js applications on Vite, with Cloudflare Workers as the primary deployment target" (as relayed); it "targets Vite 8" and builds with `vite build`. "Turbopack/webpack configuration" is listed as intentionally unsupported (as relayed). [VINEXT]
+   - It is not the Next.js build. README: "Run Next.js applications on Vite, with Cloudflare Workers as the primary deployment target." and "vinext is a Vite plugin that reimplements the public Next.js API — routing, server rendering, `next/*` module imports, the CLI — so you can run Next.js applications on Vite instead of the Next.js compiler toolchain." Listed as not supported: "**Turbopack/webpack configuration** — This runs on Vite. Use Vite plugins instead of webpack loaders/plugins." [VINEXT]
    - Status statements differ by source. Cloudflare docs (modified 2026-11-05): "vinext is in beta. Before adopting it for an existing production application, run the compatibility check from your project directory and review the vinext compatibility dashboard". npm: `vinext` latest is 1.4.9 (2026-12-14), with a separate `beta` tag at 1.0.0-beta.0. README FAQ "Can I use this in production?": "You can, with caution. vinext has known compatibility gaps and has not yet been battle-tested across the full range of production Next.js workloads." [CF-NEXT, NPM, VINEXT]
    - Version target: "**Latest Next.js only.** Targets Next.js 16.x. No support for deprecated APIs from older versions." "~94% of the Next.js 16 API surface has full or partial support." [VINEXT]
    - Cloudflare's table marks App Router (including route handlers), Server Actions, SSR with streaming, ISR, and "Middleware and proxy routes" ("Includes `middleware.ts` and `proxy.ts`") as Supported; "`next/*` imports" as "Mostly supported"; "Image optimization" as "Partially supported" ("Cloudflare image optimization is available at request time."). [CF-NEXT]
-   - Gaps named in the README: "`\"use cache\"` is partially implemented, but full `cacheComponents` behavior is still incomplete. Cache profiles, tags, partial shells, resume behavior, prefetching, and some dev/build cache semantics do not yet match Next.js in every case."; the `images` config is "Parsed but not used for optimization"; fonts load at runtime rather than build time (as relayed). [VINEXT]
+   - Gaps named in the README: "`\"use cache\"` is partially implemented, but full `cacheComponents` behavior is still incomplete. Cache profiles, tags, partial shells, resume behavior, prefetching, and some dev/build cache semantics do not yet match Next.js in every case."; the `images` config is "Parsed but not used for optimization"; "Google Fonts are loaded from the CDN, and local font CSS is injected at runtime rather than extracted during the build." [VINEXT]
    - Caching: "The cache is pluggable. The default `MemoryCacheHandler` works out of the box. Swap in your own backend for production." `kvDataAdapter()` "backs the data cache (`fetch`, `unstable_cache`, `\"use cache: remote\"`) with a Workers KV namespace. As in Next.js, plain `\"use cache\"` stays in each isolate's memory." [VINEXT]
    - Rendering default differs: "Next.js statically pre-renders pages at build time (making builds slower but production serving faster for static content), while vinext server-renders all pages" (sentence continues in the README). [VINEXT]
    - Requires Node >= 22 to build. [NPM]
@@ -175,8 +177,8 @@ Three documented paths exist; Pages is no longer the full-stack path.
    - Features listed as supported by OpenNext: App Router, Route Handlers, dynamic routes, SSG, SSR, Middleware, "Node Middleware (i.e. proxy.ts in Next.js 16) - experimental support since @opennextjs/cloudflare 1.20.3", image optimization (through Cloudflare Images), PPR, Pages Router, ISR, `after`, Composable Caching (`'use cache'`), Turbopack. [ON-CF]
    - Server Actions are not in the OpenNext list but Cloudflare's OpenNext page lists "Server Actions | Supported". The same Cloudflare page (modified 2026-10-12) says "Node.js in Middleware | Not yet supported", which conflicts with the OpenNext page's "experimental support". [CF-OPENNEXT, ON-CF]
    - Turbopack builds require a current adapter: "You are likely using an older version of the OpenNext adapter with Turbopack builds. Please upgrade @opennextjs/cloudflare to the latest version for Turbopack support, or use Webpack builds." (troubleshooting page, https://opennext.js.org/cloudflare/troubleshooting)
-   - Caching and revalidation need Cloudflare storage bindings. For a small site with revalidation the docs prescribe: "Incremental Cache: use R2 to store the data", "Queue: use a Queue backed by Durable Objects", "Tag Cache: D1NextModeTagCache". An SSG-only site can use the read-only Static Assets incremental cache, for which revalidation is not supported. KV is offered but not recommended because it is eventually consistent (last two points as relayed). [ON-CF-CACHE]
-   - Image optimization: needs an `IMAGES` binding (Cloudflare Images) or a custom loader; `minimumCacheTTL` is not supported (as relayed). [ON-CF-IMAGE]
+   - Caching and revalidation need Cloudflare storage bindings. For a small site with revalidation the docs prescribe: "Incremental Cache: use R2 to store the data", "Queue: use a Queue backed by Durable Objects", "Tag Cache: D1NextModeTagCache". An SSG-only site can use the read-only Static Assets incremental cache: "Revalidation is not supported with this cache". On KV: "We do not recommend using KV because it is eventually consistent." [ON-CF-CACHE]
+   - Image optimization: "To enable image optimization, you must either define an image binding or use a custom loader." The binding is Cloudflare Images; the `minimumCacheTTL` configuration "is not supported." [ON-CF-IMAGE]
    - Stripe SDK: "the default http client implementation is based on node:https which is not implemented on Workers"; use `Stripe.createFetchHttpClient()`. [ON-CF-STRIPE]
    - Windows: "Windows full support is not guaranteed". [ON-CF]
    - The only item on the known-issues page concerns the caching Durable Objects not working in local development (as relayed). [ON-CF-ISSUES]
@@ -184,8 +186,8 @@ Three documented paths exist; Pages is no longer the full-stack path.
 
 ### Netlify
 
-- Adapter: "Netlify supports all major Next.js features with zero configuration, via our open-source OpenNext adapter" (package `@netlify/plugin-nextjs`, latest 5.16.13 on npm, 2026-12-18). It is installed automatically; "We recommend that you don't pin the adapter version." (last sentence as relayed). [N-NEXT, NPM]
-- Versions: "We actively maintain the adapter to support all Next.js versions starting from version 13.5." (as relayed) OpenNext: "Next.js version 13.5 and later (up to the latest stable version)" (as relayed). [N-NEXT, ON-NETLIFY]
+- Adapter: "Netlify supports all major Next.js features with zero configuration, via our open-source OpenNext adapter" (package `@netlify/plugin-nextjs`, latest 5.16.13 on npm, 2026-12-18). It is installed automatically; "This adapter is thoroughly tested with every Next.js release." [N-NEXT, NPM]
+- Versions: "We recommend that you don't pin the adapter version. We actively maintain the adapter to support all Next.js versions starting from version 13.5 and, if you don't pin the version, we will automatically update the adapter to the latest version on each project build for you." No upper version is stated on the page. OpenNext's Netlify page gives the prerequisite as Next.js 13.5 and later, up to the latest stable version (as relayed). [N-NEXT, ON-NETLIFY]
 - Netlify's support table marks all of these "Full Support": App Router, SSR, ISR, SSG, React Server Components, Server Actions, Response Streaming, `next/after`, Middleware, Route Handlers, Image Optimization, Redirects and rewrites, Internationalization, Skew Protection, Draft Mode, "Turbopack | Full Support (dev and build)", Cache Components. [N-NEXT]
 - How it maps: the adapter "Provisions a serverless Netlify Function for handling: Server-Side Rendering (SSR), Incremental Static Regeneration (ISR), Partial Prerendering (PPR), Route handlers or API routes, and Server Actions." and "Provisions a Netlify Edge function for fast execution of Next.js Middleware at the edge." [N-NEXT]
 - SSG note: "Pre-rendered pages are stored in Next.js route cache, and fetched from the route cache by a function invocation when first accessed after a deploy." [N-NEXT]
@@ -196,25 +198,26 @@ Three documented paths exist; Pages is no longer the full-stack path.
   - "**Middleware Execution Order:** Headers and redirects are evaluated after middleware, differing from stand-alone Next.js behavior."
   - "**Node.js Middleware:**" "C++ Addons are not supported," "Filesystem is not supported."
   - "Open issues are documented in the end-to-end test report page" (https://runtime-e2e-report.netlify.app/). [N-NEXT]
-- pnpm projects need hoisting configured (`PNPM_FLAGS=--shamefully-hoist` or public hoisting) (as relayed). [ON-NETLIFY]
+- The word "proxy" does not appear on Netlify's Next.js page in the Next.js 16 `proxy.ts` sense; the page speaks only of "Middleware" and "Node.js Middleware". [N-NEXT]
+- pnpm projects need hoisting configured (a `PNPM_FLAGS` environment variable "with a value of --shamefully-hoist", or public hoisting). [ON-NETLIFY]
 
 ## 5. Limits on server code
 
 | | Vercel | Cloudflare Workers | Netlify |
 | --- | --- | --- | --- |
-| Runtime | Node.js functions (limits are those of AWS Lambda: "These limits are enforced by AWS") [V-FNLIM] | workerd isolates with Node.js compatibility layer [CF-NODE] | Node.js functions; runtime "must be a valid AWS Lambda runtime for Node.js", fallback Node.js 24 [N-FNCONF]; middleware in Edge Functions [N-NEXT] |
+| Runtime | Node.js functions [V-FNLIM] | workerd isolates with Node.js compatibility layer [CF-NODE] | Node.js functions; runtime "must be a valid AWS Lambda runtime for Node.js", fallback Node.js 24 [N-FNCONF]; middleware in Edge Functions [N-NEXT] |
 | Run time | Max duration Hobby 300 s; Pro 300 s default, 800 s max [V-FNLIM] | CPU: Free 10 ms, Paid 30 s default / 5 min max per request; wall time for HTTP not limited [CF-LIMITS, CF-PRICE] | Synchronous 60 s; background 15 min; scheduled 30 s. Edge Functions: 50 ms CPU per request, 40 s response-header timeout [N-FNCONF, N-EDGELIM] |
 | Memory | Hobby 2 GB / 1 vCPU; Pro up to 4 GB [V-FNLIM] | 128 MB per isolate, both plans [CF-LIMITS] | 1024 MB default; 1024-4096 MB configurable on credit-based Pro and Enterprise only. Edge Functions 512 MB per set [N-FNCONF, N-FNUSE, N-EDGELIM] |
-| Bundle size | 250 MB uncompressed [V-FNLIM] | 64 MiB uncompressed on both plans; "There is no compressed size limit."; startup must finish within 1 second [CF-LIMITS] | Edge Functions 20 MB after compression [N-EDGELIM]; function bundle size limit: see Not verified |
+| Bundle size | 250 MB uncompressed ("These limits are enforced by AWS") [V-FNLIM] | 64 MiB uncompressed on both plans; "There is no compressed size limit."; startup must finish within 1 second [CF-LIMITS] | Edge Functions 20 MB after compression [N-EDGELIM]; function bundle size limit: see Not verified |
 | Payload | Request body 4.5 MB default; non-streamed response 4.5 MB [V-FNLIM] | See Not verified | Buffered request/response 6 MB (binary effectively 4.5 MB); streamed response 20 MB [N-FNCONF] |
-| Other | | Subrequests per invocation: Free 50, Paid 10,000; 6 simultaneous open connections; static assets: 20,000 files (Free) / 100,000 (Paid), 25 MiB per file (as relayed) [CF-LIMITS] | |
+| Other | | Subrequests per invocation: Free 50, Paid 10,000; 6 simultaneous open connections; static asset files per Worker version: 20,000 (Free) / 100,000 (Paid); 25 MiB per file (file size as relayed) [CF-LIMITS] | |
 
 Cloudflare Node.js API compatibility:
 
 - "For compatibility dates of `2026-08-04` or later, Workers enables both `nodejs_compat` and `nodejs_compat_v2` by default." Earlier dates need the `nodejs_compat` flag. [CF-NODE]
 - Built-in APIs are marked supported or partially supported per module (for example Crypto supported; DNS, TLS/SSL, OS, Module partially supported). "Some Node.js modules are available as non-functional stubs. A stub can be imported or required, but does not provide a working implementation". Unsupported APIs are polyfilled through unenv so that packages import, "even if certain methods are not supported." [CF-NODE]
-- Native Node-API addons cannot be loaded on Workers (as relayed from the vinext README). [VINEXT]
-- OpenNext on database clients: "you don't want to have a global client"; create the client per request and set `maxUses: 1` on a node-postgres pool (as relayed). The related runtime error is listed in troubleshooting as "Error: Cannot perform I/O on behalf of a different request." [ON-CF-DB]
+- "Workers cannot load Node-API addons, so importing one into Worker code fails the build or the request." [VINEXT]
+- OpenNext on database clients: "you don't want to have a global client." "Instead of creating a global client, you should create a new client for each request." Its node-postgres example sets `maxUses: 1`. The related runtime error is listed in troubleshooting as "Error: Cannot perform I/O on behalf of a different request." [ON-CF-DB]
 
 ## 6. Regions
 
@@ -226,7 +229,7 @@ Cloudflare Node.js API compatibility:
 
 - **Vercel:** "Other branches, pull requests, and `vercel` without `--prod` create preview deployments". Vercel adds `X-Robots-Tag: noindex` to preview deployments. Vercel Authentication for preview deployments is included on Hobby; password protection is a paid Pro add-on ($20 per month per protected project). [V-ENV, V-HOBBY]
 - **Cloudflare:** "**Previews** give each branch an isolated, production-like environment under the same Worker." Created with `npx wrangler preview` (needs Wrangler 4.135.0 or later). "Previews do not inherit production settings." "Cloudflare automatically provisions a new Durable Object namespace" per Preview; "KV, D1, R2, and other resources are isolated when you bind the Preview to a separate resource." "Preview URLs are public by default. Use Cloudflare Access to require sign-in." Limits: 100 Previews per Worker on Free, 500 on Paid. [CF-PREVIEWS]
-  - The older mechanism, Version URLs, runs a version "against your production resources" and "Version URLs are not generated for Workers that implement a Durable Object" (as relayed). OpenNext's revalidation queue and sharded tag cache are Durable Objects. [CF-VERSIONURL, ON-CF-CACHE]
+  - The older mechanism, Version URLs, "runs one uploaded version against your production resources", and "Version URLs are not generated for Workers that implement a Durable Object". OpenNext's revalidation queue and sharded tag cache are Durable Objects. [CF-VERSIONURL, ON-CF-CACHE]
 - **Netlify:** Deploy Previews and branch deploys cost 0 credits. The pricing page lists "Unlimited deploy previews" on Free. "Netlify adds an `X-Robots-Tag: noindex` header to Deploy Previews." Password-protected projects and basic-auth headers are listed as not included on Free and Personal. When the account is paused, "all deploys will pause, including Deploy Previews and branch deploys." [N-CREDITS, N-PRICE, N-PREVIEWS, N-PAUSED]
 
 ## 8. Service worker file and static assets (precached PWA shell)
@@ -244,11 +247,11 @@ Per platform:
   - "Custom headers defined in the `_headers` file are not applied to responses generated by your Worker code, even if the request URL matches a rule defined in `_headers`." [CF-HEADERS]
   - With the default `run_worker_first=false`, "requests are intercepted before reaching the worker and are not billed"; this is the option "when you do not need to serve assets behind the middleware or Next rewrites and headers from the Next config". With `run_worker_first=true`, "all the requests will reach the Worker and be billed". [ON-CF-ASSETS]
   - Consequence stated by the sources: static files (including a service worker file in `public/`) are served without passing through the proxy/middleware unless `run_worker_first` is enabled for them. [ON-CF-ASSETS]
-- **Netlify:** static assets default to "`Cache-Control: public, max-age=0, must-revalidate`" for browsers and `Netlify-CDN-Cache-Control: public, s-maxage=31536000, must-revalidate` for the CDN; "All new deploys invalidate the cache for the given deploy context by default." (as relayed) [N-CACHE]
+- **Netlify:** static assets default to "`Cache-Control: public, max-age=0, must-revalidate`" for browsers and `Netlify-CDN-Cache-Control: public, s-maxage=31536000, must-revalidate` for the CDN; "all new deploys invalidate the cache for the given deploy context by default." [N-CACHE]
   - "Custom headers apply only to files Netlify serves from our own backing store. If you are proxying content to your site or dealing with a URL handled by a function or edge function such as a server-side rendered (SSR) page, custom headers won't be applied to that content." [N-HEADERS]
   - Edge Functions limits page: "If a site is using Netlify's Custom Headers, including basic authentication headers, they will not apply to edge functions." Next.js middleware runs as an Edge Function. [N-EDGELIM, N-NEXT]
   - "Headers and redirects are evaluated after middleware, differing from stand-alone Next.js behavior." [N-NEXT]
-  - Skew protection for old client bundles is supported but opt-in (`NETLIFY_NEXT_SKEW_PROTECTION=true`) (as relayed). [N-NEXT]
+  - Skew protection for old client bundles is supported but opt-in (environment variable `NETLIFY_NEXT_SKEW_PROTECTION` set to `true`). [N-NEXT]
 
 ## 9. Reaching Postgres (Neon) and an S3-compatible store (R2)
 
@@ -270,7 +273,7 @@ R2:
 
 - Whether redirecting to, or embedding, a payment provider's hosted checkout counts as to "process or collect personal or business credit card information" under Cloudflare section 2.2.1(h), and whether a site on Workers Free behind an otherwise free Cloudflare zone, or on the $5 Workers Paid plan with a Free-plan zone, counts as a web property "receiving Free Services". No Cloudflare statement interpreting the clause was found.
 - Vercel's definition of "commercial" for the Hobby plan. A web search summary claimed the fair-use page has a "Commercial usage" section; the page fetched today does not contain one, and no current official definition was found.
-- Whether Netlify or Cloudflare apply any unwritten commercial-use policy to free plans; only the absence of a written clause in the listed documents was checked. The Cloudflare Developer Platform service-specific terms were read through the fetch tool's summary, not from raw text.
+- Whether Netlify or Cloudflare apply any unwritten commercial-use policy to free plans; only the absence of a written clause in the listed documents was checked. Cloudflare's other service-specific terms and its website terms were not read.
 - Whether a real Next.js 16 app's server rendering fits in the 10 ms CPU limit of Workers Free. Only Cloudflare's general "10-20 ms" statement for SSR workloads was found; nothing measured.
 - Which default fail mode (open or closed) applies when Workers Free hits 100,000 requests/day for a Worker with static assets on a `workers.dev` or custom domain.
 - vinext's per-module compatibility results (the dashboard at https://vinext.dev/compatibility was not fetched), how vinext serves `public/` files and a service worker file, whether `next.config` `headers()` apply to them under vinext, and which storage bindings vinext's ISR needs on the Free plan. Whether vinext will track Next.js 17.
@@ -280,6 +283,9 @@ R2:
 - Whether the full OpenNext-on-Cloudflare cache setup (R2 + Durable Object queue + D1) stays within Free-plan allowances for a given traffic level, and the relayed OpenNext claims marked "(as relayed)" above, which were read through the fetch tool rather than from raw text.
 - On Netlify: whether `next.config` `headers()` are applied to files in `public/` (such as a service worker file) and to `_next/static`; the exact headers a deployed Next.js site returns for those files; the size limit for a function bundle; Edge Function invocation limits under credit-based plans; and how many credits a typical server-rendered request costs (only the rates were found).
 - On Vercel: the exact response headers for a service worker file in `public/` on a deployed Next.js app (only platform and framework defaults were found), and the items taken from the pricing page through the fetch tool (ISR read/write allowances, Blob storage, promotional bundle).
+- Whether adding the R2 subscription requires a payment method on file (the docs say only "Complete the checkout flow").
+- Whether Cloudflare treats audio served from R2 or from Workers static assets as covered by the "Paid Services" wording of the CDN clause when the account pays nothing, and what "disproportionate" means.
+- Whether files under `_next/static` from earlier deploys stay reachable after a new deploy on Cloudflare (OpenNext or vinext) and on Vercel; for Netlify only the opt-in skew protection statement was found. This affects a precached shell that references old hashed files.
 - Request/response body size limits on Workers, and whether Neon's Free plan terms restrict commercial use (Neon's terms were not fetched).
 - Netlify's Free-plan features beyond those quoted (for example custom-domain or team-member limits) and Netlify Personal/Pro seat rules beyond "with unlimited members" for Pro.
 - Nothing in this file was tested by deploying; all statements come from the vendors' published pages on the date checked.
