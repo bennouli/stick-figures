@@ -23,3 +23,6 @@ dist-ssr
 *.sln
 *.sw?
 .metrics/
+
+# Wrangler local state (emulated storage for wrangler dev)
+.wrangler
