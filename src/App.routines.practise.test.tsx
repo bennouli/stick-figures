@@ -229,8 +229,8 @@ describe('moving through a routine', () => {
   })
 })
 
-/** The metronome's part of the row under the paper, as its text. */
-const metronome = () => screen.getByRole('group', { name: 'Metronome' }).textContent
+/** The tempo as the metronome under the paper shows it. */
+const metronome = () => within(screen.getByRole('group', { name: 'Metronome' })).getByRole('status').textContent
 
 describe('the metronome while practising', () => {
   it("is pointed at the first item on entering, at its item tempo and its exercise's beats per bar, and does not start", async () => {
@@ -239,7 +239,8 @@ describe('the metronome while practising', () => {
     await tap('Practise')
     expect(engine.settings).toMatchObject({ bpm: 66, beats: 4 })
     expect(engine.running).toBe(false)
-    expect(metronome()).toBe('Click66BPM')
+    expect(metronome()).toBe('66BPM')
+    expect(button('Click')).toBeTruthy()
   })
 
   it('is pointed at the new item by every move', async () => {
@@ -247,7 +248,7 @@ describe('the metronome while practising', () => {
     open('/routines/r1/practise')
     await tap('Next')
     expect(engine.settings).toMatchObject({ bpm: 72, beats: 6, accents: [2, 1, 1, 1, 1, 1] })
-    expect(metronome()).toBe('Click72BPM')
+    expect(metronome()).toBe('72BPM')
     await tap('Next')
     expect(engine.settings).toMatchObject({ bpm: 104, beats: 4, accents: [2, 1, 1, 1] })
     await tap('Previous exercise')
