@@ -268,7 +268,10 @@ function Top({ v, children }: { v: View; children?: ReactNode }) {
 function WholeSheet(v: View) {
   const paper = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    paper.current?.querySelector(`[data-item="${v.item.id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    const row = paper.current?.querySelector(`[data-item="${v.item.id}"]`)
+    const room = paper.current?.parentElement?.clientHeight ?? 0
+    // An exercise taller than the screen starts at the top; a shorter one sits in the middle.
+    row?.scrollIntoView({ block: row.clientHeight > room ? 'start' : 'center', behavior: 'smooth' })
   }, [v.item.id])
   return (
     <>

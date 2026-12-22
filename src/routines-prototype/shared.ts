@@ -30,6 +30,7 @@ const seed = (): Routine[] => [
     items: [
       it('paradiddle', 60, 'Slow and even. Left hand lead on the repeat.'),
       it('rock-8ths', 80),
+      it('prototype-long', 76, 'The whole piece, no stopping.'),
       it('paradiddle', 100, 'Same again, faster. '.repeat(14).trim()),
     ],
   },
@@ -39,6 +40,7 @@ const seed = (): Routine[] => [
     items: [
       it('rock-8ths', 70),
       it('ghost-groove', 66, 'Ghost notes really quiet. Count out loud for the first four bars, then stop counting and listen to the hi-hat.'),
+      it('prototype-long', 70),
       it('shuffle', 72),
       it('six-eight', 60),
       it('paradiddle', 90),
