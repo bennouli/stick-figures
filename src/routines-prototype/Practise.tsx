@@ -1,5 +1,5 @@
 // PROTOTYPE for the wayfinder ticket "Practising a routine". Throwaway: lives on branch prototype/practising-a-routine only.
-// Three layouts of practising, switchable via ?variant= (A, B, C) on /routines?routine=<id>&practise=1, plus two behaviours
+// Layouts of practising, switchable via ?variant= (D from round two, a mix of B and C; A, B, C from round one) on /routines?routine=<id>&practise=1, plus two behaviours
 // to try in the floating bar: what the metronome does on a move (&move=run|stop) and when a changed tempo is kept
 // (&keep=now|move|end). The item being practised is &item=<n>, so leaving the tab and coming back resumes.
 import { clsx } from 'clsx'
@@ -14,7 +14,7 @@ import { Modal } from '../ui/Modal'
 import type { Api, Item, Routine } from './shared'
 import { ItemScore, PAGE_W, RoutineSheet } from './Sheet'
 
-const VARIANTS = { A: 'Whole sheet, current marked', B: 'One exercise at a time', C: 'Exercise beside the list' }
+const VARIANTS = { D: 'One exercise, list that closes', A: 'Whole sheet, current marked', B: 'One exercise at a time', C: 'Exercise beside the list' }
 const MOVE = { run: 'keeps running', stop: 'stops' }
 const KEEP = { now: 'saved at once', move: 'asked when moving on', end: 'asked at the end' }
 type Variant = keyof typeof VARIANTS
@@ -50,7 +50,7 @@ interface View {
 export function Practise({ api, all, routine, onDone }: Props) {
   const [params, setParams] = useSearchParams()
   const m = useMetronomeContext()
-  const variant = (params.get('variant') ?? 'A') in VARIANTS ? ((params.get('variant') ?? 'A') as Variant) : 'A'
+  const variant = (params.get('variant') ?? 'D') in VARIANTS ? ((params.get('variant') ?? 'D') as Variant) : 'D'
   const move = params.get('move') === 'stop' ? 'stop' : 'run'
   const keep = ((params.get('keep') ?? 'now') in KEEP ? params.get('keep') ?? 'now' : 'now') as Keep
   const set = (key: string, value: string) =>
@@ -142,6 +142,7 @@ export function Practise({ api, all, routine, onDone }: Props) {
   // Practising covers the whole screen: no app header, tabs or footer.
   return (
     <div className="fixed inset-0 z-30 flex flex-col gap-4 bg-bg page-pad page-pt pb-16">
+      {variant === 'D' && <WithList {...view} listOpen={params.get('list') !== '0'} onList={(open) => set('list', open ? '1' : '0')} />}
       {variant === 'A' && <WholeSheet {...view} />}
       {variant === 'B' && <OneAtATime {...view} />}
       {variant === 'C' && <BesideTheList {...view} />}
@@ -368,6 +369,82 @@ function BesideTheList(v: View) {
             </Button>
           </div>
         </div>
+      </div>
+    </>
+  )
+}
+
+function ListIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+      <path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" />
+    </svg>
+  )
+}
+
+/**
+ * D (round two): B and C mixed. The current exercise large, as in B; C's list beside it, which a button in the top bar
+ * closes and opens. Previous, the metronome and Next stay in one row under the paper, so they don't move when the list does.
+ */
+function WithList(v: View & { listOpen: boolean; onList: (open: boolean) => void }) {
+  const current = useRef<HTMLLIElement>(null)
+  useEffect(() => {
+    current.current?.scrollIntoView({ block: 'nearest' })
+  }, [v.index, v.listOpen])
+  const move = 'h-16 px-6 text-xl font-semibold'
+  return (
+    <>
+      <Top v={v}>
+        <Button aria-pressed={v.listOpen} className={clsx('flex items-center gap-2 px-4 py-3', v.listOpen && 'bg-accent-selected')} onClick={() => v.onList(!v.listOpen)}>
+          <ListIcon />
+          {v.listOpen ? 'Hide list' : 'Show list'}
+        </Button>
+      </Top>
+      <div className="flex min-h-0 flex-1 gap-4 stacked:flex-col">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto">
+            <h3 className="text-3xl font-bold">{titleOf(v)}</h3>
+            {v.item.note && <p className="rounded-2xl bg-surface px-4 py-3 text-lg">{v.item.note}</p>}
+            <div className="flex-1 rounded-lg bg-paper p-4 text-paper-fg">{v.exercise && <ItemScore exercise={v.exercise} tempo={v.tempo} scale={v.listOpen ? 1.4 : 1.5} />}</div>
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
+            <Button className={move} aria-label="Previous exercise" disabled={v.index === 0} onClick={() => v.go(v.index - 1)}>
+              ←
+            </Button>
+            <Transport {...v} big />
+            <div className="flex items-center gap-4">
+              {!v.listOpen && !isLast(v) && (
+                <p className="max-w-56 text-right text-sm text-fg-muted">
+                  Next: {titleOf(v, v.index + 1)} at {v.shown.items[v.index + 1].tempo}
+                </p>
+              )}
+              <Button variant="primary" className={move} onClick={() => (isLast(v) ? v.done() : v.go(v.index + 1))}>
+                {isLast(v) ? 'Finish' : 'Next →'}
+              </Button>
+            </div>
+          </div>
+        </div>
+        {v.listOpen && (
+          <ol className="flex w-72 shrink-0 flex-col gap-1.5 overflow-y-auto stacked:max-h-48 stacked:w-auto">
+            {v.shown.items.map((item, i) => (
+              <li key={item.id} ref={i === v.index ? current : undefined}>
+                <button
+                  type="button"
+                  aria-current={i === v.index ? 'step' : undefined}
+                  onClick={() => v.go(i)}
+                  className={clsx(
+                    'flex min-h-13 w-full cursor-pointer items-center gap-3 rounded-2xl px-4 py-2 text-left',
+                    i === v.index ? 'bg-accent-selected font-semibold outline-2 -outline-offset-2 outline-accent-ring' : 'bg-surface',
+                    i < v.index && 'text-fg-muted',
+                  )}
+                >
+                  <span className="min-w-0 flex-1 truncate">{titleOf(v, i)}</span>
+                  <span className="tabular-nums">{item.tempo}</span>
+                </button>
+              </li>
+            ))}
+          </ol>
+        )}
       </div>
     </>
   )
