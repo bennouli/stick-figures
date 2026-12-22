@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { clampBpm } from '@/audio/metronome'
-import { useMetronomeContext } from '@/audio/MetronomeContext'
+import { clampBpm } from '../audio/metronome'
+import { useMetronomeContext } from '../audio/MetronomeContext'
 import type { FoundItem, RoutineItem } from './model'
 
 /**

@@ -1,8 +1,8 @@
-import { Plus } from 'lucide-react'
+import { PlusIcon } from 'lucide-react'
 import { useId, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
-import type { Exercise } from '@/exercise/model'
+import type { Exercise } from '../exercise/model'
 import { ExerciseThumbnail } from './ExerciseThumbnail'
 import type { Routine } from './model'
 
@@ -25,7 +25,7 @@ export function ExercisePicker({ routine, builtIn, own, onAdd }: Props) {
   return (
     <Dialog>
       <DialogTrigger render={<Button variant="secondary" className="self-start" />}>
-        <Plus aria-hidden />
+        <PlusIcon aria-hidden />
         Add exercises
       </DialogTrigger>
       {/* Room for three columns, and never past the screen's edges: the grid scrolls, Done stays in reach. */}

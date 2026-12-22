@@ -1,5 +1,5 @@
+import { cn } from 'cn'
 import type { ComponentProps } from 'react'
-import { cn } from '@/lib/utils'
 import { type Routine, routineName } from './model'
 
 interface Props extends Omit<ComponentProps<'ul'>, 'children'> {

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router'
+import type { ExerciseStore } from '../exercise/store'
 import { Catalog } from './Catalog'
 import { EditRoutine } from './EditRoutine'
 import { newRoutine, newRoutineId, type Routine } from './model'
@@ -8,7 +9,6 @@ import { Practise } from './Practise'
 import { practisedAt } from './practising'
 import { ReadRoutine } from './ReadRoutine'
 import type { RoutineStore } from './store'
-import type { ExerciseStore } from '../exercise/store'
 
 const toCatalog = <Navigate to={CATALOG_PATH} replace />
 /** Sent along when the read view starts a practice: the read view is then the step before it in the history. */

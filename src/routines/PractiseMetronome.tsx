@@ -1,9 +1,9 @@
-import { clsx } from 'clsx'
+import { cn } from 'cn'
 import { useId } from 'react'
-import { useMetronomeContext } from '@/audio/MetronomeContext'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { useMetronomeContext } from '../audio/MetronomeContext'
 import { TempoSteps } from './TempoSteps'
 
 interface Props {
@@ -44,7 +44,7 @@ export function PractiseMetronome({ tempo, itemTempo, onTempo, keepRunning, onKe
       </TempoSteps>
       <span className="flex gap-1.5" aria-hidden>
         {m.settings.accents.map((_, i) => (
-          <i key={i} className={clsx('size-3.5 rounded-full', m.position?.beat === i ? 'bg-brand' : 'bg-surface-raised')} />
+          <i key={i} className={cn('size-3.5 rounded-full', m.position?.beat === i ? 'bg-brand' : 'bg-surface-raised')} />
         ))}
       </span>
     </div>

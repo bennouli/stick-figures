@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Exercise } from '@/exercise/model'
+import type { Exercise } from '../exercise/model'
 import { ItemScore } from './ItemScore'
 import { ScaledPaper } from './ScaledPaper'
 

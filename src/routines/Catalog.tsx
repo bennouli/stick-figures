@@ -1,7 +1,7 @@
-import { Plus } from 'lucide-react'
+import { cn } from 'cn'
+import { PlusIcon } from 'lucide-react'
 import { Link } from 'react-router'
 import { Button, buttonVariants } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
 import { type FindExercise, itemCountText, type Routine, routineName } from './model'
 import { routinePath } from './paths'
 import { A4 } from './RoutineSheet'
@@ -33,7 +33,7 @@ export function Catalog({ routines, find, onCreate }: { routines: Routine[]; fin
       <li>
         <Button variant="ghost" className={tile} onClick={onCreate}>
           <span className="flex items-center justify-center rounded-lg border-2 border-dashed text-fg-muted" style={{ width: PAGE, height: PAGE * A4 }}>
-            <Plus aria-hidden className="size-10" />
+            <PlusIcon aria-hidden className="size-10" />
           </span>
           <span className="font-semibold">New routine</span>
         </Button>
