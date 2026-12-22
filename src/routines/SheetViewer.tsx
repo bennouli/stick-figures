@@ -108,25 +108,26 @@ function ZoomControl({ zoom, shown, onChange }: { zoom: Zoom; shown: number; onC
 
 /**
  * Zooming keeps the place. Gives the ref for the scrolling area and a function to call before the scale
- * changes: it notes what is in the middle of the area, and once the page is drawn at its new size that
- * is in the middle again.
+ * changes: it notes which part of the sheet is at the top of the area and which in the middle of its
+ * width, and once the page is drawn at its new size they are there again. So the line being read stays
+ * where it is, and the top of the sheet stays the top.
  */
 function useKeepInView() {
   const scroller = useRef<HTMLDivElement>(null)
-  // The middle of what is seen, as a part of the whole in each direction.
-  const middle = useRef<{ x: number; y: number } | null>(null)
+  // What is seen at the top and in the middle of the width, each as a part of the whole.
+  const place = useRef<{ x: number; y: number } | null>(null)
   useLayoutEffect(() => {
     const el = scroller.current
-    const at = middle.current
+    const at = place.current
     if (!el || !at) return
-    middle.current = null
+    place.current = null
     el.scrollLeft = at.x * el.scrollWidth - el.clientWidth / 2
-    el.scrollTop = at.y * el.scrollHeight - el.clientHeight / 2
+    el.scrollTop = at.y * el.scrollHeight
   })
   const note = () => {
     const el = scroller.current
     if (!el || !el.scrollWidth || !el.scrollHeight) return
-    middle.current = { x: (el.scrollLeft + el.clientWidth / 2) / el.scrollWidth, y: (el.scrollTop + el.clientHeight / 2) / el.scrollHeight }
+    place.current = { x: (el.scrollLeft + el.clientWidth / 2) / el.scrollWidth, y: el.scrollTop / el.scrollHeight }
   }
   return [scroller, note] as const
 }
