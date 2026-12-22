@@ -3,7 +3,7 @@ import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from 're
 import { Catalog } from './Catalog'
 import { EditRoutine } from './EditRoutine'
 import { newRoutine, newRoutineId, type Routine } from './model'
-import { CATALOG_PATH, editPath, practisePath, routinePath } from './paths'
+import { CATALOG_PATH, editPath, inTab, practisePath, routinePath } from './paths'
 import { Practise } from './Practise'
 import { practisedAt } from './practising'
 import { ReadRoutine } from './ReadRoutine'
@@ -32,9 +32,9 @@ export function Routines({ store, exercises }: { store: RoutineStore; exercises:
   return (
     <Routes>
       <Route index element={<Catalog routines={store.routines} find={exercises.find} onCreate={create} />} />
-      <Route path=":id" element={<ReadPage store={store} exercises={exercises} />} />
-      <Route path=":id/edit" element={<EditPage store={store} exercises={exercises} started={started} onLeave={() => setStarted(undefined)} />} />
-      <Route path=":id/practise" element={<PractisePage store={store} exercises={exercises} />} />
+      <Route path={inTab(routinePath(':id'))} element={<ReadPage store={store} exercises={exercises} />} />
+      <Route path={inTab(editPath(':id'))} element={<EditPage store={store} exercises={exercises} started={started} onLeave={() => setStarted(undefined)} />} />
+      <Route path={inTab(practisePath(':id'))} element={<PractisePage store={store} exercises={exercises} />} />
       <Route path="*" element={toCatalog} />
     </Routes>
   )
