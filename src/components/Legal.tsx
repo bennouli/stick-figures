@@ -11,7 +11,7 @@ const OPERATOR = {
 }
 
 const DOMAIN = 'stickfigures.online'
-const LAST_UPDATED = { de: '21. Dezember 2026', en: '21 December 2026' }
+const LAST_UPDATED = { de: '22. Dezember 2026', en: '22 December 2026' }
 
 type Lang = keyof typeof LAST_UPDATED
 
@@ -71,7 +71,7 @@ export function Privacy() {
           <Section title="Kurz gesagt">
             <p>
               Stick Figures hat keine Benutzerkonten und setzt keine Cookies. Deine Übungen und Einstellungen bleiben auf deinem Gerät. Beim
-              Laden der App verarbeitet unser Hosting-Anbieter technisch notwendige Daten. Besuche zählen wir mit Vercel Web Analytics nur, wenn
+              Laden der App verarbeitet unser Hosting-Anbieter technisch notwendige Daten. Besuche zählen wir mit Cloudflare Web Analytics nur, wenn
               du es erlaubst.
             </p>
           </Section>
@@ -85,26 +85,27 @@ export function Privacy() {
 
           <Section title="Hosting und Server-Logs">
             <p>
-              Die App wird bei Vercel Inc. (USA) gehostet. Wenn du die App aufrufst, verarbeitet Vercel die Daten, die dein Browser dabei
+              Die App wird bei Cloudflare, Inc. (USA) gehostet. Wenn du die App aufrufst, verarbeitet Cloudflare die Daten, die dein Browser dabei
               automatisch sendet: IP-Adresse, Datum und Uhrzeit, aufgerufene Adresse, Referrer sowie Browser und Betriebssystem (User-Agent).
-              Vercel braucht diese Daten, um die App auszuliefern und den Betrieb abzusichern, und speichert sie in Server-Logs für einen
+              Cloudflare braucht diese Daten, um die App auszuliefern und den Betrieb abzusichern, und speichert sie in Server-Logs für einen
               begrenzten Zeitraum.
             </p>
             <p>
               Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO. Unser berechtigtes Interesse liegt darin, die App zuverlässig und sicher
-              bereitzustellen. Mit Vercel besteht ein Vertrag zur Auftragsverarbeitung nach Art. 28 DSGVO. Daten können dabei in die USA
-              übermittelt werden. Vercel ist nach dem EU-U.S. Data Privacy Framework zertifiziert (Art. 45 DSGVO); zusätzlich gelten
-              EU-Standardvertragsklauseln. Mehr dazu in der <ExternalLink href={VERCEL_PRIVACY}>Datenschutzerklärung von Vercel</ExternalLink>.
+              bereitzustellen. Mit Cloudflare besteht ein Vertrag zur Auftragsverarbeitung nach Art. 28 DSGVO. Daten können dabei in die USA
+              übermittelt werden. Cloudflare ist nach dem EU-U.S. Data Privacy Framework zertifiziert (Art. 45 DSGVO); zusätzlich gelten
+              EU-Standardvertragsklauseln. Mehr dazu in der <ExternalLink href={CLOUDFLARE_PRIVACY}>Datenschutzerklärung von Cloudflare</ExternalLink>.
             </p>
           </Section>
 
           <Section title="Web Analytics (nur mit Einwilligung)">
             <p>
-              Wenn du es erlaubst, lädt die App Vercel Web Analytics. Damit sehen wir, wie viele Menschen die App nutzen und welche Seiten sie
-              aufrufen. Erfasst werden Zeitpunkt, aufgerufene Seite (mit gefilterten
-              URL-Parametern), Referrer, ungefährer Standort (Land, Region, Stadt), Betriebssystem und Browser mit Version sowie der Gerätetyp.
-              Vercel setzt dafür keine Cookies. Besucher werden über einen Hash unterschieden, den Vercel aus der Anfrage bildet. Die Sitzung wird
-              nicht dauerhaft gespeichert und nach 24 Stunden verworfen.
+              Wenn du es erlaubst, lädt die App ein Skript von Cloudflare Web Analytics. Damit sehen wir, wie oft die App aufgerufen wird, welche
+              Seiten geöffnet werden und wie schnell sie laden. Erfasst werden Zeitpunkt, aufgerufene Seite (ohne URL-Parameter), Referrer, Land,
+              Browser, Betriebssystem und Gerätetyp sowie Messwerte zur Ladezeit. Beim Laden des Skripts und beim Senden der Messwerte überträgt
+              dein Browser wie bei jedem Aufruf deine IP-Adresse und den User-Agent an Cloudflare. Cloudflare setzt dafür keine Cookies, speichert
+              nichts auf deinem Gerät und bildet nach eigenen Angaben keinen Fingerabdruck aus IP-Adresse oder User-Agent. Einzelne Besucher
+              werden nicht wiedererkannt: Als Besuch zählt ein Seitenaufruf, der von einer anderen Website oder einem direkten Link kommt.
             </p>
             <p>
               Rechtsgrundlage ist deine Einwilligung (Art. 6 Abs. 1 lit. a DSGVO, § 25 Abs. 1 TDDDG). Für den Anbieter, den Auftragsverarbeitungsvertrag
@@ -151,7 +152,7 @@ export function Privacy() {
           <Section title="In short">
             <p>
               Stick Figures has no user accounts and sets no cookies. Your exercises and settings stay on your device. When the app loads, our
-              hosting provider processes technically necessary data. We count visits with Vercel Web Analytics only if you allow it.
+              hosting provider processes technically necessary data. We count visits with Cloudflare Web Analytics only if you allow it.
             </p>
           </Section>
 
@@ -164,24 +165,26 @@ export function Privacy() {
 
           <Section title="Hosting and server logs">
             <p>
-              The app is hosted by Vercel Inc. (USA). When you open the app, Vercel processes the data your browser sends automatically: IP
-              address, date and time, the address requested, the referrer, and your browser and operating system (user agent). Vercel needs this
+              The app is hosted by Cloudflare, Inc. (USA). When you open the app, Cloudflare processes the data your browser sends automatically: IP
+              address, date and time, the address requested, the referrer, and your browser and operating system (user agent). Cloudflare needs this
               data to deliver the app and to keep it secure, and keeps it in server logs for a limited time.
             </p>
             <p>
               The legal basis is Art. 6(1)(f) GDPR. Our legitimate interest is to provide the app reliably and securely. We have a data processing
-              agreement with Vercel under Art. 28 GDPR. Data may be transferred to the USA. Vercel is certified under the EU-U.S. Data Privacy
+              agreement with Cloudflare under Art. 28 GDPR. Data may be transferred to the USA. Cloudflare is certified under the EU-U.S. Data Privacy
               Framework (Art. 45 GDPR), and the EU Standard Contractual Clauses apply in addition. See{' '}
-              <ExternalLink href={VERCEL_PRIVACY}>Vercel's privacy policy</ExternalLink>.
+              <ExternalLink href={CLOUDFLARE_PRIVACY}>Cloudflare's privacy policy</ExternalLink>.
             </p>
           </Section>
 
           <Section title="Web Analytics (only with your consent)">
             <p>
-              If you allow it, the app loads Vercel Web Analytics. It shows us how many people use the app and which pages they open. It records the time, the page (with
-              filtered URL parameters), the referrer, your approximate location (country, region, city), operating system and browser with their
-              versions, and the device type. Vercel sets no cookies for this. Visitors are told apart by a hash that Vercel derives from the
-              request. The session is not stored permanently and is discarded after 24 hours.
+              If you allow it, the app loads a script from Cloudflare Web Analytics. It shows us how often the app is opened, which pages are
+              opened and how fast they load. It records the time, the page (without URL parameters), the referrer, the country, browser, operating
+              system and device type, and load-time measurements. When the script loads and when it sends the measurements, your browser
+              transmits your IP address and user agent to Cloudflare, as with any request. Cloudflare sets no cookies for this, stores nothing on
+              your device and, by its own account, builds no fingerprint from the IP address or user agent. Individual visitors are not
+              recognised again: a visit is a page view that comes from another website or a direct link.
             </p>
             <p>
               The legal basis is your consent (Art. 6(1)(a) GDPR, § 25(1) TDDDG). The provider, the data processing agreement and the transfer to
@@ -225,7 +228,7 @@ export function Privacy() {
   )
 }
 
-const VERCEL_PRIVACY = 'https://vercel.com/legal/privacy-policy'
+const CLOUDFLARE_PRIVACY = 'https://www.cloudflare.com/privacypolicy/'
 const GITHUB_PRIVACY = 'https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement'
 
 /** The German text, which is binding, then the English translation. */
