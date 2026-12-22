@@ -4,6 +4,10 @@
 
 - Every pull request is squash-merged. Never use a merge commit or a rebase merge: `gh pr merge <number> --squash`.
 
+## Hosting
+
+- The app is hosted on Cloudflare and every push to `main` is deployed automatically. Where things run, and which settings live outside the repo, is in the vault note `Stick Figures/Infrastructure.md`. Update that note in the same change that alters the setup.
+
 ## Tickets
 
 Tickets live in the Obsidian vault, not in this repo and not in GitHub issues. Read and write them through the obsidian MCP server, under the vault folder `Stick Figures/`.
