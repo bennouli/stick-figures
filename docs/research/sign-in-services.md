@@ -19,7 +19,7 @@ Method: pages were fetched and read through a summarising fetch tool, with verba
 | Descope | Hosted service | Yes, native integration |
 | Sign in with Vercel | Vercel's own identity provider | Not a marketplace item; Vercel feature |
 
-- The Marketplace category page listed five native integrations under Authentication: Clerk, Supabase, Neon, Auth0, Descope. The fetched page was truncated ("Show more integrations"), so more may exist. Source: https://vercel.com/marketplace/category/authentication and https://vercel.com/marketplace?category=authentication
+- The Marketplace category page listed five native integrations under Authentication: Clerk, Supabase, Neon, Auth0, Descope. The fetched page text (7,616 characters, read in full) ended each section with a "Show more integrations" link, so entries behind that link were not seen. Source: https://vercel.com/marketplace/category/authentication and https://vercel.com/marketplace?category=authentication
 - **Sign in with Vercel** is not a general sign-in for end users: "For users to be able to use Sign in with Vercel in your application, they must have a Vercel account." It is an OAuth 2.0 / OpenID Connect provider (ID token, 1-hour access token, 30-day rotating refresh token). Source: https://vercel.com/docs/sign-in-with-vercel
 - Native integrations are billed through Vercel, are "available on all plans", inject environment variables into the project, and belong to the Vercel team. "Uninstalling an integration automatically removes all associated products and their data." Source: https://vercel.com/docs/integrations/install-an-integration/product-integration
 - The Next.js authentication guide (last updated 2026-12-03) lists these auth libraries: Auth0, Better Auth, Clerk, Descope, Kinde, Logto, NextAuth.js, Ory, Stack Auth, Supabase, Stytch, WorkOS. Kinde, Logto, Ory, Stack Auth, Stytch and WorkOS were not investigated here. Source: https://nextjs.org/docs/app/guides/authentication
@@ -33,8 +33,8 @@ Method: pages were fetched and read through a summarising fetch tool, with verba
 | Clerk | Hobby: "50,000 MRU limit per app"; above that Pro is required | Yes on free | Free plan: "No" (paid plan for production) | Yes; free plan "Up to 3" social connections | Yes; same limit | Clerk |
 | Supabase Auth | Free: "50,000 monthly active users", "Limit of 2 active projects", paused "after 1 week of inactivity" | Yes | "experimental. The API may change without notice" | Yes | Yes | `auth` schema of the project's Postgres (hosted by Supabase) |
 | Neon Auth | Free: "Up to 60k monthly active users per project" | Yes ("Magic Link" supported) | Not on the supported list | Yes | Yes | `neon_auth` schema of our Neon Postgres |
-| Auth0 | Free: "Up to 25,000 monthly active users" | "Passwordless" included | Included | Yes ("Unlimited Social Connections") | not checked per provider | Auth0 |
-| Descope | Free Forever: "7,500 Monthly active users (MAUs)" | "Email Magic Links: Included" | "Biometrics / Passkeys: Included" | "Social Login: Included" | not checked per provider | Descope |
+| Auth0 | Free: "Up to 25,000 monthly active users" | "Passwordless" included | Included | Yes (named on its social-providers page) | Not confirmed on pages read | Auth0 |
+| Descope | Free Forever: "7,500 Monthly active users (MAUs)" | "Email Magic Links: Included" | "Biometrics / Passkeys: Included" | Yes (named on its OAuth page) | Not confirmed on pages read | Descope |
 
 Sources for each cell are in the per-option sections.
 
@@ -45,7 +45,7 @@ Sources for each cell are in the per-option sections.
 - Clerk: "An Apple Developer account is required." Source: https://clerk.com/docs/guides/configure/auth-strategies/social-connections/apple
 - Supabase: "you will need to obtain an Apple Developer account to enable the capability"; for the OAuth flow, "Apple requires you to generate a new secret key every 6 months using the signing key (.p8 file)." Source: https://supabase.com/docs/guides/auth/social-login/auth-apple
 - **Email link** needs something that sends email. With the libraries we supply the sender. Supabase's built-in sender is not for production (below).
-- **Google/Apple in production** use OAuth clients we register ourselves with Clerk, Better Auth and Auth.js; Neon's shared Google client is "for development only" (sources in each section). Because the OAuth client is ours, the provider's user identifiers are tied to our client, not to the auth vendor.
+- **Google/Apple in production** use OAuth clients we register ourselves with Clerk, Better Auth and Auth.js; Neon's shared Google client is "for development only"; Descope's built-in Google app is for testing (sources in each section).
 
 ## Auth.js (NextAuth.js)
 
@@ -106,7 +106,7 @@ Sources for each cell are in the per-option sections.
 - **Leaving — export:**
   - Dashboard: instance Settings, "User exports", "Export users"; CSV that "includes the users' password digests". Allowed for "Anyone whose workspace Role can manage an instance's configuration." Source: https://clerk.com/docs/guides/development/migrating/export-from-clerk.md
   - "A [user export from the Clerk Dashboard] includes each user's password digest, password hasher, and TOTP secret." "The Dashboard CSV doesn't include metadata." Source: https://clerk.com/docs/guides/development/migrating/clerk-to-clerk
-  - CLI `clerk migrate export clerk` / Backend API (`GetUserList`, "Each request returns up to 500 users"): includes metadata but "can't include password digests, because the Backend API doesn't return them." "No export includes backup codes."
+  - CLI `clerk migrate export clerk` / Backend API (`GetUserList`, "Each request returns up to 500 users"): includes metadata but "can't include password digests, because the Backend API doesn't return them." "No export includes backup codes." Source: https://clerk.com/docs/guides/development/migrating/export-from-clerk.md
   - Clerk-to-Clerk import: "The import omits backup codes, Organizations, sessions, social accounts, passkeys, Web3 wallets, and profile images." Source: https://clerk.com/docs/guides/development/migrating/vercel
 - **Leaving — Vercel-managed app specifically:** "You can't transfer it to another workspace." "Vercel controls its billing, its production domain, and its deletion." Deleting the Clerk resource permanently deletes the app and its users. "Don't uninstall the Clerk integration instead. That deletes the Vercel-managed workspace and every app in it." Source: https://clerk.com/docs/guides/development/migrating/vercel
 
@@ -115,7 +115,7 @@ Sources for each cell are in the per-option sections.
 - **Free tier:** "50,000 monthly active users"; "Limit of 2 active projects."; "Free projects are paused after 1 week of inactivity."; "500 MB database size"; "1 GB file storage". Pro "from $25/month" with "100,000 monthly active users (then $0.00325 per MAU)". Social OAuth providers, custom SMTP server, anonymous sign-ins and basic MFA are "Included" on Free. Source: https://supabase.com/pricing
 - **MAU** counts "the number of distinct users who sign in or refresh their token during the billing cycle." Over quota on Free: "you will get a notification to your billing email address and put under a grace period." Source: https://supabase.com/docs/guides/platform/manage-your-usage/monthly-active-users
 - **Past the grace period:** "If you continue to exceed the limits, service restrictions will apply." Listed restrictions include pausing projects, read-only database, and returning 402 for API requests. Source: https://supabase.com/docs/guides/platform/billing-faq
-- **Via Vercel Marketplace:** "Through the Marketplace, Vercel bills you for your Supabase usage". "Pricing for databases created through the Vercel Marketplace is identical to pricing for databases created directly in Supabase." "Projects can only be created from the Vercel dashboard." "Custom domains aren't supported." Organizations are removed "only when you delete all their projects and then uninstall the Vercel Marketplace integration." The page describes no transfer to a direct account. Source: https://supabase.com/docs/guides/integrations/vercel-marketplace
+- **Via Vercel Marketplace:** "Through the Marketplace, Vercel bills you for your Supabase usage". "Pricing for databases created through the Vercel Marketplace is identical to pricing for databases created directly in Supabase." "Projects can only be created from the Vercel dashboard." "Custom domains aren't supported." The Vercel listing says "Plans starting at $0" and "Handle your invoices via Vercel instead of Supabase." (https://vercel.com/marketplace/supabase). Organizations are removed "only when you delete all their projects and then uninstall the Vercel Marketplace integration." The page describes no transfer to a direct account. Source: https://supabase.com/docs/guides/integrations/vercel-marketplace
 - **Methods:** password, magic link, one-time password, social sign-in, SSO, phone. Source: https://supabase.com/docs/guides/auth . Social providers listed include Apple and Google. Source: https://supabase.com/docs/guides/auth/social-login
 - **Email link — sender:** default SMTP: "Currently this value is set to 2 messages per hour."; "Supabase Auth will refuse to deliver messages to addresses that are not part of the project's team."; "The default SMTP service is provided as best-effort only and intended for the following non-production use cases". "We urge all customers to set up a custom SMTP server for all other use cases." With custom SMTP set in the dashboard the limit becomes 30 messages per hour (adjustable). Source: https://supabase.com/docs/guides/auth/auth-smtp
 - **Passkey:** "Passkey support is experimental. The API may change without notice." Requires "`@supabase/supabase-js` v2.105.0 and later". RP ID is "the bare domain name for your application". "Changing the RP ID makes every existing passkey unusable for sign-in, and users will need to register a new one." Source: https://supabase.com/docs/guides/auth/passkeys
@@ -137,7 +137,7 @@ Sources for each cell are in the per-option sections.
 - **Methods (supported list):** "Email & password", "Social OAuth (Google, GitHub, Vercel, Microsoft, Apple, Discord)", "Email OTP", "Magic Link", "Phone Number", "JWT", "Admin", "Organization" (partial). "MFA support" is "Coming soon"; "Other plugins" are "Based on demand". Passkey is not on the list. Supported frameworks include Next.js. Source: https://neon.com/docs/auth/roadmap
 - **Version / limits:** runs Better Auth 1.7.12; plugin support is "A supported subset (see the roadmap)"; AWS regions only; not available with IP Allow or Private Networking. Email: built-in provider, custom SMTP, or webhooks. Source: https://neon.com/docs/auth/about
 - **Google:** "Google sign-in uses Neon's shared Google client by default. It's for development only, so don't use it in production." Source: https://neon.com/docs/auth/overview
-- **Via Vercel Marketplace:** billing is "handled entirely inside Vercel." Auth is on by default when a database is created from Vercel and "provisions Managed Better Auth"; preview branches get their own users and sessions. Injected variables include `DATABASE_URL`, `NEON_AUTH_BASE_URL`. Source: https://neon.com/docs/guides/vercel-managed-integration
+- **Via Vercel Marketplace:** billing is "handled entirely inside Vercel." Auth is on by default when a database is created from Vercel and "provisions Managed Better Auth"; preview branches get their own users and sessions. Injected variables include `DATABASE_URL`, `NEON_AUTH_BASE_URL`. Source: https://neon.com/docs/guides/vercel-managed-integration . The Vercel listing says "Plans starting at $0" and mentions a Free Plan. Source: https://vercel.com/marketplace/neon
 - **Session in a server route:** package `@neon/auth`; `import { createNeonAuth } from '@neon/auth/next/server';`, configured with `NEON_AUTH_COOKIE_SECRET`; server code calls
   ```tsx
   const { data: session } = await auth.getSession();
@@ -145,11 +145,18 @@ Sources for each cell are in the per-option sections.
   The `auth` instance is for "server components, server actions, and API routes"; route protection uses `auth.middleware({...})` in `proxy.ts` (`middleware.ts` before Next.js 16). Source: https://neon.com/docs/auth/quick-start/nextjs-api-only
 - **Leaving:** "You can't transfer a project out of a Vercel-managed organization." The documented path is copying the database (Import Data Assistant under 10 GB, `pg_dump`/`pg_restore`, or logical replication) into a Neon-managed organization and reconnecting. Source: https://neon.com/docs/guides/vercel-managed-integration . The docs give no steps for pointing self-hosted Better Auth at the existing `neon_auth` tables (see Not verified).
 
-## Auth0 and Descope (marketplace entries, checked for pricing and export only)
+## Auth0 and Descope (marketplace entries, checked less deeply)
 
 - **Auth0 Free:** "Up to 25,000 monthly active users"; "Unlimited Social Connections"; passwordless and passkeys included; one custom domain with "credit card verification required for custom domains"; MFA not available on Free. Lowest paid plan "Essentials — from $35/month" (at the 500 MAU tier). Source: https://auth0.com/pricing
 - **Auth0 export:** data is "available through the Management API at any time", except password hashes: "You can still request this information by opening a support ticket." "This operation is not available for our Free subscription tier." Source: https://auth0.com/docs/troubleshoot/customer-support/manage-subscriptions/export-data
+- **Auth0 social:** the social-providers page names Google and Facebook and says "ensure you register developer keys for your selected provider"; Apple is not mentioned on that page. Source: https://auth0.com/docs/authenticate/identity-providers/social-identity-providers
+- **Auth0 session in a server route:** package `@auth0/nextjs-auth0`; `const session = await auth0.getSession();`. The session is an encrypted cookie keyed by `AUTH0_SECRET` (changing it causes `JWEDecryptionFailed` for old cookies). "Required proxy - All authentication functionality goes through `proxy.ts`", which also mounts `/auth/*` routes. Source: https://auth0.com/docs/quickstart/webapp/nextjs
+- **Auth0 on Vercel:** the listing says only "Free and paid plans available." Source: https://vercel.com/marketplace/auth0
 - **Descope Free Forever:** "7,500 Monthly active users (MAUs)"; email magic links, passkeys and social login included; "You must move to the Pro tier if your app hits any of the limits." Pro "Starts at" $249/mo with 10,000 MAUs. Source: https://www.descope.com/pricing
+- **Descope social:** the OAuth page names Google, Facebook and GitHub; Apple is not mentioned on that page. Google "comes with a built-in" Descope OAuth app meant for testing, capped at 100 logins per month; "All other providers require your own OAuth application." Source: https://docs.descope.com/auth-methods/oauth
+- **Descope session:** package `@descope/nextjs-sdk` (subpaths `/client`, `/server`); "The Descope Next.js SDK's middleware support requires **Next.js 13 or later**"; the session token is a JWT. The page read showed only the client hook `useSession`, not a Route Handler call. Source: https://docs.descope.com/getting-started/nextjs
+- **Descope export:** as summarised by a site search of Descope's docs (pages not fetched in full): users export through the Backend API's Search Users endpoint; password hashes are not returned by the API and require contacting Descope Support for a CSV. Pages: https://docs.descope.com/management/user-management/user-exporting , https://docs.descope.com/migrate/custom
+- **Descope on Vercel:** the listing shows two products labelled "Free": "Descope MCP Auth" and "Descope User Auth" ("Add auth to full-stack apps"). Source: https://vercel.com/marketplace/descope
 
 ## How a session reaches a server route (summary)
 
@@ -162,8 +169,10 @@ Next.js guidance that applies to all options: "Treat Route Handlers with the sam
 | Clerk | `__session` (60-second JWT) on our domain | `await auth()`; needs `clerkMiddleware()` | Local signature verification |
 | Supabase | `sb-<project_ref>-auth-token` | `supabase.auth.getClaims()` | Local with asymmetric keys; Auth-server call with a symmetric secret or with `getUser()` |
 | Neon Auth | Cookie, secret `NEON_AUTH_COOKIE_SECRET` | `auth.getSession()` | Not stated on the page read |
+| Auth0 | Encrypted session cookie (`AUTH0_SECRET`) | `auth0.getSession()`; `proxy.ts` required | Not stated on the page read |
+| Descope | Session JWT; cookie details not on the page read | Not shown on the page read | Not stated on the page read |
 
-In every case the route gets a user id, and the decision whether that user may read a given file is our own code.
+None of the pages read describes per-file access rules; each call above returns the session or user identity to the route's own code. Sources as in each section.
 
 ## Leaving (summary by credential type)
 
@@ -174,6 +183,7 @@ In every case the route gets a user id, and the decision whether that user may r
 | Supabase | `auth.users` via SQL / dump | `auth.identities` via SQL / dump | Experimental feature; export not documented on pages read | bcrypt in `auth.users.encrypted_password`; migrates with the schema |
 | Neon Auth | `neon_auth` schema in our Postgres | Same schema; shared Google client is dev-only | Not supported | In our Postgres |
 | Auth0 | Management API | Management API | not checked | Support ticket; not on Free tier |
+| Descope | Backend API (Search Users) | not checked | not checked | Via Descope Support only (search summary) |
 
 Marketplace-specific exits: a Vercel-managed Clerk app cannot be transferred (users must be exported and imported into another Clerk app); a Vercel-managed Neon project cannot be transferred (data is copied out); Supabase's marketplace page describes deletion and uninstall but no transfer. Sources as cited in each section.
 
@@ -186,6 +196,7 @@ Marketplace-specific exits: a Vercel-managed Clerk app cannot be transferred (us
 - Neon Auth: beta/GA status (not stated on the pages read); whether the Neon Free plan can be selected through the Vercel Marketplace; limits of the built-in email provider; whether self-hosted Better Auth can take over the `neon_auth` tables in place; whether the session check queries the database.
 - Better Auth: the exact column holding the password hash (field lists are rendered client-side); whether the passkey plugin is marked stable (the page gives no status label).
 - Auth.js: current release status of `next-auth` v5 (the WebAuthn page still cites `5.0.0-beta.8` as a minimum).
-- Auth0 and Descope: Apple as a specific provider, user export for Descope (its docs URL returned 404), session handling in Next.js, and marketplace billing terms were not checked.
-- The Marketplace authentication list may be longer than the five native integrations seen (page truncated).
+- Auth0 and Descope: Apple as a provider (not named on the pages read; Auth0's provider catalogue page rendered only "Loading"); whether exported social identifiers or passkeys work elsewhere; Descope's server-side session call and cookie; Descope export details (taken from a search summary, not a full page read); what the session check costs for either; which plan limits apply when installed through Vercel (listings give no limits).
+- For every hosted service: whether Google/Apple user identifiers and passkeys keep working after a move to another system. No fetched page states this.
+- The Marketplace authentication list may be longer than the five native integrations seen: entries behind "Show more integrations" were not readable.
 - Vercel's own plan terms (for example, what its free plan permits) were out of scope and not checked.
