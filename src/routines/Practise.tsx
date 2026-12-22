@@ -1,9 +1,11 @@
 import { ArrowLeft, ArrowRight, X } from 'lucide-react'
-import { useLayoutEffect, useRef } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { ItemScore } from './ItemScore'
 import { type FindExercise, type FoundItem, foundItems, keepsRunning, type Routine, routineName } from './model'
+import { PractiseList } from './PractiseList'
 import { PractiseMetronome } from './PractiseMetronome'
+import { SidebarLayout, SidebarToggle } from './Sidebar'
 import { usePractice } from './usePractice'
 import { useStaffInset } from './useStaffInset'
 
@@ -16,13 +18,23 @@ interface Props {
   onKeepRunning: (keepRunning: boolean) => void
 }
 
+/** The width of the sidebar with the list of items: room for a row's "{n}. {exercise name}" and its tempo. */
+const LIST_WIDTH = 288
+/** The least width the paper needs with the sidebar standing beside it. With less, the sidebar floats over it. */
+const PAPER_MIN_WIDTH = 640
+
 /**
  * Practising a routine: one exercise at a time on paper, moved through by hand. It takes the whole
  * screen: a top bar, the paper, and one row with Previous, the metronome and Next.
  */
 export function Practise({ routine, find, onLeave, onKeepRunning }: Props) {
-  const practice = usePractice(foundItems(routine, find), keepsRunning(routine))
+  const items = foundItems(routine, find)
+  const practice = usePractice(items, keepsRunning(routine))
   const { index, item, exercise } = practice
+  // Closed on every entry into practice, at every width, and kept only as long as this practice lasts.
+  const [listOpen, setListOpen] = useState(false)
+  const listId = useId()
+  const next = items.at(index + 1)
   return (
     <div className="flex h-full flex-col gap-4 page-pad page-pt">
       <header className="flex shrink-0 flex-wrap items-center gap-2">
@@ -36,17 +48,29 @@ export function Practise({ routine, find, onLeave, onKeepRunning }: Props) {
             {index + 1} of {practice.count}
           </span>
         </h1>
+        <SidebarToggle open={listOpen} onOpenChange={setListOpen} controls={listId} />
       </header>
-      {/* A row, so that a list of the items can stand beside the paper. */}
-      <div className="flex min-h-0 flex-1 gap-4">
+      <SidebarLayout open={listOpen} id={listId} label="Exercise list" width={LIST_WIDTH} mainMinWidth={PAPER_MIN_WIDTH} sidebar={<PractiseList items={items} index={index} tempoOf={practice.tempoOf} onGo={practice.go} />}>
         <Paper number={index + 1} item={item} exercise={exercise} tempo={practice.tempo} />
-      </div>
-      {/* Under the whole row above and not under the paper alone, so it stays where it is whatever stands beside the paper. */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
+      </SidebarLayout>
+      {/*
+        Outside the layout above, so the sidebar neither narrows nor covers it. Nothing in it moves when the
+        sidebar opens or closes or when the line about the next item comes and goes: that line has a place
+        of its own, which is kept empty, and whose size does not follow what it says.
+        Where the row is wide enough, the place is beside Next: the room left over is halved, one half
+        before the metronome and one after it, and the line has the second. Where it is not, the place is
+        a line of its own above the row's right end.
+      */}
+      <div className="@container flex shrink-0 flex-wrap items-center justify-between gap-3">
         <Button variant="secondary" size="icon" aria-label="Previous exercise" disabled={practice.isFirst} onClick={() => practice.go(index - 1)}>
           <ArrowLeft aria-hidden />
         </Button>
+        <span className="hidden flex-1 @5xl:block" />
         <PractiseMetronome tempo={practice.tempo} itemTempo={item.tempo} onTempo={practice.tryTempo} keepRunning={keepsRunning(routine)} onKeepRunning={onKeepRunning} />
+        <div className="order-first flex min-h-5 min-w-0 basis-full justify-end @5xl:order-none @5xl:min-h-0 @5xl:flex-1 @5xl:basis-0">
+          {/* With the sidebar open its rows say what comes next. */}
+          {!listOpen && next && <UpNext number={index + 2} title={next.exercise.title} tempo={practice.tempoOf(next.item)} />}
+        </div>
         {practice.isLast ? (
           <Button onClick={onLeave}>Finish</Button>
         ) : (
@@ -57,6 +81,22 @@ export function Practise({ routine, find, onLeave, onKeepRunning }: Props) {
         )}
       </div>
     </div>
+  )
+}
+
+/**
+ * What comes next and at which tempo, in the place beside Next. The name gives way where the place is
+ * too small for it, on two lines at most beside Next and on one in a line of its own; the tempo is always
+ * shown in full.
+ */
+function UpNext({ number, title, tempo }: { number: number; title: string; tempo: number }) {
+  return (
+    <p className="flex min-w-0 items-end gap-1 text-right text-sm text-fg-muted">
+      <span className="line-clamp-1 min-w-0 @5xl:line-clamp-2">
+        Next: {number}. {title}
+      </span>{' '}
+      <span className="shrink-0 tabular-nums">at {tempo}</span>
+    </p>
   )
 }
 
