@@ -1,0 +1,246 @@
+import { act, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import App from './App'
+import type { Exercise } from './exercise/model'
+import type { Routine, RoutineItem } from './routines/model'
+
+// What happens to routines when an exercise they use goes: deleted by the user, or missing from storage.
+// alphaTab does not run in jsdom, so the notation is a line that says which exercise was asked for.
+vi.mock('./components/LazyScore', () => ({
+  LazyScore: ({ exercise }: { exercise: Exercise }) => <span>{`[notation: ${exercise.title}]`}</span>,
+}))
+vi.mock('./editor/SheetEditor', () => ({ default: () => null }))
+
+const ROUTINES = 'stick-figures.routines'
+const EXERCISES = 'stick-figures.exercises'
+const own = (id: string, title: string) => ({
+  exercise: { id, title, tempo: { start: 80 }, timeSignature: { beats: 4, unit: 4 }, measures: [] } satisfies Exercise,
+})
+const routine = (id: string, name: string, ...items: RoutineItem[]): Routine => ({ id, name, items })
+const item = (id: string, exerciseId: string): RoutineItem => ({ id, exerciseId, tempo: 60 })
+const storeOwn = (...items: ReturnType<typeof own>[]) => localStorage.setItem(EXERCISES, JSON.stringify(items))
+const store = (...routines: Routine[]) => localStorage.setItem(ROUTINES, JSON.stringify(routines))
+const storedOwn = () => (JSON.parse(localStorage.getItem(EXERCISES) ?? '[]') as ReturnType<typeof own>[]).map((o) => o.exercise.id)
+const stored = () => JSON.parse(localStorage.getItem(ROUTINES) ?? '[]') as Routine[]
+
+beforeEach(() => localStorage.clear())
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+function open(url: string) {
+  const router = createMemoryRouter([{ path: '*', Component: App }], { initialEntries: [url] })
+  render(<RouterProvider router={router} />)
+}
+
+const tap = async (name: string | RegExp, role = 'button') => userEvent.click(await screen.findByRole(role, { name }))
+const warning = () => screen.queryByRole('alertdialog')
+
+describe('deleting an exercise', () => {
+  beforeEach(() => storeOwn(own('own-1', 'My fill'), own('own-2', 'My groove')))
+
+  it('that no routine uses deletes it at once, with no question', async () => {
+    store(routine('r1', 'Warm-up', item('i1', 'own-2')))
+    open('/exercises/own-1')
+    await tap('Delete')
+    expect(warning()).toBeNull()
+    expect(storedOwn()).toEqual(['own-2'])
+    expect(screen.queryByRole('button', { name: 'My fill' })).toBeNull()
+    expect(stored()).toEqual([routine('r1', 'Warm-up', item('i1', 'own-2'))])
+  })
+
+  it('that routines use asks first, and lists those routines, each once', async () => {
+    store(
+      routine('r1', 'Warm-up', item('i1', 'own-1'), item('i2', 'shuffle'), item('i3', 'own-1')),
+      routine('r2', 'Grooves', item('i4', 'own-2')),
+      routine('r3', '', item('i5', 'own-1')),
+    )
+    open('/exercises/own-1')
+    await tap('Delete')
+    const question = await screen.findByRole('alertdialog', { name: 'Delete "My fill"?' })
+    expect(within(question).getAllByRole('listitem').map((row) => row.textContent)).toEqual(['Warm-up', 'Untitled'])
+    // Nothing goes before the answer.
+    expect(storedOwn()).toEqual(['own-1', 'own-2'])
+    expect(stored()[0].items).toHaveLength(3)
+  })
+
+  it('names the routines in what the warning says, so a screen reader reads them with the question', async () => {
+    store(routine('r1', 'Warm-up', item('i1', 'own-1')))
+    open('/exercises/own-1')
+    await tap('Delete')
+    const question = await screen.findByRole('alertdialog')
+    const said = document.getElementById(question.getAttribute('aria-describedby') ?? '')
+    expect(said?.textContent).toBe('The exercise goes, also from the routine that uses it:Warm-upThe routine itself stays.')
+  })
+
+  it('Cancel changes nothing', async () => {
+    const routines = [routine('r1', 'Warm-up', item('i1', 'own-1'), item('i2', 'shuffle'))]
+    store(...routines)
+    open('/exercises/own-1')
+    await tap('Delete')
+    await tap('Cancel')
+    expect(warning()).toBeNull()
+    expect(storedOwn()).toEqual(['own-1', 'own-2'])
+    expect(stored()).toEqual(routines)
+    expect(screen.getByRole('heading', { name: 'My fill' })).toBeTruthy()
+  })
+
+  it('confirming deletes the exercise and every one of its items; the other items and an emptied routine stay', async () => {
+    store(
+      routine('r1', 'Warm-up', item('i1', 'own-1'), item('i2', 'shuffle'), item('i3', 'own-1'), item('i4', 'own-2')),
+      routine('r2', 'Grooves', item('i5', 'own-2')),
+      routine('r3', 'Only fills', item('i6', 'own-1'), item('i7', 'own-1')),
+    )
+    open('/exercises/own-1')
+    await tap('Delete')
+    await tap('Delete exercise')
+    expect(warning()).toBeNull()
+    expect(storedOwn()).toEqual(['own-2'])
+    expect(screen.queryByRole('button', { name: 'My fill' })).toBeNull()
+    expect(stored()).toEqual([routine('r1', 'Warm-up', item('i2', 'shuffle'), item('i4', 'own-2')), routine('r2', 'Grooves', item('i5', 'own-2')), routine('r3', 'Only fills')])
+
+    await tap('Routines', 'link')
+    expect(screen.getByRole('link', { name: /^Warm-up\s*2 exercises$/ }).textContent).toContain('1. Shuffle[notation: Shuffle]2. My groove[notation: My groove]')
+    expect(screen.getByRole('link', { name: /^Only fills\s*0 exercises$/ }).textContent).toContain('Empty routine')
+  })
+
+  it('writes the exercises before the routines', async () => {
+    store(routine('r1', 'Warm-up', item('i1', 'own-1')))
+    open('/exercises/own-1')
+    await tap('Delete')
+    const written = vi.spyOn(Storage.prototype, 'setItem')
+    await tap('Delete exercise')
+    expect(written.mock.calls.map(([key]) => key)).toEqual([EXERCISES, ROUTINES])
+  })
+})
+
+/** What another tab does: it changes the storage, and this tab hears of the keys named, in that order. */
+const elsewhere = (change: () => void, ...keys: (string | null)[]) => {
+  change()
+  for (const key of keys) act(() => void window.dispatchEvent(new StorageEvent('storage', { key })))
+}
+const tile = (name: RegExp) => screen.getByRole('link', { name })
+
+describe('an item whose exercise cannot be found', () => {
+  it('is dropped when the app starts, and its routine is written back without it', () => {
+    store(routine('r1', 'Warm-up', item('i1', 'gone'), item('i2', 'shuffle'), item('i3', 'gone')), routine('r2', 'Grooves', item('i4', 'paradiddle')))
+    open('/routines')
+    expect(stored()).toEqual([routine('r1', 'Warm-up', item('i2', 'shuffle')), routine('r2', 'Grooves', item('i4', 'paradiddle'))])
+    expect(tile(/^Warm-up\s*1 exercise$/).textContent).toContain('1. Shuffle[notation: Shuffle]')
+  })
+
+  it('leaves a routine that loses its last item in place, shown as empty', () => {
+    store(routine('r1', 'Warm-up', item('i1', 'gone')))
+    open('/routines')
+    expect(stored()).toEqual([routine('r1', 'Warm-up')])
+    expect(tile(/^Warm-up\s*0 exercises$/).textContent).toContain('Empty routine')
+  })
+
+  it('is not counted any more by what Delete routine says', async () => {
+    store(routine('r1', 'Warm-up', item('i1', 'gone'), item('i2', 'shuffle'), item('i3', 'paradiddle')))
+    open('/routines/r1/edit')
+    await tap('Delete routine')
+    expect((await screen.findByRole('alertdialog', { name: 'Delete "Warm-up"?' })).textContent).toContain('The routine and its 2 exercises go.')
+  })
+
+  it('goes without a word: nothing is shown, logged or sent', () => {
+    const logged = (['log', 'info', 'warn', 'error', 'debug'] as const).map((level) => vi.spyOn(console, level))
+    // The two ways a page sends something by itself. jsdom has no sendBeacon of its own.
+    const sent = [vi.fn(), vi.fn()]
+    vi.stubGlobal('fetch', sent[0])
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { sendBeacon: sent[1] }))
+    store(routine('r1', 'Warm-up', item('i1', 'gone'), item('i2', 'shuffle')))
+    open('/routines/r1')
+    expect(stored()[0].items).toEqual([item('i2', 'shuffle')])
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
+    for (const call of [...logged, ...sent]) expect(call).not.toHaveBeenCalled()
+  })
+
+  it('is dropped as soon as its exercise goes from storage in another tab; the routine stays', () => {
+    storeOwn(own('own-1', 'My fill'))
+    store(routine('r1', 'Warm-up', item('i1', 'own-1'), item('i2', 'shuffle')), routine('r2', 'Only fills', item('i3', 'own-1')))
+    open('/routines')
+    expect(tile(/^Warm-up\s*2 exercises$/)).toBeTruthy()
+    elsewhere(() => localStorage.removeItem(EXERCISES), EXERCISES)
+    expect(tile(/^Warm-up\s*1 exercise$/).textContent).toContain('1. Shuffle[notation: Shuffle]')
+    expect(tile(/^Only fills\s*0 exercises$/)).toBeTruthy()
+    expect(stored()).toEqual([routine('r1', 'Warm-up', item('i2', 'shuffle')), routine('r2', 'Only fills')])
+  })
+
+  it('is not stored again by a Save from an edit state that began before its exercise went', async () => {
+    storeOwn(own('own-1', 'My fill'))
+    store(routine('r1', 'Warm-up', item('i1', 'own-1'), item('i2', 'shuffle')))
+    open('/routines/r1/edit')
+    // Another tab deletes the exercise, and with it the item.
+    elsewhere(
+      () => {
+        storeOwn()
+        store(routine('r1', 'Warm-up', item('i2', 'shuffle')))
+      },
+      EXERCISES,
+      ROUTINES,
+    )
+    await tap('Save')
+    expect(stored()).toEqual([routine('r1', 'Warm-up', item('i2', 'shuffle'))])
+    expect(screen.getByRole('article').textContent).toContain('1. Shuffle[notation: Shuffle]')
+  })
+})
+
+// Each store reads the storage as it is when a change reaches it, and hears only of its own key. A tab that
+// was asleep works through the changes it missed one by one, so for a moment its two lists are of different
+// ages. A drop decided between those two lists would take what is there, or write back what is old.
+describe('a tab that is behind', () => {
+  it('keeps an item whose routine reaches it before the exercise the item points at', () => {
+    store(routine('r1', 'Warm-up'))
+    open('/routines')
+    // Another tab renames the routine, saves a new exercise, and then adds it to the routine. This tab
+    // hears of the rename first, and by then the storage holds all three changes.
+    elsewhere(() => {
+      storeOwn(own('own-1', 'My fill'))
+      store(routine('r1', 'Evening', item('i1', 'own-1')))
+    }, ROUTINES)
+    expect(stored()).toEqual([routine('r1', 'Evening', item('i1', 'own-1'))])
+    expect(tile(/^Evening\s*1 exercise$/)).toBeTruthy()
+    // The exercise follows, and the item is drawn.
+    elsewhere(() => {}, EXERCISES)
+    expect(tile(/^Evening\s*1 exercise$/).textContent).toContain('1. My fill[notation: My fill]')
+    expect(stored()).toEqual([routine('r1', 'Evening', item('i1', 'own-1'))])
+    expect(storedOwn()).toEqual(['own-1'])
+  })
+
+  it('drops from the routines as they are in storage, not as it last saw them', () => {
+    storeOwn(own('own-1', 'My fill'))
+    store(routine('r1', 'Warm-up', item('i1', 'own-1'), item('i2', 'shuffle')))
+    open('/routines')
+    // Another tab deletes the exercise with its item, and then renames the routine. This tab hears of
+    // the exercises first, while its own routines are still the old ones.
+    elsewhere(() => {
+      storeOwn()
+      store(routine('r1', 'Evening', item('i2', 'shuffle')))
+    }, EXERCISES)
+    expect(stored()).toEqual([routine('r1', 'Evening', item('i2', 'shuffle'))])
+    expect(tile(/^Evening\s*1 exercise$/)).toBeTruthy()
+  })
+
+  it('follows a storage that another tab cleared: it keeps neither the exercises nor the routines to write them back later', async () => {
+    storeOwn(own('own-1', 'My fill'))
+    store(routine('r1', 'Warm-up', item('i1', 'own-1'), item('i2', 'shuffle')))
+    open('/routines')
+    elsewhere(() => localStorage.clear(), null)
+    expect(screen.queryByRole('link', { name: /^Warm-up/ })).toBeNull()
+    expect(stored()).toEqual([])
+    expect(storedOwn()).toEqual([])
+    // A routine made now is the only one, and it is written with nothing that points at a lost exercise.
+    await tap('New routine')
+    await tap('Save')
+    expect(stored()).toEqual([{ id: expect.any(String), name: 'New routine', items: [] }])
+    expect(storedOwn()).toEqual([])
+    await tap('Exercises', 'link')
+    expect(screen.queryByRole('button', { name: 'My fill' })).toBeNull()
+  })
+})

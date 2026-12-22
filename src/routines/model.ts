@@ -67,3 +67,14 @@ export const foundItems = (routine: Routine, find: FindExercise): FoundItem[] =>
 
 /** The routines that use the exercise: those with at least one item that points at it. */
 export const routinesUsing = (routines: Routine[], exerciseId: string) => routines.filter((routine) => routine.items.some((item) => item.exerciseId === exerciseId))
+
+/**
+ * Every routine without the items whose exercise is not there, as `has` tells. Nothing else changes: no
+ * routine goes, also not one left empty. A list that loses no item is given back as it is.
+ */
+export const withoutMissingItems = (routines: Routine[], has: (exerciseId: string) => boolean): Routine[] => {
+  const missing = (item: RoutineItem) => !has(item.exerciseId)
+  return routines.some((routine) => routine.items.some(missing))
+    ? routines.map((routine) => (routine.items.some(missing) ? { ...routine, items: routine.items.filter((item) => !missing(item)) } : routine))
+    : routines
+}
