@@ -20,6 +20,7 @@ From this repo (`vite.config.ts`, `src/main.tsx`, `vercel.json`, `src/components
 - One HTML document. `createBrowserRouter([{ path: '*', … }])` handles every route in the browser; `vercel.json` rewrites every non-asset path to `/index.html`.
 - alphaTab runs with `core.useWorkers = false` and `player.enablePlayer = false`. The font is not loaded through `core.fontDirectory`: `core.smuflFontSources` points at `${import.meta.env.BASE_URL}font/Leland.woff2` in `public/font`. Bravura is used for a few glyphs through CSS.
 - The metronome starts a module worker with `new Worker(new URL('./ticker.worker.ts', import.meta.url), { type: 'module' })`.
+- The installed `vite-plugin-pwa` 2.0.0 sets the Workbox default `navigateFallback: "index.html"` (source: `node_modules/vite-plugin-pwa/dist/index.js`, line 838), and this repo's config does not override it. Navigations to URLs that are not precached are therefore answered from the precached `index.html`.
 - `autoUpdate` in vite-plugin-pwa forces Workbox `clientsClaim` and `skipWaiting` to true, and open tabs are reloaded when a new version is detected (doc summary: <https://vite-pwa-org.netlify.app/guide/auto-update>).
 
 ## 2. Current state of Next.js
@@ -108,7 +109,7 @@ Consequences that follow directly from those statements and from Serwist's sourc
 Two distinct fallback mechanisms exist in Serwist and behave differently:
 
 - `fallbacks.entries` (used in all Serwist Next.js guides with a `/~offline` page): serves a precached page when a strategy fails for a matching request, for example a document request. The user sees the offline page, not the app.
-- `precacheOptions.navigateFallback`: "An URL that should point to a HTML file with which navigation requests for URLs that aren't precached will be fulfilled" (doc summary: <https://serwist.pages.dev/docs/serwist/core/serwist>). In source (`packages/core/src/Serwist.ts`) it registers a `NavigationRoute` bound to that precached URL, limited by `navigateFallbackAllowlist` and `navigateFallbackDenylist` (denylist wins). This is the single-shell behaviour the current Vite/Workbox setup has. Without a denylist entry it also answers navigations to server routes (sign-in callbacks, payment return URLs, file links) from the cached shell.
+- `precacheOptions.navigateFallback`: "An URL that should point to a HTML file with which navigation requests for URLs that aren't precached will be fulfilled" (doc summary: <https://serwist.pages.dev/docs/serwist/core/serwist>). In source (`packages/core/src/Serwist.ts`) it registers a `NavigationRoute` bound to that precached URL, limited by `navigateFallbackAllowlist` and `navigateFallbackDenylist` (denylist wins). This is the same option the current Vite/Workbox setup uses by default (section 1). In `packages/core/src/NavigationRoute.ts` the constructor defaults are `allowlist = [/./]` and `denylist = []`, so with no lists given the route handles every navigation request. It follows that navigations to server routes (sign-in callbacks, payment return URLs, file links) are also answered from the cached shell unless a denylist pattern matches them. The vite-plugin-pwa docs describe the same effect for its `navigateFallbackDenylist` (doc summary: <https://vite-pwa-org.netlify.app/workbox/generate-sw>).
 
 ## 5. Client-side routes offline
 
@@ -118,11 +119,11 @@ Two routing models are possible on Next.js, with different offline properties.
 
 - The guide's first step keeps the app "as a purely client-side application (SPA) without migrating your existing router": an optional catch-all `app/[[...slug]]/page.tsx` with `generateStaticParams() { return [{ slug: [''] }] }`, rendering the old `App` through `next/dynamic` with `ssr: false`.
 - The page "is prerendered into a static asset. It does *not* require any dynamic code."
-- Next.js integrates `window.history.pushState`/`replaceState` with its router "to update the browser's history stack without reloading the page" (doc text: <https://nextjs.org/docs/app/guides/single-page-applications>, last updated 2026-12-01). Navigation done by a browser router this way issues no server request.
+- Next.js integrates `window.history.pushState`/`replaceState` with its router "to update the browser's history stack without reloading the page" (doc text: <https://nextjs.org/docs/app/guides/single-page-applications>, last updated 2026-12-01). Inference, not a quoted statement: navigation done by a browser router this way issues no server request by itself (with Serwist's `cacheOnNavigation` on, each pushed URL is fetched once for caching, see below).
 - Only `/` is prerendered by that `generateStaticParams`. A cold start or reload on a deep URL (`/foo/bar`) is a document request for a path that has no prerendered HTML:
   - with a server (default output), `dynamicParams` is `true` by default and "Dynamic route segments not included in `generateStaticParams` are generated at request time" (doc text: <https://nextjs.org/docs/app/api-reference/file-conventions/route-segment-config/dynamicParams>, last updated 2026-11-23), which needs the network;
   - offline, such a URL is served only if the service worker maps it to the precached shell (`navigateFallback`) or it was runtime-cached earlier.
-- Serwist's `cacheOnNavigation` hooks `history.pushState`/`replaceState` and posts each pushed URL to the worker to be fetched and cached; it "adds a bit of overhead due to additional network calls" (doc summary: <https://serwist.pages.dev/docs/next/configuring/cache-on-navigation>). Default is `false` in `@serwist/next` per the docs, and `true` in the `SerwistProvider` of `@serwist/turbopack` per source (`packages/turbo/src/index.react.tsx`).
+- Serwist's `cacheOnNavigation` hooks `history.pushState`/`replaceState` and posts each pushed URL to the worker to be fetched and cached; it "adds a bit of overhead due to additional network calls" (doc summary: <https://serwist.pages.dev/docs/next/configuring/cache-on-navigation>). Default is `false` for the `@serwist/next` webpack wrapper per the docs page. In source, the `SerwistProvider` components of both `@serwist/turbopack` (`packages/turbo/src/index.react.tsx`) and `@serwist/next/react`, which configurator mode uses (`packages/next/src/index.react.tsx`), default `cacheOnNavigation`, `reloadOnOnline` and `register` to `true`.
 
 **B. Use App Router routes and `<Link>`.**
 
@@ -145,7 +146,7 @@ Two routing models are possible on Next.js, with different offline properties.
 - A page that uses no request-time API is prerendered at build time (sections 4 and 5A), also without `output: 'export'`.
 - Route Handlers, Server Actions and Proxy stay available because the app is not exported. On Vercel, server rendering runs "through Vercel Functions", with "automatic creation of Functions for SSR"; Proxy "runs as Routing Middleware" and "runs before the cache" (doc text: <https://vercel.com/docs/frameworks/full-stack/nextjs>).
 - "Next.js can start as a static site or even a strict SPA where everything is rendered client-side. If your project grows, you can progressively add more server features" (doc text: SPA guide).
-- Proxy runs before statically generated content is served. A Proxy that redirects unauthenticated document requests applies to the shell URL as well unless its matcher excludes it. A service worker that answers navigations from the precache does not reach Proxy at all for those requests.
+- Proxy runs before statically generated content is served (quoted above). Inference from that and from how service workers work, not stated by a source: a Proxy that redirects unauthenticated document requests applies to the shell URL as well unless its matcher excludes it, and a navigation answered by a service worker from its precache never reaches Proxy.
 - Rendering a component only in the browser: `use(browser())` inside `<Suspense>` (React 19.3) or `next/dynamic` with `ssr: false`. "The component's module is still imported during prerendering, so code that reads `window` or `document` at the top level of a module … throws before the component renders"; with `ssr: false`, "the server skips both rendering the component and importing its module" (doc text: SPA guide).
 
 ## 7. Known to break or need care
@@ -153,7 +154,7 @@ Two routing models are possible on Next.js, with different offline properties.
 ### 7.1 Web Workers under Turbopack
 
 - The Turbopack reference lists `new Worker()` among the expressions that accept magic comments, and has an option `turbopackWorkerAssetPrefix`: "Custom asset prefix for Web Worker URLs (entrypoint + module chunks)". No page fetched states in a dedicated sentence that `new Worker(new URL('./x.ts', import.meta.url), { type: 'module' })` is bundled; the `next-config-js/turbopack` page does not mention workers at all. The alphaTab docs state that Turbopack bundles alphaTab's workers (7.2).
-- Worker chunks are emitted under `<distDir>/static/`, which Serwist's default glob covers for `.js` files (section 3.3). Not verified by a build.
+- Assumption, not found in a source and not verified by a build: worker chunks are emitted under `<distDir>/static/`. If so, Serwist's default glob covers them as `.js` files (section 3.3).
 - Turbopack supports `import.meta.env.BASE_URL` ("The Next.js `basePath`, with a trailing slash (`"/"` by default)"), `MODE`, `DEV`, `PROD`, `SSR`. "Custom `VITE_*` variables … are not supported"; the prefix becomes `NEXT_PUBLIC_` (doc text: Turbopack reference, from-vite guide). The current alphaTab font URL uses `import.meta.env.BASE_URL`.
 
 ### 7.2 alphaTab
@@ -172,7 +173,7 @@ npm `latest` of `@coderline/alphatab` is `1.9.0` (this repo depends on `^1.9.0`)
 ### 7.3 Updates to a cached shell
 
 - Serwist's guides set `skipWaiting: true` and `clientsClaim: true` in the worker. Precache updates happen in the new worker's `install` event, only changed entries are downloaded, and outdated entries are removed on `activate` when `cleanupOutdatedCaches` is set (doc summaries: precaching guide, core `Serwist` page).
-- `reloadOnOnline` defaults to `true` in both `@serwist/next` and the `@serwist/turbopack` provider: it "adds an event listener that runs `location.reload()` to window's "online" event" (doc summary: <https://serwist.pages.dev/docs/next/configuring/reload-on-online>; source `packages/turbo/src/index.react.tsx`). A reload discards in-memory state of the open page.
+- `reloadOnOnline` defaults to `true` in the `@serwist/next` wrapper (docs) and in both `SerwistProvider` components (source): it "adds an event listener that runs `location.reload()` to window's "online" event" (doc summary: <https://serwist.pages.dev/docs/next/configuring/reload-on-online>; source `packages/turbo/src/index.react.tsx`, `packages/next/src/index.react.tsx`). A reload discards in-memory state of the open page.
 - No Serwist page fetched describes an automatic reload of open tabs when a new worker takes control, which is what `autoUpdate` in vite-plugin-pwa does today.
 - Additional precache entries need a `revision`; the guides derive one from `git rev-parse HEAD` or a random UUID, and note that hashing each file is an alternative.
 - Deployment IDs and asset URLs (doc text: <https://nextjs.org/docs/app/api-reference/config/next-config-js/deploymentId>, last updated 2026-12-03; <https://nextjs.org/docs/app/api-reference/config/next-config-js/supportsImmutableAssets>):
@@ -181,7 +182,7 @@ npm `latest` of `@coderline/alphatab` is `1.9.0` (this repo depends on `^1.9.0`)
   - "When skew protection is enabled, static asset requests include a deployment-specific query parameter"; since v16.3.0, immutable assets under `/_next/static/immutable/*` are requested without `?dpl`, while "non-immutable static assets … continue to be requested with the `?dpl` query parameter … e.g. for the `public` folder".
 - Serwist's precache matching ignores only search parameters matching `/^utm_/` and `/^fbclid$/` by default (source: `packages/core/src/utils/generateURLVariations.ts`); `ignoreURLParametersMatching` extends that list. Neither `dpl` nor `deploymentId` occurs anywhere in `packages/next`, `packages/turbo` or `packages/core`. The regex matchers in `defaultCache` end in `$` after the extension (for example `/\/_next\/static.+\.js$/i`).
 - Vercel Skew Protection (doc text: <https://vercel.com/docs/skew-protection>, last updated 2026-12-15): "available on Enterprise and Pro plans"; enabled by default for projects created after 2024-11-19 on supported frameworks; default maximum age "12 hours on Pro and one day on Enterprise". "Skew Protection doesn't pin full-page navigations"; document requests get the latest production deployment. If the requested deployment "no longer exists or is older than the configured maximum age … Vercel ignores the requested deployment and serves the request from the deployment currently assigned to the domain."
-- An installed app that runs entirely from a precache does not fetch assets from old deployments after install; the points above matter for the first load, for runtime-cached requests and for requests to server routes from an old shell.
+- Whether the asset requests of a precached shell are answered from the precache when their URLs carry `?dpl=` is not established (section 9). If they are not, those requests go to the network or to a runtime cache, and the deployment-ID and skew behaviour above applies to them, as it does to requests from an old shell to server routes.
 
 ## 8. Summary table
 
@@ -190,22 +191,22 @@ npm `latest` of `@coderline/alphatab` is `1.9.0` (this repo depends on `^1.9.0`)
 | Next.js alone | none (manifest only) | nothing | yes | no | no |
 | `experimental.useOffline` | none | nothing | yes | no ("would need a service worker") | no |
 | `output: 'export'` + any precache tool | own or Serwist | all files in `out` | no request-reading routes, no Server Actions, no Proxy | yes, for exported routes | needs host rewrite or `navigateFallback` |
-| `@serwist/next` wrapper | webpack plugin | `.next/static`, `public` | yes | needs shell URL cached or precached | runtime cache or fallback |
+| `@serwist/next` wrapper | webpack plugin | not read from source; docs say prerendered routes are not included automatically | yes | needs shell URL cached or precached | runtime cache or fallback |
 | `@serwist/turbopack` | Route Handler + esbuild | `.next/static`, `public` (source) | yes | needs shell URL cached or precached | runtime cache or fallback |
-| Serwist configurator mode | `serwist build` after `next build` | `.next/static`, `public`, prerendered `.html` | yes | yes for prerendered routes (per docs and source) | prerendered routes only, else `navigateFallback` |
+| Serwist configurator mode | `serwist build` after `next build` | `.next/static`, `public`, prerendered `.html` | yes | HTML of prerendered routes is precached (source); whether its `?dpl=` asset requests hit the precache is open (section 9) | prerendered routes only, else `navigateFallback` |
 | Hand-written worker + Workbox `injectManifest` step | own | whatever the step globs | yes | depends on the worker | depends on the worker |
 
-"Cold start offline" entries for the Serwist modes are read from documentation and source, not from a running build.
+The two offline columns are read from documentation and source, not from a running build, and all depend on the open `?dpl=` item in section 9.
 
 ## 9. Not verified
 
 - Whether Turbopack in 16.5 bundles this repo's module worker (`ticker.worker.ts`) unchanged, and where the chunk lands. Only indirect documentation was found.
 - Whether Turbopack emits an alphaTab worker chunk when `useWorkers` is `false`, and whether it would enter the precache (the Vite config excludes it by name today).
 - How `?dpl=` on asset URLs interacts with Serwist precache lookups and with the `$`-anchored `defaultCache` matchers on Vercel, and which of this app's URLs still carry `?dpl=` with immutable assets enabled. The individual facts are in 7.3; no source describes the combination, and one issue search of the Serwist repository for `dpl`, `deploymentId` and `skew` returned nothing relevant.
-- Whether a `public/sw.js` written by `serwist build` after `next build` is included in a Vercel deployment output. No Vercel page was found that states it.
+- Whether a `public/sw.js` written by `serwist build` after `next build` is included in a Vercel deployment output. No Vercel page was found that states it. Serwist's own `examples/next-basic-cli` uses `"build": "next build && serwist build"` with `swDest: "public/sw.js"` and `"start": "next start"`; it contains no Vercel configuration.
 - Whether Serwist's `RSC` / `Next-Router-Prefetch` header matchers still match the prefetch requests of Next.js 16.5 (segment-level and partial prefetching). Serwist `main` builds against `next 16.3.8`.
 - Whether `@serwist/turbopack` works with `cacheComponents` enabled; its source comment says the current version is for when it is not used.
-- The exact wording of serwist.pages.dev and alphatab.net pages (read as summaries), and the contents of Serwist's `next-turbo-basic` and `next-basic-cli` examples (not opened).
+- The exact wording of serwist.pages.dev and alphatab.net pages (read as summaries), and the contents of Serwist's `next-turbo-basic` example (not opened; of `next-basic-cli` only `package.json` and `serwist.config.js` were read).
 - Whether Serwist 10 changes any default listed here; only 9.6.0 was read.
 - iOS/Safari storage and install behaviour were not researched.
 
@@ -240,7 +241,7 @@ Vercel (doc text):
 Serwist:
 
 - Doc summaries: <https://serwist.pages.dev/docs/next/getting-started>, <https://serwist.pages.dev/docs/next/turbo>, <https://serwist.pages.dev/docs/next/config>, <https://serwist.pages.dev/docs/next/worker-exports>, <https://serwist.pages.dev/docs/next/configuring/cache-on-navigation>, <https://serwist.pages.dev/docs/next/configuring/reload-on-online>, <https://serwist.pages.dev/docs/cli>, <https://serwist.pages.dev/docs/serwist/core/serwist>, <https://serwist.pages.dev/docs/serwist/guide/precaching>
-- Source at `e38875b7ebf06d74c6c81cb302bec10e0bce9971`: <https://github.com/serwist/serwist/tree/e38875b7ebf06d74c6c81cb302bec10e0bce9971> (`packages/next/src/index.worker.ts`, `packages/next/src/index.config.ts`, `packages/next/src/lib/config/utils.ts`, `packages/turbo/src/index.ts`, `packages/turbo/src/index.react.tsx`, `packages/turbo/src/lib/utils.ts`, `packages/core/src/Serwist.ts`, `packages/core/src/utils/generateURLVariations.ts`, `packages/build/src/schema/base.ts`)
+- Source at `e38875b7ebf06d74c6c81cb302bec10e0bce9971`: <https://github.com/serwist/serwist/tree/e38875b7ebf06d74c6c81cb302bec10e0bce9971> (`packages/next/src/index.worker.ts`, `packages/next/src/index.config.ts`, `packages/next/src/lib/config/utils.ts`, `packages/turbo/src/index.ts`, `packages/turbo/src/index.react.tsx`, `packages/turbo/src/lib/utils.ts`, `packages/next/src/index.react.tsx`, `packages/core/src/Serwist.ts`, `packages/core/src/NavigationRoute.ts`, `examples/next-basic-cli/`, `packages/core/src/utils/generateURLVariations.ts`, `packages/build/src/schema/base.ts`)
 - npm registry metadata for `serwist`, `@serwist/next`, `@serwist/turbopack`, `@serwist/cli`
 
 alphaTab (doc summaries, docs version 1.9.0):
@@ -254,4 +255,5 @@ alphaTab (doc summaries, docs version 1.9.0):
 
 Other:
 
-- <https://vite-pwa-org.netlify.app/guide/auto-update> (doc summary)
+- <https://vite-pwa-org.netlify.app/guide/auto-update>, <https://vite-pwa-org.netlify.app/workbox/generate-sw> (doc summaries)
+- `node_modules/vite-plugin-pwa/dist/index.js` of the installed version 2.0.0 (source)
