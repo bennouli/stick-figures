@@ -8,6 +8,8 @@ import type { Routine } from './model'
 
 /** The width of a tile's notation. */
 const THUMBNAIL = 208
+/** The least width of a column: a tile's notation and the tile's padding around it. */
+const COLUMN = THUMBNAIL + 16
 
 interface Props {
   /** The routine being added to. */
@@ -26,7 +28,8 @@ export function ExercisePicker({ routine, builtIn, own, onAdd }: Props) {
         <Plus aria-hidden />
         Add exercises
       </DialogTrigger>
-      <DialogContent className="flex max-h-11/12 flex-col sm:max-w-3xl">
+      {/* Room for three columns, and never past the screen's edges: the grid scrolls, Done stays in reach. */}
+      <DialogContent className="flex flex-col" style={{ maxWidth: 'min(48rem, calc(100% - 2rem))', maxHeight: 'calc(100% - 2rem)' }}>
         <DialogHeader>
           <DialogTitle>Add to {routine.name.trim() || 'routine'}</DialogTitle>
         </DialogHeader>
@@ -75,7 +78,7 @@ function Group({ heading, exercises, added, onAdd }: GroupProps) {
       </h3>
       {exercises.length === 0 && <p className="text-fg-muted">Nothing yet.</p>}
       {/* As many columns as fit a tile each. */}
-      <div className="gap-3" style={{ columnWidth: THUMBNAIL + 16 }}>
+      <div className="gap-3" style={{ columnWidth: COLUMN }}>
         {exercises.map((exercise) => (
           <Button key={exercise.id} variant="secondary" className="mb-3 flex h-auto w-full break-inside-avoid flex-col gap-1 p-2 whitespace-normal" onClick={() => onAdd(exercise)}>
             <ExerciseThumbnail exercise={exercise} width={THUMBNAIL} />
