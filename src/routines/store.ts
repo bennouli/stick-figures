@@ -1,18 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { EXERCISES_KEY, exerciseIdsNow } from '../exercise/store'
+import { onStorageChange, storedList } from '../lib/storage'
 import { type Routine, withoutMissingItems } from './model'
 
 const KEY = 'stick-figures.routines'
-
-/** What is stored, or no routines when that is not a list. */
-function read(): Routine[] {
-  try {
-    const stored: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]')
-    return Array.isArray(stored) ? (stored as Routine[]) : []
-  } catch {
-    return []
-  }
-}
 
 /**
  * The routines without the items whose exercise cannot be found. Such an item is dropped without a word:
@@ -29,7 +20,7 @@ const present = (routines: Routine[]) => {
 }
 
 /** The stored routines, read before the exercises they are checked against. */
-const load = () => present(read())
+const load = () => present(storedList<Routine>(KEY))
 
 /**
  * The user's routines, kept in localStorage like their exercises. None ship with the app.
@@ -57,11 +48,7 @@ export function useRoutines() {
   // Keep several open tabs in sync. A change to the exercises is a reason to look as well: it may have
   // taken one that a routine here points at. The routines are then read again, not taken from this tab's
   // list, which may be behind the storage and would overwrite it. A null key means all storage was cleared.
-  useEffect(() => {
-    const onStorage = (e: StorageEvent) => (e.key === KEY || e.key === EXERCISES_KEY || e.key === null) && setRoutines(load())
-    window.addEventListener('storage', onStorage)
-    return () => window.removeEventListener('storage', onStorage)
-  }, [])
+  useEffect(() => onStorageChange([KEY, EXERCISES_KEY], () => setRoutines(load())), [])
 
   /**
    * Makes a change to the routines as they are stored at this moment, not as this tab last saw them: its
