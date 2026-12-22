@@ -206,9 +206,15 @@ function EditBody({ api, builtIn, own, all, routine }: { api: Api; builtIn: Exer
                   ) : item.note ? (
                     <div className="relative mt-2 rounded-xl bg-surface-raised py-2 pr-12 pl-3 text-sm text-fg-muted">
                       <p className="line-clamp-3">{item.note}</p>
-                      <IconButton label="Edit note" round className="absolute right-1 bottom-1 size-9" onClick={() => setNoteOf(item.id)}>
+                      <button
+                        type="button"
+                        aria-label="Edit note"
+                        title="Edit note"
+                        className="absolute right-1 bottom-1 flex size-9 cursor-pointer items-center justify-center rounded-full"
+                        onClick={() => setNoteOf(item.id)}
+                      >
                         <PenIcon />
-                      </IconButton>
+                      </button>
                     </div>
                   ) : (
                     <Button variant="raised" className="mt-2 flex min-h-11 items-center gap-1.5 px-3" onClick={() => setNoteOf(item.id)}>
