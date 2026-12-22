@@ -65,7 +65,7 @@ function TupletButton({ state, dispatch }: Props) {
             role="menuitemradio"
             aria-checked={division === n}
             aria-label={`${n}-tuplet`}
-            className={clsx(buttonBase, buttonVariant('raised'), 'inline-flex h-14 min-w-14 items-center justify-center rounded-2xl px-2 aria-checked:bg-accent aria-checked:text-accent-fg')}
+            className={clsx(buttonBase, buttonVariant('raised'), 'inline-flex h-14 min-w-14 items-center justify-center rounded-2xl px-2 aria-checked:bg-brand aria-checked:text-brand-fg')}
             onClick={() => {
               setMenu(false)
               dispatch({ type: 'tupletDivision', n })

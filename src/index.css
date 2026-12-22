@@ -1,4 +1,7 @@
 @import "tailwindcss";
+/* For shadcn/ui: enter and exit animations, and its variants (data-open, data-checked, …). */
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
 @import "./styles/theme.css";
 @import "./styles/alphatab.css";
 
@@ -36,6 +39,13 @@
 
 /* Element defaults sit in the base layer so utilities override them. */
 @layer base {
+  /* shadcn/ui's components write a bare `border` and expect this color; Tailwind's default is currentColor. */
+  *,
+  ::before,
+  ::after {
+    border-color: var(--color-border);
+  }
+
   :root {
     color-scheme: dark;
     background: var(--color-bg);

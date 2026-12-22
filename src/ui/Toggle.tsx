@@ -19,7 +19,7 @@ export function Toggle({ pressed, onPressedChange, variant = 'secondary', onClic
         onClick?.(e)
         onPressedChange?.(!pressed)
       }}
-      className={clsx(buttonBase, 'rounded-2xl', buttonVariant(variant), 'aria-pressed:bg-accent aria-pressed:text-accent-fg', className)}
+      className={clsx(buttonBase, 'rounded-2xl', buttonVariant(variant), 'aria-pressed:bg-brand aria-pressed:text-brand-fg', className)}
       {...props}
     />
   )

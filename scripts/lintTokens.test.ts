@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { violations } from './tokenRules.mjs'
+import { themeColors, violations } from './tokenRules.mjs'
 
 const rules = (text: string) => violations(text).map((v: { rule: string }) => v.rule)
 
@@ -35,8 +35,49 @@ describe('lint:tokens', () => {
   })
 
   it('fails on color opacity modifiers', () => {
-    expect(rules(`className="bg-accent/20 text-fg/50"`)).toEqual(['opacity modifier', 'opacity modifier'])
-    expect(rules(`className="bg-accent/[0.2] border-t-accent/30"`)).toEqual(['opacity modifier', 'opacity modifier'])
+    expect(rules(`className="bg-brand/20 text-fg/50"`)).toEqual(['opacity modifier', 'opacity modifier'])
+    expect(rules(`className="bg-brand/[0.2] border-t-brand/30"`)).toEqual(['opacity modifier', 'opacity modifier'])
+  })
+
+  describe('in generated shadcn components', () => {
+    const generated = (text: string) => violations(text, { generated: true }).map((v: { rule: string }) => v.rule)
+
+    it('passes arbitrary values and opacity modifiers', () => {
+      expect(generated(`"rounded-[min(var(--radius-md),10px)] ring-ring/50 bg-input/30 [&_svg]:size-4"`)).toEqual([])
+      expect(generated(`"hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)]"`)).toEqual([])
+    })
+
+    it('still fails on colors from outside the tokens', () => {
+      expect(generated(`"bg-black/10 text-zinc-400"`)).toEqual(['palette color', 'palette color'])
+      expect(generated(`"bg-[#fff]"`)).toEqual(['hex color'])
+      expect(generated(`"bg-[oklch(0.7_0.1_30)]"`)).toEqual(['color function'])
+    })
+  })
+
+  describe('shadcn color names without a token', () => {
+    const colors = themeColors('@theme static {\n  --color-primary: var(--color-brand);\n  --color-primary-foreground: red;\n  --color-ring: blue;\n}')
+    const unknown = (text: string) => violations(text, { generated: true, colors }).map((v: { rule: string; text: string }) => `${v.rule}: ${v.text}`)
+
+    it('reads the color tokens a theme defines', () => {
+      expect([...colors]).toEqual(['primary', 'primary-foreground', 'ring'])
+    })
+
+    it('passes names the theme defines, and classes that are not colors', () => {
+      expect(unknown(`"bg-primary/80 text-primary-foreground focus-visible:ring-ring/50 ring-3 border-transparent text-sm bg-clip-padding"`)).toEqual([])
+    })
+
+    it('fails on names the theme lacks', () => {
+      expect(unknown(`"bg-sidebar hover:text-sidebar-accent-foreground fill-chart-1 border-input/50"`)).toEqual([
+        'unknown shadcn color: bg-sidebar',
+        'unknown shadcn color: hover:text-sidebar-accent-foreground',
+        'unknown shadcn color: fill-chart-1',
+        'unknown shadcn color: border-input',
+      ])
+    })
+
+    it('is not checked without a theme', () => {
+      expect(violations(`"bg-sidebar"`, { generated: true })).toEqual([])
+    })
   })
 
   it('reports the line of each violation', () => {
