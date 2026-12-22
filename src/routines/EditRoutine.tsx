@@ -18,7 +18,8 @@ import type { ExerciseStore } from '../exercise/store'
 import { ExercisePicker } from './ExercisePicker'
 import { ItemList } from './ItemList'
 import { addItem, exerciseCount, foundItems, type Routine, routineName } from './model'
-import { RoutineSheet } from './RoutineSheet'
+import { RoutineSheet, SHEET_WIDTH } from './RoutineSheet'
+import { SidebarLayout, SidebarToggle } from './Sidebar'
 
 interface Props {
   /** The routine as it is stored, or a new one that is not stored yet. */
@@ -35,6 +36,11 @@ interface Props {
   onCancel: () => void
 }
 
+/** How much smaller than full size the preview draws the routine sheet. */
+const PREVIEW_ZOOM = 0.6
+/** The width of the sidebar with the list of items: room for a row's picture, title, tempo and remove button. */
+const LIST_WIDTH = 448
+
 /** What edit state changes. Keep running is saved on its own and never makes a routine dirty. */
 const edited = (routine: Routine) => JSON.stringify([routine.name, routine.items])
 
@@ -46,6 +52,9 @@ export function EditRoutine({ initial, exercises, isNew, onSave, onDelete, onCan
   const [draft, setDraft] = useState(initial)
   const leaving = useConfirmLeave(edited(draft) !== edited(initial))
   const nameId = useId()
+  // Open on every entry into edit state, and kept only as long as this edit state lasts.
+  const [listOpen, setListOpen] = useState(true)
+  const listId = useId()
   // The items that have a row. One whose exercise went while the routine is being edited has none; it is
   // left in the copy, since only the storage can tell that it is lost, and is not stored again on Save.
   const items = foundItems(draft, exercises.find)
@@ -53,12 +62,13 @@ export function EditRoutine({ initial, exercises, isNew, onSave, onDelete, onCan
   return (
     <div className="flex h-full flex-col gap-4 page-pad">
       <div className="flex shrink-0 flex-wrap items-center gap-2">
-        <Field className="min-w-0 flex-1">
+        <Field className="min-w-40 flex-1">
           <FieldLabel htmlFor={nameId} className="sr-only">
             Routine name
           </FieldLabel>
           <Input id={nameId} value={draft.name} placeholder="Routine name" autoComplete="off" onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
         </Field>
+        <SidebarToggle open={listOpen} onOpenChange={setListOpen} controls={listId} />
         <AlertDialog>
           <AlertDialogTrigger render={<Button variant="destructive" />}>Delete routine</AlertDialogTrigger>
           <AlertDialogContent>
@@ -100,19 +110,29 @@ export function EditRoutine({ initial, exercises, isNew, onSave, onDelete, onCan
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* A live preview of the routine sheet, filling its height with paper. */}
-      <div className="flex min-h-0 flex-1 gap-6">
-        <div className="min-h-0 shrink-0 overflow-auto rounded-lg bg-paper">
-          {/* zoom, unlike a transform, also shrinks the room the sheet takes, so the preview can scroll. */}
-          <div style={{ zoom: 0.6 }}>
-            <RoutineSheet routine={draft} find={exercises.find} />
+      <SidebarLayout
+        open={listOpen}
+        id={listId}
+        label="Exercise list"
+        width={LIST_WIDTH}
+        mainMinWidth={SHEET_WIDTH * PREVIEW_ZOOM}
+        sidebar={
+          <>
+            <ItemList items={items} onEdit={setDraft} />
+            <ExercisePicker routine={draft} builtIn={exercises.builtIn} own={exercises.own.map((o) => o.exercise)} onAdd={(exercise) => setDraft((d) => addItem(d, exercise))} />
+          </>
+        }
+      >
+        {/* A live preview of the routine sheet, in the middle of its room and filling its height with paper. */}
+        <div className="flex min-w-0 flex-1 justify-center">
+          <div className="min-h-0 max-w-full overflow-auto rounded-lg bg-paper">
+            {/* zoom, unlike a transform, also shrinks the room the sheet takes, so the preview can scroll. */}
+            <div style={{ zoom: PREVIEW_ZOOM }}>
+              <RoutineSheet routine={draft} find={exercises.find} />
+            </div>
           </div>
         </div>
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-y-auto">
-          <ItemList items={items} onEdit={setDraft} />
-          <ExercisePicker routine={draft} builtIn={exercises.builtIn} own={exercises.own.map((o) => o.exercise)} onAdd={(exercise) => setDraft((d) => addItem(d, exercise))} />
-        </div>
-      </div>
+      </SidebarLayout>
     </div>
   )
 }
