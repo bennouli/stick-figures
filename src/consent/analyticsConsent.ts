@@ -2,7 +2,14 @@ import { useSyncExternalStore } from 'react'
 
 export type AnalyticsConsent = 'granted' | 'denied'
 
-const KEY = 'stick-figures.analytics-consent'
+/** The answer is stored per analytics provider: consent given for one does not cover another. */
+const KEY = 'stick-figures.analytics-consent.cloudflare'
+/** Where the answer about Vercel Web Analytics was stored. */
+const OLD_KEY = 'stick-figures.analytics-consent'
+
+// A refusal carries over to the new provider; an earlier "allow" does not, so those visitors are asked again.
+if (localStorage.getItem(OLD_KEY) === 'denied' && localStorage.getItem(KEY) === null) localStorage.setItem(KEY, 'denied')
+localStorage.removeItem(OLD_KEY)
 const listeners = new Set<() => void>()
 /** Whether this tab may run the analytics script. Only a reload clears it, since the script cannot be unloaded. */
 let scriptLoaded: boolean | undefined
