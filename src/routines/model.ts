@@ -98,3 +98,6 @@ export const moveItem = (routine: Routine, itemId: string, ontoItemId: string): 
   items.splice(to, 0, ...items.splice(from, 1))
   return { ...routine, items }
 }
+
+/** Whether there is anything to practise: a routine with no item that can be shown cannot be practised. */
+export const canPractise = (routine: Routine, find: FindExercise) => foundItems(routine, find).length > 0
