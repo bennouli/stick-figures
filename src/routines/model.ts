@@ -67,3 +67,48 @@ export const foundItems = (routine: Routine, find: FindExercise): FoundItem[] =>
 
 /** The routines that use the exercise: those with at least one item that points at it. */
 export const routinesUsing = (routines: Routine[], exerciseId: string) => routines.filter((routine) => routine.items.some((item) => item.exerciseId === exerciseId))
+
+// Edits to a routine's items. Each goes by the item's id, never by its place or its exercise: the same
+// exercise can be in a routine more than once, and an item whose exercise is missing has no row.
+
+const withItem = (routine: Routine, itemId: string, change: (item: RoutineItem) => RoutineItem): Routine => ({
+  ...routine,
+  items: routine.items.map((item) => (item.id === itemId ? change(item) : item)),
+})
+
+/** The routine without that item. Other items of the same exercise stay. */
+export const removeItem = (routine: Routine, itemId: string): Routine => ({ ...routine, items: routine.items.filter((item) => item.id !== itemId) })
+
+/** The routine with that item's tempo set, kept inside the metronome's range. The exercise is not touched. */
+export const setItemTempo = (routine: Routine, itemId: string, tempo: number): Routine => withItem(routine, itemId, (item) => ({ ...item, tempo: clampBpm(tempo) }))
+
+/** The routine with that item's note set. An emptied note is no note. */
+export const setItemNote = (routine: Routine, itemId: string, note: string): Routine =>
+  withItem(routine, itemId, ({ note: _before, ...item }) => (note ? { ...item, note } : item))
+
+/**
+ * The routine with one item moved to the place of another: dropped on a later item it lands after it,
+ * on an earlier one before it. Unchanged when dropped on itself or when either is not in the routine.
+ */
+export const moveItem = (routine: Routine, itemId: string, ontoItemId: string): Routine => {
+  const from = routine.items.findIndex((item) => item.id === itemId)
+  const to = routine.items.findIndex((item) => item.id === ontoItemId)
+  if (from === -1 || to === -1 || from === to) return routine
+  const items = [...routine.items]
+  items.splice(to, 0, ...items.splice(from, 1))
+  return { ...routine, items }
+}
+
+/** Whether there is anything to practise: a routine with no item that can be shown cannot be practised. */
+export const canPractise = (routine: Routine, find: FindExercise) => foundItems(routine, find).length > 0
+
+/**
+ * Every routine without the items whose exercise is not there, as `has` tells. Nothing else changes: no
+ * routine goes, also not one left empty. A list that loses no item is given back as it is.
+ */
+export const withoutMissingItems = (routines: Routine[], has: (exerciseId: string) => boolean): Routine[] => {
+  const missing = (item: RoutineItem) => !has(item.exerciseId)
+  return routines.some((routine) => routine.items.some(missing))
+    ? routines.map((routine) => (routine.items.some(missing) ? { ...routine, items: routine.items.filter((item) => !missing(item)) } : routine))
+    : routines
+}

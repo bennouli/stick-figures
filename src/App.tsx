@@ -1,5 +1,5 @@
 import { clsx } from 'clsx'
-import { lazy, Suspense, useState } from 'react'
+import { type ComponentProps, lazy, Suspense, useState } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router'
 import { MetronomeProvider, useMetronomeContext } from './audio/MetronomeContext'
 import { Exercises } from './components/Exercises'
@@ -9,8 +9,11 @@ import { AnalyticsConsent } from './consent/AnalyticsConsent'
 import { HEADER_SLOT_ID } from './editor/HeaderActions'
 import { copyExercise, newExerciseId, newSheetExercise } from './editor/sheet'
 import { type ExerciseStore, useExercises } from './exercise/store'
+import { useDeleteExercise } from './routines/DeleteExerciseWarning'
+import { type Routine, routinesUsing } from './routines/model'
+import { practisedAt } from './routines/practising'
 import { Routines } from './routines/Routines'
-import { useRoutines } from './routines/store'
+import { type RoutineStore, useRoutines } from './routines/store'
 import { buttonBase, buttonVariant } from './ui/buttonStyles'
 
 // alphaTab is large; load the sheet editor on demand.
@@ -26,43 +29,47 @@ export default function App() {
   // After the exercises, so that routines are also written after them: see useRoutines.
   const routines = useRoutines()
   const { active, paths } = useTabs()
+  // Practising takes the whole screen: the header, the analytics question and the footer are not shown around it.
+  const practising = !!practisedAt(useLocation().pathname, routines.find, store.find)
 
   return (
     <MetronomeProvider>
       <div className="flex h-full flex-col">
-        <header className="flex flex-wrap items-center gap-4 page-px page-pt pb-4">
-          <h1 className="text-xl font-bold">Stick Figures</h1>
-          <nav className="ml-4 flex gap-1.5">
-            <Tab to={paths.exercises} current={active === 'exercises'}>
-              Exercises
-            </Tab>
-            <Tab to={paths.routines} current={active === 'routines'}>
-              Routines
-            </Tab>
-            <Tab to={paths.metronome} current={active === 'metronome'}>
-              Metronome
-            </Tab>
-            <Tab to={paths.editor} current={active === 'editor'}>
-              Editor
-            </Tab>
-          </nav>
-          <span id={HEADER_SLOT_ID} className="ml-auto flex items-center" />
-          <GitHubLink />
-        </header>
+        {!practising && (
+          <header className="flex flex-wrap items-center gap-4 page-px page-pt pb-4">
+            <h1 className="text-xl font-bold">Stick Figures</h1>
+            <nav className="ml-4 flex gap-1.5">
+              <Tab to={paths.exercises} current={active === 'exercises'}>
+                Exercises
+              </Tab>
+              <Tab to={paths.routines} current={active === 'routines'}>
+                Routines
+              </Tab>
+              <Tab to={paths.metronome} current={active === 'metronome'}>
+                Metronome
+              </Tab>
+              <Tab to={paths.editor} current={active === 'editor'}>
+                Editor
+              </Tab>
+            </nav>
+            <span id={HEADER_SLOT_ID} className="ml-auto flex items-center" />
+            <GitHubLink />
+          </header>
+        )}
         <main className="min-h-0 flex-1 overflow-auto">
           <Routes>
-            <Route path="/exercises/:id?" element={<ExercisesPage store={store} />} />
+            <Route path="/exercises/:id?" element={<ExercisesPage store={store} routines={routines} />} />
             <Route path="/routines/*" element={<Routines store={routines} exercises={store} />} />
             <Route path="/metronome" element={<Metronome />} />
             <Route path="/editor" element={<NewExercise />} />
-            <Route path="/editor/:id" element={<EditorPage store={store} />} />
+            <Route path="/editor/:id" element={<EditorPage store={store} routines={routines.routines} />} />
             <Route path="/impressum" element={<Impressum />} />
             <Route path="/privacy" element={<Privacy />} />
             <Route path="*" element={<Navigate to="/exercises" replace />} />
           </Routes>
         </main>
-        <AnalyticsConsent />
-        <LegalFooter />
+        <AnalyticsConsent hidden={practising} />
+        {!practising && <LegalFooter />}
       </div>
     </MetronomeProvider>
   )
@@ -127,20 +134,25 @@ function GitHubLink() {
   )
 }
 
-function ExercisesPage({ store }: { store: ExerciseStore }) {
+function ExercisesPage({ store, routines }: { store: ExerciseStore; routines: RoutineStore }) {
   const { id } = useParams()
   const navigate = useNavigate()
+  const deleting = useDeleteExercise(store, routines)
   return (
-    <Exercises
-      builtIn={store.builtIn}
-      own={store.own}
-      selectedId={id}
-      // Browsing the list replaces the address, so back leaves the list instead of stepping through it.
-      onSelect={(next) => navigate(`/exercises/${next}`, { replace: true })}
-      onEdit={(item) => navigate(`/editor/${item.exercise.id}`)}
-      onEditCopy={(ex) => navigate(editCopyPath(newExerciseId(), ex.id))}
-      onDelete={store.remove}
-    />
+    <>
+      <Exercises
+        builtIn={store.builtIn}
+        own={store.own}
+        selectedId={id}
+        // Browsing the list replaces the address, so back leaves the list instead of stepping through it.
+        onSelect={(next) => navigate(`/exercises/${next}`, { replace: true })}
+        onEdit={(item) => navigate(`/editor/${item.exercise.id}`)}
+        onEditCopy={(ex) => navigate(editCopyPath(newExerciseId(), ex.id))}
+        // One that routines use asks first.
+        onDelete={deleting.remove}
+      />
+      {deleting.warning}
+    </>
   )
 }
 
@@ -153,10 +165,25 @@ function NewExercise({ copyOf }: { copyOf?: string }) {
 }
 
 /** Built-in exercises are read-only, so their address edits a copy. */
-function EditorPage({ store }: { store: ExerciseStore }) {
+function EditorPage({ store, routines }: { store: ExerciseStore; routines: Routine[] }) {
   const { id = '' } = useParams()
   const builtIn = store.builtIn.some((e) => e.id === id)
-  return builtIn ? <NewExercise copyOf={id} /> : <EditExercise key={id} id={id} store={store} />
+  const navigate = useNavigate()
+  // Kept here and not in the address, so a reload opens the copy like any saved exercise.
+  const [savedCopy, setSavedCopy] = useState('')
+
+  /** Carries on with the copy an exercise was just saved as. */
+  const editCopy = (copy: string) => {
+    setSavedCopy(copy)
+    // In place of this address, so back does not reopen the exercise the copy was made from.
+    navigate(`/editor/${copy}`, { replace: true })
+  }
+
+  return builtIn ? (
+    <NewExercise copyOf={id} />
+  ) : (
+    <EditExercise key={id} id={id} store={store} usedBy={routinesUsing(routines, id)} justSaved={id === savedCopy} onSavedCopy={editCopy} />
+  )
 }
 
 /**
@@ -164,7 +191,7 @@ function EditorPage({ store }: { store: ExerciseStore }) {
  * Every saved exercise opens in the sheet editor, including ones the removed grid editor made: their
  * compiled exercise is complete, and saving replaces the grid source with the sheet's.
  */
-function EditExercise({ id, store }: { id: string; store: ExerciseStore }) {
+function EditExercise({ id, store, ...editor }: { id: string; store: ExerciseStore } & Pick<ComponentProps<typeof SheetEditor>, 'usedBy' | 'justSaved' | 'onSavedCopy'>) {
   const [params] = useSearchParams()
   const { setBeats } = useMetronomeContext()
   const original = store.find(params.get('copyOf') ?? '')
@@ -181,7 +208,7 @@ function EditExercise({ id, store }: { id: string; store: ExerciseStore }) {
 
   return (
     <Suspense fallback={<p className="page-pad">Loading editor…</p>}>
-      <SheetEditor initial={initial} onSave={store.save} onClose={close} />
+      <SheetEditor initial={initial} onSave={store.save} onClose={close} {...editor} />
     </Suspense>
   )
 }

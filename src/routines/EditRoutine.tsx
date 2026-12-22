@@ -46,6 +46,9 @@ export function EditRoutine({ initial, exercises, isNew, onSave, onDelete, onCan
   const [draft, setDraft] = useState(initial)
   const leaving = useConfirmLeave(edited(draft) !== edited(initial))
   const nameId = useId()
+  // The items that have a row. One whose exercise went while the routine is being edited has none; it is
+  // left in the copy, since only the storage can tell that it is lost, and is not stored again on Save.
+  const items = foundItems(draft, exercises.find)
 
   return (
     <div className="flex h-full flex-col gap-4 page-pad">
@@ -62,7 +65,7 @@ export function EditRoutine({ initial, exercises, isNew, onSave, onDelete, onCan
             <AlertDialogHeader>
               <AlertDialogTitle>Delete "{routineName(draft)}"?</AlertDialogTitle>
               <AlertDialogDescription>
-                {draft.items.length === 0 ? 'The routine goes.' : `The routine and its ${exerciseCount(draft)} go.`} The exercises themselves stay.
+                {items.length === 0 ? 'The routine goes.' : `The routine and its ${exerciseCount({ ...draft, items: items.map((found) => found.item) })} go.`} The exercises themselves stay.
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
@@ -106,7 +109,7 @@ export function EditRoutine({ initial, exercises, isNew, onSave, onDelete, onCan
           </div>
         </div>
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-y-auto">
-          <ItemList items={foundItems(draft, exercises.find)} />
+          <ItemList items={items} onEdit={setDraft} />
           <ExercisePicker routine={draft} builtIn={exercises.builtIn} own={exercises.own.map((o) => o.exercise)} onAdd={(exercise) => setDraft((d) => addItem(d, exercise))} />
         </div>
       </div>
