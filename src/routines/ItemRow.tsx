@@ -25,7 +25,9 @@ interface Props {
  */
 export function ItemRow({ number, found: { item, exercise }, onEdit }: Props) {
   const titleId = useId()
-  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: item.id })
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging, isSorting, newIndex } = useSortable({ id: item.id })
+  // While a row is being dragged, every row already shows the number it would have if it were dropped now.
+  const shownNumber = isSorting ? newIndex + 1 : number
 
   return (
     <li
@@ -43,15 +45,18 @@ export function ItemRow({ number, found: { item, exercise }, onEdit }: Props) {
         <ExerciseThumbnail exercise={exercise} width={THUMBNAIL_WIDTH} tempo={item.tempo} />
       </div>
       <div className="min-w-0 flex-1">
-        <p id={titleId} className="font-semibold">
-          {number}. {exercise.title}
-        </p>
+        {/* The title's line. Where the row is too narrow for it, tempo and remove go under the title. */}
+        <div className="flex flex-wrap items-start justify-end gap-2">
+          <p id={titleId} className="min-w-24 flex-1 py-1 font-semibold">
+            {shownNumber}. {exercise.title}
+          </p>
+          <ItemTempo tempo={item.tempo} onChange={(tempo) => onEdit((routine) => setItemTempo(routine, item.id, tempo))} />
+          <Button variant="destructive" size="icon" aria-label="Remove from routine" onClick={() => onEdit((routine) => removeItem(routine, item.id))}>
+            <XIcon />
+          </Button>
+        </div>
         <ItemNote note={item.note} onChange={(note) => onEdit((routine) => setItemNote(routine, item.id, note))} />
       </div>
-      <ItemTempo tempo={item.tempo} onChange={(tempo) => onEdit((routine) => setItemTempo(routine, item.id, tempo))} />
-      <Button variant="destructive" size="icon" aria-label="Remove from routine" className="shrink-0" onClick={() => onEdit((routine) => removeItem(routine, item.id))}>
-        <XIcon />
-      </Button>
     </li>
   )
 }

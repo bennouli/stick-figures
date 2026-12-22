@@ -34,7 +34,7 @@ export function ItemNote({ note, onChange }: Props) {
         autoFocus
         value={note ?? ''}
         placeholder="Note for this exercise in this routine"
-        className="mt-2"
+        className="mt-1"
         onChange={(e) => onChange(e.target.value)}
         onFocus={(e) => e.currentTarget.setSelectionRange(e.currentTarget.value.length, e.currentTarget.value.length)}
         onBlur={() => setEditing(false)}
@@ -50,14 +50,14 @@ export function ItemNote({ note, onChange }: Props) {
 
   if (!note)
     return (
-      <Button ref={opener} variant="secondary" className="mt-2" onClick={() => setEditing(true)}>
+      <Button ref={opener} variant="secondary" className="mt-1" onClick={() => setEditing(true)}>
         Add note
         <PencilIcon data-icon="inline-end" className="opacity-60" />
       </Button>
     )
 
   return (
-    <div className="relative mt-2 rounded-lg bg-surface-raised py-2 pr-10 pl-3 text-sm text-fg-muted">
+    <div className="relative mt-1 rounded-lg bg-surface-raised py-2 pr-10 pl-3 text-sm text-fg-muted">
       <p className="line-clamp-3 break-words">{note}</p>
       <Button ref={opener} variant="ghost" size="icon-sm" aria-label="Edit note" className="absolute right-1 bottom-1" onClick={() => setEditing(true)}>
         <PencilIcon className="opacity-60" />

@@ -358,6 +358,18 @@ describe('reordering by drag', () => {
     ])
   })
 
+  it('while a row is held, every row already shows the number it would get', async () => {
+    open('/routines/r1/edit')
+    within(rows()[0]).getByRole('button', { name: 'Drag to reorder' }).focus()
+    await press(' ')
+    await press('{ArrowDown}')
+    // The rows themselves change places only on the drop; the sheet follows then, too.
+    expect(titles()).toEqual(['2. Single paradiddle', '1. Rock beat – eighths', '3. Single paradiddle'])
+    expect(sheetRows()[0]).toBe('1. Single paradiddleSlow and even.[notation: Single paradiddle at 66]')
+    await press(' ')
+    expect(titles()).toEqual(['1. Rock beat – eighths', '2. Single paradiddle', '3. Single paradiddle'])
+  })
+
   it('moves one row at a time: the last row up one place lands between the other two', async () => {
     open('/routines/r1/edit')
     within(rows()[2]).getByRole('button', { name: 'Drag to reorder' }).focus()
