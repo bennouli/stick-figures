@@ -1,0 +1,57 @@
+# Agent instructions
+
+## Tickets
+
+Tickets live in the Obsidian vault, not in this repo and not in GitHub issues. Read and write them through the obsidian MCP server, under the vault folder `Stick Figures/`.
+
+### Where a ticket goes
+
+- One note per ticket. The file name is the ticket's title and its wikilink target, so keep it unique in the vault and free of `:`, `/` and `?`.
+- `Stick Figures/MVP/` holds MVP tickets, `Stick Figures/Deferred/` holds ideas for later.
+- A larger effort gets its own folder, named after the effort (`Stick Figures/Practice routines/`), holding its map and every ticket of that map.
+- The first line after the frontmatter is `# <title>`, the same as the file name.
+
+### Properties
+
+Every ticket has this frontmatter. The board reads it; a ticket with a missing or misspelt value does not show up.
+
+| Property | Values | Notes |
+|---|---|---|
+| `status` | `todo`, `doing`, `done`, `dropped` | `dropped` is for a ticket closed without being done or answered. |
+| `milestone` | `mvp`, `post-mvp`, or the effort's own slug | See Boards. Every note of one effort uses the same slug. |
+| `area` | one lower-case word: `editor`, `styling`, `routines`, `platform`, `recordings`, ... | Reuse an existing area before adding one. |
+| `order` | number | Sort order on the board. Step in tens so tickets can be put between. A map is `0`. |
+| `depends_on` | list of `"[[Ticket title]]"` | `[]` when there are none. |
+| `effort` | `S`, `M`, `L` | `Deferred/` tickets only. |
+| `needs` | list of plain words | `Deferred/` tickets only: what must exist first, such as `login`. |
+| `spec` | URL | Optional link to the spec the ticket builds. |
+
+### Boards
+
+`Stick Figures/Tasks.base` is the board. Each of its kanban views shows one milestone:
+
+- **MVP board**: `milestone: mvp`
+- **Deferred board**: `milestone: post-mvp`
+- one board per effort, for example **Practice routines board**: `milestone: practice-routines`
+
+A new milestone slug is invisible until `Tasks.base` has a view for it. When starting an effort with its own milestone, add a kanban view that filters on the slug, copied from an existing effort's view, in the same change that creates the first ticket.
+
+### Wayfinder maps
+
+An effort charted with the wayfinder skill keeps its map and tickets in the vault, in the effort's folder. On top of the properties above:
+
+- The map is the note `<Effort> map.md` with `wayfinder: map`, `status: doing` while tickets are open, and `order: 0`.
+- A ticket has `map: "[[<Effort> map]]"`, `wayfinder:` set to its type (`research`, `prototype`, `grilling` or `task`), and `assignee:` (empty until claimed).
+- **Blocked** means some note in `depends_on` is not `done`. Never leave a `dropped` ticket in another ticket's `depends_on`; remove it when dropping.
+- **Frontier**: `status: todo`, no assignee, not blocked. Lowest `order` first.
+- **Claim** before any work: set `assignee: Benno` and `status: doing`.
+- **Resolve**: add a `## Resolution` section below `## Question`, set `status: done`, and add one line under `## Decisions so far` on the map: `- [[Ticket title]]: gist of the answer`.
+- **Drop** a ticket the effort no longer needs: add a `## Resolution` that says why, set `status: dropped`, and list it under `## Out of scope` on the map, not under Decisions so far.
+- Research findings are Markdown files under `docs/research/` on a throwaway branch `research/<name>`, pushed and never merged, with no pull request. The ticket's resolution names the branch, the file and the commit.
+- Keep the project's name and any person's details out of web searches and requests made while researching.
+
+### When writing to the vault
+
+- Read a note before changing it and pass its `version` back as `ifMatch`, so a change made in Obsidian meanwhile is not overwritten. Create new notes with `ifNoneMatch: "*"`.
+- Rename or move a note with the vault's move operation, which updates the links to it. Do not delete and recreate.
+- After a batch of changes, list the folder and read the map once: every ticket is there, and the map has no unresolved links.
