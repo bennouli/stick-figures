@@ -392,6 +392,23 @@ function WithList(v: View & { listOpen: boolean; onList: (open: boolean) => void
     current.current?.scrollIntoView({ block: 'nearest' })
   }, [v.index, v.listOpen])
   const move = 'h-16 px-6 text-xl font-semibold'
+  // alphaTab draws the staff some way in from the edge of its drawing. The title and note are indented by as much,
+  // measured from the staff lines (the widest thin rects) once the notation is drawn.
+  const paper = useRef<HTMLDivElement>(null)
+  const heading = useRef<HTMLDivElement>(null)
+  const [inset, setInset] = useState(0)
+  useEffect(() => {
+    const measure = () => {
+      if (!paper.current || !heading.current) return
+      const lines = [...paper.current.querySelectorAll('svg rect')].map((r) => r.getBoundingClientRect()).filter((r) => r.width > 50 && r.height < 3)
+      if (lines.length === 0) return
+      setInset(Math.max(0, Math.round(Math.min(...lines.map((r) => r.left)) - heading.current.getBoundingClientRect().left)))
+    }
+    const observer = new MutationObserver(measure)
+    observer.observe(paper.current!, { childList: true, subtree: true })
+    measure()
+    return () => observer.disconnect()
+  }, [])
   return (
     <>
       <Top v={v}>
@@ -403,10 +420,12 @@ function WithList(v: View & { listOpen: boolean; onList: (open: boolean) => void
       <div className="flex min-h-0 flex-1 gap-4 stacked:flex-col">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
           {/* The title and the note are on the paper, as on the routine sheet. */}
-          {/* Leland has no letters, so the text takes the font alphaTab sets the tempo mark in (Georgia, serif). */}
-          <div className="min-h-0 flex-1 overflow-auto rounded-lg bg-paper p-5 text-paper-fg" style={{ fontFamily: 'Georgia, serif' }}>
-            <h3 className="text-3xl font-bold">{titleOf(v)}</h3>
-            {v.item.note && <p className="mt-1 text-lg text-paper-fg-muted italic">{v.item.note}</p>}
+          {/* The title and the note are on the paper, as on the routine sheet, and start where the staff starts. */}
+          <div ref={paper} className="min-h-0 flex-1 overflow-auto rounded-lg bg-paper p-5 text-paper-fg">
+            <div ref={heading} style={{ paddingLeft: inset }}>
+              <h3 className="text-3xl font-bold">{titleOf(v)}</h3>
+              {v.item.note && <p className="mt-1 text-lg text-paper-fg-muted italic">{v.item.note}</p>}
+            </div>
             {v.exercise && <ItemScore exercise={v.exercise} tempo={v.tempo} scale={v.listOpen ? 1.4 : 1.5} />}
           </div>
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
