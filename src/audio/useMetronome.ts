@@ -42,7 +42,7 @@ export function useMetronome() {
   const [settings, setSettings] = useState<MetronomeSettings>(loadSettings)
   const [pointing, setPointing] = useState<Pointing | null>(null)
   /** What the metronome clicks at and shows. While it is pointed, the user's settings are left as they are. */
-  const playing = useMemo(() => (pointing ? withBeats({ ...settings, bpm: clampBpm(pointing.bpm) }, pointing.beats) : settings), [settings, pointing])
+  const playedSettings = useMemo(() => (pointing ? withBeats({ ...settings, bpm: clampBpm(pointing.bpm) }, pointing.beats) : settings), [settings, pointing])
   const [running, setRunning] = useState(false)
   const [position, setPosition] = useState<Position | null>(null)
   const [metronome] = useState(() => new Metronome(defaultSettings))
@@ -50,7 +50,7 @@ export function useMetronome() {
   const taps = useRef<number[]>([])
   const wakeLock = useRef<WakeLockSentinel | null>(null)
 
-  useEffect(() => engine.current.update(playing), [playing])
+  useEffect(() => engine.current.update(playedSettings), [playedSettings])
 
   useEffect(() => localStorage.setItem(STORAGE_KEY, JSON.stringify(settings)), [settings])
 
@@ -129,5 +129,5 @@ export function useMetronome() {
     setBpm(60000 / avg)
   }, [setBpm])
 
-  return { settings: playing, running, position, toggle, stop, setBpm, nudgeBpm, setBeats, cycleAccent, patch, tap, pointAt, release }
+  return { settings: playedSettings, running, position, toggle, stop, setBpm, nudgeBpm, setBeats, cycleAccent, patch, tap, pointAt, release }
 }

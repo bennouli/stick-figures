@@ -45,8 +45,8 @@ const PAPER_MIN_WIDTH = SHEET_WIDTH * 0.6
 /** The width of the sidebar with the list of items: room for a row's picture, title, tempo and remove button. */
 const LIST_WIDTH = 448
 
-/** What edit state changes. Keep running is saved on its own and never makes a routine dirty. */
-const edited = (routine: Routine) => JSON.stringify([routine.name, routine.items])
+/** What edit state changes, as a string to compare by. Keep running is saved on its own and never makes a routine dirty. */
+const editedKey = (routine: Routine) => JSON.stringify([routine.name, routine.items])
 
 /**
  * A routine's edit state: entered with Edit or the dashed tile, left with Save or Cancel.
@@ -54,7 +54,7 @@ const edited = (routine: Routine) => JSON.stringify([routine.name, routine.items
  */
 export function EditRoutine({ initial, exerciseStore, isNew, onSave, onDelete, onCancel }: Props) {
   const [draft, setDraft] = useState(initial)
-  const leaving = useConfirmLeave(edited(draft) !== edited(initial))
+  const leaving = useConfirmLeave(editedKey(draft) !== editedKey(initial))
   const nameId = useId()
   // Open on every entry into edit state, and kept only as long as this edit state lasts.
   const [listOpen, setListOpen] = useState(true)

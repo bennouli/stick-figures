@@ -14,13 +14,13 @@ const KEY = 'stick-figures.routines'
  * before the exercise it points at does. In storage it cannot: an exercise is always written before any
  * item that refers to it. So an item that is in `routines` and whose exercise is not in storage has lost it.
  */
-const present = (routines: Routine[]) => {
+const withoutMissingItemsNow = (routines: Routine[]) => {
   const ids = exerciseIdsNow()
   return withoutMissingItems(routines, (id) => ids.has(id))
 }
 
 /** The stored routines, read before the exercises they are checked against. */
-const load = () => present(storedList<Routine>(KEY))
+const load = () => withoutMissingItemsNow(storedList<Routine>(KEY))
 
 /**
  * The user's routines, kept in localStorage like their exercises. None ship with the app.
@@ -36,7 +36,7 @@ export function useRoutines() {
   // while the routine was being edited. This runs after the exercises' own write, so an exercise saved in
   // the same go is in storage by now. A list that loses an item is written on its next turn here.
   useEffect(() => {
-    const kept = present(routines)
+    const kept = withoutMissingItemsNow(routines)
     if (kept === routines) {
       localStorage.setItem(KEY, JSON.stringify(routines))
       unwritten.current = false
