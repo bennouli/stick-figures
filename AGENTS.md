@@ -1,5 +1,9 @@
 # Agent instructions
 
+## Pull requests
+
+- Every pull request is squash-merged. Never use a merge commit or a rebase merge: `gh pr merge <number> --squash`.
+
 ## Tickets
 
 Tickets live in the Obsidian vault, not in this repo and not in GitHub issues. Read and write them through the obsidian MCP server, under the vault folder `Stick Figures/`.
