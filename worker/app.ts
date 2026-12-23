@@ -32,15 +32,23 @@ function kindOf(error: Error, where: Surroundings): string {
   return where.local ? `${error.name}: ${error.message}` : error.name
 }
 
-/** Lets a request through only if its session cookie is a signed-in user's, and tells the route whose. */
+/**
+ * Lets a request through only if its session cookie is a signed-in user's, and tells the route whose.
+ *
+ * Such a request is a use of the session (rule A6). Once a day Better Auth extends the session and gives its
+ * cookie anew, for another 90 days. The answer has to carry that cookie, or the browser drops the old one 90
+ * days after signing in, however long the session itself still lasts. It is put on when the route has
+ * answered, so it is there whatever the answer is, also when the request is refused or has failed.
+ */
 function signedIn(accounts: Accounts | null) {
   return createMiddleware<SignedIn>(async (c, next) => {
     if (!accounts) return errorAnswer('auth-not-configured')
-    const session = await accounts.auth.api.getSession({ headers: c.req.raw.headers })
+    const { headers, response: session } = await accounts.auth.api.getSession({ headers: c.req.raw.headers, returnHeaders: true })
     if (!session) return errorAnswer('not-signed-in')
     c.set('user', session.user.id)
     c.set('database', accounts.database)
     await next()
+    for (const cookie of headers.getSetCookie()) c.header('set-cookie', cookie, { append: true })
   })
 }
 

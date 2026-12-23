@@ -1,10 +1,14 @@
 import { env } from 'cloudflare:workers'
 import { afterEach, describe, expect, test, vi } from 'vitest'
+import { MAX_PUSH_BYTES } from '../../src/sync/protocol'
+import { breakable } from '../test/database'
 import { type Browser, DEV_SERVER, LOCAL, newAddress, PRODUCTION, server, signIn } from '../test/server'
+import { terminal } from '../test/terminal'
 
 const WORKERS_DEV = 'https://stick-figures.bennouli-cloudflare.workers.dev'
 const PREVIEW = 'https://accounts-sync-stick-figures.bennouli-cloudflare.workers.dev'
-const DAY = 24 * 60 * 60 * 1000
+const MINUTE = 60 * 1000
+const DAY = 24 * 60 * MINUTE
 
 /** What the database holds of the sign-in code an address was last sent, or null if it holds none. */
 async function codeKeptFor(email: string): Promise<string | null> {
@@ -165,6 +169,92 @@ describe('signing in with a code sent by mail', () => {
 
     test('A6: using it sooner than that leaves it as it is', async () => {
       expect(await daysUntilSessionEnds({ after: DAY / 2 })).toBe(90)
+    })
+
+    /**
+     * A device that signed in at `start` and knows its account from then on. From here it only syncs: asking
+     * who is signed in would renew the cookie by another route.
+     */
+    async function signedInDevice(bindings: Partial<Cloudflare.Env> = {}) {
+      vi.useFakeTimers({ toFake: ['Date'], now: start })
+      const browser = await signIn(server(bindings))
+      const account = (await browser.account())?.id ?? ''
+      return {
+        browser,
+        pull: (of = account) => browser.get(`/api/sync?account=${of}`),
+        push: (of = account) => browser.post('/api/sync', { account: of, mutations: [] }),
+      }
+    }
+    type SignedInDevice = Awaited<ReturnType<typeof signedInDevice>>
+
+    test.each<[string, (device: SignedInDevice) => Promise<Response>]>([
+      ['pulls', (device) => device.pull()],
+      ['pushes', (device) => device.push()],
+    ])('A6: a device that %s once a day, and asks for nothing else, is still signed in 100 days after signing in', async (_, sync) => {
+      const device = await signedInDevice()
+
+      const statuses: number[] = []
+      for (let day = 1; day <= 100; day++) {
+        vi.setSystemTime(start + day * DAY)
+        statuses.push((await sync(device)).status)
+      }
+
+      expect(statuses).toEqual(Array(100).fill(200))
+    })
+
+    test('A6: a device that has not synced for 90 days is signed out: its cookie has run out and its session has ended', async () => {
+      const { browser, pull } = await signedInDevice()
+      vi.setSystemTime(start + 90 * DAY + MINUTE)
+
+      expect(browser.sessionCookie()).toBeUndefined()
+      expect((await pull()).status).toBe(401)
+    })
+
+    /** The session cookie as signing in sets it, for 90 days. */
+    const FOR_90_DAYS = [expect.stringMatching(/^__Secure-better-auth\.session_token=[^;]+; Max-Age=7776000; Path=\/; HttpOnly; Secure; SameSite=Lax$/)]
+
+    test('A6: a sync renews the cookie a day after the last time, and not before', async () => {
+      const { pull } = await signedInDevice()
+      const renewed = async (after: number) => {
+        vi.setSystemTime(start + after)
+        return (await pull()).headers.getSetCookie()
+      }
+
+      // A minute to either side: the clock goes on while a request is answered.
+      expect(await renewed(DAY - MINUTE)).toEqual([])
+      expect(await renewed(DAY + MINUTE)).toEqual(FOR_90_DAYS)
+      expect(await renewed(DAY + 2 * MINUTE)).toEqual([])
+      expect(await renewed(2 * DAY)).toEqual([])
+      expect(await renewed(2 * DAY + 2 * MINUTE)).toEqual(FOR_90_DAYS)
+    })
+
+    test.each<[string, number, (device: SignedInDevice) => Promise<Response>]>([
+      ['a pull for another account', 409, (device) => device.pull('another-account')],
+      ['a push for another account', 409, (device) => device.push('another-account')],
+      ['a pull that names no account', 400, ({ browser }) => browser.get('/api/sync')],
+      ['a push that is no JSON', 400, ({ browser }) => browser.postText('/api/sync', 'no JSON')],
+      ['a push that is larger than a push may be', 400, ({ browser }) => browser.postText('/api/sync', ' '.repeat(MAX_PUSH_BYTES + 1))],
+    ])('A6: %s is refused with %i, and the answer renews the cookie all the same', async (_, status, ask) => {
+      const device = await signedInDevice()
+      vi.setSystemTime(start + 2 * DAY)
+
+      const answer = await ask(device)
+
+      expect(answer.status).toBe(status)
+      expect(answer.headers.getSetCookie()).toEqual(FOR_90_DAYS)
+    })
+
+    test('A6: a sync that fails inside the Worker renews the cookie all the same', async () => {
+      terminal()
+      const { DB, failOn } = breakable()
+      const { pull } = await signedInDevice({ DB })
+      failOn('record', new Error('D1_ERROR: the database is not there'))
+      vi.setSystemTime(start + 2 * DAY)
+
+      const answer = await pull()
+
+      expect(answer.status).toBe(500)
+      expect(answer.headers.getSetCookie()).toEqual(FOR_90_DAYS)
     })
   })
 
