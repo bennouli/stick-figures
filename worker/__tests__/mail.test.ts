@@ -89,3 +89,18 @@ test('A5: a deployed Worker marked local by mistake, with a developer’s hosts,
   expect(asked.ok).toBe(false)
   expect(written().filter((line) => line.includes(email))).toEqual([])
 })
+
+test('A5: a deployed Worker marked local by mistake hands no code to a program either, which names no page', async () => {
+  const written = terminal()
+  const on = server(LOCAL)
+  const email = newAddress()
+
+  const asked = await on.browser(PRODUCTION).postFrom(null, '/api/auth/email-otp/send-verification-otp', { email, type: 'sign-in' })
+  // A code is written after the answer has left. One that is written, for another address on the dev server's
+  // host, shows that the time for it has passed.
+  await signIn(on, newAddress(), DEV_SERVER)
+
+  expect(asked.status).toBe(500)
+  expect(on.mailbox).toEqual([])
+  expect(written().filter((line) => line.includes(email))).toEqual([])
+})
