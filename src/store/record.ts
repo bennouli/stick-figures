@@ -366,7 +366,7 @@ export function receive(held: DeviceRecord | undefined, { kind, id, ...account }
 
 /**
  * The record when the account no longer names it among its live ones (rule Y10): the account deleted it,
- * and the mark is already cleaned up.
+ * and the deletion mark is already cleaned up.
  *
  * - A synced record is removed.
  * - A swapped record whose account's version is not a deleted one loses it, and stays as a swap with none.

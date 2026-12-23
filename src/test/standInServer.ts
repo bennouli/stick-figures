@@ -28,7 +28,7 @@ import type { Answered, SignedInDevice, SyncServer } from './sync.contract'
 // `signIn.contract.ts`), so the stand-in cannot drift from the server it stands for.
 
 const DAY = 24 * 60 * 60 * 1000
-/** How long the mark of a deleted record and the note of an applied mutation are kept (rule S15). */
+/** How long the deletion mark of a record and the note of an applied mutation are kept (rule S15). */
 const KEPT_FOR = 30 * DAY
 
 /** One record as the account holds it. Its content is kept as the JSON it came as (rule S17). No text: deleted. */
@@ -80,7 +80,7 @@ const currentOf = (row: Row | undefined) => (row ? { version: row.version, doc: 
 /** Rule S13: whether the mutation would add a live record to an account that holds as many as it may. */
 const isFullFor = (account: Account, { doc }: Mutation, row: Row | undefined) => doc !== null && !isLive(row) && liveIn(account).length >= MAX_LIVE_RECORDS
 
-/** What the account holds of a record once a mutation is applied: its content, or for a delete the mark of one. */
+/** What the account holds of a record once a mutation is applied: its content, or for a delete its deletion mark. */
 const leftBy = (doc: Content | null, now: number) => (doc === null ? { doc: null, deletedAt: now } : { doc: JSON.stringify(doc), deletedAt: null })
 
 /** Applies a mutation at `version`, and notes that it was applied (rule S7). */

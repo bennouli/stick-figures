@@ -7,8 +7,9 @@ create table "account_sync" ("user_id" text not null primary key references "use
 
 -- One row per record. "doc" is the record's content as JSON text; nothing on the server looks inside it.
 -- "saved_at" is the clock of the device that saved it, kept to be shown and never compared.
--- A deleted record keeps its row for 30 days as a mark: no "doc", and "deleted_at" set to the server's time in
--- milliseconds since 1970. The check keeps the two together: a row is a record or a mark, never half of each.
+-- A deleted record keeps its row for 30 days as its deletion mark: no "doc", and "deleted_at" set to the
+-- server's time in milliseconds since 1970. The check keeps the two together: a row is a record or a deletion
+-- mark, never half of each.
 create table "record" ("user_id" text not null references "user" ("id") on delete cascade, "kind" text not null, "id" text not null, "version" integer not null, "doc" text, "saved_at" integer not null, "deleted_at" integer, primary key ("user_id", "kind", "id"), check (("doc" is null) = ("deleted_at" is not null)));
 
 -- For a pull: what changed in an account since a version.

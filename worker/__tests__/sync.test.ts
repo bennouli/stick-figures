@@ -205,7 +205,7 @@ test('S13: two devices create a record each, really at once, in an account with 
     expect(applied, `round ${round}`).toHaveLength(1)
     expect(answers.filter((answer) => answer.status !== 'ok'), `round ${round}`).toEqual([{ status: 'rejected', reason: 'account-full' }])
     expect((await pull(tablet, applied[0].version)).live, `round ${round}`).toHaveLength(MAX_LIVE_RECORDS)
-    // Makes room for the next round: the mark it leaves is not counted.
+    // Makes room for the next round: the deletion mark it leaves is not counted.
     await push(tablet, [deletion('exercise', applied[0].sent.id, applied[0].version)])
   }
 })
@@ -357,10 +357,10 @@ test('S9: a save made from the version of a deleted record brings the record bac
   const account = await device(await signIn(server()))
   const held = await filled(account, MAX_LIVE_RECORDS)
   const [first, second] = exercises(2).map((id) => ({ id, version: held.get(id)?.version ?? Number.NaN }))
-  const marks = (await push(account, [deletion('exercise', first.id, first.version), deletion('exercise', second.id, second.version)])).map(versionIn)
-  const back = edit('exercise', first.id, marks[0], paradiddle('Back again'))
+  const deletionMarks = (await push(account, [deletion('exercise', first.id, first.version), deletion('exercise', second.id, second.version)])).map(versionIn)
+  const back = edit('exercise', first.id, deletionMarks[0], paradiddle('Back again'))
 
-  const answers = await push(account, [back, create('exercise', 'in-its-place', paradiddle()), edit('exercise', second.id, marks[1], paradiddle('Too late'))])
+  const answers = await push(account, [back, create('exercise', 'in-its-place', paradiddle()), edit('exercise', second.id, deletionMarks[1], paradiddle('Too late'))])
 
   const version = versionIn(answers[0])
   expect(answers).toEqual([{ status: 'ok', version }, { status: 'ok', version }, { status: 'rejected', reason: 'account-full' }])

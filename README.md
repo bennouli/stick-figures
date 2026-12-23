@@ -51,10 +51,11 @@ private-network one. A deployed Worker never writes a code or an address to its 
   tests sync with a server in memory (`src/test/standInServer.ts`), which passes the same contract suites as
   the Worker. A test of the sync run puts a line in front of it that it can cut (`unreliable`), a test
   through the screen puts the app onto it with `src/test/account.ts`.
-- **The daily cleanup** (`worker/cleanup.ts`) removes what the server no longer needs: the marks of records
-  deleted more than 30 days ago, and what sign-in leaves behind. A cron trigger in `wrangler.jsonc` runs it
-  on the live Worker at 03:23 UTC. A preview and your machine have no cron trigger. On your machine, run it
-  with `curl http://localhost:5173/cdn-cgi/handler/scheduled` while `npm run dev` is up.
+- **The daily cleanup** (`worker/cleanup.ts`) removes what the server no longer needs: the deletion marks
+  of records deleted more than 30 days ago, the notes of mutations applied more than 30 days ago, and what
+  sign-in leaves behind. A cron trigger in `wrangler.jsonc` runs it on the live Worker at 03:23 UTC. A preview
+  and your machine have no cron trigger. On your machine, run it with
+  `curl http://localhost:5173/cdn-cgi/handler/scheduled` while `npm run dev` is up.
 - **How long a session lasts.** 90 days from its last use (`session` in `worker/authOptions.ts`). A sync request
   is a use: once a day its answer renews the browser's cookie, also when it refuses the request.
 - **Limits on codes.** The numbers are in `worker/codeLimits.ts`: a code is valid for 5 minutes and for 3 wrong

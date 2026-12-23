@@ -27,7 +27,7 @@ async function instants(table: string, column: string, where: string, value: unk
   return found.results.map(({ instant }) => new Date(instant).getTime())
 }
 
-test('S15: the mark of a deleted record is kept for 30 days and removed after', async () => {
+test('S15: the deletion mark of a record is kept for 30 days and removed after', async () => {
   const account = await device(await signIn(server()))
   const [made] = (await push(account, [create('exercise', 'paradiddle', paradiddle())])).map(versionIn)
   const gone = deletion('exercise', 'paradiddle', made)

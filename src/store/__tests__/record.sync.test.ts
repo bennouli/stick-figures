@@ -47,7 +47,7 @@ const conflict = (current: AccountVersion | null): PushAnswer => ({ status: 'con
 const rejected = (reason: RejectReason): PushAnswer => ({ status: 'rejected', reason })
 /** The account's version of the record: edited by somebody else, at version 9. */
 const theirs: AccountVersion = { version: 9, doc: ACCOUNT, savedAt: 3000 }
-/** The account's version when the account deleted the record, and the mark is still there. */
+/** The account's version when the account deleted the record, and the deletion mark is still there. */
 const theirDelete: AccountVersion = { version: 9, doc: null, savedAt: 3000 }
 
 /** What an answer makes of a record when nothing has to be told. */
@@ -185,7 +185,7 @@ describe('the answer conflict for an exercise or a routine', () => {
       expect(answer(of(sending(creation)), 'm1', conflict(theirs), NEXT)).toEqual(swappedFor(kind, theirs, { doc: SENT, savedAt: 1500 }))
     })
 
-    it('Y6: an edit against a delete makes a swap with no account’s version, which keeps the mark of the deleted record', () => {
+    it('Y6: an edit against a delete makes a swap with no account’s version, which keeps the record’s deletion mark', () => {
       expect(answer(of(sending(edit)), 'm1', conflict(theirDelete), NEXT)).toEqual(swappedFor(kind, theirDelete, { doc: SENT, savedAt: 1500 }))
       expect(answer(of(savedAgain(edit)), 'm1', conflict(theirDelete), NEXT)).toEqual(swappedFor(kind, theirDelete, { doc: DEVICE, savedAt: 2000 }))
     })

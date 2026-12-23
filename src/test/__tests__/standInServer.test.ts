@@ -37,14 +37,14 @@ describe('the stand-in server, where only the Worker’s own tests say what a se
     const device = await standInServer().signInToNewAccount()
     const held = await filled(device, MAX_LIVE_RECORDS)
     const [first, second] = [...held.values()]
-    const marks = (await push(device, [deletion('exercise', first.made.id, first.version)])).map(versionIn)
-    marks.push(...(await push(device, [deletion('exercise', second.made.id, second.version)])).map(versionIn))
-    const back = edit('exercise', first.made.id, marks[0], paradiddle('Back again'))
+    const deletionMarks = (await push(device, [deletion('exercise', first.made.id, first.version)])).map(versionIn)
+    deletionMarks.push(...(await push(device, [deletion('exercise', second.made.id, second.version)])).map(versionIn))
+    const back = edit('exercise', first.made.id, deletionMarks[0], paradiddle('Back again'))
 
-    const answers = await push(device, [back, create('exercise', 'in-its-place', paradiddle()), edit('exercise', second.made.id, marks[1], paradiddle('Too late'))])
+    const answers = await push(device, [back, create('exercise', 'in-its-place', paradiddle()), edit('exercise', second.made.id, deletionMarks[1], paradiddle('Too late'))])
 
     expect(answers).toEqual([{ status: 'ok', version: expect.any(Number) }, { status: 'ok', version: expect.any(Number) }, { status: 'rejected', reason: 'account-full' }])
-    expect((await pull(device, marks[1])).live).toHaveLength(MAX_LIVE_RECORDS)
+    expect((await pull(device, deletionMarks[1])).live).toHaveLength(MAX_LIVE_RECORDS)
   })
 
   it('S13: a delete is never refused by an account that is full, also not one for a record the account never had', async () => {

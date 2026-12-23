@@ -45,7 +45,7 @@ async function rowsOf({ id, email }: Account) {
 const NO_ROWS = { user: 0, session: 0, account: 0, account_sync: 0, record: 0, applied_mutation: 0, codeRequest: 0 }
 
 /**
- * A browser signed in to a new account that holds an exercise, the mark of a deleted routine, and the
+ * A browser signed in to a new account that holds an exercise, the deletion mark of a routine, and the
  * mutations that made them. It also holds a sign-in row. Signing in with a code leaves none, so one is put
  * there, as another way to sign in would leave it: the table has to let it go with the user all the same.
  */

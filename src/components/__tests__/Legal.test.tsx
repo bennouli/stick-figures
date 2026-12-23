@@ -76,7 +76,7 @@ const SAID_OF_ACCOUNTS: Array<[point: string, de: RegExp, en: RegExp]> = [
   ],
   ['the data is kept until the account is deleted', /Wir speichern diese Daten, bis du dein Konto löschst\./, /We keep this data until you delete your account\./],
   [
-    'the mark of a deleted exercise or routine is kept for 30 days',
+    'the deletion mark of an exercise or routine is kept for 30 days',
     /nach 30 Tagen: der Vermerk, dass eine Übung oder Routine gelöscht wurde/,
     /after 30 days: the mark that an exercise or routine was deleted/,
   ],
@@ -114,7 +114,7 @@ const SAID_BESIDES: Array<[point: string, de: RegExp, en: RegExp]> = [
     /a session when you sign out, and otherwise at the latest 90 days after it was last used/,
   ],
   [
-    'a deleted record’s content goes at once, and the note of an applied change is kept 30 days like the mark',
+    'a deleted record’s content goes at once, and the note of an applied change is kept 30 days like the deletion mark',
     /\(ihr Inhalt wird sofort gelöscht\), und der Vermerk, dass eine Änderung übernommen wurde/,
     /\(its content is deleted at once\), and the note that a change was applied/,
   ],
