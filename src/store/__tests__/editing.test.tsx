@@ -58,6 +58,18 @@ describe('what an editor remembers of the record it edits', () => {
     expect(heldAt(deviceStore().records(), key)?.state).toBe('swapped')
   })
 
+  it('Y12: a save that made a swap no question can be asked about leaves it remembering what it remembered: the next save does not end that swap', () => {
+    const fromANewerApp = { exercise: { id: 'a', title: 'From a newer version', bars: [] } }
+    const opened = { arrival: 4 }
+    arrives({ ...key, arrival: 9, state: 'synced', doc: fromANewerApp, savedAt: 1000, base: 9 })
+
+    const after = saveEdited(key, opened, saving(key, own('Mine'), opened, 2000))
+    expect(after).toBe(opened)
+
+    expect(saveEdited(key, after, saving(key, own('Mine, again'), after, 3000))).toBe(opened)
+    expect(heldAt(deviceStore().records(), key)).toMatchObject({ state: 'swapped', account: { doc: fromANewerApp }, swap: { doc: own('Mine, again') } })
+  })
+
   it('D9: a save asks the browser to keep the app’s data, as every save does', () => {
     const saved = vi.spyOn(deviceStore(), 'saved')
     saveEdited(key, null, saving(key, own('Mine'), null, 2000))

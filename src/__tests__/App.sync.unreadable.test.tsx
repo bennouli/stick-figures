@@ -5,7 +5,7 @@ import type { DeviceRecord, RecordKey } from '../store/record'
 import { open, tap } from '../test/app'
 import { storedOwn, whenStored } from '../test/routines'
 import { standInServer } from '../test/standInServer'
-import { heldNow, noQuestion } from '../test/swaps'
+import { asksAbout, heldNow, noQuestion, question } from '../test/swaps'
 import { signedIn } from '../test/sync'
 import { create, edit, pull, push } from '../test/sync.contract'
 import { inIndexedDB, startAgain, storeAsItIs } from '../test/tabs'
@@ -87,5 +87,49 @@ describe('the address of a swapped exercise of which this version of the app can
       [path(), 'Theirs (copy)'],
     ])
     expect(await fillInIndexedDB()).toEqual(swapped)
+  })
+})
+
+describe('an editor that is open when a version arrives that this version of the app cannot read', () => {
+  it('Y12: its first Save sets its content aside without a question, and no later Save ends that swap: it holds what was saved last, and the account keeps its version', async () => {
+    const { run, changedByANewerApp, inTheAccount } = await withFill()
+    open('/editor/own-1')
+    await tap('Kick')
+    await changedByANewerApp()
+    await run()
+
+    await tap('Save')
+    await run()
+    const first = held()
+    expect(first).toMatchObject({ state: 'swapped', account: { version: 2, doc: fromANewerApp('Newer') } })
+    noQuestion()
+
+    await tap('Snare')
+    await tap('Save')
+    await run()
+
+    const second = held()
+    expect(second).toMatchObject({ state: 'swapped', account: { version: 2, doc: fromANewerApp('Newer') }, swap: { doc: { exercise: { title: 'My fill' } } } })
+    // What was saved last, not what the first Save set aside.
+    expect(second).not.toEqual(first)
+    expect(JSON.stringify(second)).toContain('snare')
+    expect(await inTheAccount()).toEqual(fromANewerApp('Newer'))
+  })
+
+  it('W12: once a version arrives that it can read, the question is asked, and the Save after the answer is an ordinary one', async () => {
+    const { account, run, changedByANewerApp } = await withFill()
+    open('/editor/own-1')
+    await tap('Kick')
+    await changedByANewerApp()
+    await run()
+    await tap('Save')
+
+    await push(account, [edit('exercise', 'own-1', 2, sheet('Edited there'))])
+    await run()
+
+    expect(await question(asksAbout('Edited there'))).toBeTruthy()
+    await tap('Open this device’s')
+    await tap('Save')
+    expect(held()).toMatchObject({ state: 'unsent', base: 3, doc: { exercise: { title: 'My fill' } } })
   })
 })
