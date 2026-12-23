@@ -1,3 +1,4 @@
+import { env } from 'cloudflare:workers'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { type Browser, DEV_SERVER, LOCAL, newAddress, PRODUCTION, server, signIn } from '../test/server'
 
@@ -28,6 +29,17 @@ describe('signing in with a code sent by mail', () => {
     const me = await browser.get('/api/me')
     expect(me.status).toBe(200)
     expect(await me.json()).toEqual({ id: expect.any(String), email })
+  })
+
+  test('A1: the database does not hold the code that was mailed', async () => {
+    const email = newAddress()
+    const on = server()
+    await on.browser().askForCode(email)
+    const code = await on.codeFor(email)
+
+    const kept = await env.DB?.prepare('SELECT value FROM verification WHERE identifier = ?').bind(`sign-in-otp-${email}`).all()
+
+    expect(kept?.results).toEqual([{ value: expect.not.stringContaining(code) }])
   })
 
   test('A3: a wrong code is refused and signs nobody in', async () => {

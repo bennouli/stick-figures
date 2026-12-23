@@ -91,6 +91,10 @@ export function authOptions(setup: AuthSetup) {
         otpLength: 6,
         expiresIn: CODE_LIMITS.validMinutes * 60,
         allowedAttempts: CODE_LIMITS.wrongGuesses,
+        // The database keeps a code's hash, not the code, so that reading the table is not reading the codes.
+        // The count of wrong guesses stands behind the hash as before. A new request still makes a new code
+        // (the plugin's `resendStrategy` stays "rotate"); sending the same one again would need the code.
+        storeOTP: 'hashed',
         // Per network address. The plugin applies it to each of its paths on its own, so entering codes is
         // limited by the same numbers as asking for them.
         rateLimit: CODE_LIMITS.perNetworkAddress,
