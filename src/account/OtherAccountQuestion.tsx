@@ -4,7 +4,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { FieldError } from '@/components/ui/field'
 import { takeOver, turnAway } from './account'
 import type { Unanswered } from './server'
-import { type NotRemoved, notRemoved, notSignedOut, otherAccountQuestion } from './texts'
+import { notAnswered, type NotRemoved, otherAccountQuestion } from './texts'
 import { useRequest } from './useRequest'
 
 interface Props {
@@ -28,7 +28,7 @@ export function OtherAccountQuestion({ earlier, signingIn, neverSent }: Props) {
   const [open, setOpen] = useState(true)
   const { busy, why, made } = useRequest<Unanswered | NotRemoved>()
   const question = otherAccountQuestion(earlier, signingIn, neverSent).map((paragraph) => <p key={paragraph}>{paragraph}</p>)
-  const problem = <FieldError>{why && (why === 'not-removed' ? notRemoved(why) : notSignedOut(why))}</FieldError>
+  const problem = <FieldError>{why && notAnswered(why)}</FieldError>
   return (
     <>
       <div className="flex flex-col items-start gap-4 break-words">

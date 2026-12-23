@@ -287,7 +287,7 @@ describe('signing in as another account while the device holds the data of the o
   })
 
   it.each<[string, (network: Awaited<ReturnType<typeof benSignsIn>>['network']) => void, string]>([
-    ['without a network', (network) => network.cut(), 'Signing out needs a network connection.'],
+    ['without a network', (network) => network.cut(), 'This needs a network connection.'],
     ['on a server that refuses', (network) => network.answerWith(503, { error: 'auth-not-configured' }), 'Signing in is not available at the moment.'],
   ])('A10: Cancel %s ends nothing: the question stays and says why, and nothing reaches the sync routes', async (_, breaks, text) => {
     const { network, ben, bens } = await benSignsIn()
@@ -356,7 +356,7 @@ describe('signing in as another account while the device holds the data of the o
     await tap('Close')
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     goOn()
-    expect((await screen.findByRole('alert')).textContent).toBe('Signing out needs a network connection.')
+    expect((await screen.findByRole('alert')).textContent).toBe('This needs a network connection.')
   })
 
   it('A10: while the question is open the rest of the app works as with an ended session, and it asks again on the account page', async () => {
