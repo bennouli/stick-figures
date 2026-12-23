@@ -2,11 +2,14 @@ import { act, configure, fireEvent, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, vi } from 'vitest'
 import { type Account, type Connected, connecting } from '../store/device'
-import { deviceStore } from '../store/deviceStore'
+import { type DeviceStore, deviceStore } from '../store/deviceStore'
+import { heldAt, saving } from '../store/held'
+import { type RecordKey, seen } from '../store/record'
 import type { StandInBrowser, StandInServer } from './standInServer'
 import { standInServer } from './standInServer'
 import type { SignedInDevice } from './sync.contract'
 import { tap } from './app'
+import { own } from './routines'
 
 // The whole app and a server, for the tests that go through the screen: the app asks the stand-in server
 // with its own `fetch`, as it asks the Worker in a browser. A request that fails is no failure to the app,
@@ -118,6 +121,16 @@ export const connectedNow = (): Connected | undefined => deviceStore().connected
 export const comesToTheFront = () => void fireEvent(document, new Event('visibilitychange'))
 /** The browser says that the network is back. */
 export const networkIsBack = () => void fireEvent(window, new Event('online'))
+
+/**
+ * The user saves an exercise of their own from an editor that opened what the device holds of it, in this
+ * tab or in another. What the account has of it stays known, as it does not with `storeOwn`, which puts
+ * records in place of others.
+ */
+export function saveOwn(id: string, title: string, tab: DeviceStore = deviceStore()) {
+  const key: RecordKey = { kind: 'exercise', id }
+  tab.change(saving(key, own(id, title), seen(heldAt(tab.records(), key)), 1000))
+}
 
 // The account page, as the user works it.
 

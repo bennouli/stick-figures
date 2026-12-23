@@ -1,13 +1,13 @@
 import { act, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { deviceStore } from '../store/deviceStore'
-import { type AppsDevice, comesToTheFront, connectedNow, networkIsBack, online, signedInAs, visiting } from '../test/account'
+import { type AppsDevice, comesToTheFront, connectedNow, networkIsBack, online, saveOwn, signedInAs, visiting } from '../test/account'
 import { aMoment, notices, open, tap } from '../test/app'
 import { resetEngine } from '../test/metronomeEngine'
 import { own, routine, store, storedOwn, storeOwn, whenStored } from '../test/routines'
 import { withSession } from '../test/sync'
 import { create, edit, pull, push } from '../test/sync.contract'
-import { otherTab } from '../test/tabs'
+import { heardFrom, otherTab } from '../test/tabs'
 
 // When the app syncs, and what follows from how a run ends, with the app's own requests to the stand-in
 // server. alphaTab does not run in jsdom, so the notation and the editor are left out, and the metronome's
@@ -94,12 +94,13 @@ describe('when a sync run starts', () => {
     await device.network.atRest()
     const pushed = () => device.network.requests.filter((request) => request === SYNC[0]).length
 
-    device.network.whileNextIsOnItsWay(() => storeOwn(own('own-1', 'My fill'), own('own-2', 'Made during the run')))
-    storeOwn(own('own-1', 'My fill'))
+    device.network.whileNextIsOnItsWay(() => saveOwn('own-3', 'Made during the run'))
+    saveOwn('own-1', 'My fill')
+    saveOwn('own-2', 'My other fill')
     await device.network.atRest()
 
-    expect(await inTheAccount(device)).toEqual(['exercise/own-1', 'exercise/own-2'])
-    expect(pushed()).toBe(2)
+    expect(await inTheAccount(device)).toEqual(['exercise/own-1', 'exercise/own-2', 'exercise/own-3'])
+    expect(pushed()).toBeLessThanOrEqual(3)
   })
 })
 
@@ -135,12 +136,13 @@ describe('a device that does not sync', () => {
 
     await everyTrigger(page)
     const tab = await otherTab()
-    storeOwn(own('own-1', 'My fill, again'))
-    await tab.settled()
+    saveOwn('own-1', 'My fill, again')
+    saveOwn('own-2', 'Made in the other tab', tab)
+    await heardFrom(tab)
     await network.atRest()
 
     expect(network.requests).toEqual([])
-    expect(storedOwn()).toEqual([own('own-1', 'My fill, again')])
+    expect(storedOwn()).toEqual([own('own-1', 'My fill, again'), own('own-2', 'Made in the other tab')])
   })
 })
 

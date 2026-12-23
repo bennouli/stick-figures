@@ -1,25 +1,56 @@
-import type { ReactNode } from 'react'
-import { useConnected } from '../store/useRecords'
+import type { Connected } from '../store/device'
+import { useConnected, useRecords } from '../store/useRecords'
+import { OtherAccountQuestion } from './OtherAccountQuestion'
 import { SignIn } from './SignIn'
-import { WHAT_FOR } from './texts'
+import { neverSent, statusOf } from './status'
+import { SyncStatus } from './SyncStatus'
+import { SESSION_ENDED, WHAT_FOR } from './texts'
 
-/** What the account page shows of a device that is connected to no account (rule P2). */
-const notSignedIn = (
-  <>
-    <p>{WHAT_FOR}</p>
-    <SignIn />
-  </>
-)
+/** The device is connected to no account (rule P2). */
+function NotSignedIn() {
+  return (
+    <>
+      <p>{WHAT_FOR}</p>
+      <SignIn />
+    </>
+  )
+}
 
-/** The account page (rules P1 to P6): what it shows follows from what the device remembers of its account, so it is the same without a network. */
+/** The device is signed in (rule P4). */
+function SignedIn({ email }: Connected) {
+  const status = statusOf(useRecords())
+  return (
+    <>
+      <p className="font-semibold break-words">{email}</p>
+      <SyncStatus {...status} />
+    </>
+  )
+}
+
+/** The device's session has ended (rule P5). While another account waits to take the device over, its question is open (rule A10). */
+function SessionEnded({ email, session }: Connected) {
+  const status = statusOf(useRecords())
+  return (
+    <>
+      <p>{SESSION_ENDED}</p>
+      <SignIn address={email} />
+      {typeof session === 'object' && <OtherAccountQuestion earlier={email} signingIn={session.waiting.email} neverSent={neverSent(status)} />}
+    </>
+  )
+}
+
+/** What the page shows follows from what the device remembers of its account, so it is the same without a network (rule A7). */
+function Content({ connected }: { connected: Connected | undefined }) {
+  if (!connected) return <NotSignedIn />
+  return connected.session === 'holds' ? <SignedIn {...connected} /> : <SessionEnded {...connected} />
+}
+
+/** The account page (rules P1 to P6). */
 export function AccountPage() {
-  const connected = useConnected()
-  let content: ReactNode = notSignedIn
-  if (connected) content = <p className="font-semibold">{connected.email}</p>
   return (
     <div className="flex max-w-prose flex-col gap-6 page-pad">
       <h2 className="text-2xl font-bold">Account</h2>
-      {content}
+      <Content connected={useConnected()} />
     </div>
   )
 }

@@ -13,7 +13,7 @@ import { deviceStore } from '../store/deviceStore'
 import type { RecordKey } from '../store/record'
 import type { Outcome } from '../sync/run'
 import { requestSync } from '../sync/sync'
-import { hearing } from './decision'
+import { declining, hearing, takingOver } from './decision'
 import { accountRoutes, type Entered } from './server'
 import { addedTo, nameAt } from './status'
 import { addedNotice, keptNotice, SESSION_ENDED_NOTICE } from './texts'
@@ -94,4 +94,22 @@ export async function signIn(email: string, code: string): Promise<Entered> {
   if (heard.did === 'connect') void firstSync(heard.made)
   if (heard.did === 'resume') void sync()
   return entered
+}
+
+/**
+ * The user lets the account that waits take the device over (rule A10): the earlier account's data goes, and
+ * the device, which holds nothing then, syncs as after a first sign-in.
+ */
+export async function takeOver(): Promise<void> {
+  if (await carried(takingOver)) void sync()
+}
+
+/**
+ * The user turns the account that waits away (rule A10): its session is ended again, and the device is as
+ * it was. It is as it was also when the server could not be told: the user is not held in the question for
+ * want of a network, and a session that is left over syncs nothing with a device of another account.
+ */
+export async function turnAway(): Promise<void> {
+  await accountRoutes().signOut()
+  await carried(declining)
 }
