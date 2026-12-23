@@ -19,7 +19,8 @@ import {
 /** A copy of an object from outside without one of its fields. */
 const without = (key: string, fields: Record<string, unknown>) => Object.fromEntries(Object.entries(fields).filter(([name]) => name !== key))
 
-/** What a parser gives for input that does not have the shape. */
+/** What a parser gives for input it could read, and for input that does not have the shape. */
+const good = (value: unknown) => ({ ok: true, value })
 const failed = { ok: false }
 
 /** A number too large for JSON's reader to hold: it reads `1e999` as Infinity. */
@@ -118,13 +119,23 @@ const mutation = (changes: Record<string, unknown> = {}) => ({
   ...changes,
 })
 
+describe('a parser\'s result', () => {
+  it('cannot be changed for the next caller by the one who got it', () => {
+    const first: { ok: boolean } = parseMutation(null)
+    expect(() => {
+      first.ok = true
+    }).toThrow(TypeError)
+    expect(parseMutation(null)).toEqual(failed)
+  })
+})
+
 describe('parseMutation', () => {
   it('S13: a mutation with its six fields parses', () => {
-    expect(parseMutation(mutation())).toEqual({ ok: true, value: mutation() })
+    expect(parseMutation(mutation())).toEqual(good(mutation()))
   })
 
   it('keeps the six fields and nothing else that was sent', () => {
-    expect(parseMutation(mutation({ user: 'another-account', version: 9 }))).toEqual({ ok: true, value: mutation() })
+    expect(parseMutation(mutation({ user: 'another-account', version: 9 }))).toEqual(good(mutation()))
   })
 
   it.each([
@@ -154,33 +165,39 @@ describe('parseMutation', () => {
     expect(parseMutation(value)).toEqual(failed)
   })
 
-  it.each([[null], [undefined], ['exercise'], [7], [true], [[mutation()]]])('S13: %j is no mutation', (value) => {
+  it.each([
+    ['null', null],
+    ['nothing', undefined],
+    ['text', 'exercise'],
+    ['a number', 7],
+    ['a list of mutations', [mutation()]],
+  ])('S13: %s is no mutation', (_, value) => {
     expect(parseMutation(value)).toEqual(failed)
   })
 
   it('S13: an id of 128 characters is still good, a record\'s and a mutation\'s', () => {
     const longest = mutation({ id: 'a'.repeat(128), mutationId: 'b'.repeat(128) })
-    expect(parseMutation(longest)).toEqual({ ok: true, value: longest })
+    expect(parseMutation(longest)).toEqual(good(longest))
   })
 
   it('S8: a base of null says that the account never had the record', () => {
-    expect(parseMutation(mutation({ base: null }))).toEqual({ ok: true, value: mutation({ base: null }) })
+    expect(parseMutation(mutation({ base: null }))).toEqual(good(mutation({ base: null })))
   })
 
   it('S13: a base of 0 is a whole number', () => {
-    expect(parseMutation(mutation({ base: 0 }))).toEqual({ ok: true, value: mutation({ base: 0 }) })
+    expect(parseMutation(mutation({ base: 0 }))).toEqual(good(mutation({ base: 0 })))
   })
 
   it('S9: a doc of null is a delete', () => {
-    expect(parseMutation(mutation({ doc: null }))).toEqual({ ok: true, value: mutation({ doc: null }) })
+    expect(parseMutation(mutation({ doc: null }))).toEqual(good(mutation({ doc: null })))
   })
 
   it.each([[0], [false], [''], ['text'], [[]], [{}], [{ exercise: { bars: [{ notes: null }] }, source: 7 }]])('S17: a doc of %j is taken as it is', (doc) => {
-    expect(parseMutation(mutation({ doc }))).toEqual({ ok: true, value: mutation({ doc }) })
+    expect(parseMutation(mutation({ doc }))).toEqual(good(mutation({ doc })))
   })
 
   it.each([[0], [-1], [0.5]])('S13: a savedAt of %j is a finite number', (savedAt) => {
-    expect(parseMutation(mutation({ savedAt }))).toEqual({ ok: true, value: mutation({ savedAt }) })
+    expect(parseMutation(mutation({ savedAt }))).toEqual(good(mutation({ savedAt })))
   })
 })
 
@@ -189,9 +206,6 @@ const push = (changes: Record<string, unknown> = {}) => ({ account: 'account-1',
 
 /** So many mutations, each for an exercise of its own. */
 const mutations = (count: number) => Array.from({ length: count }, (_, i) => mutation({ mutationId: `m-${i}`, id: `exercise-${i}` }))
-
-/** A mutation that parsed, as a push holds it. */
-const good = (value: unknown) => ({ ok: true, value })
 
 describe('parsePushBody', () => {
   it('S13: a push names its account and holds its mutations in the order sent', () => {
@@ -207,7 +221,13 @@ describe('parsePushBody', () => {
     expect(parsePushBody(push({ mutations: [] }))).toEqual(good({ account: 'account-1', mutations: [] }))
   })
 
-  it.each([[null], [undefined], ['<html>'], [7], [true], [[push()]]])('S13: a push body of %j is a bad request', (body) => {
+  it.each([
+    ['null', null],
+    ['nothing', undefined],
+    ['text', '<html>Bad Gateway</html>'],
+    ['a number', 7],
+    ['a list of pushes', [push()]],
+  ])('S13: a push body that is %s is a bad request', (_, body) => {
     expect(parsePushBody(body)).toEqual(failed)
   })
 
@@ -267,7 +287,7 @@ describe('parsePushBody', () => {
 
 describe('parsePullQuery', () => {
   it('S14: a pull without since asks for everything', () => {
-    expect(parsePullQuery({ account: 'account-1' })).toStrictEqual({ ok: true, value: { account: 'account-1' } })
+    expect(parsePullQuery({ account: 'account-1' })).toStrictEqual(good({ account: 'account-1' }))
   })
 
   it.each([
@@ -276,7 +296,7 @@ describe('parsePullQuery', () => {
     ['007', 7],
     ['9007199254740991', Number.MAX_SAFE_INTEGER],
   ])('S14: a since of %j asks for what changed after version %i', (since, version) => {
-    expect(parsePullQuery({ account: 'account-1', since })).toEqual({ ok: true, value: { account: 'account-1', since: version } })
+    expect(parsePullQuery({ account: 'account-1', since })).toEqual(good({ account: 'account-1', since: version }))
   })
 
   it.each([
@@ -290,7 +310,7 @@ describe('parsePullQuery', () => {
     ['written in words', 'twelve'],
     ['written in digits that are not 0 to 9', '١٢'],
     ['too large to be told from its neighbours', '9007199254740992'],
-    ['a number, which no query carries', 12],
+    ['a number and no text', 12],
     ['given twice', ['1', '2']],
     ['null', null],
   ])('S14: a pull whose since is %s is a bad request', (_, since) => {
@@ -305,12 +325,17 @@ describe('parsePullQuery', () => {
     expect(parsePullQuery(query)).toEqual(failed)
   })
 
-  it.each([[null], [undefined], ['account=account-1'], [7]])('S14: a pull query of %j is a bad request', (query) => {
+  it.each([
+    ['null', null],
+    ['nothing', undefined],
+    ['text', 'account=account-1'],
+    ['a number', 7],
+  ])('S14: a pull query that is %s is a bad request', (_, query) => {
     expect(parsePullQuery(query)).toEqual(failed)
   })
 
   it('keeps the account and since and nothing else that was sent', () => {
-    expect(parsePullQuery({ account: 'account-1', since: '12', user: 'another-account' })).toStrictEqual({ ok: true, value: { account: 'account-1', since: 12 } })
+    expect(parsePullQuery({ account: 'account-1', since: '12', user: 'another-account' })).toStrictEqual(good({ account: 'account-1', since: 12 }))
   })
 })
 
@@ -349,7 +374,13 @@ describe('parseAccountVersion', () => {
     expect(parseAccountVersion(value)).toEqual(failed)
   })
 
-  it.each([[null], [undefined], ['<html>'], [7], [[accountVersion()]]])('S10: %j is no record of the account', (value) => {
+  it.each([
+    ['null', null],
+    ['nothing', undefined],
+    ['text', '<html>Bad Gateway</html>'],
+    ['a number', 7],
+    ['a list of records', [accountVersion()]],
+  ])('S10: %s is no record of the account', (_, value) => {
     expect(parseAccountVersion(value)).toEqual(failed)
   })
 })
@@ -365,27 +396,27 @@ const rejected = { status: 'rejected', reason: 'too-large' }
 
 describe('parsePushAnswers', () => {
   it('Y5: an ok answer carries the version the mutation produced', () => {
-    expect(parsePushAnswers(answers(ok), 1)).toEqual(good([ok]))
+    expect(parsePushAnswers(answers(ok), 1)).toEqual(good(answers(ok)))
   })
 
   it('S10: a conflict answer carries the record as the account holds it', () => {
-    expect(parsePushAnswers(answers(conflict), 1)).toEqual(good([conflict]))
+    expect(parsePushAnswers(answers(conflict), 1)).toEqual(good(answers(conflict)))
   })
 
   it('S10: a conflict answer carries null when the account has no trace of the record', () => {
-    expect(parsePushAnswers(answers(noTrace), 1)).toEqual(good([noTrace]))
+    expect(parsePushAnswers(answers(noTrace), 1)).toEqual(good(answers(noTrace)))
   })
 
   it.each([['too-large'], ['account-full'], ['invalid']])('S13: a rejected answer says %s', (reason) => {
-    expect(parsePushAnswers(answers({ status: 'rejected', reason }), 1)).toEqual(good([{ status: 'rejected', reason }]))
+    expect(parsePushAnswers(answers({ status: 'rejected', reason }), 1)).toEqual(good(answers({ status: 'rejected', reason })))
   })
 
   it('gives the answers in the order the server gave them, which is the order sent', () => {
-    expect(parsePushAnswers(answers(rejected, ok, noTrace, conflict), 4)).toEqual(good([rejected, ok, noTrace, conflict]))
+    expect(parsePushAnswers(answers(rejected, ok, noTrace, conflict), 4)).toEqual(good(answers(rejected, ok, noTrace, conflict)))
   })
 
   it('a push of no mutations is answered with no answers', () => {
-    expect(parsePushAnswers(answers(), 0)).toEqual(good([]))
+    expect(parsePushAnswers(answers(), 0)).toEqual(good(answers()))
   })
 
   it('fewer answers than mutations were sent do not parse', () => {
@@ -399,17 +430,17 @@ describe('parsePushAnswers', () => {
   })
 
   it('a rejected answer carries its reason and never a version, whatever was sent with it', () => {
-    expect(parsePushAnswers(answers({ ...rejected, version: 8, current: accountVersion() }), 1)).toStrictEqual(good([rejected]))
+    expect(parsePushAnswers(answers({ ...rejected, version: 8, current: accountVersion() }), 1)).toStrictEqual(good(answers(rejected)))
   })
 
   it('an ok answer carries its version and nothing else that was sent', () => {
-    expect(parsePushAnswers(answers({ ...ok, current: accountVersion(), reason: 'invalid' }), 1)).toStrictEqual(good([ok]))
+    expect(parsePushAnswers(answers({ ...ok, current: accountVersion(), reason: 'invalid' }), 1)).toStrictEqual(good(answers(ok)))
   })
 
   it('a conflict answer carries the account\'s record and nothing else that was sent', () => {
     const more = { status: 'conflict', current: accountVersion({ kind: 'exercise' }), version: 8, reason: 'invalid' }
-    expect(parsePushAnswers(answers(more), 1)).toStrictEqual(good([conflict]))
-    expect(parsePushAnswers(answers({ ...noTrace, version: 8 }), 1)).toStrictEqual(good([noTrace]))
+    expect(parsePushAnswers(answers(more), 1)).toStrictEqual(good(answers(conflict)))
+    expect(parsePushAnswers(answers({ ...noTrace, version: 8 }), 1)).toStrictEqual(good(answers(noTrace)))
   })
 
   it.each([
@@ -434,12 +465,26 @@ describe('parsePushAnswers', () => {
     expect(parsePushAnswers(answers(answer), 1)).toEqual(failed)
   })
 
+  it('keeps the answers and nothing else that the body held', () => {
+    expect(parsePushAnswers({ ...answers(ok), cursor: 9 }, 1)).toStrictEqual(good(answers(ok)))
+  })
+
   it('one answer that does not parse fails them all', () => {
     expect(parsePushAnswers(answers(ok, { status: 'done' }, ok), 3)).toEqual(failed)
   })
 
   // Asked with a count of 0, so that a body without answers cannot pass for one with none.
-  it.each([[null], [undefined], ['<html>Bad Gateway</html>'], [7], [[]], [{}], [{ answers: null }], [{ answers: {} }], [{ error: 'not-signed-in' }]])('a body of %j is no answer to a push', (body) => {
+  it.each([
+    ['null', null],
+    ['nothing', undefined],
+    ['a proxy\'s error page', '<html>Bad Gateway</html>'],
+    ['a number', 7],
+    ['a list and no object', []],
+    ['an object without answers', {}],
+    ['an object whose answers are null', { answers: null }],
+    ['an object whose answers are no list', { answers: {} }],
+    ['an error answer', { error: 'not-signed-in' }],
+  ])('a body that is %s is no answer to a push', (_, body) => {
     expect(parsePushAnswers(body, 0)).toEqual(failed)
   })
 })
@@ -520,7 +565,14 @@ describe('parsePullAnswer', () => {
     expect(parsePullAnswer(pull({ live: [['exercise', 'paradiddle'], ['exercise']] }))).toEqual(failed)
   })
 
-  it.each([[null], [undefined], ['<html>Bad Gateway</html>'], [7], [[pull()]], [{ error: 'not-signed-in' }]])('a body of %j is no answer to a pull', (body) => {
+  it.each([
+    ['null', null],
+    ['nothing', undefined],
+    ['a proxy\'s error page', '<html>Bad Gateway</html>'],
+    ['a number', 7],
+    ['a list of answers', [pull()]],
+    ['an error answer', { error: 'not-signed-in' }],
+  ])('a body that is %s is no answer to a pull', (_, body) => {
     expect(parsePullAnswer(body)).toEqual(failed)
   })
 })

@@ -132,7 +132,8 @@ export type ErrorCode = keyof typeof ERROR_STATUS
  */
 export type Parsed<T> = { ok: true; value: T } | { ok: false }
 
-const failed: Parsed<never> = { ok: false }
+/** One object for every failure, so it is frozen: what one caller did to it, the next one would get. */
+const failed: Parsed<never> = Object.freeze({ ok: false })
 const parsed = <T>(value: T): Parsed<T> => ({ ok: true, value })
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
@@ -261,9 +262,9 @@ function parsePushAnswer(value: unknown): Parsed<PushAnswer> {
  * page. It fails when it is not `{ answers }`, when one answer does not have the shape, or when there is
  * not one answer for each mutation sent, because then nobody can say which answer is whose.
  */
-export function parsePushAnswers(body: unknown, sent: number): Parsed<PushAnswer[]> {
+export function parsePushAnswers(body: unknown, sent: number): Parsed<PushAnswers> {
   const answers = parseList(fieldsOf(body).answers, parsePushAnswer)
-  return answers.ok && answers.value.length === sent ? answers : failed
+  return answers.ok && answers.value.length === sent ? parsed({ answers: answers.value }) : failed
 }
 
 function parseChanged(value: unknown): Parsed<PullAnswer['changed'][number]> {
