@@ -1,5 +1,7 @@
 import { env } from 'cloudflare:workers'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { forgetCodeRequests } from '../codeRequests'
+import { database } from '../test/database'
 import { type Browser, newAddress, type Server, server, signIn } from '../test/server'
 
 const SEND_CODE = '/api/auth/email-otp/send-verification-otp'
@@ -259,4 +261,19 @@ test('A4: a request that its network address is refused for uses up none of the 
   expect((await busy.askForCode(email)).status).toBe(429)
 
   expect(await ask(on, email, 2)).toEqual([200, 429])
+})
+
+test('S16: forgetting the codes an address was sent leaves no record of them, however the address is written, and no other address is touched', async () => {
+  const on = server()
+  const [email, another] = [newAddress(), newAddress()]
+  await ask(on, email, 5)
+  await ask(on, another, 5)
+  const sentTo = (address: string) => database().prepare('SELECT count(*) AS codes FROM codeRequest WHERE email = ?1').bind(address).first<number>('codes')
+
+  await forgetCodeRequests(database(), email.toUpperCase())
+  await forgetCodeRequests(database(), email)
+
+  expect([await sentTo(email), await sentTo(another)]).toEqual([0, 5])
+  expect(await ask(on, another, 1)).toEqual([429])
+  expect(await ask(on, email, 1)).toEqual([200])
 })

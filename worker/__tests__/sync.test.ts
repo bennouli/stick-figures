@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
 import { MAX_LIVE_RECORDS, MAX_PUSH_BYTES } from '../../src/sync/protocol'
 import { create, deletion, edit, exercises, expectWhollyInOrAfter, filled, leftBy, paradiddle, pull, push, versionIn } from '../../src/test/syncContract'
+import { database } from '../test/database'
 import { type Browser, newAddress, server, signIn } from '../test/server'
 import { device } from '../test/syncServer'
 
@@ -202,6 +203,26 @@ test('S14: one device pulls while another pushes two records, really at once, 50
 
     for (const snapshot of [early, late]) expectWhollyInOrAfter(snapshot, both, versionIn(answers[0]))
   }
+})
+
+test('S16: when a user’s row goes, every row the account has in the three sync tables goes with it, and no row of another account', async () => {
+  const [account, another] = [await device(await signIn(server())), await device(await signIn(server()))]
+  for (const one of [account, another]) {
+    const [version] = (await push(one, [create('exercise', 'paradiddle', paradiddle()), create('exercise', 'flam', paradiddle('Flam'))])).map(versionIn)
+    await push(one, [deletion('exercise', 'flam', version)])
+  }
+  /** How many rows a user has in the counters, the records and the applied mutations. */
+  const rowsOf = async (user: string) => {
+    const tables = ['account_sync', 'record', 'applied_mutation']
+    const counted = await database().batch<{ rows: number }>(tables.map((table) => database().prepare(`SELECT count(*) AS rows FROM ${table} WHERE user_id = ?1`).bind(user)))
+    return counted.map((result) => result.results[0].rows)
+  }
+  expect(await rowsOf(account.account)).toEqual([1, 2, 3])
+
+  await database().prepare('DELETE FROM user WHERE id = ?1').bind(account.account).run()
+
+  expect(await rowsOf(account.account)).toEqual([0, 0, 0])
+  expect(await rowsOf(another.account)).toEqual([1, 2, 3])
 })
 
 // What the spec does not say, pinned as this server reads it.

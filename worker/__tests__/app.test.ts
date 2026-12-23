@@ -1,5 +1,6 @@
-import { env, exports } from 'cloudflare:workers'
+import { exports } from 'cloudflare:workers'
 import { describe, expect, test } from 'vitest'
+import { breakable } from '../test/database'
 import { type Browser, newAddress, PRODUCTION, server, signIn } from '../test/server'
 import { terminal } from '../test/terminal'
 
@@ -60,27 +61,6 @@ describe.each([
   })
 })
 
-/**
- * The database, which from `failOn` on fails every statement that names one table, the way D1 fails: by
- * throwing what it is given.
- */
-function breakable(database: D1Database | undefined) {
-  if (!database) throw new Error('The tests need the D1 binding DB of wrangler.jsonc')
-  let broken: { table: string; failure: Error } | undefined
-  const DB = new Proxy(database, {
-    get(target, property) {
-      const value: unknown = Reflect.get(target, property)
-      if (typeof value !== 'function') return value
-      if (property !== 'prepare') return value.bind(target)
-      return (statement: string) => {
-        if (broken && statement.includes(broken.table)) throw broken.failure
-        return target.prepare(statement)
-      }
-    },
-  })
-  return { DB, failOn: (table: string, failure: Error) => void (broken = { table, failure }) }
-}
-
 const ASK_FOR_CODE = 'POST /api/auth/email-otp/send-verification-otp failed: Error'
 
 test.each<[string, string, string, (browser: Browser, email: string, code: string) => Promise<Response>]>([
@@ -104,7 +84,7 @@ test.each<[string, string, string, (browser: Browser, email: string, code: strin
 ])(
   'S1: %s answers 500 server-error as JSON, and the log names the request and not what was in it',
   async (_, table, logged, ask) => {
-    const { DB, failOn } = breakable(env.DB)
+    const { DB, failOn } = breakable()
     const on = server({ DB })
     const email = newAddress()
     const browser = await signIn(on, email)

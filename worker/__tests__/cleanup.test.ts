@@ -1,9 +1,9 @@
 import { createScheduledController } from 'cloudflare:test'
-import { env } from 'cloudflare:workers'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { create, deletion, paradiddle, pull, push, versionIn } from '../../src/test/syncContract'
 import { cleanUp, dailyCleanup } from '../cleanup'
 import worker from '../index'
+import { database } from '../test/database'
 import { newAddress, server, signIn } from '../test/server'
 import { device } from '../test/syncServer'
 
@@ -20,11 +20,6 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: start })
 })
 afterEach(() => void vi.useRealTimers())
-
-function database(): D1Database {
-  if (!env.DB) throw new Error('The tests need the D1 binding DB of wrangler.jsonc')
-  return env.DB
-}
 
 /** The instants that the rows of a table carry in one column, as milliseconds, for the rows that have `value` in another. */
 async function instants(table: string, column: string, where: string, value: unknown): Promise<number[]> {
