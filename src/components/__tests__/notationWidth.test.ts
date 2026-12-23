@@ -6,9 +6,9 @@ const extras = { sides: 70, scale: 1 }
 
 /**
  * Bars of these widths on one endless line: the first has its clef and time signature in its width
- * already, each other bar is wider by a clef of 50 px where it starts a line.
+ * already, each bar from the third on is wider by a clef of 50 px where it starts a line.
  */
-const bars = (...widths: number[]) => widths.map((width, i) => ({ inLine: width, atLineStart: i === 0 ? width : width + 50 }))
+const bars = (first: number, second?: number, ...rest: number[]) => ({ first, second, rest: rest.map((width) => ({ inLine: width, atLineStart: width + 50 })) })
 
 describe('leastWidth', () => {
   it('is what the one bar of a one-bar notation needs', () => {
@@ -30,7 +30,7 @@ describe('leastWidth', () => {
 
   it("does not take the second bar to start a line: the first two bars always share the first line", () => {
     // 100 + 400 = 500 for the first line, 380 + 50 = 430 for the third bar on a line of its own. The second
-    // bar at a line's start with the third beside it would need 400 + 50 + 380 = 830, and never stands there.
+    // bar at a line's start with the third beside it would need more than 400 + 380, and never stands there.
     expect(leastWidth(bars(100, 400, 380), extras)).toBe(500 + 70 + 1)
     // Nor in a longer notation: 500 for the first line, 380 + 50 + 60 = 490 for the third bar and the fourth.
     expect(leastWidth(bars(100, 400, 380, 60), extras)).toBe(500 + 70 + 1)
@@ -39,22 +39,20 @@ describe('leastWidth', () => {
   it("counts for each pair what its own first bar is wider by at a line's start", () => {
     // The third bar is wider by 80 px there, the others by 30: 340 + 250 = 590 for it and the fourth.
     // With 30 px for every bar it would be the first line, 300 + 250 = 550.
-    const notation = [
-      { inLine: 300, atLineStart: 300 },
-      { inLine: 250, atLineStart: 280 },
-      { inLine: 260, atLineStart: 340 },
-      { inLine: 250, atLineStart: 280 },
-    ]
+    const notation = {
+      first: 300,
+      second: 250,
+      rest: [
+        { inLine: 260, atLineStart: 340 },
+        { inLine: 250, atLineStart: 280 },
+      ],
+    }
     expect(leastWidth(notation, extras)).toBe(590 + 70 + 1)
   })
 
   it("has room for the last bar alone at a line's start", () => {
     // 100 + 30 = 130 for the first line, 650 for the third bar on a line of its own.
-    const notation = [
-      { inLine: 100, atLineStart: 100 },
-      { inLine: 30, atLineStart: 40 },
-      { inLine: 600, atLineStart: 650 },
-    ]
+    const notation = { first: 100, second: 30, rest: [{ inLine: 600, atLineStart: 650 }] }
     expect(leastWidth(notation, extras)).toBe(650 + 70 + 1)
   })
 
@@ -67,9 +65,5 @@ describe('leastWidth', () => {
     // Triplet fill at a scale of 1.2, as measured: 333.6 + 380.8 + 70 = 784.4. alphaTab reads a host of
     // 784 px as 653 units, which is less than the 653.67 the two bars need, and breaks between them.
     expect(leastWidth(bars(333.6, 380.8), { sides: 70, scale: 1.2 })).toBe(786)
-  })
-
-  it('is nothing for no bars', () => {
-    expect(leastWidth([], extras)).toBe(0)
   })
 })
