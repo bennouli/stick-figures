@@ -141,4 +141,59 @@ describe('useSheetEditor', () => {
     act(() => result.current.saveCopy('own-copy'))
     expect(onSave.mock.calls.map(([item, changed]) => [item.exercise.id, changed])).toEqual([['own-copy', true]])
   })
+
+  describe('with a saved version that is not what it opened', () => {
+    const mine = { ...newSheetExercise('own-1'), title: 'Mine' }
+    const theirs = { ...newSheetExercise('own-1'), title: 'Theirs' }
+    const opened = (onTopOf?: { saved: Exercise | null }) => {
+      const onSave = vi.fn()
+      const hook = renderHook(({ onTopOf }) => useSheetEditor(mine, onSave, false, onTopOf), { initialProps: { onTopOf } })
+      return { ...hook, onSave }
+    }
+
+    it('W6: has unsaved changes at once, and its Save says so and makes it clean', () => {
+      const { result, onSave } = opened({ saved: theirs })
+      expect(result.current.dirty).toBe(true)
+
+      act(() => result.current.save())
+
+      expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ exercise: expect.objectContaining({ title: 'Mine' }) }), true)
+      expect(result.current.dirty).toBe(false)
+    })
+
+    it('W9: has unsaved changes at once when nothing is saved, and a copy of it is told apart as a copy', () => {
+      const { result, onSave } = opened({ saved: null })
+      expect(result.current.dirty).toBe(true)
+
+      act(() => result.current.saveCopy('own-copy'))
+
+      expect(onSave.mock.calls.map(([item]) => item.exercise.title)).toEqual(['Mine (copy)'])
+    })
+
+    it('W12: when it is told of another saved version while it is open, what is on the sheet stays and is unsaved changes on top of that version', () => {
+      const { result, rerender } = opened()
+      act(() => result.current.dispatch({ type: 'enter', drum: 'snare', chord: false }))
+      act(() => result.current.save())
+      const before = result.current.state
+      expect(result.current.dirty).toBe(false)
+
+      rerender({ onTopOf: { saved: theirs } })
+
+      expect(result.current.dirty).toBe(true)
+      expect(result.current.state.ex).toBe(before.ex)
+      expect(result.current.canUndo).toBe(true)
+    })
+
+    it('W12: after its own save it stays clean when it is drawn again, until it is told anew, also of the same version', () => {
+      const onTopOf = { saved: theirs }
+      const { result, rerender } = opened(onTopOf)
+      act(() => result.current.save())
+
+      rerender({ onTopOf })
+      expect(result.current.dirty).toBe(false)
+
+      rerender({ onTopOf: { saved: theirs } })
+      expect(result.current.dirty).toBe(true)
+    })
+  })
 })

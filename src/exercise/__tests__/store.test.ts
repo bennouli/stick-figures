@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { type Held, nameOf } from '../../store/held'
 import type { DeviceRecord } from '../../store/record'
-import { mayMakeExercise } from '../store'
+import { listedExercises, mayMakeExercise, ownExercises } from '../store'
 
 const own = (id: string) => ({ exercise: { id, title: id, tempo: { start: 80 }, timeSignature: { beats: 4, unit: 4 }, measures: [] } })
 const routineWith = (id: string, ...exerciseIds: string[]) => ({ id, name: id, items: exerciseIds.map((exerciseId, i) => ({ id: `${id}-${i}`, exerciseId, tempo: 60 })) })
@@ -68,5 +68,31 @@ describe('whether a new exercise may be made under an id', () => {
 
   it('a record of another kind under the same id holds no exercise id', () => {
     expect(mayMakeExercise(holding(unsent('routine', 'own-1', routineWith('own-1'))), 'own-1')).toBe(true)
+  })
+})
+
+describe("the user's own exercises", () => {
+  /** An exercise that both this device and the account have changed: the account's version is shown, this device's is set aside. */
+  const swappedBeside = (id: string): DeviceRecord => ({ kind: 'exercise', id, arrival: 4, state: 'swapped', account: { version: 3, doc: own(id), savedAt: 1 }, swap: { doc: { exercise: { ...own(id).exercise, title: 'set aside' } }, savedAt: 2 } })
+  const held = holding(unsent('exercise', 'own-3', own('own-3')), swapped('own-2'), swappedBeside('own-1'), deleted('own-4'))
+
+  it("W3: the Exercises list has a swapped one under the account's version and says that it carries the mark, in the order of the ids", () => {
+    expect(listedExercises(held).slice(0, 1)).toEqual([{ id: 'own-1', content: own('own-1'), swap: 'beside' }])
+    expect(listedExercises(held).map(({ id, swap }) => [id, swap])).toEqual([
+      ['own-1', 'beside'],
+      ['own-2', 'alone'],
+      ['own-3', undefined],
+    ])
+  })
+
+  it("W2: only the Exercises list has a swapped one with no account's version: it is not among the exercises that are there", () => {
+    expect(listedExercises(held)[1]).toEqual({ id: 'own-2', content: own('own-2'), swap: 'alone' })
+    expect(ownExercises(held)).toEqual([own('own-1'), own('own-3')])
+  })
+
+  it('a record whose content names another id than its own is in neither', () => {
+    const misnamed = holding(unsent('exercise', 'own-1', own('own-9')))
+    expect(listedExercises(misnamed)).toEqual([])
+    expect(ownExercises(misnamed)).toEqual([])
   })
 })

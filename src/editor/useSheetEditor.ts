@@ -3,6 +3,7 @@ import type { Exercise } from '../exercise/model'
 import type { StoredExercise } from '../exercise/store'
 import type { UserSettings } from '../store/content'
 import { deviceStore } from '../store/deviceStore'
+import type { OnTopOf } from '../store/editing'
 import { changingUserSetting, userSettings } from '../store/userSettings'
 import { canRedo, canUndo, editorReducer, initEditor, isDirty } from './editorState'
 import { copyExercise, normalize } from './sheet'
@@ -42,10 +43,22 @@ function historyKey(e: KeyboardEvent): 'undo' | 'redo' | null {
  */
 export type OnSave = (item: StoredExercise, changed: boolean) => void
 
-export function useSheetEditor(initial: Exercise, onSave: OnSave, justSaved = false) {
+/**
+ * `onTopOf` says that `initial` is not the saved document, but unsaved changes on top of another one: on
+ * the account's version of an exercise whose swap the editor opens (rule W6). When it is handed in anew
+ * while the editor is open, what is on the sheet stays as it is and is unsaved changes on top of that one
+ * from then on (rule W12).
+ */
+export function useSheetEditor(initial: Exercise, onSave: OnSave, justSaved = false, onTopOf?: OnTopOf<Exercise>) {
   // The user settings are read once, when the editor opens. What changes them elsewhere after that does
   // not reach this editor (rule E8).
-  const [state, dispatch] = useReducer(editorReducer, initial, (ex) => initEditor(ex, userSettings(deviceStore().records()), justSaved))
+  const [state, dispatch] = useReducer(editorReducer, initial, (ex) => initEditor(ex, userSettings(deviceStore().records()), justSaved, onTopOf?.saved))
+  // What was handed in last. The same one again says nothing new: the editor may have saved since.
+  const [told, setTold] = useState(onTopOf)
+  if (onTopOf !== told) {
+    setTold(onTopOf)
+    if (onTopOf) dispatch({ type: 'onTopOf', saved: onTopOf.saved })
+  }
   const [controls, setControls] = useState(() => localStorage.getItem(CONTROLS_KEY) !== 'hidden')
 
   useStoredSetting('autofill', state.autofill)
@@ -73,11 +86,13 @@ export function useSheetEditor(initial: Exercise, onSave: OnSave, justSaved = fa
   /**
    * Saves what is on the sheet as another exercise, under `id`. The one being edited stays as it was saved.
    * The copy is told apart by its title: a new one if it was given one, else the old one marked as a copy.
+   * With nothing saved there is no old title to tell, and it is marked.
    */
   const saveCopy = (id: string) => {
     const copy = copyExercise(state.ex, id)
     // A copy is a new exercise: there is always something to save.
-    store(state.ex.title === state.saved.title ? copy : { ...copy, title: state.ex.title }, true)
+    const retitled = state.saved !== null && state.ex.title !== state.saved.title
+    store(retitled ? { ...copy, title: state.ex.title } : copy, true)
   }
 
   return {

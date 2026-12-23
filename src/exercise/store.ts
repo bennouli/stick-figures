@@ -2,7 +2,7 @@ import { useCallback, useMemo } from 'react'
 import { parseContent, type StoredExercise, type StoredRoutine } from '../store/content'
 import { deviceStore } from '../store/deviceStore'
 import { type Edited, saveEdited, UNOPENED } from '../store/editing'
-import { contentsOf, type Held, heldAt, removing, saving } from '../store/held'
+import { contentsOf, type Held, heldAt, type Listed, listedOf, removing, saving } from '../store/held'
 import { type RecordKey, shown } from '../store/record'
 import { useRecords } from '../store/useRecords'
 import { defaultExercises } from './defaults'
@@ -11,8 +11,24 @@ export type { StoredExercise }
 
 const keyOf = (id: string): RecordKey => ({ kind: 'exercise', id })
 
-/** The user's own exercises as the records show them, in the order of their ids. A record whose content names another id than its own is not shown. */
-export const ownExercises = (held: Held): StoredExercise[] => contentsOf(held, 'exercise').flatMap(({ id, content }) => (content.exercise.id === id ? [content] : []))
+/**
+ * One of the user's own exercises as the Exercises list has it: what the list shows of it, and whether its
+ * entry carries the mark of a swap (see `Listed`).
+ */
+export type ListedExercise = Listed<'exercise'>
+
+/**
+ * The user's own exercises as the Exercises list has them, in the order of their ids (rules W2 and W3). A
+ * record whose content names another id than its own is not listed.
+ */
+export const listedExercises = (held: Held): ListedExercise[] => listedOf(held, 'exercise').filter(({ id, content }) => content.exercise.id === id)
+
+/**
+ * The user's own exercises that are there, in the order of their ids: what the exercise picker offers and
+ * what a routine's items are looked up in (rule W1). A swapped one with no account's version is not there:
+ * only the Exercises list has it (rule W2).
+ */
+export const ownExercises = (held: Held): StoredExercise[] => listedExercises(held).flatMap(({ content, swap }) => (swap === 'alone' ? [] : [content]))
 
 const shipsWithTheApp = (id: string) => defaultExercises.some((exercise) => exercise.id === id)
 
@@ -64,7 +80,10 @@ export function mayMakeExercise(held: Held, id: string) {
 /** The exercises: those that ship with the app, and the user's own, which are kept in the device store. */
 export function useExercises() {
   const records = useRecords()
-  const own = useMemo(() => ownExercises(records), [records])
+  /** The user's own exercises as the Exercises list has them: each entry says whether it carries the mark (rules W2 and W3). */
+  const own = useMemo(() => listedExercises(records), [records])
+  /** The user's own exercises that are there: the ones a picker offers and `find` finds (see `ownExercises`). */
+  const ownThere = useMemo(() => ownExercises(records), [records])
 
   /**
    * Stores what is saved as an exercise: a new one, or the one with its id. `edited` is what the editor
@@ -76,13 +95,13 @@ export function useExercises() {
 
   const remove = useCallback((id: string) => deviceStore().change(removing(keyOf(id), Date.now())), [])
 
-  /** Any exercise by id, built-in or own. */
-  const find = (id: string) => [...defaultExercises, ...own.map((o) => o.exercise)].find((e) => e.id === id)
+  /** Any exercise that is there, by id: built-in or own. */
+  const find = (id: string) => [...defaultExercises, ...ownThere.map((o) => o.exercise)].find((e) => e.id === id)
 
   /** Whether a new exercise may be made under this id: see `mayMakeExercise`. */
   const mayMake = (id: string) => mayMakeExercise(records, id)
 
-  return { builtIn: defaultExercises, own, find, mayMake, save, remove }
+  return { builtIn: defaultExercises, own, ownThere, find, mayMake, save, remove }
 }
 
 export type ExerciseStore = ReturnType<typeof useExercises>

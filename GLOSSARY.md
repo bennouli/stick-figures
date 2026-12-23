@@ -69,6 +69,9 @@ Terms used in the code and the specs. Code names in `backticks`.
 - **Unsent change**: a save or a delete made on this device that has not reached the account yet.
 - **Conflict**: an exercise or routine was changed both on this device and in the account since the device last synced. Which change is newer by the clock plays no part.
 - **Swap**: this device's version of an exercise or routine, set aside because of a conflict. It exists only on this device, until the user saves or discards it. While it exists the device shows the account's version, and the entry carries a mark in its catalog.
+- **Swap mark** (`SwapMark`; short: **mark**): the sign on a swapped exercise in the Exercises list and on a swapped routine's tile in the Routines catalog. It says that this device has a version that was never sent.
+- **Swap question** (`SwapQuestion`): asked when a swapped exercise is opened in the editor or a swapped routine is opened: open the account's version, open this device's, or discard this device's. It shows when each was saved. An editor or edit state that is open when its record becomes swapped asks it there.
+- **Swap with no account's version**: a swap of something the account has deleted. It is in its own catalog only, under this device's title, and the question offers to open this device's version or to discard it.
 
 ## Styling
 

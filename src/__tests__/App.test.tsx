@@ -249,12 +249,14 @@ describe('an editor address whose id belongs to something else', () => {
     expect(ownIds()).toEqual(['own-1', 'own-2'])
   })
 
-  // What this address opens is the question of rule W4, which a later ticket asks. Until then it is as it was.
-  it('E11: the address of a swapped exercise is no such case either, also when a routine item names it', async () => {
+  it('E11: the address of a swapped exercise is no such case either, also when a routine item names it: it asks the question of rule W4, and opens the exercise under its id', async () => {
     usedInWarmUp()
     hold({ kind: 'exercise', id: 'own-1', arrival: 4, state: 'swapped', account: null, swap: { doc: own('own-1', 'Set aside'), savedAt: 1 } })
     const { address } = open('/editor/own-1')
-    await editor()
+    expect(await screen.findByRole('dialog', { name: '‘Set aside’ was deleted on another device. This device has a version that was never sent.' })).toBeTruthy()
+    expect(address()).toBe('/editor/own-1')
+    await userEvent.click(screen.getByRole('button', { name: 'Open this device’s' }))
+    expect(await screen.findByText('Editing Set aside')).toBeTruthy()
     expect(address()).toBe('/editor/own-1')
   })
 

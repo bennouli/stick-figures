@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AccountVersion, Mutation } from '@/sync/protocol'
-import { type DeviceRecord, type Opened, parseDeviceRecord, remove, save, seen, shown } from '../record'
+import { type DeviceRecord, discard, type Opened, parseDeviceRecord, remove, save, seen, showing, shown } from '../record'
 
 // The records of one exercise, `ex`, in every state a device can hold it in. Their numbers are all
 // different, so a test that expects one of them cannot pass with another.
@@ -136,6 +136,25 @@ describe('deleting', () => {
   })
 })
 
+describe('discarding a swap', () => {
+  it("W8: ends the swap: the record is synced at the account's version, under the arrival it had", () => {
+    expect(discard(swapped)).toEqual({ ...KEY, arrival: ARRIVAL, state: 'synced', doc: { title: 'account' }, savedAt: 3000, base: 8 })
+  })
+
+  it.each<[string, DeviceRecord]>([
+    ["the account's version is a deleted one", deletedInAccount],
+    ['the account has no trace of the record', noTrace],
+  ])("W9: removes the record when the swap has no account's version: %s", (_, record) => {
+    expect(discard(record)).toBeUndefined()
+  })
+
+  it('W8: leaves a record that has no swap as it is: there is nothing to discard', () => {
+    expect(discard(synced)).toBe(synced)
+    expect(discard(unsent)).toBe(unsent)
+    expect(discard(undefined)).toBeUndefined()
+  })
+})
+
 describe('what a record shows', () => {
   it('is its content while it is synced or unsent, and nothing while its delete waits to be sent', () => {
     expect(shown(synced)).toEqual({ title: 'account' })
@@ -147,6 +166,24 @@ describe('what a record shows', () => {
     expect(shown(swapped)).toEqual({ title: 'account' })
     expect(shown(deletedInAccount)).toBeNull()
     expect(shown(noTrace)).toBeNull()
+  })
+
+  it('W1: carries no mark while it has no swap', () => {
+    expect(showing(synced)).toEqual({ doc: { title: 'account' } })
+    expect(showing(unsent)).toEqual({ doc: { title: 'device' } })
+    expect(showing({ ...unsent, doc: null })).toEqual({ doc: null })
+  })
+
+  it("W3: is the account's version, with the mark for the swap that is set aside beside it", () => {
+    expect(showing(swapped)).toEqual({ doc: { title: 'account' }, swap: 'beside' })
+  })
+
+  it.each<[string, DeviceRecord]>([
+    ["the account's version is a deleted one", deletedInAccount],
+    ['the account has no trace of the record', noTrace],
+  ])("W2: is the swap alone, with the mark and for its own catalog only, when %s", (_, record) => {
+    expect(showing(record)).toEqual({ doc: { title: 'swap' }, swap: 'alone' })
+    expect(shown(record)).toBeNull()
   })
 
   it('is its content also when that is a value which counts as false', () => {

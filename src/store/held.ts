@@ -8,7 +8,7 @@
 
 import type { Content, Kind } from '../sync/protocol'
 import { type Contents, parseContent } from './content'
-import { type DeviceRecord, type Opened, type RecordKey, remove, save, seen, shown } from './record'
+import { type DeviceRecord, discard, type Opened, type RecordKey, remove, save, seen, showing, shown } from './record'
 
 /** The records a device holds, each under the name `nameOf` gives its key. */
 export type Held = ReadonlyMap<string, DeviceRecord>
@@ -75,6 +75,11 @@ export const removing =
   (key: RecordKey, now: number): Step =>
   (held) => [[key, remove(heldAt(held, key), now)]]
 
+/** The user discards the swap of the record `key` (rules W8 and W9). */
+export const discarding =
+  (key: RecordKey): Step =>
+  (held) => [[key, discard(heldAt(held, key))]]
+
 /** What the record `key` shows, when it is there and its content passes the parser of its kind (rule D10). */
 export function contentAt<K extends Kind>(held: Held, kind: K, id: string): Contents[K] | undefined {
   const record = heldAt(held, { kind, id })
@@ -82,23 +87,76 @@ export function contentAt<K extends Kind>(held: Held, kind: K, id: string): Cont
   return content?.ok ? content.value : undefined
 }
 
-/** The ids of the records of a kind, in the order every device lists them in: the one IndexedDB keeps its keys in. */
-const idsOf = (held: Held, kind: Kind) =>
-  [...held.values()]
-    .filter((record) => record.kind === kind)
-    .map((record) => record.id)
-    .sort()
+/** The records of a kind, in the order every device lists them in: that of their ids, which is the one IndexedDB keeps its keys in. */
+const recordsOf = (held: Held, kind: Kind) => [...held.values()].filter((record) => record.kind === kind).sort((a, b) => (a.id < b.id ? -1 : 1))
+
+/** A record's entry in its own catalog: the Exercises list for an exercise, the Routines catalog for a routine. */
+export interface Listed<K extends Kind> {
+  id: string
+  /** What the entry shows of the record. */
+  content: Contents[K]
+  /**
+   * The record has a swap, so the entry carries the mark (rule W3). `beside`: `content` is the account's
+   * version, as everywhere. `alone`: the account has no version, so `content` is the swap, and the record
+   * is in this list only: in no picker and in no routine (rule W2).
+   */
+  swap?: 'beside' | 'alone'
+}
 
 /**
- * What the records of a kind show, each with its record's id. A record that shows nothing, or whose
+ * The entries of the catalog of a kind, each with its record's id. A record that shows nothing, or whose
  * content does not pass the parser of its kind, is left out (rule D10).
  *
  * The order is that of the ids: the same on every device, before and after a reload, and unchanged by a
  * save.
  */
-export function contentsOf<K extends Kind>(held: Held, kind: K): Array<{ id: string; content: Contents[K] }> {
-  return idsOf(held, kind).flatMap((id) => {
-    const content = contentAt(held, kind, id)
-    return content ? [{ id, content }] : []
+export function listedOf<K extends Kind>(held: Held, kind: K): Array<Listed<K>> {
+  return recordsOf(held, kind).flatMap((record) => {
+    const { doc, swap } = showing(record)
+    const content = parseContent[kind](doc)
+    if (!content.ok) return []
+    const entry = { id: record.id, content: content.value }
+    return [swap ? { ...entry, swap } : entry]
   })
+}
+
+/**
+ * What the records of a kind show wherever records are shown (rule W1), each with its record's id: the
+ * entries of the kind's catalog without those that are listed there only.
+ */
+export function contentsOf<K extends Kind>(held: Held, kind: K): Array<{ id: string; content: Contents[K] }> {
+  return listedOf(held, kind).flatMap(({ id, content, swap }) => (swap === 'alone' ? [] : [{ id, content }]))
+}
+
+/** One version of a record as the swap question shows it: its content, and when it was saved. */
+export interface Version<T> {
+  content: T
+  savedAt: number
+}
+
+/**
+ * What the swap question asks about (rules W4 and W9): this device's version, which is the swap, and the
+ * account's. `account` null: the account has no version, because it deleted the record. `deletedAt` is
+ * when it did, or null when the account has no trace of that left.
+ */
+export type Swap<T> = { device: Version<T> } & ({ account: Version<T> } | { account: null; deletedAt: number | null })
+
+/** A version as far as this version of the app can read its content (rule D10). */
+function versionOf<K extends Kind>(kind: K, { doc, savedAt }: { doc: unknown; savedAt: number }): Version<Contents[K]> | undefined {
+  const content = parseContent[kind](doc)
+  return content.ok ? { content: content.value, savedAt } : undefined
+}
+
+/**
+ * The swap of the record `key`, as the question asks about it. Nothing when the record has no swap, and
+ * when this version of the app cannot read one of the two versions: then there is nothing it could open.
+ */
+export function swapAt<K extends Kind>(held: Held, kind: K, id: string): Swap<Contents[K]> | undefined {
+  const record = heldAt(held, { kind, id })
+  if (record?.state !== 'swapped') return undefined
+  const device = versionOf(kind, record.swap)
+  if (!device) return undefined
+  if (record.account === null || record.account.doc === null) return { device, account: null, deletedAt: record.account?.savedAt ?? null }
+  const account = versionOf(kind, record.account)
+  return account && { device, account }
 }

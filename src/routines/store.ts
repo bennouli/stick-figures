@@ -3,7 +3,7 @@ import { hasExercise } from '../exercise/store'
 import type { RoutinePrefs, StoredRoutine } from '../store/content'
 import { deviceStore } from '../store/deviceStore'
 import { type Edited, saveEdited, UNOPENED } from '../store/editing'
-import { contentAt, contentsOf, type Held, removing, saving, setting, type Step, together } from '../store/held'
+import { contentAt, type Held, type Listed, listedOf, removing, saving, setting, type Step, together } from '../store/held'
 import type { RecordKey } from '../store/record'
 import { useRecords } from '../store/useRecords'
 import type { Routine } from './model'
@@ -11,9 +11,6 @@ import type { Routine } from './model'
 const keyOf = (id: string): RecordKey => ({ kind: 'routine', id })
 /** Where a routine's Keep running is: in a record of its own, beside the routine (rule E6). */
 const prefsKeyOf = (id: string): RecordKey => ({ kind: 'routine-prefs', id })
-
-/** The stored routines as the records show them, in the order of their ids. A record whose content names another id than its own is not shown. */
-const storedRoutines = (held: Held): StoredRoutine[] => contentsOf(held, 'routine').flatMap(({ id, content }) => (content.id === id ? [content] : []))
 
 const withPrefs = new WeakMap<StoredRoutine, Routine>()
 
@@ -31,8 +28,25 @@ function routineWith(routine: StoredRoutine, prefs: RoutinePrefs | undefined): R
   return next
 }
 
-/** The user's routines as the records show them, each with its Keep running. */
-export const routinesOf = (held: Held): Routine[] => storedRoutines(held).map((routine) => routineWith(routine, contentAt(held, 'routine-prefs', routine.id)))
+/** A routine as the Routines catalog has it: what its tile shows of it, and whether the tile carries the mark of a swap (see `Listed`). */
+export interface ListedRoutine {
+  routine: Routine
+  swap?: Listed<'routine'>['swap']
+}
+
+/**
+ * The user's routines as the Routines catalog has them, in the order of their ids and each with its Keep
+ * running (rules W2 and W3). A record whose content names another id than its own is not listed.
+ */
+export const listedRoutines = (held: Held): ListedRoutine[] =>
+  listedOf(held, 'routine').flatMap(({ id, content, swap }) => (content.id === id ? [{ routine: routineWith(content, contentAt(held, 'routine-prefs', id)), swap }] : []))
+
+/**
+ * The user's routines that are there, as the records show them: what a read view, an edit state and a
+ * practice work from (rule W1). A swapped one with no account's version is not there: only the catalog
+ * has it (rule W2).
+ */
+export const routinesOf = (held: Held): Routine[] => listedRoutines(held).flatMap(({ routine, swap }) => (swap === 'alone' ? [] : [routine]))
 
 /**
  * The user saves a routine from its edit state: a new one is stored, one that is there is replaced.
@@ -76,6 +90,8 @@ export const removingRoutine = (id: string, now: number): Step => together(remov
  */
 export function useRoutines() {
   const records = useRecords()
+  /** The routines as the Routines catalog has them: each entry says whether its tile carries the mark (rules W2 and W3). */
+  const listed = useMemo(() => listedRoutines(records), [records])
   const routines = useMemo(() => routinesOf(records), [records])
 
   /**
@@ -92,7 +108,7 @@ export function useRoutines() {
 
   const find = (id: string) => routines.find((r) => r.id === id)
 
-  return { routines, find, save, setKeepRunning, remove }
+  return { routines, listed, find, save, setKeepRunning, remove }
 }
 
 export type RoutineStore = ReturnType<typeof useRoutines>

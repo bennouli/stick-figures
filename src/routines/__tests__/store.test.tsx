@@ -7,7 +7,7 @@ import { contentAt, heldAt } from '../../store/held'
 import { elsewhere, own, routine as named, store, stored, storedOwn, storeOwn, unheard, whenStored } from '../../test/routines'
 import { inIndexedDB, startAgain, storeAsItIs } from '../../test/tabs'
 import { foundItems, newRoutineId, type Routine } from '../model'
-import { type RoutineStore, useRoutines } from '../store'
+import { listedRoutines, type RoutineStore, routinesOf, useRoutines } from '../store'
 
 // What the stores do with a routine depends on its id and on the exercises its items point at, so that is
 // all a routine is given here: its name is its id, and each item is numbered and has the same tempo.
@@ -44,14 +44,14 @@ describe('the exercises and the routines, kept in the device store', () => {
       app.current.exercises.save(own('own-1', 'Own'))
       app.current.routines.save(routine('r1', 'own-1', 'shuffle'))
     })
-    expect(app.current.exercises.own).toEqual([own('own-1', 'Own')])
+    expect(app.current.exercises.ownThere).toEqual([own('own-1', 'Own')])
     expect(app.current.routines.routines).toEqual([routine('r1', 'own-1', 'shuffle')])
     await whenStored()
     expect(await inIndexedDBOf('exercise')).toEqual([['own-1', own('own-1', 'Own')]])
     expect(await inIndexedDBOf('routine')).toEqual([['r1', routine('r1', 'own-1', 'shuffle')]])
     await startAgain()
     const again = stores()
-    expect(again.current.exercises.own).toEqual([own('own-1', 'Own')])
+    expect(again.current.exercises.ownThere).toEqual([own('own-1', 'Own')])
     expect(again.current.routines.routines).toEqual([routine('r1', 'own-1', 'shuffle')])
   })
 
@@ -61,7 +61,7 @@ describe('the exercises and the routines, kept in the device store', () => {
     store(routine('r1', 'own-1', 'shuffle'))
     const before = recordOf('r1')
     const app = stores()
-    expect(app.current.exercises.own).toEqual([])
+    expect(app.current.exercises.ownThere).toEqual([])
     expect(app.current.routines.routines).toEqual([routine('r1', 'own-1', 'shuffle')])
     expect(shownItems(app, 'r1')).toEqual(['r1-1'])
     await whenStored()
@@ -75,7 +75,7 @@ describe('the exercises and the routines, kept in the device store', () => {
     const before = [recordOf('r1'), recordOf('r2')]
     const app = stores()
     act(() => app.current.exercises.remove('own-1'))
-    expect(app.current.exercises.own).toEqual([])
+    expect(app.current.exercises.ownThere).toEqual([])
     expect([shownItems(app, 'r1'), shownItems(app, 'r2')]).toEqual([['r1-1'], []])
     await whenStored()
     expect(recordOf('r1')).toBe(before[0])
@@ -136,7 +136,7 @@ describe('the exercises and the routines, kept in the device store', () => {
 
     it('D10: do not show it, and keep the items that point at it', async () => {
       const app = await withNewer()
-      expect(app.current.exercises.own).toEqual([])
+      expect(app.current.exercises.ownThere).toEqual([])
       expect(app.current.exercises.find('own-1')).toBeUndefined()
       expect(app.current.routines.routines).toEqual([routine('r1', 'own-1', 'shuffle')])
       await whenStored()
@@ -164,7 +164,7 @@ describe('the exercises and the routines, kept in the device store', () => {
       ],
     ])
     const app = stores()
-    expect(app.current.exercises.own).toEqual([])
+    expect(app.current.exercises.ownThere).toEqual([])
     expect(app.current.routines.routines).toEqual([])
   })
 
@@ -177,7 +177,7 @@ describe('the exercises and the routines, kept in the device store', () => {
       app.current.routines.save(routine('r1'))
       app.current.exercises.save(own('own-2', 'Second, saved again'))
     })
-    expect(app.current.exercises.own.map((o) => o.exercise.title)).toEqual(['First', 'Second, saved again'])
+    expect(app.current.exercises.ownThere.map((o) => o.exercise.title)).toEqual(['First', 'Second, saved again'])
     expect(app.current.routines.routines.map((r) => r.id)).toEqual(['r1', 'r2'])
   })
 
@@ -196,7 +196,7 @@ describe('the exercises and the routines, kept in the device store', () => {
       for (const i of [2, 0, 3, 1]) app.current.exercises.save(own(exerciseIds[i], `Exercise ${i}`))
       for (const i of [1, 2, 0]) app.current.routines.save(routine(routineIds[i]))
     })
-    expect(app.current.exercises.own.map((o) => o.exercise.title)).toEqual(['Exercise 0', 'Exercise 1', 'Exercise 2', 'Exercise 3'])
+    expect(app.current.exercises.ownThere.map((o) => o.exercise.title)).toEqual(['Exercise 0', 'Exercise 1', 'Exercise 2', 'Exercise 3'])
     expect(app.current.routines.routines.map((r) => r.id)).toEqual(routineIds)
   })
 
@@ -204,13 +204,13 @@ describe('the exercises and the routines, kept in the device store', () => {
     storeOwn(own('own-1', 'Own'), own('own-2', 'Other'))
     store({ ...routine('r1', 'shuffle'), keepRunning: false }, routine('r2', 'shuffle'))
     const app = stores()
-    const before = { own: app.current.exercises.own, routines: app.current.routines.routines }
+    const before = { own: app.current.exercises.ownThere, routines: app.current.routines.routines }
     // A change to another routine, and one that changes nothing.
     act(() => app.current.routines.setKeepRunning('r2', false))
     act(() => app.current.routines.setKeepRunning('r1', false))
     await whenStored()
-    expect(app.current.exercises.own[0]).toBe(before.own[0])
-    expect(app.current.exercises.own[1]).toBe(before.own[1])
+    expect(app.current.exercises.ownThere[0]).toBe(before.own[0])
+    expect(app.current.exercises.ownThere[1]).toBe(before.own[1])
     expect(app.current.routines.routines[0]).toBe(before.routines[0])
     expect(app.current.routines.routines[1]).toEqual({ ...routine('r2', 'shuffle'), keepRunning: false })
   })
@@ -221,7 +221,7 @@ describe('the exercises and the routines, kept in the device store', () => {
       storeOwn(own('own-1', 'From the other tab'))
       store({ ...routine('r1', 'own-1'), keepRunning: false })
     })
-    expect(app.current.exercises.own).toEqual([own('own-1', 'From the other tab')])
+    expect(app.current.exercises.ownThere).toEqual([own('own-1', 'From the other tab')])
     expect(app.current.routines.routines).toEqual([{ ...routine('r1', 'own-1'), keepRunning: false }])
   })
 
@@ -240,6 +240,41 @@ describe('the exercises and the routines, kept in the device store', () => {
     expect(saved).toHaveBeenCalledTimes(1)
     act(() => app.current.routines.save(routine('r1')))
     expect(saved).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('a swapped routine', () => {
+  const key = { kind: 'routine', id: 'r1' } as const
+  const swappedWith = (account: { version: number; doc: Routine | null; savedAt: number } | null) =>
+    act(() => deviceStore().change(() => [[key, { ...key, arrival: 4, state: 'swapped', account, swap: { doc: routine('r1', 'paradiddle'), savedAt: 2 } }]]))
+
+  it("W3: is listed for the catalog under the account's version, with its Keep running, and says that its tile carries the mark", () => {
+    const app = stores()
+    swappedWith({ version: 3, doc: routine('r1', 'shuffle'), savedAt: 1 })
+    act(() => app.current.routines.setKeepRunning('r1', false))
+
+    expect(app.current.routines.listed).toEqual([{ routine: { ...routine('r1', 'shuffle'), keepRunning: false }, swap: 'beside' }])
+    expect(app.current.routines.routines).toEqual([{ ...routine('r1', 'shuffle'), keepRunning: false }])
+    expect(app.current.routines.listed[0].routine).toBe(app.current.routines.routines[0])
+  })
+
+  it.each([
+    ["the account's version is a deleted one", { version: 3, doc: null, savedAt: 1 }],
+    ['the account has no trace of it', null],
+  ])("W2: with no account's version is listed for the catalog only, under the swap: %s", (_, account) => {
+    const app = stores()
+    swappedWith(account)
+    act(() => app.current.routines.save(routine('r2')))
+
+    expect(app.current.routines.listed).toEqual([{ routine: routine('r1', 'paradiddle'), swap: 'alone' }, { routine: routine('r2') }])
+    expect(app.current.routines.routines).toEqual([routine('r2')])
+    expect(app.current.routines.find('r1')).toBeUndefined()
+  })
+
+  it('a record whose content names another id than its own is not listed', () => {
+    const misnamed = new Map([['routine/r1', { ...key, arrival: 0, state: 'unsent', doc: routine('r9'), savedAt: 1, base: null } as const]])
+    expect(listedRoutines(misnamed)).toEqual([])
+    expect(routinesOf(misnamed)).toEqual([])
   })
 })
 
@@ -379,7 +414,7 @@ describe('a change to the routines, made while another tab has stored routines t
       { id: 'r1-2', exerciseId: 'shuffle', tempo: 60 },
     ]
     expect(app.current.routines.routines).toEqual([{ id: 'r1', name: 'r1', items: kept }])
-    expect(app.current.exercises.own).toEqual([own('own-2', 'Stored elsewhere')])
+    expect(app.current.exercises.ownThere).toEqual([own('own-2', 'Stored elsewhere')])
     expect(await inIndexedDBOf('routine')).toEqual([['r1', { id: 'r1', name: 'r1', items: kept }]])
   })
 })

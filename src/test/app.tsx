@@ -1,6 +1,7 @@
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter, RouterProvider } from 'react-router'
+import { createMemoryRouter } from 'react-router'
+import { RouterProvider } from 'react-router/dom'
 import App from '../App'
 import { startAgain } from './tabs'
 
@@ -35,6 +36,8 @@ export function open(url = '/', { strict = false }: { strict?: boolean } = {}) {
       await startAgain()
       page = start(here)
     },
+    /** Back in the history by several steps at once, as with the browser's list of pages. */
+    backBy: (steps: number) => act(() => page.router.navigate(-steps)),
   }
 }
 
