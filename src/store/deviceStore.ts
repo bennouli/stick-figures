@@ -13,7 +13,7 @@
  */
 
 import { type Database, OPEN_LIMIT, openDatabase, type Stored, type Writes } from './database'
-import { type Connected, type DeviceStep, onRecords, readRemembered, rememberedWrites } from './device'
+import { type Connected, type DeviceStep, onRecords, readRemembered, REMOVALS, rememberedWrites, removalsIn } from './device'
 import { applied, type Held, nameOf, type Step } from './held'
 import { type DeviceRecord, fieldsOf, parseDeviceRecord } from './record'
 import { createWork, type Job } from './work'
@@ -34,10 +34,18 @@ import { createWork, type Job } from './work'
  */
 export type Mode = 'starting' | 'stored' | 'memory' | 'outdated' | 'emptied'
 
+/** What a tab knows of the removals of an account's data from the device (rule A14). */
+export interface Removals {
+  /** How often that has happened on the device, in any tab and at any time (`removalsIn`). */
+  times: number
+  /** Whether it was this tab that did it the last time. */
+  here: boolean
+}
+
 export interface DeviceStore {
   /** Reads what IndexedDB holds. The first screen is drawn after this (rule D2). It never fails: see `mode`. */
   load(): Promise<void>
-  /** Calls `listener` whenever `records()`, `unreadable()`, `connected()` or `mode()` gives another answer than before. Gives back what stops that. */
+  /** Calls `listener` whenever `records()`, `unreadable()`, `connected()`, `removals()` or `mode()` gives another answer than before. Gives back what stops that. */
   subscribe(listener: () => void): () => void
   /** The records as the app shows them. The same object until something changes. */
   records(): Held
@@ -53,6 +61,11 @@ export interface DeviceStore {
    * says that it changed something. The same object until something of it changes. Nothing: no account.
    */
   connected(): Connected | undefined
+  /**
+   * How often an account's data was removed from the device, known like `connected()`. The same object until
+   * that happens again. Forgetting an account is none: the device keeps what it holds (rule A17).
+   */
+  removals(): Removals
   mode(): Mode
   /** Makes a change: at once to what is shown, and then to what IndexedDB holds. */
   change(step: Step): void
@@ -94,16 +107,17 @@ interface Read {
   unreadable: ReadonlySet<string>
 }
 
-/** What IndexedDB holds, as far as a store shows it: the records, the names of what cannot be read, and the account the device is connected to. */
+/** What IndexedDB holds, as far as a store shows it: the records, the names of what cannot be read, the account the device is connected to, and how often an account's data was removed. */
 interface Holds extends Read {
   connected: Connected | undefined
+  removals: number
 }
 
 /** The name of something that is stored as a record, also when it is none that this version of the app can read. */
 const nameOfStored = (value: unknown) => `${String(fieldsOf(value).kind)}/${String(fieldsOf(value).id)}`
 
 /** What a store shows of what was read from IndexedDB. */
-const holdsOf = (stored: Stored): Holds => ({ ...readRecords(stored), connected: readRemembered(stored.meta).connected })
+const holdsOf = (stored: Stored): Holds => ({ ...readRecords(stored), connected: readRemembered(stored.meta).connected, removals: removalsIn(stored.meta) })
 
 function readRecords(stored: Stored): Read {
   const held = new Map<string, DeviceRecord>()
@@ -119,32 +133,35 @@ function readRecords(stored: Stored): Read {
 /**
  * Carries a step out on what IndexedDB holds: the one way anything gets written. What this version of the
  * app cannot read stays stored as it is, also when the step would write in its place (rule D10), unless
- * the step clears the device: then nothing stays. Gives the records as they are held afterwards, whether
- * anything was written, and what the step gives back.
+ * the step clears the device: then nothing stays, and that is counted. Gives what is held afterwards,
+ * whether anything was written, and what the step gives back.
  */
 const carriedOut =
   <T>(step: DeviceStep<T>) =>
   (stored: Stored) => {
     const read = readRecords(stored)
     const remembered = readRemembered(stored.meta)
-    const done = step({ ...read, remembered })
+    const before = removalsIn(stored.meta)
+    const done = step({ ...read, remembered, removals: before })
     const { held, unreadable }: Read = done.clear ? { held: new Map(), unreadable: new Set() } : read
     const records = done.changes.filter(([key]) => !unreadable.has(nameOf(key)))
     const { connected } = done.remembered ?? remembered
     const meta = rememberedWrites(stored.meta, done.remembered ?? remembered)
     const after = applied(held, records)
     const clear = done.clear === true
-    return { writes: { clear, records, meta }, answer: { holds: { held: after, unreadable, connected }, wrote: after !== read.held || meta.length > 0, clear, answer: done.answer } }
+    const removals = clear ? before + 1 : before
+    if (clear) meta.push([REMOVALS, removals])
+    return { writes: { clear, records, meta }, answer: { holds: { held: after, unreadable, connected, removals }, wrote: after !== read.held || meta.length > 0, clear, answer: done.answer } }
   }
 
 /**
- * Whether IndexedDB holds exactly what was to be written. A step that clears the device leaves nothing but
- * its own records. Of a step that writes nothing there is nothing to tell it by.
+ * Whether IndexedDB holds what was to be written. A step that clears the device is told by its count. Of a
+ * step that writes nothing there is nothing to tell it by.
  */
-function isWritten({ clear, records, meta }: Writes, stored: Stored) {
+function isWritten({ records, meta }: Writes, stored: Stored) {
   const held = new Map(stored.records.map((value) => [nameOfStored(value), JSON.stringify(value)]))
   return (
-    (clear ? held.size === records.length : records.length + meta.length > 0) &&
+    records.length + meta.length > 0 &&
     records.every(([key, record]) => held.get(nameOf(key)) === (record && JSON.stringify(record))) &&
     meta.every(([name, value]) => stored.meta.get(name) === value)
   )
@@ -166,15 +183,25 @@ function carriedOutOnce<T>(step: DeviceStep<T>) {
   }
 }
 
+/** What a tab knew of the device when the user changed something: the account it was connected to, and how often an account's data had been removed from it. */
+interface Under {
+  account: string | undefined
+  removals: number
+}
+
 /**
- * A change of the user's as a step on the device, made while the device was connected to `account`. It is
- * that account's then: when the account's data has gone from the device before the change could be stored,
- * the change has gone with it (rule A14). Otherwise it would be left for whoever signs in next.
+ * A change of the user's as a step on the device, made while the device was as `under` says. If it was
+ * connected to an account, the change is that account's: when the account's data was removed from the device
+ * before the change could be stored, the change has gone with it (rule A14). Otherwise it would be left for
+ * whoever signs in next. When the device has only forgotten the account, everything stays, and so does the
+ * change (rule A17).
  */
 const changeUnder =
-  (account: string | undefined, step: Step): DeviceStep<void> =>
-  (device) =>
-    account !== undefined && device.remembered.connected?.account !== account ? { changes: [], answer: undefined } : onRecords(step)(device)
+  ({ account, removals }: Under, step: Step): DeviceStep<void> =>
+  (device) => {
+    const removed = device.removals > removals && device.remembered.connected?.account !== account
+    return account !== undefined && removed ? { changes: [], answer: undefined } : onRecords(step)(device)
+  }
 
 const texts = new WeakMap<DeviceRecord, string>()
 /** A record as text, made once for each record. */
@@ -222,8 +249,8 @@ function createListeners() {
 
 /**
  * What a store shows: the records IndexedDB last held, with this tab's steps that are not confirmed yet
- * made to them again, and the account IndexedDB last named. Whoever listens is told only when one of
- * them, or the mode, is not what it was.
+ * made to them again, and the account and the count of removals IndexedDB last named. Whoever listens is told
+ * only when one of them, or the mode, is not what it was.
  */
 function createShown() {
   let mode: Mode = 'starting'
@@ -237,21 +264,24 @@ function createShown() {
   let account: Connected | undefined
   /** The names of what this version of the app could not read when this tab last looked. */
   let unread: ReadonlySet<string> = new Set()
+  /** The removals of an account's data that this tab knows of. */
+  let removed: Removals = { times: 0, here: false }
   const listeners = createListeners()
 
-  /** Shows what there is to show now, in the mode `next`, with the account `connected`, which may be none, and with the names of what is `unreadable`. */
-  function show(next: Mode, { connected, unreadable }: Pick<Holds, 'connected' | 'unreadable'> = { connected: account, unreadable: unread }) {
+  /** Shows what there is to show now, in the mode `next`, with the account `connected`, which may be none, with the names of what is `unreadable`, and with the `removals`. */
+  function show(next: Mode, { connected, unreadable, removals }: Pick<Holds, 'connected' | 'unreadable'> & { removals: Removals } = { connected: account, unreadable: unread, removals: removed }) {
+    const names = sameNames(unread, unreadable)
     const records = shared(
       showing,
-      pending.reduce((held, { step }) => applied(held, step(held)), committed),
+      pending.reduce((held, { step }) => applied(held, step(held, names)), committed),
     )
     const named = sameAccount(account, connected)
-    const names = sameNames(unread, unreadable)
-    if (records === showing && next === mode && named === account && names === unread) return
+    if (records === showing && next === mode && named === account && names === unread && removals === removed) return
     showing = records
     mode = next
     account = named
     unread = names
+    removed = removals
     listeners.tell()
   }
 
@@ -260,6 +290,7 @@ function createShown() {
     records: () => showing,
     unreadable: () => unread,
     connected: () => account,
+    removals: () => removed,
     mode: () => mode,
     /** This tab makes a step. It is shown at once and waits to be confirmed. Gives back what to confirm it with. */
     make(step: Step) {
@@ -269,13 +300,14 @@ function createShown() {
       return made
     },
     /**
-     * IndexedDB holds this now. `confirmed` is the step of this tab's that is part of it, if one is. Once no
-     * step waits any more, everything that is shown is stored.
+     * IndexedDB holds this now. `confirmed` is the step of this tab's that is part of it, if one is, and
+     * `here` says that this tab has just removed an account's data. Once no step waits any more, everything
+     * that is shown is stored.
      */
-    take(holds: Holds, confirmed?: { step: Step }) {
-      committed = holds.held
+    take({ held, removals, ...holds }: Holds, confirmed?: { step: Step }, here = false) {
+      committed = held
       pending = pending.filter((made) => made !== confirmed)
-      show(pending.length === 0 ? 'stored' : mode, holds)
+      show(pending.length === 0 ? 'stored' : mode, { ...holds, removals: removals === removed.times ? removed : { times: removals, here } })
     },
     /** IndexedDB fails, or there is none. What waits to be confirmed goes on waiting. */
     fail: () => show('memory'),
@@ -289,7 +321,7 @@ function createShown() {
     forget() {
       committed = new Map()
       pending = []
-      show('emptied', { connected: undefined, unreadable: new Set() })
+      show('emptied', { connected: undefined, unreadable: new Set(), removals: removed })
     },
   }
 }
@@ -418,7 +450,7 @@ export function createDeviceStore(openLimit: number = OPEN_LIMIT): DeviceStore {
     return async (database: Database) => {
       const { holds, wrote, clear, answer } = await database.transact(carry)
       return () => {
-        shown.take(holds, confirmed)
+        shown.take(holds, confirmed, clear)
         if (wrote || confirmed) tabs.tell(clear)
         follows(answer)
       }
@@ -431,7 +463,7 @@ export function createDeviceStore(openLimit: number = OPEN_LIMIT): DeviceStore {
   function change(step: Step) {
     const made = shown.make(step)
     // Whether it could be stored shows in the store's mode: whoever made the change does not wait for it.
-    if (behind) work.add({ with: carrying(changeUnder(shown.connected()?.account, step), whenStored.tell, made) })
+    if (behind) work.add({ with: carrying(changeUnder({ account: shown.connected()?.account, removals: shown.removals().times }, step), whenStored.tell, made) })
     else shown.settleForThis()
   }
 
@@ -446,6 +478,7 @@ export function createDeviceStore(openLimit: number = OPEN_LIMIT): DeviceStore {
     records: shown.records,
     unreadable: shown.unreadable,
     connected: shown.connected,
+    removals: shown.removals,
     mode: shown.mode,
     change,
     carryOut,

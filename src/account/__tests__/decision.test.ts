@@ -88,7 +88,7 @@ describe('what to do with what the server says about the session', () => {
 const exercise = (id: string): RecordKey => ({ kind: 'exercise', id })
 const madeHere = (key: RecordKey): DeviceRecord => ({ ...key, arrival: 0, state: 'unsent', doc: { title: key.id }, savedAt: 1, base: null })
 const holding = (...records: DeviceRecord[]): Held => new Map(records.map((record) => [nameOf(record), record]))
-const device = (connected: Connected | undefined, ...records: DeviceRecord[]): Device => ({ held: holding(...records), remembered: { arrival: 7, ...(connected && { connected }) }, unreadable: new Set() })
+const device = (connected: Connected | undefined, ...records: DeviceRecord[]): Device => ({ held: holding(...records), remembered: { arrival: 7, ...(connected && { connected }) }, removals: 0, unreadable: new Set() })
 const connectedNow = () => deviceStore().carryOut(connection)
 const hear = (said: Said, about?: string) => deviceStore().carryOut(hearing(said, about))
 /** The app's device connected to Anna's account, with what it knows of its session, a cursor and an unsent exercise. */
@@ -342,7 +342,7 @@ describe('the user’s answer to the account that waits', () => {
 
     expect(await deviceStore().carryOut(takingOver(1))).toBe('removed')
 
-    expect(await inIndexedDB()).toEqual({ records: [], meta: new Map<string, unknown>([['arrival', 0], ['account', 'ben'], ['email', 'ben@example.com']]) })
+    expect(await inIndexedDB()).toEqual({ records: [], meta: new Map<string, unknown>([['arrival', 0], ['account', 'ben'], ['email', 'ben@example.com'], ['removals', 1]]) })
     expect(await connectedNow()).toEqual({ account: 'ben', email: 'ben@example.com', session: 'holds' })
   })
 
@@ -402,7 +402,7 @@ describe('removing an account’s data that the user was warned about', () => {
   ])('A14: %s removes everything when no more is lost than the user was told', async (_, session, step) => {
     await annasDevice(session)
     expect(await deviceStore().carryOut(step(1))).toBe('removed')
-    expect(await inIndexedDB()).toEqual({ records: [], meta: new Map([['arrival', 0]]) })
+    expect(await inIndexedDB()).toEqual({ records: [], meta: new Map([['arrival', 0], ['removals', 1]]) })
     expect(await deviceStore().carryOut(step(0))).toBe('nothing')
   })
 

@@ -21,5 +21,5 @@ export const userSettings = (held: Held): UserSettings => contentAt(held, 'setti
  */
 export const changingUserSetting =
   <K extends keyof UserSettings>(name: K, value: UserSettings[K], now: number): Step =>
-  (held) =>
-    setting(USER_SETTINGS, { ...userSettings(held), [name]: value }, now)(held)
+  (held, unreadable) =>
+    setting(USER_SETTINGS, { ...userSettings(held), [name]: value }, now)(held, unreadable)

@@ -8,7 +8,9 @@ const own = (id: string, title = id) => ({ exercise: { id, title, tempo: { start
 const unsent = (kind: DeviceRecord['kind'], id: string, doc: unknown): DeviceRecord => ({ kind, id, arrival: 0, state: 'unsent', doc: doc as object, savedAt: 1000, base: null })
 const synced = (kind: DeviceRecord['kind'], id: string, doc: object, arrival: number): DeviceRecord => ({ kind, id, arrival, state: 'synced', doc, savedAt: 1000, base: 3 })
 const holding = (...records: DeviceRecord[]): Held => new Map(records.map((record) => [nameOf(record), record]))
-const after = (held: Held, step: Step) => applied(held, step(held))
+/** Nothing is stored that this version of the app cannot read. */
+const ALL_READ: ReadonlySet<string> = new Set()
+const after = (held: Held, step: Step) => applied(held, step(held, ALL_READ))
 
 describe('the records a device holds', () => {
   it('are held one per kind and id: the same id under two kinds is two records', () => {
@@ -62,7 +64,7 @@ describe('a step', () => {
     ['a swap that is left after the account has no trace of the record any more', { ...key, arrival: 4, state: 'swapped', account: null, swap: { doc: own('a', 'Mine'), savedAt: 2000 } }],
   ])('Y17: a save without unsaved changes stores nothing for a record that is there: %s stays as it is', (_, record) => {
     const held = holding(record)
-    expect(saving(key, own('a', 'Shown in the editor'), { arrival: 4 }, NOW, false)(held)).toEqual([])
+    expect(saving(key, own('a', 'Shown in the editor'), { arrival: 4 }, NOW, false)(held, ALL_READ)).toEqual([])
     expect(after(held, saving(key, own('a', 'Shown in the editor'), { arrival: 4 }, NOW, false))).toBe(held)
   })
 
@@ -72,13 +74,13 @@ describe('a step', () => {
   ])('Y17: a save without unsaved changes stores like any other when the record is not there: %s', (_, records) => {
     const held = holding(...records)
     const [unchanged, changed] = [saving(key, own('a'), { arrival: 4 }, NOW, false), saving(key, own('a'), { arrival: 4 }, NOW)]
-    expect(unchanged(held)).toEqual(changed(held))
+    expect(unchanged(held, ALL_READ)).toEqual(changed(held, ALL_READ))
     expect(heldAt(after(held, unchanged), key)).toMatchObject({ state: 'unsent', doc: own('a'), savedAt: NOW })
   })
 
   it('Y17: a save says that it has unsaved changes unless it is told otherwise', () => {
     const held = holding(synced('exercise', 'a', own('a'), 4))
-    expect(saving(key, own('a', 'Mine'), { arrival: 4 }, NOW)(held)).toEqual(saving(key, own('a', 'Mine'), { arrival: 4 }, NOW, true)(held))
+    expect(saving(key, own('a', 'Mine'), { arrival: 4 }, NOW)(held, ALL_READ)).toEqual(saving(key, own('a', 'Mine'), { arrival: 4 }, NOW, true)(held, ALL_READ))
     expect(heldAt(after(held, saving(key, own('a', 'Mine'), { arrival: 4 }, NOW)), key)?.state).toBe('unsent')
   })
 

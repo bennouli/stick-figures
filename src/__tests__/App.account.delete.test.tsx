@@ -12,7 +12,7 @@ import { own, routine, stored, storedOwn } from '../test/routines'
 import { deleteAccount as deleteFrom } from '../test/signIn.contract'
 import { withSession } from '../test/sync'
 import { create, edit, pull, push, type SignedInDevice } from '../test/sync.contract'
-import { behindTab, heardFrom, inIndexedDB, otherTab, storesNothing } from '../test/tabs'
+import { behindTab, heardFrom, inIndexedDB, otherTab, shownAgain, storesNothing } from '../test/tabs'
 
 // Deleting the account, on the device where the user does it and on the others. alphaTab does not run in
 // jsdom: the notation is left out, the editor is one that always has unsaved changes, and the metronome's
@@ -753,6 +753,24 @@ describe('the open tabs when the device forgets a deleted account', () => {
     await elsewhereInTheBrowser(forgettingAccount)
 
     expect(app.path()).toMatch(/^\/editor\//)
+    expect(screen.getByText('The editor, with unsaved changes')).toBeTruthy()
+  })
+
+  it('A17: so it does when it was asleep, and has not heard that the user asked for the account to be deleted', async () => {
+    await signedInAs(ANNA)
+    const app = open('/editor')
+    await screen.findByText('The editor, with unsaved changes')
+    const at = app.path()
+
+    await behindTab((tab) => {
+      void tab.carryOut(withSession('asked'))
+      void tab.carryOut(forgettingAccount)
+    })
+    await shownAgain()
+    await act(aMoment)
+
+    expect(connectedNow()).toBeUndefined()
+    expect(app.path()).toBe(at)
     expect(screen.getByText('The editor, with unsaved changes')).toBeTruthy()
   })
 

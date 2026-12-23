@@ -1,7 +1,7 @@
 import { clsx } from 'clsx'
 import { useState } from 'react'
 import type { Exercise } from '../exercise/model'
-import { useConfirmLeave } from '../lib/useConfirmLeave'
+import { passing, useConfirmLeave } from '../lib/useConfirmLeave'
 import type { Routine } from '../routines/model'
 import type { OnTopOf } from '../store/editing'
 import { Dock } from './Dock'
@@ -48,7 +48,7 @@ export default function SheetEditor({ initial, onTopOf, onSave, onClose, justSav
     setWarning(false)
     editor.saveCopy(id)
     // The changes are in the copy now, so going on to it is not a way off the page to ask about.
-    leaving.pass(() => onSavedCopy?.(id))
+    passing(() => onSavedCopy?.(id))
   }
 
   return (

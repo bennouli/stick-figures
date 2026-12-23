@@ -22,8 +22,11 @@ export const heldAt = (held: Held, key: RecordKey) => held.get(nameOf(key))
 /** What is to be held under a key from now on. undefined: nothing. */
 export type Change = [key: RecordKey, record: DeviceRecord | undefined]
 
-/** A change to the records, said as a function of the records it is made to. */
-export type Step = (held: Held) => Change[]
+/**
+ * A change to the records, said as a function of the records it is made to. `unreadable` names what is
+ * stored beside them and is no record that this version of the app can read: it is there, too.
+ */
+export type Step = (held: Held, unreadable: ReadonlySet<string>) => Change[]
 
 /** The records after the changes. The same records when the changes change nothing. */
 export function applied(held: Held, changes: Change[]): Held {
@@ -40,9 +43,9 @@ export function applied(held: Held, changes: Change[]): Held {
 /** Makes one step of several. Each is made to the records as the ones before it leave them. */
 export const together =
   (...steps: Step[]): Step =>
-  (held) => {
+  (held, unreadable) => {
     const changes: Change[] = []
-    for (const step of steps) changes.push(...step(applied(held, changes)))
+    for (const step of steps) changes.push(...step(applied(held, changes), unreadable))
     return changes
   }
 
@@ -169,7 +172,31 @@ export function swapAt<K extends Kind>(held: Held, kind: K, id: string): Swap<Co
 /**
  * Whether the record `key` has a swap that no question can be asked about, because this version of the app
  * cannot read one of its two versions (rules W4 and W13). The user knows nothing of such a swap, so
- * saving an exercise must not end it: the editor does not open on it (rule E11), and one that is open
- * already does not take it for seen (rule Y12).
+ * saving must not end it: no editor and no edit state opens on it (`toEdit`), and one that is open already
+ * does not take it for seen (rule Y12).
  */
 export const hasUnreadableSwap = (held: Held, { kind, id }: RecordKey) => heldAt(held, { kind, id })?.state === 'swapped' && swapAt(held, kind, id) === undefined
+
+/**
+ * What may be edited of `found`, which is what the record `key` shows. Nothing when the record has a swap
+ * that no question can be asked about: its content can be looked at, and a copy of it can be edited, but a
+ * save under its id would end a swap the user knows nothing of (rules E11 and W13).
+ */
+export const toEdit = <T>(held: Held, key: RecordKey, found: T | undefined) => (hasUnreadableSwap(held, key) ? undefined : found)
+
+/** What a save onto the record would replace: a change that waits to be sent, or what is set aside. Of a record that shows the account's version it replaces nothing: there it is set aside itself. */
+function replacedBySave(record: DeviceRecord | undefined): Content | null {
+  if (record?.state === 'unsent') return record.doc
+  return record?.state === 'swapped' ? record.swap.doc : null
+}
+
+/**
+ * Whether a save from an editor that is open on the record `key` has to be stored under another id, because
+ * the record has become one that this version of the app cannot read (rule D10). It would not be stored in
+ * the place of a record that cannot be read as a whole, and it would end what a newer version of the app has
+ * saved, when that is the content it replaces.
+ */
+export function takesNoSave(held: Held, key: RecordKey, unreadable: ReadonlySet<string>) {
+  const replaced = replacedBySave(heldAt(held, key))
+  return unreadable.has(nameOf(key)) || (replaced !== null && !parseContent[key.kind](replaced).ok)
+}

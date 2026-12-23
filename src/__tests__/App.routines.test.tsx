@@ -123,6 +123,14 @@ describe('a new routine', () => {
     expect(stored()).toEqual([])
   })
 
+  it("the browser's back button leaves it for the catalog it was started from", async () => {
+    const { path, goTo, back } = open('/metronome')
+    await goTo('/routines')
+    await startNew(path)
+    await back()
+    expect(path()).toBe('/routines')
+  })
+
   it('a reload of one that was never saved leads to the catalog', async () => {
     const { path, reload } = open('/routines')
     await startNew(path)

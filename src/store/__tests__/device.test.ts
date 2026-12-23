@@ -14,6 +14,7 @@ import {
   forgettingAccount,
   onRecords,
   readRemembered,
+  REMOVALS,
   rememberedWrites,
   removingAccountData,
   SESSION,
@@ -37,7 +38,7 @@ const annas = (more: Partial<Connected> = {}): Connected => ({ account: 'anna', 
 const ANNAS = { account: 'anna', email: 'anna@example.com' }
 
 const meta = (entries: Record<string, unknown>) => new Map(Object.entries(entries))
-const device = (remembered: Device['remembered'], ...records: DeviceRecord[]): Device => ({ held: holding(records), remembered, unreadable: new Set() })
+const device = (remembered: Device['remembered'], ...records: DeviceRecord[]): Device => ({ held: holding(records), remembered, removals: 0, unreadable: new Set() })
 const holding = (records: DeviceRecord[]): Held => new Map(records.map((record) => [nameOf(record), record]))
 /** A step that changes what the device remembers of the account it is connected to, as a step of a sync run or of the account page does. */
 const remembering =
@@ -362,7 +363,8 @@ describe('removing an account’s data from the device', () => {
 
     await deviceStore().carryOut(removingAccountData)
 
-    expect(await inIndexedDB()).toEqual({ records: [], meta: new Map([[ARRIVAL, 7]]) })
+    // What stays is of no account: the counter of arrivals, and that data was removed.
+    expect(await inIndexedDB()).toEqual({ records: [], meta: new Map([[ARRIVAL, 7], [REMOVALS, 1]]) })
     expect(deviceStore().records().size).toBe(0)
     expect(await deviceStore().carryOut(connection)).toBeUndefined()
   })

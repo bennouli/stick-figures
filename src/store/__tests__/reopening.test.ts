@@ -1,12 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { takingOver } from '../../account/decision'
+import { hearing, removingData, takingOver } from '../../account/decision'
 import type { Mutation } from '../../sync/protocol'
 import { type Connection, breakableConnection } from '../../test/connection'
-import { newAccount, pushes, signedIn, withSession } from '../../test/sync'
+import { runOnce } from '../../sync/run'
+import { standInServer, unreliable } from '../../test/standInServer'
+import { accountOf, newAccount, pushes, signedIn, withSession } from '../../test/sync'
 import { create, edit, pull, push } from '../../test/sync.contract'
 import { behindTab, freshBrowser, inIndexedDB, otherTab, startAgain } from '../../test/tabs'
 import { ARRIVAL } from '../database'
-import { connecting, type DeviceStep, removingAccountData } from '../device'
+import { connecting, type DeviceStep, forgettingAccount, removingAccountData } from '../device'
 import { createDeviceStore, deviceStore } from '../deviceStore'
 import { contentAt, contentsOf, heldAt, removing, saving, type Step } from '../held'
 import type { DeviceRecord, RecordKey } from '../record'
@@ -22,8 +24,8 @@ const save = (id: string, title = id): Step => saving(exercise(id), own(id, titl
 /** Adds a letter to the title of an exercise: what is stored in the end says which steps were carried out, and in which order. */
 const append =
   (id: string, letter: string): Step =>
-  (held) =>
-    save(id, (contentAt(held, 'exercise', id)?.exercise.title ?? '') + letter)(new Map())
+  (held, unreadable) =>
+    save(id, (contentAt(held, 'exercise', id)?.exercise.title ?? '') + letter)(new Map(), unreadable)
 /** The titles of the exercises a store shows. */
 const titles = (store = deviceStore()) => contentsOf(store.records(), 'exercise').map(({ content }) => content.exercise.title)
 /** The titles of the exercises that IndexedDB holds. */
@@ -307,7 +309,7 @@ describe('a database that fails also when it is opened again', () => {
     deviceStore().change(save('a'))
     const adds =
       (id: string): DeviceStep<string[]> =>
-      ({ held }) => ({ changes: save(id)(held), answer: [...held.keys()] })
+      ({ held, unreadable }) => ({ changes: save(id)(held, unreadable), answer: [...held.keys()] })
     await expect(deviceStore().carryOut(adds('b'))).rejects.toThrow('Internal error')
     await deviceStore().settled()
     connection.answer()
@@ -335,6 +337,85 @@ describe('a database that fails also when it is opened again', () => {
     expect(deviceStore().mode()).toBe('stored')
     expect(titles()).toEqual([])
     expect((await inIndexedDB()).records).toEqual([])
+  })
+
+  /** The app's tab has changed something while the device was connected to an account, and could not store it. Another tab can. */
+  const waitingUnder = async (account: { id: string; email: string }) => {
+    const tab = await otherTab()
+    await tab.carryOut(connecting(account))
+    const connection = await gone()
+    deviceStore().change(save('a'))
+    await deviceStore().settled()
+    expect(titles()).toEqual(['a'])
+    connection.answer()
+    return tab
+  }
+
+  it('A17: what was changed under an account stays when another tab has the device forget that account before the change is stored: nothing was removed', async () => {
+    const tab = await waitingUnder({ id: 'anna', email: 'anna@example.com' })
+
+    await tab.carryOut(forgettingAccount)
+    await deviceStore().settled()
+
+    expect(titles()).toEqual(['a'])
+    expect(await storedTitles()).toEqual(['a'])
+    expect(deviceStore().connected()).toBeUndefined()
+  })
+
+  it('A10: so it does when the address is signed in to the account that came after that one, and a run adds it to that account', async () => {
+    const server = standInServer()
+    const [anna, next] = [await server.signInToNewAccount(), await server.signInToNewAccount()]
+    const tab = await waitingUnder(accountOf(anna))
+
+    await tab.carryOut(hearing({ account: { ...accountOf(anna), id: next.account } }))
+    await deviceStore().settled()
+    expect(await runOnce(deviceStore(), unreliable(next))).toEqual({ ended: 'synced', kept: [] })
+
+    expect(titles()).toEqual(['a'])
+    expect((await pull(next)).live).toEqual([['exercise', 'a']])
+  })
+
+  // In the rest the app's tab is asleep meanwhile, and finds out when it comes to the front.
+  it('A14: what was changed under an account goes with its data when another account takes the device over before the change is stored', async () => {
+    await waitingUnder({ id: 'anna', email: 'anna@example.com' })
+    await behindTab((tab) => {
+      void tab.carryOut(withSession({ waiting: { id: 'ben', email: 'ben@example.com' } }))
+      void tab.carryOut(takingOver(0))
+    })
+
+    await comesToTheFront()
+
+    expect(titles()).toEqual([])
+    expect((await inIndexedDB()).records).toEqual([])
+    expect(deviceStore().connected()).toMatchObject({ account: 'ben' })
+  })
+
+  it('A14: what was changed without an account is nobody’s data: it stays also when somebody signed in and out again meanwhile', async () => {
+    const connection = await gone()
+    deviceStore().change(save('a'))
+    await deviceStore().settled()
+    connection.answer()
+    await behindTab((tab) => {
+      void tab.carryOut(connecting({ id: 'anna', email: 'anna@example.com' }))
+      void tab.carryOut(removingAccountData)
+    })
+
+    await comesToTheFront()
+
+    expect(await storedTitles()).toEqual(['a'])
+  })
+
+  it('A9: what was changed under an account is stored when that account is signed in again by then, although its data was removed in between', async () => {
+    const anna = { id: 'anna', email: 'anna@example.com' }
+    await waitingUnder(anna)
+    await behindTab((tab) => {
+      void tab.carryOut(removingAccountData)
+      void tab.carryOut(connecting(anna))
+    })
+
+    await comesToTheFront()
+
+    expect(await storedTitles()).toEqual(['a'])
   })
 
   it('A11: what was changed without an account is stored also when the device was connected to one meanwhile', async () => {
@@ -452,7 +533,7 @@ describe('a step that was stored although the browser said that it was not', () 
   ])('D8: is carried out once more, and nobody can tell: %s', async (_, before, step) => {
     if (before) deviceStore().change(() => [[before, before]])
     await deviceStore().settled()
-    const once = step(deviceStore().records())[0][1]
+    const once = step(deviceStore().records(), deviceStore().unreadable())[0][1]
     const connection = await breakableConnection()
     const told = vi.fn()
     deviceStore().whenChanged(told)
@@ -478,7 +559,7 @@ describe('what a step gives back when its connection goes', () => {
   /** Writes one more exercise, and gives back how many there were. */
   const adding =
     (id: string): DeviceStep<number> =>
-    ({ held }) => ({ changes: save(id)(held), answer: held.size })
+    ({ held, unreadable }) => ({ changes: save(id)(held, unreadable), answer: held.size })
 
   it('D8: is what it gave back when it was stored, on a device that held something before too', async () => {
     deviceStore().change(save('a'))
@@ -529,6 +610,29 @@ describe('the removal of an account’s data that loses its connection', () => {
     expect(connection.opened()).toBe(1)
     expect((await inIndexedDB()).records).toEqual([])
     expect(told).toEqual(['removed'])
+    expect(deviceStore().removals()).toEqual({ times: 1, here: true })
+  })
+
+  it('A14: is told by its count to have been stored, also when another tab has saved something since: that stays, and nothing is removed twice', async () => {
+    await deviceStore().carryOut(connecting({ id: 'anna', email: 'anna@example.com' }))
+    const tab = await otherTab()
+    const connection = await breakableConnection()
+    connection.dropDuring('stored and not said')
+    connection.hold()
+
+    const removing = deviceStore().carryOut(removingData(0))
+    await vi.waitFor(() => expect(connection.opened()).toBe(1))
+    // The other tab comes to the front, and finds the data gone.
+    document.dispatchEvent(new Event('visibilitychange'))
+    await tab.settled()
+    expect(tab.connected()).toBeUndefined()
+    tab.change(save('since'))
+    await tab.settled()
+    connection.answer()
+
+    expect(await removing).toBe('removed')
+    expect(await storedTitles()).toEqual(['since'])
+    expect(deviceStore().removals()).toEqual({ times: 1, here: true })
   })
 })
 

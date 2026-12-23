@@ -1,15 +1,21 @@
 import { useCallback, useMemo } from 'react'
 import { parseContent, type StoredExercise, type StoredRoutine } from '../store/content'
 import { deviceStore } from '../store/deviceStore'
-import { type Edited, saveEdited, UNOPENED } from '../store/editing'
-import { contentsOf, hasUnreadableSwap, type Held, heldAt, type Listed, listedOf, nameOf, removing, saving } from '../store/held'
-import { type RecordKey, shown } from '../store/record'
+import { type Edited, saveEdited, savingEdited, UNOPENED } from '../store/editing'
+import { contentsOf, hasUnreadableSwap, type Held, heldAt, type Listed, listedOf, nameOf, removing, saving, takesNoSave, toEdit } from '../store/held'
+import { fieldsOf, type RecordKey, shown } from '../store/record'
 import { useRecords, useUnreadable } from '../store/useRecords'
 import { defaultExercises } from './defaults'
 
 export type { StoredExercise }
 
 const keyOf = (id: string): RecordKey => ({ kind: 'exercise', id })
+
+/** An exercise as it is stored under another id: it names its id itself, and so does the document it was written as. */
+export const withId = (id: string, { exercise, source }: StoredExercise): StoredExercise => ({
+  exercise: { ...exercise, id },
+  ...(source && { source: { ...source, doc: { ...fieldsOf(source.doc), id } } }),
+})
 
 /**
  * One of the user's own exercises as the Exercises list has it: what the list shows of it, and whether its
@@ -32,13 +38,16 @@ export const ownExercises = (held: Held): StoredExercise[] => listedExercises(he
 
 const shipsWithTheApp = (id: string) => defaultExercises.some((exercise) => exercise.id === id)
 
+/** Whether something is stored under this id that this version of the app cannot read: the record as a whole (`unreadable` names it), or one of a swapped record's two versions. */
+const isUnreadable = (held: Held, id: string, unreadable: ReadonlySet<string>) => unreadable.has(nameOf(keyOf(id))) || hasUnreadableSwap(held, keyOf(id))
+
 /**
  * Whether there is an exercise with this id as the records are: one that ships with the app, or one of
  * the user's own that is stored and not deleted. One that this version of the app cannot read is there too.
  */
-export function hasExercise(held: Held, id: string) {
+export function hasExercise(held: Held, id: string, unreadable: ReadonlySet<string>) {
   const record = heldAt(held, keyOf(id))
-  return shipsWithTheApp(id) || (record !== undefined && shown(record) !== null)
+  return shipsWithTheApp(id) || isUnreadable(held, id, unreadable) || (record !== undefined && shown(record) !== null)
 }
 
 /** What the swapped routines have set aside, as far as this version of the app can read it. A routine's set-aside version becomes the routine again if the user saves it. */
@@ -76,8 +85,8 @@ const namedByRoutineItem = (held: Held, id: string) =>
  */
 export function mayMakeExercise(held: Held, id: string, unreadable: ReadonlySet<string>) {
   const record = heldAt(held, keyOf(id))
-  if (record?.state === 'swapped') return !hasUnreadableSwap(held, keyOf(id))
-  return !record && !unreadable.has(nameOf(keyOf(id))) && !shipsWithTheApp(id) && !namedByRoutineItem(held, id)
+  if (isUnreadable(held, id, unreadable)) return false
+  return record ? record.state === 'swapped' : !shipsWithTheApp(id) && !namedByRoutineItem(held, id)
 }
 
 /** The exercises: those that ship with the app, and the user's own, which are kept in the device store. */
@@ -91,27 +100,31 @@ export function useExercises() {
 
   /**
    * Stores what is saved as an exercise: a new one, or the one with its id. `edited` is what the editor
-   * that saves it remembers of the record and whether it has unsaved changes (rules Y12 and Y17); a save
-   * that comes from no editor of that exercise, as a copy does, says nothing. Gives what the editor
-   * remembers of the record from now on.
+   * that saves it remembers of the record and whether it has unsaved changes (rules Y12 and Y17), and the id
+   * it is stored under if the record cannot be read any more (rule D10); a save that comes from no editor of
+   * that exercise, as a copy does, says nothing. Gives what the editor remembers of the record from now on.
    */
-  const save = useCallback((item: StoredExercise, { opened, changed }: Edited = UNOPENED) => saveEdited(keyOf(item.exercise.id), opened, saving(keyOf(item.exercise.id), item, opened, Date.now(), changed)), [])
+  const save = useCallback((item: StoredExercise, edited: Edited = UNOPENED) => {
+    const key = keyOf(item.exercise.id)
+    const now = Date.now()
+    return saveEdited(key, edited.opened, savingEdited(key, edited, (id, opened) => saving(keyOf(id), withId(id, item), opened, now, edited.changed)))
+  }, [])
 
   const remove = useCallback((id: string) => deviceStore().change(removing(keyOf(id), Date.now())), [])
 
   /** Any exercise that is there, by id: built-in or own. */
   const find = (id: string) => [...defaultExercises, ...ownThere.map((o) => o.exercise)].find((e) => e.id === id)
 
-  /**
-   * The exercise that the editor may open under this id, if there is one. One whose swap no question can be
-   * asked about is there and can be looked at, but saving it would end a swap the user knows nothing of.
-   */
-  const findToEdit = (id: string) => (hasUnreadableSwap(records, keyOf(id)) ? undefined : find(id))
+  /** The exercise that the editor may open under this id, if there is one: see `toEdit`. */
+  const findToEdit = (id: string) => toEdit(records, keyOf(id), find(id))
 
   /** Whether a new exercise may be made under this id: see `mayMakeExercise`. */
   const mayMake = (id: string) => mayMakeExercise(records, id, unreadable)
 
-  return { builtIn: defaultExercises, own, ownThere, find, findToEdit, mayMake, save, remove }
+  /** Whether an open editor's save of this exercise makes a new one: see `takesNoSave`. */
+  const savesAsNew = (id: string) => takesNoSave(records, keyOf(id), unreadable)
+
+  return { builtIn: defaultExercises, own, ownThere, find, findToEdit, mayMake, savesAsNew, save, remove }
 }
 
 export type ExerciseStore = ReturnType<typeof useExercises>

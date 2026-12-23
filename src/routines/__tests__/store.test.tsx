@@ -143,12 +143,44 @@ describe('the exercises and the routines, kept in the device store', () => {
       expect(await inIndexedDBOf('exercise')).toEqual([['own-1', newer]])
     })
 
-    it('E4: keep the items that point at it when their routine is saved: the exercise is there, only not shown', async () => {
-      const app = await withNewer()
+    const mine = own('own-1', 'Mine')
+    const swapped = (account: object | null, setAside: unknown) => ({ state: 'swapped', account, swap: { doc: setAside, savedAt: 2 } })
+    const unreadable: Array<[string, object]> = [
+      ['its content cannot be read', { state: 'unsent', doc: newer, savedAt: 1, base: null }],
+      ['its record cannot be read as a whole', { state: 'archived', theirs: newer }],
+      ['it is swapped, and the account’s version cannot be read', swapped({ version: 3, doc: newer, savedAt: 1 }, mine)],
+      ['it is swapped with no account’s version, and what is set aside cannot be read', swapped(null, newer)],
+      ['it is swapped, the account has deleted it, and what is set aside cannot be read', swapped({ version: 3, doc: null, savedAt: 1 }, newer)],
+    ]
+
+    it.each(unreadable)('E4: keep the items that point at it when their routine is saved: the exercise is there, only not shown: %s', async (_, record) => {
+      await storeAsItIs({ kind: 'exercise', id: 'own-1', arrival: 0, ...record })
+      await startAgain()
+      const app = stores()
+      act(() => app.current.routines.save(routine('r1', 'own-1', 'shuffle')))
+
+      // At once, and as it is stored.
+      expect(app.current.routines.routines).toEqual([routine('r1', 'own-1', 'shuffle')])
       expect(shownItems(app, 'r1')).toEqual(['r1-1'])
-      act(() => app.current.routines.save({ ...routine('r1', 'own-1', 'shuffle'), name: 'Renamed' }))
       await whenStored()
-      expect(await inIndexedDBOf('routine')).toEqual([['r1', { ...routine('r1', 'own-1', 'shuffle'), name: 'Renamed' }]])
+      expect(await inIndexedDBOf('routine')).toEqual([['r1', routine('r1', 'own-1', 'shuffle')]])
+    })
+
+    it('E4: keep them also when only IndexedDB knows by then that it is there', async () => {
+      const app = stores()
+      await whenStored()
+      await storeAsItIs({ kind: 'exercise', id: 'own-1', arrival: 0, state: 'archived' })
+      act(() => app.current.routines.save(routine('r1', 'own-1', 'shuffle')))
+      await whenStored()
+      expect(app.current.routines.routines).toEqual([routine('r1', 'own-1', 'shuffle')])
+    })
+
+    it('E4: drop those of a swapped exercise with no account’s version that it can read: that one is not there', async () => {
+      await storeAsItIs({ kind: 'exercise', id: 'own-1', arrival: 0, ...swapped(null, mine) })
+      await startAgain()
+      const app = stores()
+      act(() => app.current.routines.save(routine('r1', 'own-1', 'shuffle')))
+      expect(app.current.routines.routines[0].items.map((item) => item.exerciseId)).toEqual(['shuffle'])
     })
   })
 

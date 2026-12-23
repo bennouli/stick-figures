@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider, useNavigate } from 'react-router'
 import { describe, expect, it } from 'vitest'
-import { useConfirmLeave } from '../useConfirmLeave'
+import { passing, useConfirmLeave } from '../useConfirmLeave'
 
 /** A page with unsaved changes and three buttons: one leaves, one saves and leaves, one saves and stays. */
 function Page() {
@@ -11,8 +11,8 @@ function Page() {
   return (
     <>
       <button onClick={() => navigate('/elsewhere')}>Leave</button>
-      <button onClick={() => leaving.pass(() => navigate('/elsewhere'))}>Save and leave</button>
-      <button onClick={() => leaving.pass(() => {})}>Save and stay</button>
+      <button onClick={() => passing(() => navigate('/elsewhere'))}>Save and leave</button>
+      <button onClick={() => passing(() => {})}>Save and stay</button>
       {leaving.asking && (
         <p role="alertdialog">
           <button onClick={leaving.stay}>Stay</button>

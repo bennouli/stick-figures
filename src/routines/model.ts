@@ -33,6 +33,9 @@ export const newRoutine = (id: string): Routine => ({ id, name: 'New routine', i
 /** The name to show: a routine saved without one is still listed. */
 export const routineName = (routine: Routine) => routine.name.trim() || 'Untitled'
 
+/** A copy of a routine under an id of its own. It is not stored until it is saved, and its Keep running is on, as for any new one. */
+export const copyRoutine = (routine: Routine, id: string): Routine => ({ id, name: `${routineName(routine)} (copy)`, items: routine.items })
+
 /** A new place for the exercise in a routine. Its item tempo starts as the exercise's start tempo. */
 export const newItem = (exercise: Exercise): RoutineItem => ({ id: newId('item'), exerciseId: exercise.id, tempo: clampBpm(exercise.tempo.start) })
 
