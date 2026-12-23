@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ARRIVAL } from '../../store/database'
-import { ACCOUNT, connecting, forgettingAccount, removingAccountData } from '../../store/device'
+import { ACCOUNT, connecting, forgettingAccount, REMOVALS, removingAccountData } from '../../store/device'
 import { contentsOf, removing, saving } from '../../store/held'
 import type { DeviceRecord, RecordKey } from '../../store/record'
 import { standInServer, unreliable } from '../../test/standInServer'
@@ -46,8 +46,8 @@ async function holdingAnnasData() {
 
 /**
  * What IndexedDB holds of an account on a device that names none: nothing, if the store keeps its promise.
- * That is everything the device remembers beside its counter of arrivals (a cursor, an address, a word
- * about a session, an account that waits), and every record that is not an unsent one made from nothing
+ * That is everything the device remembers beside its two counters, of arrivals and of removals (a cursor, an
+ * address, a word about a session, an account that waits), and every record that is not an unsent one made from nothing
  * with nothing on its way.
  */
 async function tracesOfAnAccount() {
@@ -57,7 +57,7 @@ async function tracesOfAnAccount() {
     const record = stored as { state?: unknown; base?: unknown }
     return record.state !== 'unsent' || record.base !== null || 'sent' in record
   })
-  return [...[...meta.keys()].filter((name) => name !== ARRIVAL).map((name) => `${name} in meta`), ...ofAnAccount]
+  return [...[...meta.keys()].filter((name) => name !== ARRIVAL && name !== REMOVALS).map((name) => `${name} in meta`), ...ofAnAccount]
 }
 
 describe('a device that holds the data of one account, and another account', () => {

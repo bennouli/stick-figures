@@ -66,7 +66,7 @@ async function annasDevice({ unsent = 0, at = '/account', strict }: { unsent?: n
 async function expectNothingLeft() {
   const { records, meta } = await inIndexedDB()
   expect(records).toEqual([])
-  expect([...meta.keys()]).toEqual(['arrival'])
+  expect([...meta.keys()]).toEqual(['arrival', 'removals'])
   expect(connectedNow()).toBeUndefined()
   expect(userSettings(deviceStore().records())).toEqual({ autofill: true, voices: 'single' })
 }

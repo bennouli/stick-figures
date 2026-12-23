@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { deviceStore } from '../store/deviceStore'
-import { useConnected, useStoreMode } from '../store/useRecords'
+import { useRemovals, useStoreMode } from '../store/useRecords'
 import { removalsHere, sync } from './account'
 import { ACCOUNT_PATH } from './paths'
 
@@ -35,7 +35,7 @@ function useSyncTriggers() {
 
 /** What the app shell has to know of an account's data that goes from the device. */
 export interface AccountsGone {
-  /** How often that has happened while this tab was open. What the tab remembers of its addresses leads to nothing then. */
+  /** How often that has happened on the device. Each time what the tab remembers of its addresses leads to nothing. */
   times: number
   /**
    * The tab is on its way to the Exercises list. Nothing is drawn at the address it leaves: an editor, an edit
@@ -48,25 +48,24 @@ export interface AccountsGone {
 /**
  * Follows when an account's data goes from the device: the user signed out, removed it, or let another
  * account take the device over, in this tab or in another (rule A14). The tab goes back to the Exercises
- * list. Only the tab in which the user did it stays, if the account page is still what it shows.
+ * list. Only the tab in which the user did it stays, if the account page is still what it shows. A device
+ * that forgets a deleted account keeps what it holds, and no tab moves (rule A17).
  */
 function useAccountsGone(): AccountsGone {
-  const account = useConnected()?.account
+  const times = useRemovals()
   const { pathname, key } = useLocation()
   const navigate = useNavigate()
-  const removals = removalsHere()
-  const [seen, setSeen] = useState<{ account?: string; removals: number; times: number; from?: string }>({ account, removals, times: 0 })
-  if (seen.account !== account) {
-    // A device that was connected to no account loses nothing when it is connected to one.
-    const gone = seen.account !== undefined
-    const stays = removals !== seen.removals && pathname === ACCOUNT_PATH
-    setSeen({ account, removals, times: seen.times + (gone ? 1 : 0), ...(gone && !stays && { from: key }) })
+  const here = removalsHere()
+  const [seen, setSeen] = useState<{ times: number; here: number; from?: string }>({ times, here })
+  if (seen.times !== times) {
+    const stays = here !== seen.here && pathname === ACCOUNT_PATH
+    setSeen({ times, here, ...(!stays && { from: key }) })
   }
   const leaving = seen.from === key
   useEffect(() => {
     if (leaving) void navigate('/exercises', { replace: true })
   }, [leaving, navigate])
-  return { times: seen.times, leaving }
+  return { times, leaving }
 }
 
 /**

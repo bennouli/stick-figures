@@ -3,9 +3,10 @@
  *
  * Beside its records a device remembers a few things, which IndexedDB keeps in `meta`: the counter that
  * arrival numbers come from, the account the device is connected to, what it knows of its session with
- * that account, and how far it has received what the account holds. A step that needs more than the records, as every step of a sync run does, is a
- * `DeviceStep`: it is handed all of this as IndexedDB holds it at that moment, says what is to be held
- * from then on, and gives something back to whoever asked for it (rule D11).
+ * that account, and how far it has received what the account holds. A step that needs more than the
+ * records, as every step of a sync run does, is a `DeviceStep`: it is handed all of this as IndexedDB holds
+ * it at that moment, says what is to be held from then on, and gives something back to whoever asked for it
+ * (rule D11).
  *
  * Whose the records are is said in one place: the account that `meta` names. Everything a device holds
  * that came from an account, or is on its way to one, belongs to that account. So a device that is
@@ -30,6 +31,8 @@ export const CURSOR = 'cursor'
 export const SESSION = 'session'
 export const WAITING = 'waiting'
 export const WAITING_EMAIL = 'waiting-email'
+/** The name under which `meta` counts how often everything was removed from the device. It belongs to no account. */
+export const REMOVALS = 'removals'
 
 /** An account as the server names it: its id, and the email address it belongs to. */
 export interface Account {
@@ -144,6 +147,16 @@ const asStored = ({ arrival, connected }: Remembered): Array<[name: string, valu
  */
 export function rememberedWrites(stored: ReadonlyMap<string, unknown>, after: Remembered): Array<[name: string, value: unknown]> {
   return asStored(after).filter(([name, value]) => stored.get(name) !== value)
+}
+
+/**
+ * How often everything was removed from the device with a step that clears it. It only goes up, and stays when
+ * an account goes: a tab that finds it higher than it last saw knows that what it shows is gone, however
+ * much has happened meanwhile. Nothing is stored for 0.
+ */
+export function removalsIn(meta: ReadonlyMap<string, unknown>): number {
+  const removals = meta.get(REMOVALS)
+  return isCount(removals) ? removals : 0
 }
 
 /** Everything a device holds, as IndexedDB holds it at one moment. */

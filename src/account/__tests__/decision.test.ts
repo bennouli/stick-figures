@@ -290,7 +290,7 @@ describe('the user’s answer to the account that waits', () => {
 
     expect(await deviceStore().carryOut(takingOver)).toEqual(BEN)
 
-    expect(await inIndexedDB()).toEqual({ records: [], meta: new Map<string, unknown>([['arrival', 0], ['account', 'ben'], ['email', 'ben@example.com']]) })
+    expect(await inIndexedDB()).toEqual({ records: [], meta: new Map<string, unknown>([['arrival', 0], ['removals', 1], ['account', 'ben'], ['email', 'ben@example.com']]) })
     expect(await connectedNow()).toEqual({ account: 'ben', email: 'ben@example.com', session: 'holds' })
   })
 
