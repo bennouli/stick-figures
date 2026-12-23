@@ -1,9 +1,9 @@
-/// <reference types="vitest/config" />
 import { fileURLToPath } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import { configDefaults } from 'vitest/config'
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -48,5 +48,7 @@ export default defineConfig({
     environment: 'jsdom',
     // Lets Testing Library unmount rendered trees after each test on its own.
     globals: true,
+    // The Playwright screenshot tests (npm run test:visual).
+    exclude: [...configDefaults.exclude, 'visual/**'],
   },
 })

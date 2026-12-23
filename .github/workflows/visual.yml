@@ -1,0 +1,95 @@
+name: Visual
+
+# Screenshot tests of every Storybook story against the baselines in visual/__screenshots__.
+# Locally: npm run test:visual, which runs the same Playwright image.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: visual-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Storybook
+    runs-on: ubuntu-24.04
+    outputs:
+      playwright: ${{ steps.playwright.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build-storybook
+      # The image the shards run in holds the browsers of exactly this version.
+      - id: playwright
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: storybook-static
+          path: storybook-static
+          retention-days: 1
+
+  snapshots:
+    name: Snapshots (${{ matrix.shard }}/4)
+    needs: build
+    runs-on: ubuntu-24.04
+    container: mcr.microsoft.com/playwright:v${{ needs.build.outputs.playwright }}-noble
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          name: storybook-static
+          path: storybook-static
+      - run: npx playwright test -c playwright-storybook.config.ts --shard=${{ matrix.shard }}/4
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: blob-report-${{ matrix.shard }}
+          path: blob-report
+          retention-days: 1
+
+  report:
+    # The one check to require on main: it fails when any shard, or the build, did not succeed.
+    name: Story snapshots
+    needs: [build, snapshots]
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: blob-report-*
+          path: all-blob-reports
+          merge-multiple: true
+      # One HTML report for all shards, and annotations on the pull request for each failure.
+      - if: ${{ hashFiles('all-blob-reports/**') != '' }}
+        run: npx playwright merge-reports --reporter html,github ./all-blob-reports
+      - if: ${{ hashFiles('playwright-report/**') != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: playwright-report
+          retention-days: 14
+      - if: ${{ needs.build.result != 'success' || needs.snapshots.result != 'success' }}
+        run: |
+          echo "::error::Story snapshots failed. Expected, actual and diff images are in the playwright-report artifact."
+          exit 1

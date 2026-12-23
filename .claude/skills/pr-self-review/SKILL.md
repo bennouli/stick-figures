@@ -17,14 +17,15 @@ see it and it has gone wrong, or nearly did. The list is meant to change: see
 
 ## How to review
 
-1. Run what automation does cover. The repo has no git hooks and no CI
-   workflow. Cloudflare builds every PR (`npm run build`), which leaves oxlint
-   and the tests to you.
+1. Run what automation does cover. The repo has no git hooks. On every PR,
+   Cloudflare builds the app (`npm run build`) and the Visual workflow runs
+   the story screenshot tests, which leaves oxlint and the unit tests to you.
 
    ```sh
-   npm run lint    # oxlint, then lint:tokens
-   npm run build   # lint:tokens, tsc -b, vite build
-   npm test        # vitest
+   npm run lint          # oxlint, then lint:tokens
+   npm run build         # lint:tokens, tsc -b, vite build
+   npm test              # vitest
+   npm run test:visual   # story screenshots, in Docker; when the UI changed
    ```
 
    Fix failures before going on. Nothing these commands catch belongs on the
