@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Beat, Exercise } from '../../exercise/model'
+import { deviceStore } from '../../store/deviceStore'
+import { userSettings } from '../../store/userSettings'
 import { HEADER_SLOT_ID } from '../HeaderActions'
 import SheetEditor from '../SheetEditor'
 import { newSheetExercise } from '../sheet'
@@ -492,6 +494,6 @@ describe('settings', () => {
     expect(pressed('Autofill rests')).toBe(true)
     await tap('Autofill rests')
     expect(pressed('Autofill rests')).toBe(false)
-    expect(localStorage.getItem('stick-figures.editor.autofill')).toBe('false')
+    expect(userSettings(deviceStore().records())).toEqual({ autofill: false, voices: 'single' })
   })
 })

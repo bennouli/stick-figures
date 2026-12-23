@@ -1,17 +1,28 @@
-import { useCallback, useEffect, useReducer, useState } from 'react'
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import type { Exercise } from '../exercise/model'
 import type { StoredExercise } from '../exercise/store'
-import { canRedo, canUndo, editorReducer, type EditorSettings, initEditor, isDirty } from './editorState'
+import type { UserSettings } from '../store/content'
+import { deviceStore } from '../store/deviceStore'
+import { changingUserSetting, userSettings } from '../store/userSettings'
+import { canRedo, canUndo, editorReducer, initEditor, isDirty } from './editorState'
 import { copyExercise, normalize } from './sheet'
 
-const AUTOFILL_KEY = 'stick-figures.editor.autofill'
-const VOICES_KEY = 'stick-figures.editor.voices'
+/** Where the device remembers whether the dock is shown. It is a device setting: it stays in localStorage (rule E10). */
 const CONTROLS_KEY = 'stick-figures.editor.controls'
 
-const storedSettings = (): EditorSettings => ({
-  autofill: localStorage.getItem(AUTOFILL_KEY) !== 'false',
-  voices: localStorage.getItem(VOICES_KEY) === 'separate' ? 'separate' : 'single',
-})
+/**
+ * Stores a user setting when the user changes it, and at no other time: not because an editor opens, and
+ * not because the setting changes elsewhere while this editor is open (rules E7 and E8).
+ */
+function useStoredSetting<K extends keyof UserSettings>(name: K, value: UserSettings[K]) {
+  // What this editor opened with, and after that what it stored last.
+  const known = useRef(value)
+  useEffect(() => {
+    if (known.current === value) return
+    known.current = value
+    deviceStore().change(changingUserSetting(name, value, Date.now()))
+  }, [name, value])
+}
 
 /** Inputs keep their own undo; the editor's keys stay out of their way. */
 const isTyping = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))
@@ -26,11 +37,13 @@ function historyKey(e: KeyboardEvent): 'undo' | 'redo' | null {
 
 /** All sheet editor state and actions; the UI parts only render it and dispatch. */
 export function useSheetEditor(initial: Exercise, onSave: (item: StoredExercise) => void, justSaved = false) {
-  const [state, dispatch] = useReducer(editorReducer, initial, (ex) => initEditor(ex, storedSettings(), justSaved))
+  // The user settings are read once, when the editor opens. What changes them elsewhere after that does
+  // not reach this editor (rule E8).
+  const [state, dispatch] = useReducer(editorReducer, initial, (ex) => initEditor(ex, userSettings(deviceStore().records()), justSaved))
   const [controls, setControls] = useState(() => localStorage.getItem(CONTROLS_KEY) !== 'hidden')
 
-  useEffect(() => localStorage.setItem(AUTOFILL_KEY, String(state.autofill)), [state.autofill])
-  useEffect(() => localStorage.setItem(VOICES_KEY, state.voices), [state.voices])
+  useStoredSetting('autofill', state.autofill)
+  useStoredSetting('voices', state.voices)
   useEffect(() => localStorage.setItem(CONTROLS_KEY, controls ? 'shown' : 'hidden'), [controls])
 
   useEffect(() => {

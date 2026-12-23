@@ -15,5 +15,11 @@ const DEFAULTS: UserSettings = { autofill: true, voices: 'single' }
 /** The user settings as the records have them. Without a record, or with one the app cannot read, the defaults. */
 export const userSettings = (held: Held): UserSettings => contentAt(held, 'settings', USER_SETTINGS.id) ?? DEFAULTS
 
-/** The user changes a setting: both are stored, as they are now. The last change counts (rule Y7). */
-export const settingUserSettings = ({ autofill, voices }: UserSettings, now: number): Step => setting(USER_SETTINGS, { autofill, voices }, now)
+/**
+ * The user changes one setting. Only that one changes: the other stays as the records have it, which may
+ * be newer than what the user saw (rule D11). The last change counts.
+ */
+export const changingUserSetting =
+  <K extends keyof UserSettings>(name: K, value: UserSettings[K], now: number): Step =>
+  (held) =>
+    setting(USER_SETTINGS, { ...userSettings(held), [name]: value }, now)(held)
