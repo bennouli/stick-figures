@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import type { ExerciseStore } from '../exercise/store'
-import { useConfirmLeave } from '../lib/useConfirmLeave'
+import { passing, useConfirmLeave } from '../lib/useConfirmLeave'
 import type { OnTopOf } from '../store/editing'
 import { ExercisePicker } from './ExercisePicker'
 import { ItemList } from './ItemList'
@@ -93,7 +93,7 @@ export function EditRoutine({ initial, onTopOf = { saved: initial }, exerciseSto
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction variant="destructive" onClick={() => leaving.pass(onDelete)}>
+              <AlertDialogAction variant="destructive" onClick={() => passing(onDelete)}>
                 Delete routine
               </AlertDialogAction>
             </AlertDialogFooter>
@@ -102,7 +102,7 @@ export function EditRoutine({ initial, onTopOf = { saved: initial }, exerciseSto
         <Button variant="secondary" onClick={onCancel}>
           Cancel
         </Button>
-        <Button onClick={() => leaving.pass(() => onSave(draft, changed))}>Save</Button>
+        <Button onClick={() => passing(() => onSave(draft, changed))}>Save</Button>
       </div>
 
       {/* Cancel, a tab and the browser's back button all end here when there are unsaved changes. */}

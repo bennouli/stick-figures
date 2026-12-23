@@ -2,7 +2,7 @@ import { useCallback, useMemo } from 'react'
 import { hasExercise } from '../exercise/store'
 import type { RoutinePrefs, StoredRoutine } from '../store/content'
 import { deviceStore } from '../store/deviceStore'
-import { type Edited, saveEdited, UNOPENED } from '../store/editing'
+import { type Edited, saveEdited, savingEdited, UNOPENED } from '../store/editing'
 import { contentAt, type Held, type Listed, listedOf, removing, saving, setting, type Step, toEdit, together } from '../store/held'
 import type { RecordKey } from '../store/record'
 import { useRecords } from '../store/useRecords'
@@ -97,9 +97,14 @@ export function useRoutines() {
   /**
    * Stores a routine from its edit state, without the items whose exercise is not there at that moment
    * (rule E4). `edited` is what the edit state says with the save: without unsaved changes nothing is
-   * stored and no item goes (rule Y17). See `savingRoutine`.
+   * stored and no item goes (rule Y17). See `savingRoutine`. If the routine cannot be read any more, it is
+   * stored as a new one (rule D10: `savingEdited`).
    */
-  const save = useCallback((routine: Routine, edited: Edited = UNOPENED) => saveEdited(keyOf(routine.id), edited.opened, savingRoutine(routine, edited, Date.now())), [])
+  const save = useCallback((routine: Routine, edited: Edited = UNOPENED) => {
+    const key = keyOf(routine.id)
+    const now = Date.now()
+    return saveEdited(key, edited.opened, savingEdited(key, edited, (id, opened) => savingRoutine({ ...routine, id }, { ...edited, opened }, now)))
+  }, [])
 
   /** Sets a stored routine's Keep running, at once and on its own: it is not part of what edit state saves. */
   const setKeepRunning = useCallback((id: string, keepRunning: boolean) => deviceStore().change(settingKeepRunning(id, keepRunning, Date.now())), [])

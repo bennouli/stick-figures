@@ -35,6 +35,17 @@ interface Started {
 
 const NOT_STARTED = { routine: undefined, from: CATALOG_PATH }
 
+/**
+ * The id of the new routine that the Save of the open one has made, if it did because that one could not be
+ * read any more (rule D10). The tab may find that out only after the Save, on the read view it has led to.
+ * It is forgotten when that is left.
+ */
+function useSavedAs(openId: string | undefined, routineStore: RoutineStore) {
+  const [saved, setSaved] = useState<{ id: string; instead: string }>()
+  if (saved && saved.id !== openId) setSaved(undefined)
+  return { savedAs: saved && routineStore.find(saved.instead)?.id, onSaved: (id: string, instead: string) => setSaved({ id, instead }) }
+}
+
 /** The Routines tab: the catalog, and under their own addresses a routine's read view, its edit state and practising it. */
 export function Routines({ routineStore, exerciseStore, practised }: Props) {
   const navigate = useNavigate()
@@ -52,6 +63,7 @@ export function Routines({ routineStore, exerciseStore, practised }: Props) {
    */
   const [answered, setAnswered] = useState<{ id: string; answer: SwapAnswer }>()
   if (answered && answered.id !== openId) setAnswered(undefined)
+  const { savedAs, onSaved } = useSavedAs(openId, routineStore)
   const answering = { answer: answered?.answer, onAnswer: (id: string, answer: SwapAnswer) => setAnswered({ id, answer }) }
 
   /** Opens the edit state of a routine that is not stored yet. */
@@ -66,12 +78,23 @@ export function Routines({ routineStore, exerciseStore, practised }: Props) {
   return (
     <Routes>
       <Route index element={<Catalog routines={routineStore.listed} find={exerciseStore.find} onCreate={create} />} />
-      <Route path={inTab(routinePath(':id'))} element={<EachRoutine draw={(id) => <ReadView id={id} routineStore={routineStore} exerciseStore={exerciseStore} {...answering} />} />} />
+      <Route path={inTab(routinePath(':id'))} element={<EachRoutine draw={(id) => <ReadView id={id} routineStore={routineStore} exerciseStore={exerciseStore} savedAs={savedAs} {...answering} />} />} />
       <Route
         path={inTab(editPath(':id'))}
         element={
           <EachRoutine
-            draw={(id) => <EditState id={id} routineStore={routineStore} exerciseStore={exerciseStore} started={started?.routine.id === id ? started : NOT_STARTED} onCopy={startCopy} onLeave={() => setStarted(undefined)} {...answering} />}
+            draw={(id) => (
+              <EditState
+                id={id}
+                routineStore={routineStore}
+                exerciseStore={exerciseStore}
+                started={started?.routine.id === id ? started : NOT_STARTED}
+                onCopy={startCopy}
+                onSaved={onSaved}
+                onLeave={() => setStarted(undefined)}
+                {...answering}
+              />
+            )}
           />
         }
       />
@@ -96,12 +119,18 @@ function EachRoutine({ draw }: { draw: (id: string) => ReactNode }) {
   return <Fragment key={id}>{draw(id)}</Fragment>
 }
 
-interface ReadViewProps extends Pick<Props, 'routineStore' | 'exerciseStore'>, Answering {
+interface RoutineAt extends Pick<Props, 'routineStore' | 'exerciseStore'>, Answering {
   id: string
 }
 
+interface ReadViewProps extends RoutineAt {
+  /** The routine with this id was just saved, and that made a new one with this other id. */
+  savedAs: string | undefined
+}
+
 /**
- * A stored routine's read view. Any other id is no address.
+ * A stored routine's read view. Any other id is no address. After a Save that made a new routine it is that
+ * one's read view that opens (rule D10).
  *
  * A swapped routine asks first which version to open (rule W13). “Open this device's” leads to the edit
  * state, which is where that version is shown. The answer that opens the read view is the account's
@@ -109,12 +138,13 @@ interface ReadViewProps extends Pick<Props, 'routineStore' | 'exerciseStore'>, A
  * asks again. A swap that arrives while the read view is open is asked about when the routine is opened
  * again.
  */
-function ReadView({ id, routineStore, exerciseStore, answer, onAnswer }: ReadViewProps) {
+function ReadView({ id, routineStore, exerciseStore, savedAs, answer, onAnswer }: ReadViewProps) {
   const navigate = useNavigate()
   const { asked, discard } = useSwapQuestion('routine', id, answer?.open === 'accounts' ? answer : undefined)
   const [opening, setOpening] = useState(true)
   // There is nothing to ask, or no longer: it is answered, or the swap has ended. The read view is open from now on.
   if (opening && !asked) setOpening(false)
+  if (savedAs) return <Navigate to={routinePath(savedAs)} replace />
 
   if (opening && asked) {
     const choose = (open: SwapAnswer['open']) => onAnswer(id, { device: asked.device, open })
@@ -147,11 +177,13 @@ function PractisePage({ routineStore, practised }: Pick<Props, 'routineStore' | 
   return routineStore.find(id) ? <Navigate to={routinePath(id)} replace /> : toCatalog
 }
 
-interface EditStateProps extends ReadViewProps {
+interface EditStateProps extends RoutineAt {
   /** The routine with this id, when it was just started. */
   started: Started | typeof NOT_STARTED
   /** Carries on with the edit state of a copy that was made of a routine. */
   onCopy: (copy: Routine, of: string) => void
+  /** The routine `id` was saved. If it could not be read any more, that was stored under the id `instead`. */
+  onSaved: (id: string, instead: string) => void
   /** Edit state is being left by one of its own buttons. */
   onLeave: () => void
 }
@@ -164,10 +196,11 @@ interface EditStateProps extends ReadViewProps {
  * A swapped routine asks first which version to open, unless its read view has asked, and a routine that
  * becomes swapped while its edit state is open asks there at once (rules W12 and W13: `useSwapEditing`).
  */
-function EditState({ id, routineStore, exerciseStore, started, onCopy, onLeave, answer, onAnswer }: EditStateProps) {
+function EditState({ id, routineStore, exerciseStore, started, onCopy, onSaved, onLeave, answer, onAnswer }: EditStateProps) {
   const navigate = useNavigate()
   // The record as it was when edit state began: a save onto one that has arrived since is a conflict (rule Y12).
   const [opened, remember] = useOpened('routine', id)
+  const [instead] = useState(newRoutineId)
   // The routine as it was then, too: a change from another tab does not reach into the editing.
   const swap = useSwapEditing('routine', id, {
     open: () => routineStore.findToEdit(id) ?? started.routine,
@@ -187,7 +220,8 @@ function EditState({ id, routineStore, exerciseStore, started, onCopy, onLeave, 
     navigate(to, { flushSync: true })
   }
   const save = (routine: Routine, changed: boolean) => {
-    routineStore.save(routine, { opened, changed })
+    routineStore.save(routine, { opened, changed, instead })
+    onSaved(id, instead)
     leave(routinePath(id))
   }
   const remove = () => {

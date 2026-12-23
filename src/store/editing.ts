@@ -1,13 +1,14 @@
 /**
  * What an editor or an edit state knows of the record it edits, and what it does with that when it saves
- * (rules Y12 and Y17). The exercise editor and a routine's edit state both work this way.
+ * (rules D10, Y12 and Y17). The exercise editor and a routine's edit state both work this way.
  */
 
 import { useState } from 'react'
-import { deviceStore } from './deviceStore'
-import { hasUnreadableSwap, heldAt, type Step } from './held'
 import type { Kind } from '../sync/protocol'
+import { deviceStore } from './deviceStore'
+import { hasUnreadableSwap, heldAt, type Step, takesNoSave } from './held'
 import { type Opened, type RecordKey, seen } from './record'
+import { useRecords } from './useRecords'
 
 /** What whoever saves a record says with the save. */
 export interface Edited {
@@ -15,6 +16,8 @@ export interface Edited {
   opened: Opened
   /** Whether it has unsaved changes, as it says itself for its warning on leaving (rule Y17). */
   changed: boolean
+  /** The id for what it saves if the record it opened cannot be read any more (rule D10). It is nobody else's, and the same for every save until one was stored under it. */
+  instead?: string
 }
 
 /**
@@ -31,6 +34,20 @@ export const UNOPENED: Edited = { opened: null, changed: true }
 
 /** What an editor that opens the record `key` now remembers of it. */
 export const openedNow = (key: RecordKey): Opened => seen(heldAt(deviceStore().records(), key))
+
+/**
+ * The save of an editor or an edit state that opened the record `key`. `under` is the step that saves its
+ * content under an id. That is the record's own, unless the record has become one that this version of the
+ * app cannot read: then it is the id `instead`, and the record stays as it is (rule D10). It is decided
+ * where the save is stored, since only IndexedDB may know of it. Without unsaved changes nothing is stored
+ * then: there is a record under the id (rule Y17).
+ */
+export const savingEdited =
+  (key: RecordKey, { opened, changed, instead }: Edited, under: (id: string, opened: Opened) => Step): Step =>
+  (held, unreadable) => {
+    if (instead === undefined || !takesNoSave(held, key, unreadable)) return under(key.id, opened)(held, unreadable)
+    return changed ? under(instead, seen(heldAt(held, { ...key, id: instead })))(held, unreadable) : []
+  }
 
 /**
  * Carries out the save of an editor or an edit state that remembers `opened`, which is `step`, and gives
@@ -55,3 +72,20 @@ export function saveEdited(key: RecordKey, opened: Opened, step: Step): Opened {
  * record anew, with what its own save gave back.
  */
 export const useOpened = (kind: Kind, id: string) => useState(() => openedNow({ kind, id }))
+
+/**
+ * The record that an editor edits, for an editor that stays open after a save: its `id`, what the editor
+ * remembers of it (`useOpened`), and the id `instead` for the next save. It begins with the record at the
+ * editor's `address`. When a save was stored under `instead`, the editor goes on with that record at once,
+ * also when it hears of it only after the save (rule D10). `freshId` makes an id that nothing has.
+ */
+export function useEditedRecord(kind: Kind, address: string, freshId: () => string) {
+  const [{ id, instead }, goOn] = useState(() => ({ id: address, instead: freshId() }))
+  const [opened, remember] = useOpened(kind, address)
+  const savedInstead = heldAt(useRecords(), { kind, id: instead })
+  if (savedInstead) {
+    goOn({ id: instead, instead: freshId() })
+    remember(seen(savedInstead))
+  }
+  return { id, instead, opened, remember }
+}

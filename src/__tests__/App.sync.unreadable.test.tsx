@@ -1,10 +1,11 @@
 import { act, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { newSheetExercise } from '../editor/sheet'
 import type { DeviceRecord, RecordKey } from '../store/record'
-import { open, tap } from '../test/app'
-import { routine, stored, storedOwn, whenStored } from '../test/routines'
+import { aMoment, button, open, tap } from '../test/app'
+import { breakableConnection } from '../test/connection'
+import { routine, store, stored, storedOwn, storeOwn, whenStored } from '../test/routines'
 import { standInServer } from '../test/standInServer'
 import { asksAbout, heldNow, noQuestion, question } from '../test/swaps'
 import { signedIn } from '../test/sync'
@@ -18,6 +19,7 @@ vi.mock('../components/LazyScore', () => ({ LazyScore: () => null }))
 vi.mock('../editor/SheetSurface', () => ({ SheetSurface: () => null }))
 
 beforeEach(() => localStorage.clear())
+afterEach(() => vi.restoreAllMocks())
 
 const FILL: RecordKey = { kind: 'exercise', id: 'own-1' }
 /** The address of a new exercise under an id that was just made. */
@@ -205,6 +207,220 @@ describe('an editor that is open when a version arrives that this version of the
     await tap('Open this device’s')
     await tap('Save')
     expect(held()).toMatchObject({ state: 'unsent', base: 3, doc: { exercise: { title: 'My fill' } } })
+  })
+})
+
+/** How an open tab gets to know of what is stored in the place of its record: before a Save, or only by it. */
+const KNOWN = [
+  ['the tab has heard of it', shownAgain],
+  ['the tab learns of it when the Save is stored', async () => {}],
+] as const
+
+describe('an editor that is open when its record becomes one that this version of the app cannot read', () => {
+  const FRESH_ONLY = /^\/editor\/own-\w{12,14}$/
+  /** A record in a state that this version of the app does not know. */
+  const archived = { kind: 'exercise', id: 'own-1', arrival: 1, state: 'archived', theirs: sheet('Newer') }
+  /** One that a newer version of the app has saved in another tab, with a drum that this one does not know. */
+  const savedByANewerApp: DeviceRecord = { ...FILL, arrival: 0, state: 'unsent', doc: fromANewerApp('Newer'), savedAt: 2, base: null }
+  /** The same when the fill had reached the account and that newer app had opened it before: what it saved is set aside. */
+  const setAsideByANewerApp: DeviceRecord = { ...FILL, arrival: 0, state: 'swapped', account: { version: 3, doc: sheet('My fill'), savedAt: 1 }, swap: { doc: fromANewerApp('Newer'), savedAt: 2 } }
+  const undo = () => button('Undo')
+  const noWarning = () => expect(screen.queryByRole('alertdialog')).toBeNull()
+  /** The user's own exercises that the app can read, each as its address in the editor and its title. */
+  const readable = () => storedOwn().map(({ exercise }) => [`/editor/${exercise.id}`, exercise.title])
+
+  /** The editor on the fill, with a beat that is not saved. Then `record` takes the fill's place. */
+  async function openWhile(record: object, heard: () => Promise<unknown>) {
+    storeOwn(sheet('My fill'))
+    const page = open('/metronome', { strict: true })
+    await page.goTo('/editor/own-1')
+    await tap('Kick')
+    await whenStored()
+    await storeAsItIs(record)
+    await heard()
+    return page
+  }
+
+  it.each(KNOWN)('D10: its Save is stored as a new exercise under a fresh id, and the editor goes on with that one: %s', async (_, heard) => {
+    const { path } = await openWhile(archived, heard)
+
+    await tap('Save')
+    await whenStored()
+    await act(aMoment)
+
+    noWarning()
+    const saved = path()
+    expect(saved).toMatch(FRESH_ONLY)
+    expect(button('Saved ✓')).toBeTruthy()
+    expect(readable()).toEqual([[saved, 'My fill']])
+    expect(await fillInIndexedDB()).toEqual(archived)
+
+    // It is the same editor: what was done before the Save can be undone, and the next Save is one of the new exercise.
+    await userEvent.click(undo())
+    await tap('Snare')
+    await tap('Save')
+    await whenStored()
+    expect(path()).toBe(saved)
+    expect(readable()).toEqual([[saved, 'My fill']])
+    expect(JSON.stringify(storedOwn())).toContain('snare')
+    expect(JSON.stringify(storedOwn())).not.toContain('kick')
+
+    await tap('Close editor')
+    expect(path()).toBe(saved.replace('editor', 'exercises'))
+  })
+
+  it('D10: the new address takes the place of the old one, so Back leads to where the editor was opened from', async () => {
+    const { path, back } = await openWhile(archived, shownAgain)
+    await tap('Save')
+    expect(path()).toMatch(FRESH_ONLY)
+    await back()
+    expect(path()).toBe('/metronome')
+  })
+
+  it('D10: what is written while the Save is being stored stays as an unsaved change, and nothing is asked', async () => {
+    const connection = await breakableConnection()
+    const { path } = await openWhile(archived, async () => {})
+    connection.hold()
+    connection.drop()
+    await tap('Save')
+    await tap('Snare')
+
+    connection.answer()
+    await whenStored()
+    await act(aMoment)
+
+    noWarning()
+    expect(path()).toMatch(FRESH_ONLY)
+    expect(JSON.stringify(storedOwn())).not.toContain('snare')
+    await tap('Save')
+    await whenStored()
+    expect(readable()).toEqual([[path(), 'My fill']])
+    expect(JSON.stringify(storedOwn())).toContain('snare')
+  })
+
+  it('D10: two Saves before the first is stored make one new exercise, with what was saved last', async () => {
+    const connection = await breakableConnection()
+    const { path } = await openWhile(archived, async () => {})
+    connection.hold()
+    connection.drop()
+    await tap('Save')
+    await tap('Snare')
+    await tap('Save')
+
+    connection.answer()
+    await whenStored()
+    await act(aMoment)
+
+    expect(readable()).toEqual([[path(), 'My fill']])
+    expect(JSON.stringify(storedOwn())).toContain('snare')
+  })
+
+  describe.each([
+    ['has saved the exercise in another tab', savedByANewerApp, []],
+    ['has saved the exercise in another tab, which set that aside', setAsideByANewerApp, [['/editor/own-1', 'My fill']]],
+  ])('D10: so it is when a newer version of the app %s, and that stays as it is', (_, record, others) => {
+    it.each(KNOWN)('%s', async (_, heard) => {
+      const { path } = await openWhile(record, heard)
+
+      await tap('Save')
+      await whenStored()
+      await act(aMoment)
+
+      expect(path()).toMatch(FRESH_ONLY)
+      expect(readable()).toEqual([...others, [path(), 'My fill']])
+      expect(await fillInIndexedDB()).toEqual(record)
+    })
+  })
+
+  it('D10: the exercise it went on with can become unreadable in turn: the editor goes on with one more, and undo still reaches back', async () => {
+    const { path } = await openWhile(archived, shownAgain)
+    await tap('Save')
+    await whenStored()
+    await act(aMoment)
+    const [, , second] = path().split('/')
+
+    await storeAsItIs({ ...archived, id: second })
+    await tap('Snare')
+    await tap('Save')
+    await whenStored()
+    await act(aMoment)
+
+    expect(path()).toMatch(FRESH_ONLY)
+    expect(path()).not.toContain(second)
+    expect(readable()).toEqual([[path(), 'My fill']])
+    await userEvent.click(undo())
+    await userEvent.click(undo())
+    expect(undo().disabled).toBe(true)
+    noWarning()
+  })
+
+  it('D10: Save does not warn of the routines that use the exercise: they keep the one that is stored', async () => {
+    store(routine('r1', 'Warm-up', { id: 'i1', exerciseId: 'own-1', tempo: 60 }))
+    await openWhile(archived, shownAgain)
+    await tap('Save')
+    noWarning()
+    expect(button('Saved ✓')).toBeTruthy()
+  })
+
+  it('Y17: a Save without unsaved changes stores nothing, and the address stays', async () => {
+    const { path } = await openWhile(archived, shownAgain)
+    await userEvent.click(undo())
+    await tap('Save')
+    await whenStored()
+    await act(aMoment)
+    expect(path()).toBe('/editor/own-1')
+    expect((await inIndexedDB()).records).toEqual([archived])
+  })
+})
+
+describe('an edit state that is open when its routine becomes one that this version of the app cannot read', () => {
+  const archived = { kind: 'routine', id: 'r1', arrival: 1, state: 'archived', theirs: { id: 'r1', name: 'Newer', items: [] } }
+  const warmUp = routine('r1', 'Warm-up', { id: 'i1', exerciseId: 'shuffle', tempo: 60 })
+
+  /** The routine with a version set aside that a newer version of the app saved in another tab. Its read view goes on showing the account's. */
+  const setAsideByANewerApp: DeviceRecord = { kind: 'routine', id: 'r1', arrival: 0, state: 'swapped', account: { version: 3, doc: warmUp, savedAt: 1 }, swap: { doc: { newer: true }, savedAt: 2 } }
+
+  /** The edit state of the routine. Then `record` takes the routine's place. */
+  async function openWhile(record: object, heard: () => Promise<unknown>) {
+    store(warmUp)
+    const page = open('/routines/r1/edit', { strict: true })
+    await whenStored()
+    await storeAsItIs(record)
+    await heard()
+    return page
+  }
+
+  describe.each([
+    ['its record is one of a newer version of the app', archived, []],
+    ['a newer version of the app has saved it in another tab, which set that aside', setAsideByANewerApp, [warmUp]],
+  ])('D10: its Save is stored as a new routine under a fresh id, and ends on that one’s read view: %s', (_, record, others) => {
+    it.each(KNOWN)('%s', async (_, heard) => {
+      const { path, goTo } = await openWhile(record, heard)
+      await userEvent.type(await screen.findByRole('textbox', { name: 'Routine name' }), ' 2')
+
+      await tap('Save')
+      await whenStored()
+      await act(aMoment)
+
+      expect(path()).toMatch(/^\/routines\/routine-\w{12,14}$/)
+      expect(await screen.findByRole('heading', { name: 'Warm-up 2' })).toBeTruthy()
+      const [, , fresh] = path().split('/')
+      expect(stored()).toEqual([...others, { ...warmUp, id: fresh, name: 'Warm-up 2' }])
+      expect((await inIndexedDB()).records).toContainEqual(record)
+
+      // The routine's own address leads to it as before, if there is anything of it to be seen.
+      await goTo('/routines/r1')
+      expect(path()).toBe(others.length > 0 ? '/routines/r1' : '/routines')
+    })
+  })
+
+  it.each(KNOWN)('Y17: a Save without unsaved changes stores nothing, and leads to the catalog: %s', async (_, heard) => {
+    const { path } = await openWhile(archived, heard)
+    await tap('Save')
+    await whenStored()
+    await act(aMoment)
+    expect(path()).toBe('/routines')
+    expect((await inIndexedDB()).records).toEqual([archived])
   })
 })
 
