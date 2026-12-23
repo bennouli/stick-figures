@@ -10,14 +10,15 @@
  * Whose the records are is said in one place: the account that `meta` names. Everything a device holds
  * that came from an account, or is on its way to one, belongs to that account. So a device that is
  * connected to no account holds nothing of one: every record is one that no account ever had
- * (`ofNoAccount`), and there is no cursor. The two steps that change the account keep it so: `connecting`
- * connects only a device that holds nothing of an account, and the only way to be connected to none again
- * is `removingAccountData`, which removes everything.
+ * (`ofNoAccount`), and there is no cursor. The three steps that change the account keep it so: `connecting`
+ * connects only a device that holds nothing of an account, and there are two ways to be connected to none
+ * again: `removingAccountData`, which removes everything, and `forgettingAccount`, which makes every record
+ * one that no account ever had.
  */
 
 import { ARRIVAL } from './database'
 import type { Change, Held, Step } from './held'
-import { ofNoAccount } from './record'
+import { forget, ofNoAccount } from './record'
 
 /**
  * The names under which `meta` keeps the account the device is connected to: its id, its email address, the
@@ -241,8 +242,20 @@ export const connecting =
  * and holds nothing. The counter of arrivals stays, and so does what is not in the device store: the
  * device settings and the exercises that ship with the app.
  *
- * This is the only way for a device to be connected to no account again. A device that holds nothing of
- * an account has no account's data: nothing is removed from it.
+ * A device that holds nothing of an account has no account's data: nothing is removed from it.
  */
 export const removingAccountData: DeviceStep<void> = (device) =>
   holdsOfAnAccount(device) ? { clear: true, changes: [], remembered: { arrival: device.remembered.arrival }, answer: undefined } : { changes: [], answer: undefined }
+
+/**
+ * Makes the device forget its account (rule A17), which is there no more: the account, its session and its
+ * cursor go, and every record becomes one that no account ever had (`forget`), in one transaction. What the
+ * device showed stays, the user settings and Keep running among it. A device that is connected to no
+ * account has none to forget.
+ *
+ * A record that this version of the app cannot read stays stored as it is (rule D10).
+ */
+export const forgettingAccount: DeviceStep<void> = ({ held, remembered }) =>
+  remembered.connected
+    ? { changes: [...held.values()].map((record): Change => [record, forget(record)]), remembered: { arrival: remembered.arrival }, answer: undefined }
+    : { changes: [], answer: undefined }
