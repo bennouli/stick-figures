@@ -1,0 +1,155 @@
+import { render } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
+import { Privacy } from '../Legal'
+
+type Lang = 'de' | 'en'
+
+/** A piece of the page as a reader gets it: its words, with one space between them. */
+const words = (piece: Element | null | undefined) => (piece?.textContent ?? '').replace(/\s+/g, ' ')
+
+/** The privacy policy in one language. */
+function policy(lang: Lang): Element {
+  const article = render(<Privacy />).container.querySelector(`article[lang="${lang}"]`)
+  if (!article) throw new Error(`The privacy policy has no ${lang} text`)
+  return article
+}
+
+/** The words of the section of the policy that has this heading, or none if there is no such section. */
+function section(lang: Lang, heading: string): string {
+  return words([...policy(lang).querySelectorAll('section')].find((part) => part.querySelector('h3')?.textContent === heading))
+}
+
+const ACCOUNT = { de: 'Benutzerkonto (freiwillig)', en: 'Account (optional)' }
+const DEVICE = { de: 'Speicherung auf deinem Gerät', en: 'Storage on your device' }
+
+/** What the policy said while the app had no accounts. With accounts each of these is false. */
+const NO_LONGER_TRUE: Array<[said: string, de: string, en: string]> = [
+  ['there are no accounts', 'keine Benutzerkonten', 'no user accounts'],
+  // Of the app as a whole. That Cloudflare sets none for Web Analytics is still said, and still true.
+  ['the app sets no cookies', 'und setzt keine Cookies', 'and sets no cookies'],
+  ['nothing on the device is ever sent anywhere', 'Diese Daten werden nicht an uns oder an Dritte übertragen', 'This data is not sent to us or to anyone else'],
+]
+
+/** What rule P8 lists, point by point, and the words that say it in the account's section of each language. */
+const SAID_OF_ACCOUNTS: Array<[point: string, de: RegExp, en: RegExp]> = [
+  [
+    'an account is optional, and without one everything stays on the device as before',
+    /Ein Konto ist freiwillig\. Ohne Konto bleibt alles wie bisher auf deinem Gerät\./,
+    /An account is optional\. Without one, everything stays on your device as before\./,
+  ],
+  ['the email address is stored', /Für ein Konto speichern wir:\s?deine E-Mail-Adresse;/, /For an account we store:\s?your email address;/],
+  [
+    'the exercises, the routines and the two settings are stored',
+    /deine eigenen Übungen und Routinen, .*und die zwei Einstellungen des Editors/,
+    /your own exercises and routines, .*and the editor's two settings/,
+  ],
+  [
+    'the session is stored with the network address and the browser’s identification, as the sign-in library records them',
+    /die Sitzung\), mit der IP-Adresse und der Kennung des Browsers \(User-Agent\), wie die Anmelde-Bibliothek sie beim Anmelden festhält/,
+    /the session\), with the IP address and the browser's identification \(user agent\) as the sign-in library records them when you sign in/,
+  ],
+  [
+    'the time and network address of sign-in attempts are stored, for the limits on codes',
+    /damit Anmeldecodes nicht beliebig oft angefordert oder ausprobiert werden können: wie oft und wann zuletzt von einer IP-Adresse ein Code angefordert oder eingegeben/,
+    /so that sign-in codes cannot be asked for or tried without limit: how often and when last an IP address asked for a code, entered one/,
+  ],
+  [
+    'the times at which codes were sent to the address are stored',
+    /die Zeitpunkte, zu denen Codes an deine E-Mail-Adresse geschickt wurden/,
+    /the times at which codes were sent to your email address/,
+  ],
+  [
+    'signing in sets one cookie that is needed for it to work and is used for nothing else',
+    /Beim Anmelden wird ein Cookie gesetzt\. Es ist nötig, damit die Anmeldung funktioniert.* Für etwas anderes wird es nicht verwendet/,
+    /Signing in sets one cookie\. It is needed for signing in to work.* It is not used for anything else/,
+  ],
+  [
+    'the data is at Cloudflare, in a database kept in the EU',
+    /bei Cloudflare, in einer Datenbank, die in der EU geführt wird/,
+    /at Cloudflare, in a database that is kept in the EU/,
+  ],
+  [
+    'the sign-in code is sent by Cloudflare’s mail service',
+    /Den Anmeldecode verschickt der E-Mail-Dienst von Cloudflare/,
+    /The sign-in code is sent by Cloudflare's email service/,
+  ],
+  ['the data is kept until the account is deleted', /Wir speichern diese Daten, bis du dein Konto löschst\./, /We keep this data until you delete your account\./],
+  [
+    'the mark of a deleted exercise or routine is kept for 30 days',
+    /nach 30 Tagen: der Vermerk, dass eine Übung oder Routine gelöscht wurde/,
+    /after 30 days: the mark that an exercise or routine was deleted/,
+  ],
+  [
+    'what asking for a code leaves behind without a sign-in (the unused code, the record of attempts and of sent codes) is kept for a day',
+    /nach einem Tag: was das Anfordern eines Codes hinterlässt, auch wenn sich danach niemand anmeldet, also der unbenutzte Code und die Aufzeichnungen über Anfragen und verschickte Codes/,
+    /after a day: what asking for a code leaves behind even when nobody signs in afterwards, which is the unused code and the records of requests and of sent codes/,
+  ],
+  [
+    'Cloudflare’s backups of the database keep deleted data for up to 30 days more',
+    /In den Sicherungen, die Cloudflare von der Datenbank anlegt, bleiben gelöschte Daten bis zu 30 Tage länger erhalten/,
+    /Cloudflare's backups of the database keep deleted data for up to 30 days more/,
+  ],
+  [
+    'the account and everything stored for it can be deleted in the app, on the account page',
+    /Dein Konto und alles, was dafür gespeichert ist, kannst du jederzeit selbst löschen: in der App, auf der Kontoseite\./,
+    /You can delete your account and everything stored for it yourself at any time: in the app, on the account page\./,
+  ],
+]
+
+describe.each<[string, Lang]>([
+  ['German', 'de'],
+  ['English', 'en'],
+])('the privacy policy in %s', (_, lang) => {
+  const at = lang === 'de' ? 1 : 2
+
+  it.each(NO_LONGER_TRUE)('P8: it no longer says that %s', (...said) => {
+    expect(words(policy(lang))).not.toContain(said[at])
+    // Not for want of words: the text is there, and has a section about accounts.
+    expect(section(lang, ACCOUNT[lang])).not.toBe('')
+  })
+
+  it.each(SAID_OF_ACCOUNTS)('P8: it says that %s', (...said) => {
+    expect(section(lang, ACCOUNT[lang])).toMatch(said[at])
+  })
+
+  it('P8: it says in short that an account is optional, what one stores on the server, and that signing in sets a cookie', () => {
+    const inShort = section(lang, { de: 'Kurz gesagt', en: 'In short' }[lang])
+
+    expect(inShort).toMatch({ de: /ohne Benutzerkonto nutzen\. Dann bleiben .* auf deinem Gerät\./, en: /without an account\. Then .* stay on your device\./ }[lang])
+    expect(inShort).toMatch({ de: /Ein Konto ist freiwillig: .* zusätzlich auf unserem Server/, en: /An account is optional: .* also store .* on our server/ }[lang])
+    expect(inShort).toMatch({ de: /die Anmeldung setzt ein Cookie/, en: /signing in sets one cookie/ }[lang])
+  })
+
+  it('P8: it says what is kept where on the device: exercises, routines and the editor’s settings in IndexedDB, the device’s settings and the analytics answer in localStorage', () => {
+    const onTheDevice = section(lang, DEVICE[lang])
+
+    expect(onTheDevice).toMatch(
+      {
+        de: /Deine eigenen Übungen, deine Routinen und die Einstellungen des Editors speichert die App in der Datenbank deines Browsers \(IndexedDB\)/,
+        en: /The app keeps your own exercises, your routines and the editor's settings in your browser's database \(IndexedDB\)/,
+      }[lang],
+    )
+    expect(onTheDevice).toMatch(
+      {
+        de: /Die Einstellungen dieses Geräts \(.*\) und deine Antwort zu Web Analytics speichert sie im lokalen Speicher deines Browsers \(localStorage\)/,
+        en: /It keeps this device's settings \(.*\) and your answer about Web Analytics in your browser's local storage \(localStorage\)/,
+      }[lang],
+    )
+  })
+
+  it('P8: it says that what is on the device is sent nowhere without an account, and what an account sends to the server', () => {
+    const onTheDevice = section(lang, DEVICE[lang])
+
+    expect(onTheDevice).toMatch({ de: /Ohne Konto wird nichts davon an uns oder an Dritte übertragen/, en: /Without an account, none of this is sent to us or to anyone else/ }[lang])
+    expect(onTheDevice).toMatch(
+      {
+        de: /Mit einem Konto überträgt die App deine Übungen, deine Routinen und die Einstellungen des Editors an unseren Server/,
+        en: /With an account, the app sends your exercises, your routines and the editor's settings to our server/,
+      }[lang],
+    )
+  })
+
+  it('P8: its date is the day the text was changed for accounts', () => {
+    expect(words(policy(lang))).toContain({ de: 'Stand: 23. Dezember 2026', en: 'Last updated: 23 December 2026' }[lang])
+  })
+})
