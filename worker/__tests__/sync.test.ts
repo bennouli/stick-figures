@@ -5,6 +5,7 @@ import * as sync from '../sync'
 import { database } from '../test/database'
 import { type Browser, newAddress, server, signIn } from '../test/server'
 import { device } from '../test/syncServer'
+import { terminal } from '../test/terminal'
 
 // What only the Worker can show of the sync routes. What any sync server has to do is the contract suite
 // (src/test/syncContract.ts), which syncContract.test.ts runs against the Worker.
@@ -295,6 +296,27 @@ test.each([
     expect(now.live).toHaveLength(MAX_LIVE_RECORDS)
   },
 )
+
+test.each<[string, (browser: Browser, account: string) => Promise<Response>, string]>([
+  ['a pull', (browser, account) => browser.get(`/api/sync?account=${account}`), 'GET /api/sync failed: Error'],
+  [
+    'a push that it is a conflict for',
+    (browser, account) => browser.post('/api/sync', { account, mutations: [create('exercise', 'broken', paradiddle())] }),
+    'POST /api/sync failed: Error',
+  ],
+])('S1: a record that the table holds in a shape no answer can carry makes %s an error inside the Worker, not an answer that the app could not read', async (_, ask, logged) => {
+  const browser = await signIn(server())
+  const account = (await browser.account())?.id ?? ''
+  // Saved at no time at all: what only a change to the table from outside the Worker leaves.
+  await database().prepare("INSERT INTO record (user_id, kind, id, version, doc, saved_at) VALUES (?1, 'exercise', 'broken', 1, '{}', 'last Tuesday')").bind(account).run()
+  const written = terminal()
+
+  const answer = await ask(browser, account)
+
+  expect(answer.status).toBe(500)
+  expect(await answer.json()).toEqual({ error: 'server-error' })
+  expect(written()).toEqual([logged])
+})
 
 // What the spec does not say, pinned as this server reads it.
 
