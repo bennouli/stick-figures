@@ -1,6 +1,6 @@
 import { createScheduledController } from 'cloudflare:test'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { create, deletion, paradiddle, pull, push, versionIn } from '../../src/test/syncContract'
+import { create, deletion, paradiddle, pull, push, versionIn } from '../../src/test/sync.contract'
 import { cleanUp, dailyCleanup } from '../cleanup'
 import worker from '../index'
 import { database } from '../test/database'

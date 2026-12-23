@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, vi } from 'vitest'
-import { syncContract } from '../../src/test/syncContract'
+import { syncContract } from '../../src/test/sync.contract'
 import { server } from '../test/server'
 import { syncServer } from '../test/syncServer'
 

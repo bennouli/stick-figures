@@ -40,7 +40,7 @@ private-network one. A deployed Worker never writes a code or an address to its 
 - **Sync.** `POST /api/sync` takes a push, `GET /api/sync` answers a pull. The shapes, the parsers and the
   limits are in `src/sync/protocol.ts`, which the app imports too; the tables are in
   `migrations/0003_sync.sql`. What a sync server has to do is written once, as tests against anything that
-  is a `SyncServer`: `src/test/syncContract.ts`. `worker/__tests__/syncContract.test.ts` runs them against
+  is a `SyncServer`: `src/test/sync.contract.ts`. `worker/__tests__/syncContract.test.ts` runs them against
   the Worker.
 - **The daily cleanup** (`worker/cleanup.ts`) removes what the server no longer needs: the marks of records
   deleted more than 30 days ago, and what sign-in leaves behind. A cron trigger in `wrangler.jsonc` runs it

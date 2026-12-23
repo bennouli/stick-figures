@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { contentSize, MAX_CONTENT_BYTES, MAX_LIVE_RECORDS, MAX_MUTATIONS_PER_PUSH, MAX_PUSH_BYTES, parseMutation, parsePushBody } from '../../src/sync/protocol'
-import { create, deletion, edit, exercises, expectWhollyInOrAfter, filled, leftBy, paradiddle, pull, push, versionIn } from '../../src/test/syncContract'
+import { create, deletion, edit, exercises, expectWhollyInOrAfter, filled, leftBy, paradiddle, pull, push, versionIn } from '../../src/test/sync.contract'
 import * as sync from '../sync'
 import { database } from '../test/database'
 import { type Browser, newAddress, server, signIn } from '../test/server'
@@ -8,7 +8,7 @@ import { device } from '../test/syncServer'
 import { terminal } from '../test/terminal'
 
 // What only the Worker can show of the sync routes. What any sync server has to do is the contract suite
-// (src/test/syncContract.ts), which syncContract.test.ts runs against the Worker.
+// (src/test/sync.contract.ts), which syncContract.test.ts runs against the Worker.
 
 /** A pull as a browser sends it, with whatever query. */
 const PULL = '/api/sync?account=whoever'

@@ -1,7 +1,7 @@
 import { createScheduledController } from 'cloudflare:test'
 import { vi } from 'vitest'
 import { ERROR_STATUS, type ErrorCode, type Parsed, parsePullAnswer, parsePushAnswers } from '../../src/sync/protocol'
-import type { Answered, SignedInDevice, SyncServer } from '../../src/test/syncContract'
+import type { Answered, SignedInDevice, SyncServer } from '../../src/test/sync.contract'
 import worker from '../index'
 import { type Browser, type Server, signIn } from './server'
 
