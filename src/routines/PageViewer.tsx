@@ -8,13 +8,18 @@ type Zoom = 'fit' | ZoomLevel
 
 /** The area's room as the page sees it: in the page's own px, so both change with the scale. */
 export interface PageRoom {
-  /** The area's height. A page at least this high fills the area from top to bottom. */
+  /**
+   * The area's height, less a scrollbar's where the page is wider than the area and is scrolled sideways.
+   * A page at least this high fills the area from top to bottom, and one no higher is not scrolled down.
+   */
   height: number
   /** How much to keep free below what is on the page, so that the zoom control never stays over its last line. */
   below: number
 }
 
 interface Props {
+  /** The page's width at full size, in px. */
+  width: number
   /** The scale at which the page fits the room, in this paper's sense of fitting. */
   fit: (room: Size) => number
   /** What the selector calls that scale. */
@@ -38,12 +43,15 @@ interface Props {
  *
  * It fills its parent, a flex container with a height.
  */
-export function PageViewer({ fit, fitLabel, showing, children }: Props) {
+export function PageViewer({ width, fit, fitLabel, showing, children }: Props) {
   const area = useRef<HTMLDivElement>(null)
   const scrollbars = useRef<HTMLDivElement>(null)
   const { room, scrollbar } = useRoom(area, scrollbars)
   const [zoom, setZoom] = useState<Zoom>('fit')
   const scale = zoom === 'fit' ? fit(room) : zoom / 100
+  // A page wider than the area brings the scrollbar for that, which takes its room from the area's height.
+  // The area is the room and what the room leaves an upright scrollbar.
+  const height = Math.max(0, room.height - (width * scale > room.width + scrollbar ? scrollbar : 0))
   const [scroller, keepInView] = usePlace(showing)
   const change = (next: Zoom) => {
     // Only before a change that draws the page again: the place noted is put back by that drawing.
@@ -60,7 +68,7 @@ export function PageViewer({ fit, fitLabel, showing, children }: Props) {
         <div className="m-auto shrink-0 overflow-hidden rounded-lg">
           {/* zoom, unlike a transform, also scales the room the page takes, so the area can scroll. */}
           {/* The height is cut to a whole px, so that scaled it is never a hair more than the area's. */}
-          <div style={{ zoom: scale }}>{children({ height: Math.floor(room.height / scale), below: ROOM_FOR_ZOOM_CONTROL / scale })}</div>
+          <div style={{ zoom: scale }}>{children({ height: Math.floor(height / scale), below: ROOM_FOR_ZOOM_CONTROL / scale })}</div>
         </div>
       </div>
       <OverCorner scrollbar={scrollbar}>

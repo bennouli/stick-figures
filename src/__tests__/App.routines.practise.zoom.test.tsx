@@ -135,6 +135,25 @@ describe('the paper while practising', () => {
     expect(parseFloat(paper().style.minHeight)).toBeCloseTo((760 * 297) / 210, 1)
   })
 
+  it('ends above the scrollbar where it is wider than its area, so a short exercise is not scrolled down as well', async () => {
+    // A browser whose scrollbars take 15 px: the area of 395 px has room for a page of 380.
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.clientWidth + 15
+    })
+    store(warmUp())
+    resizeTo(395, 500)
+    open('/routines/r1/practise')
+    // Fitted, nothing is scrolled sideways: the paper has the whole height, 500 px of the screen at 50 %.
+    expect(shownScale()).toBe('50 %')
+    expect(paper().style.minHeight).toBe('1000px')
+    // At 75 % the paper is 570 px wide in 395: the scrollbar below it leaves 485 px, 646 of the paper's own.
+    await userEvent.click(zoomIn())
+    expect(paper().style.minHeight).toBe('646px')
+    // In an area of 580 px the same paper fits, beside no upright scrollbar: nothing is taken off its height.
+    resizeTo(580, 500)
+    expect(paper().style.minHeight).toBe('666px')
+  })
+
   it('has room below what is on the page for the zoom control, the same on the screen at every zoom', async () => {
     store(warmUp())
     resizeTo(380, 500)

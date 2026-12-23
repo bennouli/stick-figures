@@ -128,7 +128,7 @@ function Paper({ routine, find, number, item, exercise, tempo }: FoundItem & { r
   const { leastWidth, width } = useSheetLayout(routine, find)
   const page = width ?? SHEET_WIDTH
   return (
-    <PageViewer fit={(room) => fitWidthScale(room, page)} fitLabel="Fit to width" showing={item.id}>
+    <PageViewer width={page} fit={(room) => fitWidthScale(room, page)} fitLabel="Fit to width" showing={item.id}>
       {(room) => (
         <SheetPage width={width} leastHeight={Math.min(room.height, page * A4)} roomBelow={room.below}>
           <div className="py-1">
