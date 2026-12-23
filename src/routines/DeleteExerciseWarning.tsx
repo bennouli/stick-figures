@@ -15,7 +15,7 @@ import { type Routine, routinesUsing } from './model'
 import type { RoutineStore } from './store'
 import { UsedByList } from './UsedByList'
 
-/** A delete that waits for its answer: the exercise, and the routines that use it. */
+/** A delete that was asked about: the exercise, and the routines that used it when the question came up or was answered. */
 interface Asked {
   exercise: Exercise
   usedBy: Routine[]
@@ -29,6 +29,8 @@ export function useDeleteExercise(exerciseStore: ExerciseStore, routineStore: Ro
   // Kept after the answer, so the texts stay while the dialog closes.
   const [asked, setAsked] = useState<Asked>()
   const [open, setOpen] = useState(false)
+  // Until the answer the list follows the routines: another tab may let one more of them use the exercise.
+  const usedBy = asked && (open ? routinesUsing(routineStore.routines, asked.exercise.id) : asked.usedBy)
 
   const remove = (id: string) => {
     const exercise = exerciseStore.find(id)
@@ -38,24 +40,29 @@ export function useDeleteExercise(exerciseStore: ExerciseStore, routineStore: Ro
     setOpen(true)
   }
 
+  const close = () => {
+    setAsked(asked && usedBy && { ...asked, usedBy })
+    setOpen(false)
+  }
+
   /** Both in one go, so the exercises are written first and the routines right after them. */
   const confirm = (id: string) => {
     exerciseStore.remove(id)
     routineStore.removeExercise(id)
-    setOpen(false)
+    close()
   }
 
-  const warning = asked && (
-    <AlertDialog open={open} onOpenChange={(next) => !next && setOpen(false)}>
+  const warning = asked && usedBy && (
+    <AlertDialog open={open} onOpenChange={(next) => !next && close()}>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Delete "{asked.exercise.title}"?</AlertDialogTitle>
           {/* A list cannot stand inside the paragraph that a description is by default. */}
           <AlertDialogDescription render={<div />} className="flex w-full flex-col gap-2">
-            <p>{asked.usedBy.length === 1 ? 'The exercise goes, also from the routine that uses it:' : 'The exercise goes, also from the routines that use it:'}</p>
+            <p>{usedBy.length === 1 ? 'The exercise goes, also from the routine that uses it:' : 'The exercise goes, also from the routines that use it:'}</p>
             {/* Many routines scroll inside the dialog, as in shadcn's example of a dialog with long content. */}
-            <UsedByList usedBy={asked.usedBy} className="max-h-48 text-left text-fg" />
-            <p>{asked.usedBy.length === 1 ? 'The routine itself stays.' : 'The routines themselves stay.'}</p>
+            <UsedByList usedBy={usedBy} className="max-h-48 text-left text-fg" />
+            <p>{usedBy.length === 1 ? 'The routine itself stays.' : 'The routines themselves stay.'}</p>
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

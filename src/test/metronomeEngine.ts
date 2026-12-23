@@ -27,6 +27,7 @@ export class SilentEngine {
   }
   async start() {
     engine.running = true
+    return true
   }
   stop() {
     engine.running = false

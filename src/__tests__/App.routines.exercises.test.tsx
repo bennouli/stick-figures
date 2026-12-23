@@ -49,6 +49,18 @@ describe('deleting an exercise', () => {
     expect(stored()[0].items).toHaveLength(3)
   })
 
+  it('lists the routines as they are while it asks: one that another tab lets use the exercise meanwhile would lose it unnamed', async () => {
+    store(routine('r1', 'Warm-up', item('i1', 'own-1')))
+    open('/exercises/own-1')
+    await tap('Delete')
+    const question = await screen.findByRole('alertdialog')
+    elsewhere(() => store(routine('r1', 'Warm-up', item('i1', 'own-1')), routine('r2', 'Grooves', item('i2', 'own-1'))), ROUTINES)
+    expect(within(question).getAllByRole('listitem').map((row) => row.textContent)).toEqual(['Warm-up', 'Grooves'])
+    expect(question.textContent).toContain('also from the routines that use it:')
+    await tap('Delete exercise')
+    expect(stored()).toEqual([routine('r1', 'Warm-up'), routine('r2', 'Grooves')])
+  })
+
   it('names the routines in what the warning says, so a screen reader reads them with the question', async () => {
     store(routine('r1', 'Warm-up', item('i1', 'own-1')))
     open('/exercises/own-1')
