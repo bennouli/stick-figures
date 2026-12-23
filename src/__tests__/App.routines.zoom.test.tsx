@@ -24,7 +24,6 @@ afterEach(() => {
 const choices = async () => texts(within(await screen.findByRole('menu')).getAllByRole('menuitemradio'))
 const marked = async () => texts(within(await screen.findByRole('menu')).getAllByRole('menuitemradio', { checked: true }))
 
-
 // One A4 page of the sheet is 760 × 1074.86 px at full size.
 /** A room in which the page fits at 87 %: the height decides, 936 / 1074.86. */
 const FITS_AT_87 = [1132, 936] as const

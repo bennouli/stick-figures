@@ -7,18 +7,10 @@ import { own, routine, store, storeOwn } from '../test/routines'
 import { pageScroller } from '../test/zoom'
 
 // Practising a routine inside the app: its address, the history, the screen and the metronome.
-// alphaTab does not run in jsdom, so the notation is a line that says what was asked for, with a drawing
-// that has one staff line as alphaTab draws it. The metronome is the app's own down to its engine, which
-// makes no sound here and only says what it was told.
+// alphaTab does not run in jsdom, so the notation is a line that says what was asked for. The metronome is
+// the app's own down to its engine, which makes no sound here and only says what it was told.
 vi.mock('../components/LazyScore', () => ({
-  LazyScore: ({ exercise }: { exercise: Exercise }) => (
-    <span>
-      {`[notation: ${exercise.title} at ${exercise.tempo.start}]`}
-      <svg>
-        <rect />
-      </svg>
-    </span>
-  ),
+  LazyScore: ({ exercise }: { exercise: Exercise }) => <span>{`[notation: ${exercise.title} at ${exercise.tempo.start}]`}</span>,
 }))
 vi.mock('../editor/SheetEditor', () => ({ default: () => null }))
 
