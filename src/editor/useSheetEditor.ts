@@ -3,7 +3,7 @@ import type { Exercise } from '../exercise/model'
 import type { StoredExercise } from '../exercise/store'
 import type { UserSettings } from '../store/content'
 import { deviceStore } from '../store/deviceStore'
-import type { OnTopOf } from '../store/editing'
+import { type OnTopOf, useMaySave } from '../store/editing'
 import { changingUserSetting, userSettings } from '../store/userSettings'
 import { canRedo, canUndo, editorReducer, initEditor, isDirty } from './editorState'
 import { copyExercise, normalize } from './sheet'
@@ -77,28 +77,33 @@ export function useSheetEditor(initial: Exercise, onSave: OnSave, justSaved = fa
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const store = (doc: Exercise, changed: boolean) => onSave({ exercise: normalize(doc), source: { editor: 'sheet', doc } }, changed)
+  const maySave = useMaySave()
+  /** Hands over what is to be stored, if anything may be saved. Gives whether it did: otherwise nothing is saved, and nobody may say so (rule D8). */
+  const store = (doc: Exercise, changed: boolean) => {
+    if (maySave) onSave({ exercise: normalize(doc), source: { editor: 'sheet', doc } }, changed)
+    return maySave
+  }
 
   const save = () => {
-    store(state.ex, isDirty(state))
-    dispatch({ type: 'saved' })
+    if (store(state.ex, isDirty(state))) dispatch({ type: 'saved' })
   }
 
   /**
    * Saves what is on the sheet as another exercise, under `id`. The one being edited stays as it was saved.
    * The copy is told apart by its title: a new one if it was given one, else the old one marked as a copy.
-   * With nothing saved there is no old title to tell, and it is marked.
+   * With nothing saved there is no old title to tell, and it is marked. Gives whether it was saved.
    */
   const saveCopy = (id: string) => {
     const copy = copyExercise(state.ex, id)
     // A copy is a new exercise: there is always something to save.
     const retitled = state.saved !== null && state.ex.title !== state.saved.title
-    store(retitled ? { ...copy, title: state.ex.title } : copy, true)
+    return store(retitled ? { ...copy, title: state.ex.title } : copy, true)
   }
 
   return {
     state,
     dispatch,
+    maySave,
     save,
     saveCopy,
     dirty: isDirty(state),

@@ -8,7 +8,7 @@ import type { Kind } from '../sync/protocol'
 import { deviceStore } from './deviceStore'
 import { hasUnreadableSwap, heldAt, type Step, takesNoSave } from './held'
 import { type Opened, type RecordKey, seen } from './record'
-import { useRecords } from './useRecords'
+import { useRecords, useStoreMode } from './useRecords'
 
 /** What whoever saves a record says with the save. */
 export interface Edited {
@@ -65,6 +65,13 @@ export function saveEdited(key: RecordKey, opened: Opened, step: Step): Opened {
   const after = heldAt(deviceStore().records(), key)
   return after === before || hasUnreadableSwap(deviceStore().records(), key) ? opened : seen(after)
 }
+
+/**
+ * Whether an editor or an edit state may save. It may not in a tab that is outdated: nothing is stored there
+ * any more, so nothing may say that it was saved, and what is unsaved has to stay so (rule D8). This is the
+ * one place that decides it. While the store runs from memory a save counts: it waits to be stored.
+ */
+export const useMaySave = () => useStoreMode() !== 'outdated'
 
 /**
  * What an editor or an edit state remembers of the record it edits (rule Y12): the record as it was when

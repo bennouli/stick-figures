@@ -15,7 +15,7 @@ import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import type { ExerciseStore } from '../exercise/store'
 import { passing, useConfirmLeave } from '../lib/useConfirmLeave'
-import type { OnTopOf } from '../store/editing'
+import { type OnTopOf, useMaySave } from '../store/editing'
 import { ExercisePicker } from './ExercisePicker'
 import { ItemList } from './ItemList'
 import { addItem, foundItems, itemCountText, type Routine, routineName } from './model'
@@ -63,6 +63,7 @@ export function EditRoutine({ initial, onTopOf = { saved: initial }, exerciseSto
   const [draft, setDraft] = useState(initial)
   const changed = onTopOf.saved === null || editedKey(draft) !== editedKey(onTopOf.saved)
   const leaving = useConfirmLeave(changed)
+  const maySave = useMaySave()
   const nameId = useId()
   // Open on every entry into edit state, and kept only as long as this edit state lasts.
   const [listOpen, setListOpen] = useState(true)
@@ -102,7 +103,9 @@ export function EditRoutine({ initial, onTopOf = { saved: initial }, exerciseSto
         <Button variant="secondary" onClick={onCancel}>
           Cancel
         </Button>
-        <Button onClick={() => passing(() => onSave(draft, changed))}>Save</Button>
+        <Button disabled={!maySave} onClick={() => passing(() => onSave(draft, changed))}>
+          Save
+        </Button>
       </div>
 
       {/* Cancel, a tab and the browser's back button all end here when there are unsaved changes. */}
