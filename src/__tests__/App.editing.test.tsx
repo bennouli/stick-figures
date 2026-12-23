@@ -75,13 +75,16 @@ describe('the exercise editor', () => {
     expect(held(exercise)).toMatchObject({ state: 'unsent', base: 3, arrival: 3, doc: { exercise: { title: 'As opened' } } })
   })
 
-  it('Y12: after its own save the editor remembers the record anew: its next save is no conflict with what its first save met', async () => {
+  it('W12: the editor’s own save onto a record that arrived meanwhile is set aside, and the question comes before its next save: after the answer it remembers the record anew (rule Y12), so that save is no conflict', async () => {
     await arrives(exercise, own('own-1', 'As opened'), 3)
     open('/editor/own-1')
     await tap('Kick')
     await arrives(exercise, own('own-1', 'Changed elsewhere'), 7)
     await tap('Save')
     expect(held(exercise)?.state).toBe('swapped')
+    // This is how the user learns that the save was set aside. Without the answer the next save would end the swap unseen.
+    expect(await screen.findByRole('dialog', { name: '‘Changed elsewhere’ has a version on this device that was never sent' })).toBeTruthy()
+    await tap('Open this device’s')
 
     await tap('Snare')
     await tap('Save')
@@ -153,10 +156,11 @@ describe('the exercise editor', () => {
     expect(held(exercise)).toMatchObject({ state: 'unsent', base: 3, doc: { exercise: { tempo: { start: 132 } } } })
   })
 
-  it('Y17: Save without unsaved changes ends no swap', async () => {
+  it('Y17: Save without unsaved changes ends no swap: the account’s version, opened through the question of rule W4 and saved unchanged, leaves the swap as it is (rule W7)', async () => {
     const swapped: DeviceRecord = { ...exercise, arrival: 7, state: 'swapped', account: { version: 7, doc: own('own-1', 'Changed elsewhere'), savedAt: 5000 }, swap: { doc: own('own-1', 'Mine'), savedAt: 6000 } }
     await stored(() => deviceStore().change(() => [[exercise, swapped]]))
     open('/editor/own-1')
+    await tap('Open the account’s')
 
     await tap('Save')
 

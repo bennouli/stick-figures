@@ -19,6 +19,8 @@ import { usePractisedAt } from './routines/practising'
 import { Routines } from './routines/Routines'
 import { type RoutineStore, useRoutines } from './routines/store'
 import { useOpened } from './store/editing'
+import { SwapQuestion } from './swap/SwapQuestion'
+import { useSwapEditing } from './swap/useSwapEditing'
 import { buttonBase, buttonVariant } from './ui/buttonStyles'
 
 // alphaTab is large; load the sheet editor on demand.
@@ -208,6 +210,9 @@ const opening = (exerciseStore: ExerciseStore, id: string, original: Exercise | 
  * with a fresh id, so that reload and Back do not return to it (rule E11).
  * Every saved exercise opens in the sheet editor, including ones the removed grid editor made: their
  * compiled exercise is complete, and saving replaces the grid source with the sheet's.
+ *
+ * A swapped exercise asks first which version to open, before the editor shows anything, and an exercise
+ * that becomes swapped while its editor is open asks there at once (rules W4 and W12: `useSwapEditing`).
  */
 function EditExercise({ id, exerciseStore, ...editor }: { id: string; exerciseStore: ExerciseStore } & Pick<ComponentProps<typeof SheetEditor>, 'usedBy' | 'justSaved' | 'onSavedCopy'>) {
   const [params] = useSearchParams()
@@ -215,13 +220,16 @@ function EditExercise({ id, exerciseStore, ...editor }: { id: string; exerciseSt
   const copyOf = params.get('copyOf') ?? undefined
   const original = exerciseStore.find(copyOf ?? '')
   const navigate = useNavigate()
-  // Decided once, when the editor opens. An exercise that is deleted elsewhere while it is being edited
-  // keeps its editor and its id, and saving brings it back.
-  const [initial] = useState(() => opening(exerciseStore, id, original))
   // What the editor remembers of the record it edits: as it was when it opened, and after each of its
-  // own saves anew. A save onto a record that has arrived since is a conflict (rule Y12).
+  // own saves and each answer to the swap question anew. A save onto a record that has arrived since is
+  // a conflict (rule Y12).
   const [opened, remember] = useOpened('exercise', id)
-  if (!initial) return <NewExercise copyOf={copyOf} />
+  // What opens is decided once, when the editor opens. An exercise that is deleted elsewhere while it is
+  // being edited keeps its editor and its id, and saving brings it back.
+  const swap = useSwapEditing('exercise', id, { open: () => opening(exerciseStore, id, original), from: (stored) => stored.exercise, remember })
+  if (swap.stage === 'nothing') return <NewExercise copyOf={copyOf} />
+  // As when the editor is closed: the Editor tab starts a new exercise next time.
+  if (swap.stage === 'left') return <Navigate to={TABS.exercises} state={CLOSED_EDITOR} />
 
   /** Stores what the editor saves: the exercise it edits, or a copy, which is an exercise of its own that no editor has opened. */
   const save: OnSave = (item, changed) => {
@@ -237,9 +245,16 @@ function EditExercise({ id, exerciseStore, ...editor }: { id: string; exerciseSt
     navigate(shown ? `/exercises/${shown.id}` : '/exercises', { state: CLOSED_EDITOR })
   }
 
+  const { question } = swap
   return (
-    <Suspense fallback={<p className="page-pad">Loading editor…</p>}>
-      <SheetEditor initial={initial} onSave={save} onClose={close} {...editor} />
-    </Suspense>
+    <>
+      {question && <SwapQuestion name={(question.swap.account ?? question.swap.device).content.exercise.title} {...question} />}
+      {swap.stage === 'editing' && (
+        <Suspense fallback={<p className="page-pad">Loading editor…</p>}>
+          {/* Keyed, so the editor starts anew when it is told to show another version. */}
+          <SheetEditor key={swap.editing.round} initial={swap.editing.initial} saved={swap.editing.saved} onSave={save} onClose={close} {...editor} />
+        </Suspense>
+      )}
+    </>
   )
 }

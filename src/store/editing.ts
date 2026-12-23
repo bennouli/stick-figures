@@ -21,7 +21,7 @@ export interface Edited {
 export const UNOPENED: Edited = { opened: null, changed: true }
 
 /** What an editor that opens the record `key` now remembers of it. */
-const openedNow = (key: RecordKey): Opened => seen(heldAt(deviceStore().records(), key))
+export const openedNow = (key: RecordKey): Opened => seen(heldAt(deviceStore().records(), key))
 
 /**
  * Carries out the save of an editor or an edit state that remembers `opened`, which is `step`, and gives
