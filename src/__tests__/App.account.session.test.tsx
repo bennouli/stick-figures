@@ -128,6 +128,24 @@ describe('the account page of a device whose session has ended', () => {
     expect(network.requests).toEqual([])
   })
 
+  it('A8: a device whose store fails just as its session ends says that it stores nothing, and nothing of the session', async () => {
+    const { network } = await signedInAs(ANNA)
+    open('/account')
+    await network.atRest()
+    network.answerWith(401, { error: 'not-signed-in' })
+    network.whileNextIsOnItsWay(() => {
+      vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(() => {
+        throw new DOMException('No room', 'QuotaExceededError')
+      })
+    })
+    networkIsBack()
+
+    await waitFor(() => expect(deviceStore().mode()).toBe('memory'))
+    await network.atRest()
+    await aMoment()
+    expect(notices()).toEqual(['This browser does not let the app save your changes. They are lost when you close it.'])
+  })
+
   it('A8: the open page changes when the session ends', async () => {
     const { server, network, account } = await signedInAs(ANNA)
     open('/account')

@@ -320,6 +320,9 @@ describe('the other open tabs when an account’s data goes from the device', ()
     expect(screen.queryByRole('alertdialog')).toBeNull()
     expect(stored()).toEqual([])
     expect((await inIndexedDB()).records).toEqual([])
+    // Back leads past the address of what is gone.
+    await app.back()
+    expect(app.path()).toBe('/account')
   })
 
   it('A14: a practice is ended, and its metronome is silent', async () => {
@@ -371,5 +374,15 @@ describe('the other open tabs when an account’s data goes from the device', ()
 
     expect(app.path()).toBe('/routines/r1/edit')
     expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Routine name' }).value).toBe('Warm-up, changed')
+  })
+
+  it('A14: signing in leaves the header’s tabs the addresses they last showed: nothing has gone from the device', async () => {
+    store(routine('r1', 'Warm-up'))
+    const app = open('/routines/r1')
+    await tap('Account', 'link')
+    await elsewhereInTheBrowser(connecting({ id: 'anna', email: ANNA }))
+
+    await tap('Routines', 'link')
+    expect(app.path()).toBe('/routines/r1')
   })
 })
