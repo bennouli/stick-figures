@@ -7,6 +7,12 @@ import { higherLevel, lowerLevel, ZOOM_LEVELS, type ZoomLevel } from './zoom'
 
 /** The room between the zoom control and the edges of the paper's area, in px. */
 const EDGE = 12
+/**
+ * How far up from the bottom of the paper's area the zoom control reaches, with some air above it, in px
+ * of the screen. A page keeps that much room below what is on it, so its last line scrolls out from under
+ * the control.
+ */
+export const ROOM_FOR_ZOOM_CONTROL = 64
 
 interface Props {
   /** The scale the paper is drawn at, in percent. − and + step from it. */

@@ -18,7 +18,7 @@ export function SheetViewer({ routine, find }: { routine: Routine; find: FindExe
   const width = useSheetWidth(routine, find)
   return (
     <PageViewer page={{ width, height: width * A4 }} fit={fitScale} fitLabel="Fit to screen">
-      <RoutineSheet routine={routine} find={find} />
+      {(roomBelow) => <RoutineSheet routine={routine} find={find} roomBelow={roomBelow} />}
     </PageViewer>
   )
 }

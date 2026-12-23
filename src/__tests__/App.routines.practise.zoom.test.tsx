@@ -110,6 +110,18 @@ describe('the paper while practising', () => {
     expect(paper().textContent).toBe('1. Single paradiddleSlow and even.[notation: Single paradiddle at scale 1.2]')
   })
 
+  it('has room below what is on the page for the zoom control, the same on the screen at every zoom', async () => {
+    store(warmUp())
+    resizeTo(380, 500)
+    open('/routines/r1/practise')
+    // 64 px of the screen: 128 of the page's own at 50 %, 64 at 100 %. Never less than the page's margin of 32.
+    expect(paper().style.paddingBottom).toBe('128px')
+    for (const _ of [75, 100]) await userEvent.click(zoomIn())
+    expect(paper().style.paddingBottom).toBe('64px')
+    for (const _ of [125, 150, 175, 200]) await userEvent.click(zoomIn())
+    expect(paper().style.paddingBottom).toBe('32px')
+  })
+
   it('is not part of the paper it lies over', () => {
     store(warmUp())
     open('/routines/r1/practise')

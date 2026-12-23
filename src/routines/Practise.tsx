@@ -127,11 +127,13 @@ function Paper({ routine, find, number, item, exercise, tempo }: FoundItem & { r
   const page = width ?? SHEET_WIDTH
   return (
     <PageViewer page={{ width: page, height: page * A4 }} fit={fitWidthScale} fitLabel="Fit to width" showing={item.id}>
-      <SheetPage width={width}>
-        <div className="py-1">
-          <SheetItem number={number} item={item} exercise={exercise} tempo={tempo} leastWidth={leastWidth} />
-        </div>
-      </SheetPage>
+      {(roomBelow) => (
+        <SheetPage width={width} roomBelow={roomBelow}>
+          <div className="py-1">
+            <SheetItem number={number} item={item} exercise={exercise} tempo={tempo} leastWidth={leastWidth} />
+          </div>
+        </SheetPage>
+      )}
     </PageViewer>
   )
 }

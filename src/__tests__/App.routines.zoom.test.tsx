@@ -168,6 +168,18 @@ describe.each([
     await userEvent.click(zoomIn())
     expect(drawnAt()).toBe('1.25')
   })
+
+  it('has room below what is on the sheet for the zoom control, the same on the screen at every zoom', async () => {
+    store(warmUp())
+    open(url)
+    const sheet = () => screen.getByRole('article')
+    // 64 px of the screen at full size; 128 of the sheet's own at 50 %; never less than the sheet's margin of 32.
+    expect(sheet().style.paddingBottom).toBe('64px')
+    for (const _ of [75, 50]) await userEvent.click(zoomOut())
+    expect(sheet().style.paddingBottom).toBe('128px')
+    for (const _ of [75, 100, 125, 150, 175, 200]) await userEvent.click(zoomIn())
+    expect(sheet().style.paddingBottom).toBe('32px')
+  })
 })
 
 describe('the scale of the routine sheet', () => {

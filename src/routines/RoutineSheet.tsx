@@ -11,9 +11,9 @@ import { useItemsAbove } from './useItemsAbove'
  * known it is a blank page of the least width: what is on it would be laid out again a moment later.
  *
  * With `cut`, a height of the sheet in its own pixels, only the items that reach above it are drawn: all
- * a thumbnail shows.
+ * a thumbnail shows. `roomBelow` is the `SheetPage`'s.
  */
-export function RoutineSheet({ routine, find, cut }: { routine: Routine; find: FindExercise; cut?: number }) {
+export function RoutineSheet({ routine, find, cut, roomBelow }: { routine: Routine; find: FindExercise; cut?: number; roomBelow?: number }) {
   const items = foundItems(routine, find)
   const { leastWidth, width } = useSheetLayout(routine, find)
   const above = useItemsAbove(
@@ -22,7 +22,7 @@ export function RoutineSheet({ routine, find, cut }: { routine: Routine; find: F
     routine,
   )
   return (
-    <SheetPage width={width}>
+    <SheetPage width={width} roomBelow={roomBelow}>
       <h2 className="text-center text-3xl font-bold">{routineName(routine)}</h2>
       {items.length === 0 && <p className="mt-24 text-center text-xl text-paper-fg-muted">Empty routine</p>}
       <ol ref={above.list} className="mt-6 flex flex-col gap-5">

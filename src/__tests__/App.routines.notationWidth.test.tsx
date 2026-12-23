@@ -180,7 +180,7 @@ describe('practising', () => {
     expect(screen.getByRole('article').style.width).toBe('1176px')
   })
 
-  it('asks for no notation before every least width in the routine is known, and then waits for none on moving to an item', async () => {
+  it('asks for no notation before every least width in the routine is known, whichever item is on the page', async () => {
     widths.at1.paradiddle = undefined
     store(wide())
     open('/routines/r2/practise')
