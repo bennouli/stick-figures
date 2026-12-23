@@ -51,6 +51,14 @@ private-network one. A deployed Worker never writes a code or an address to its 
   guesses; per network address 5 requests in 10 minutes (Better Auth counts them, for asking and for entering
   alike); per email address 5 codes an hour and 20 a day (counted in the table `codeRequest`). Over a limit
   the answer is 429.
+- **Deleting an account.** `POST /api/auth/delete-user` with the body `{}` is Better Auth's own route. It needs
+  a sign-in from the last 24 hours (`session.freshAge` in `worker/authOptions.ts`): a session that began earlier
+  is answered 400 with the code `SESSION_EXPIRED`, and signing in again with a new code makes a fresh one.
+  `worker/deleteAccount.ts` removes everything in one D1 batch, so all of it or none: the user's row, which
+  takes its sessions, records and applied mutations with it, the record of the codes its address was sent, and
+  the address's unused codes. Better Auth's own delete runs after it and finds nothing left; on D1 it has no
+  transaction and could stop halfway. The route a mailed link would open (`/delete-user/callback`) is switched
+  off. The tests are in `worker/__tests__/deleteAccount.test.ts`.
 - **Errors and the log.** An error inside the Worker answers 500 `{ "error": "server-error" }` and writes one
   line: the request and the kind of failure (`POST /api/auth/sign-in/email-otp failed: Error`). A deployed
   Worker never writes the error's own words or the query, which can repeat what the request held. On your
