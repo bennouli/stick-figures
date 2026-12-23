@@ -20,8 +20,9 @@ Microphone access and service workers need a secure context, so test on the tabl
 ## Server
 
 The Worker in `worker/` answers `/api/`: a health check, sign-in with a six-digit code sent by mail
-([Better Auth](https://www.better-auth.com), users in Cloudflare D1), and `/api/me`. `npm run dev` runs it
-beside the app, in Cloudflare's local runtime. Accounts are optional: without a secret, a database or (when
+([Better Auth](https://www.better-auth.com), users in Cloudflare D1), and sync (`/api/sync`: a push of what a
+device changed, a pull of what its account holds). `npm run dev` runs it beside the app, in Cloudflare's local
+runtime. Accounts are optional: without a secret, a database or (when
 deployed) a mail binding the account routes answer 503 `auth-not-configured`, and the app works as before.
 
 ```sh

@@ -76,7 +76,7 @@ test('A4: a refused request leaves the code that was sent before valid', async (
 
   const browser = on.browser()
   expect(await guess(browser, email, code)).toMatchObject({ status: 200 })
-  expect(await (await browser.get('/api/me')).json()).toMatchObject({ email })
+  expect(await browser.account()).toMatchObject({ email })
 })
 
 test('A4: a refused request does not give back the wrong guesses already used', async () => {
@@ -204,7 +204,7 @@ test('A4: a code is void after 3 wrong guesses', async () => {
   }
 
   expect(await guess(browser, email, code)).toMatchObject({ status: 403, code: 'TOO_MANY_ATTEMPTS' })
-  expect((await browser.get('/api/me')).status).toBe(401)
+  expect(await browser.account()).toBeNull()
 })
 
 test('A4: after 2 wrong guesses the right code still signs in', async () => {

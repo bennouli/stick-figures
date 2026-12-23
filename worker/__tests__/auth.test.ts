@@ -21,10 +21,6 @@ async function sha256Of(text: string): Promise<string[]> {
   return [Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join(''), base64, base64.replaceAll('+', '-').replaceAll('/', '_')]
 }
 
-async function whoAmI(browser: Browser): Promise<unknown> {
-  return (await browser.get('/api/me')).json()
-}
-
 describe('signing in with a code sent by mail', () => {
   test('A2: a new address is mailed a six-digit code, and entering it signs the browser in as that address', async () => {
     const email = newAddress()
@@ -39,9 +35,7 @@ describe('signing in with a code sent by mail', () => {
     const entered = await browser.enterCode(email, code)
     expect(entered.status).toBe(200)
 
-    const me = await browser.get('/api/me')
-    expect(me.status).toBe(200)
-    expect(await me.json()).toEqual({ id: expect.any(String), email })
+    expect(await browser.account()).toMatchObject({ id: expect.any(String), email })
   })
 
   test('A1: asking for a code is answered the same whether or not the address has an account, and both are mailed six digits', async () => {
@@ -107,7 +101,7 @@ describe('signing in with a code sent by mail', () => {
 
     expect(entered.status).toBe(400)
     expect(await entered.json()).toMatchObject({ code: 'INVALID_OTP' })
-    expect((await browser.get('/api/me')).status).toBe(401)
+    expect(await browser.account()).toBeNull()
   })
 
   test('A5: the answer to a request for a code does not wait for the mail to leave', async () => {
@@ -199,12 +193,12 @@ describe('signing in with a code sent by mail', () => {
     const [tablet, laptop] = [await signIn(on, email), await signIn(on, email)]
     const session = (device: Browser) => device.sessionCookie()?.split(';')[0]
     expect(session(tablet)).not.toBe(session(laptop))
-    expect(await whoAmI(tablet)).toEqual(await whoAmI(laptop))
+    expect(await tablet.account()).toEqual(await laptop.account())
 
     await tablet.post('/api/auth/sign-out')
 
-    expect((await tablet.get('/api/me')).status).toBe(401)
-    expect(await whoAmI(laptop)).toMatchObject({ email })
+    expect(await tablet.account()).toBeNull()
+    expect(await laptop.account()).toMatchObject({ email })
   })
 
   test('A6: signing out ends the session', async () => {
@@ -213,7 +207,8 @@ describe('signing in with a code sent by mail', () => {
     const signedOut = await browser.post('/api/auth/sign-out')
 
     expect(signedOut.status).toBe(200)
-    expect((await browser.get('/api/me')).status).toBe(401)
+    expect(await browser.account()).toBeNull()
+    expect((await browser.get('/api/sync?account=whoever')).status).toBe(401)
   })
 })
 
@@ -228,7 +223,7 @@ describe('the hosts the server answers on', () => {
     const browser = await signIn(server(), email, origin)
 
     expect(browser.sessionCookie()).toMatch(/^__Secure-[^;]+;.*; Secure/)
-    expect(await whoAmI(browser)).toMatchObject({ email })
+    expect(await browser.account()).toMatchObject({ email })
   })
 
   test('S5: on the dev server it signs in over plain http, once told which hosts are local', async () => {
@@ -237,7 +232,7 @@ describe('the hosts the server answers on', () => {
     const browser = await signIn(server(LOCAL), email, DEV_SERVER)
 
     expect(browser.sessionCookie()).not.toMatch(/Secure/i)
-    expect(await whoAmI(browser)).toMatchObject({ email })
+    expect(await browser.account()).toMatchObject({ email })
   })
 
   test('S5: it does not answer on a local host unless told so', async () => {
@@ -254,7 +249,7 @@ describe('the hosts the server answers on', () => {
 
     expect(signedOut.status).toBe(403)
     expect(await signedOut.json()).toEqual({ error: 'bad-origin' })
-    expect((await browser.get('/api/me')).status).toBe(200)
+    expect(await browser.account()).not.toBeNull()
   })
 
   test('S5: it refuses a post from the same host over plain http', async () => {
@@ -264,6 +259,6 @@ describe('the hosts the server answers on', () => {
 
     expect(signedOut.status).toBe(403)
     expect(await signedOut.json()).toEqual({ error: 'bad-origin' })
-    expect((await browser.get('/api/me')).status).toBe(200)
+    expect(await browser.account()).not.toBeNull()
   })
 })

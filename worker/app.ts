@@ -8,9 +8,9 @@ import { ownPagesOnly } from './origin'
 import { surroundings } from './surroundings'
 import { pull, push } from './sync'
 
-/** Who a request comes from, once `signedIn` has let it through, and the database their rows are in. */
+/** Whose account a request comes from, once `signedIn` has let it through, and the database its rows are in. */
 interface SignedIn {
-  Variables: { user: { id: string; email: string }; database: D1Database }
+  Variables: { user: string; database: D1Database }
 }
 
 /**
@@ -29,7 +29,7 @@ function signedIn(accounts: Accounts | null) {
     if (!accounts) return errorAnswer('auth-not-configured')
     const session = await accounts.auth.api.getSession({ headers: c.req.raw.headers })
     if (!session) return errorAnswer('not-signed-in')
-    c.set('user', { id: session.user.id, email: session.user.email })
+    c.set('user', session.user.id)
     c.set('database', accounts.database)
     await next()
   })
@@ -55,7 +55,6 @@ export function createApp(env: Cloudflare.Env): Hono {
     const answer = await accounts.auth.handler(c.req.raw)
     return answer.status < 500 ? answer : serverError(c, `Better Auth answered ${answer.status}`)
   })
-  app.get('/api/me', signedIn(accounts), (c) => c.json(c.var.user))
   // Sync (rules S6 to S18). Every request names the account its device is connected to. A device that has
   // been signed in to another account since is told so, and nothing is done for it (rule S18).
   // A push is read only for someone who is signed in, and only as far as the largest push goes: a body that
@@ -65,14 +64,14 @@ export function createApp(env: Cloudflare.Env): Hono {
     // A body that is no JSON is read as nothing, which is no push either.
     const body = parsePushBody(await c.req.json<unknown>().catch(() => undefined))
     if (!body.ok) return errorAnswer('bad-request')
-    if (body.value.account !== c.var.user.id) return errorAnswer('wrong-account')
-    return c.json(await push(c.var.database, c.var.user.id, body.value.mutations, Date.now()))
+    if (body.value.account !== c.var.user) return errorAnswer('wrong-account')
+    return c.json(await push(c.var.database, c.var.user, body.value.mutations, Date.now()))
   })
   app.get('/api/sync', signedIn(accounts), async (c) => {
     const query = parsePullQuery(c.req.query())
     if (!query.ok) return errorAnswer('bad-request')
-    if (query.value.account !== c.var.user.id) return errorAnswer('wrong-account')
-    return c.json(await pull(c.var.database, c.var.user.id, query.value.since ?? 0))
+    if (query.value.account !== c.var.user) return errorAnswer('wrong-account')
+    return c.json(await pull(c.var.database, c.var.user, query.value.since ?? 0))
   })
   app.all('/api/*', () => errorAnswer('not-found'))
   app.all('*', (c) => env.ASSETS.fetch(c.req.raw))

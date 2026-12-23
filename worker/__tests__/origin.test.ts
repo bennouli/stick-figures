@@ -14,8 +14,8 @@ async function expectRefused(response: Response): Promise<void> {
 test.each<[string, string, string, (on: Server) => Browser | Promise<Browser>]>([
   ['the route that signs in', 'with no cookie', ENTER_CODE, (on) => on.browser()],
   ['the route that signs in', 'with the cookie of a signed-in browser', ENTER_CODE, (on) => signIn(on)],
-  ['/api/me', 'with no cookie', '/api/me', (on) => on.browser()],
-  ['/api/me', 'with the cookie of a signed-in browser', '/api/me', (on) => signIn(on)],
+  ['the route that takes a push', 'with no cookie', '/api/sync', (on) => on.browser()],
+  ['the route that takes a push', 'with the cookie of a signed-in browser', '/api/sync', (on) => signIn(on)],
 ])('S5: a post to %s from another site’s page is refused %s, and nothing has looked at it', async (_, __, path, open) => {
   const on = server()
   const email = newAddress()
@@ -40,7 +40,7 @@ test.each([
   ['a page that hides where it is', 'null'],
   ['something that is no page', 'not an origin'],
 ])('S5: a deployed Worker refuses a post from %s', async (_, page) => {
-  await expectRefused(await server().browser().postFrom(page, '/api/me'))
+  await expectRefused(await server().browser().postFrom(page, '/api/sync'))
 })
 
 test.each([
@@ -48,7 +48,7 @@ test.each([
   ['its own host over https', DEV_SERVER.replace('http:', 'https:')],
   ['a host that only starts with its own', 'http://localhost.elsewhere.example:5173'],
 ])('S5: a Worker on a developer’s machine refuses a post from %s', async (_, page) => {
-  await expectRefused(await server(LOCAL).browser(DEV_SERVER).postFrom(page, '/api/me'))
+  await expectRefused(await server(LOCAL).browser(DEV_SERVER).postFrom(page, '/api/sync'))
 })
 
 test('S5: a foreign post is refused before the Worker says that accounts are not set up', async () => {
