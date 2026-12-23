@@ -673,6 +673,19 @@ export function syncContract(connect: () => SyncServer | Promise<SyncServer>): v
       expect(await push(device, [create('routine', 'warm-up', paradiddle())])).toMatchObject([{ status: 'conflict', current: { version, doc } }])
     })
 
+    it('S17: a content comes back with its fields in the order they were sent in, in a pull and in a conflict', async () => {
+      const device = await (await connect()).signInToNewAccount()
+      const doc = { source: 'own', exercise: { title: 'Paradiddle', id: 'paradiddle', measures: [{ voice: 'hands', beats: [] }], tempo: { start: 80 } }, added: null }
+      const asSent = JSON.stringify(doc)
+
+      await push(device, [create('exercise', 'paradiddle', doc)])
+
+      const { changed } = await pull(device)
+      expect(changed.map((record) => JSON.stringify(record.doc))).toEqual([asSent])
+      const [answer] = await push(device, [create('exercise', 'paradiddle', paradiddle())])
+      expect(answer.status === 'conflict' && JSON.stringify(answer.current?.doc)).toBe(asSent)
+    })
+
     it('S18: a pull that names another account is answered wrong-account', async () => {
       const server = await connect()
       const [device, another] = [await server.signInToNewAccount(), await server.signInToNewAccount()]
