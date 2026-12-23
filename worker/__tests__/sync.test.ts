@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { MAX_LIVE_RECORDS, MAX_PUSH_BYTES } from '../../src/sync/protocol'
-import { create, deletion, edit, exercises, filled, leftBy, paradiddle, pull, push, versionIn } from '../../src/test/syncContract'
+import { create, deletion, edit, exercises, expectWhollyInOrAfter, filled, leftBy, paradiddle, pull, push, versionIn } from '../../src/test/syncContract'
 import { type Browser, newAddress, server, signIn } from '../test/server'
 import { device } from '../test/syncServer'
 
@@ -188,6 +188,19 @@ test('S13: two devices create a record each, really at once, in an account with 
     expect((await pull(tablet, applied[0].version)).live, `round ${round}`).toHaveLength(MAX_LIVE_RECORDS)
     // Makes room for the next round: the mark it leaves is not counted.
     await push(tablet, [deletion('exercise', applied[0].sent.id, applied[0].version)])
+  }
+})
+
+test('S14: one device pulls while another pushes two records, really at once, 50 times over: each pull has both or neither', async () => {
+  const [tablet, laptop] = await twoDevices()
+
+  for (let round = 0; round < 50; round++) {
+    const both = [create('exercise', `flam-${round}`, paradiddle('Flam')), create('exercise', `paradiddle-${round}`, paradiddle())]
+
+    // The pulls start before and after the push, so that one of them is on its way when the push lands.
+    const [early, answers, late] = await Promise.all([pull(laptop), push(tablet, both), pull(laptop)])
+
+    for (const snapshot of [early, late]) expectWhollyInOrAfter(snapshot, both, versionIn(answers[0]))
   }
 })
 

@@ -115,6 +115,17 @@ export async function pull(device: SignedInDevice, since?: number): Promise<Pull
   return { cursor, changed: changed.toSorted((one, other) => byName([one.kind, one.id], [other.kind, other.id])), live: live.toSorted(byName) }
 }
 
+/**
+ * Checks rule S14 on a pull that was sent while a push wrote records at one version: the pull holds all of
+ * them, changed and live, or none of them, and if none its cursor is below their version.
+ */
+export function expectWhollyInOrAfter(snapshot: PullAnswer, pushed: Mutation[], version: number): void {
+  const names = pushed.map(({ id }) => id)
+  const expected = snapshot.cursor >= version ? pushed.map((mutation) => leftBy(mutation, version)) : []
+  expect(snapshot.changed.filter(({ id }) => names.includes(id))).toEqual(expected)
+  expect(snapshot.live.filter(([, id]) => names.includes(id))).toEqual(expected.map(({ kind, id }) => [kind, id]))
+}
+
 /** A content that is exactly so many bytes large: a text of one character, which may take more than a byte. */
 function contentOf(bytes: number, character: string): string {
   const [quotes, bytesEach] = [2, contentSize(character) - 2]
@@ -478,6 +489,64 @@ export function syncContract(connect: () => SyncServer | Promise<SyncServer>): v
       const device = await (await connect()).signInToNewAccount()
 
       expect(await pull(device)).toEqual({ cursor: 0, changed: [], live: [] })
+    })
+
+    it('S14: without since a pull returns every record, deleted ones too, names those that are not deleted, and gives the counter', async () => {
+      const device = await (await connect()).signInToNewAccount()
+      const { made: flam, version: first } = await createdIn(device, 'flam')
+      const { version: second } = await createdIn(device, 'paradiddle')
+      const gone = deletion('exercise', 'paradiddle', second)
+      const third = versionIn((await push(device, [gone]))[0])
+
+      const all = await pull(device)
+
+      expect(all).toEqual({ cursor: third, changed: [leftBy(flam, first), leftBy(gone, third)], live: [['exercise', 'flam']] })
+      expect(await pull(device)).toEqual(all)
+    })
+
+    it('S14: with since a pull returns only the records written after that version, and still names every record that is not deleted', async () => {
+      const device = await (await connect()).signInToNewAccount()
+      const { version: first } = await createdIn(device, 'flam')
+      const { version: second } = await createdIn(device, 'paradiddle')
+      const saved = edit('exercise', 'flam', first, paradiddle('Flam, faster'))
+      const third = versionIn((await push(device, [saved]))[0])
+      const everyName = [
+        ['exercise', 'flam'],
+        ['exercise', 'paradiddle'],
+      ]
+
+      expect(await pull(device, second)).toEqual({ cursor: third, changed: [leftBy(saved, third)], live: everyName })
+      expect(await pull(device, third)).toEqual({ cursor: third, changed: [], live: everyName })
+    })
+
+    it('S14: a push that lands during a pull is wholly in the pull’s answer or wholly after its cursor', async () => {
+      const device = await (await connect()).signInToNewAccount()
+      await createdIn(device, 'drag')
+      const both = [create('exercise', 'flam', paradiddle('Flam')), create('exercise', 'paradiddle', paradiddle())]
+
+      const [answers, snapshot] = await Promise.all([push(device, both), pull(device)])
+
+      expectWhollyInOrAfter(snapshot, both, versionIn(answers[0]))
+    })
+
+    it.each<[string, Content]>([
+      ['an exercise as the app stores it', { exercise: { id: 'paradiddle', title: 'Paradiddle', tempo: { start: 80 }, measures: [[{ hand: 'R' }, { hand: 'L' }], []] }, source: 'own' }],
+      ['an object with nothing in it', {}],
+      ['a list', [1, [2, null], {}, 'three']],
+      ['a text', 'just a text'],
+      ['a text that reads like JSON', '{"exercise":null}'],
+      ['an empty text', ''],
+      ['the number 0', 0],
+      ['false', false],
+      ['made of quotes, line breaks and characters beyond ASCII', { title: 'Übung "Paradiddle"\n\t\\ 🥁 \u2028 \u0000' }],
+      ['made of numbers of every size', [1.5, -1e-7, 1e21, Number.MAX_SAFE_INTEGER, -Number.MAX_VALUE]],
+    ])('S17: a content that is %s comes back as it was sent, in a pull and in a conflict', async (_, doc) => {
+      const device = await (await connect()).signInToNewAccount()
+
+      const [version] = (await push(device, [create('routine', 'warm-up', doc)])).map(versionIn)
+
+      expect(await pull(device)).toMatchObject({ changed: [{ kind: 'routine', id: 'warm-up', version, doc }], live: [['routine', 'warm-up']] })
+      expect(await push(device, [create('routine', 'warm-up', paradiddle())])).toMatchObject([{ status: 'conflict', current: { version, doc } }])
     })
 
     it('S18: a pull that names another account is answered wrong-account', async () => {
