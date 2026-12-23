@@ -1,13 +1,17 @@
-import { type ComponentProps, lazy, Suspense } from 'react'
-import { ScoreFrame } from './ScoreFrame'
+import { type ComponentProps, lazy, Suspense, useState } from 'react'
+import { ScoreLoading } from './ScoreFrame'
+import { loadedScore, loadScore } from './scoreCode'
 
 // alphaTab is large; load it only when notation is shown.
-const Score = lazy(() => import('./Score'))
+const LoadingScore = lazy(loadScore)
 
-export function LazyScore(props: ComponentProps<typeof Score>) {
+export function LazyScore(props: ComponentProps<typeof LoadingScore>) {
+  // Decided once for a score: changing between the two would put it on the page anew, and draw it again.
+  const [Score] = useState(loadedScore)
+  if (Score) return <Score {...props} />
   return (
-    <Suspense fallback={<ScoreFrame>Loading notation…</ScoreFrame>}>
-      <Score {...props} />
+    <Suspense fallback={<ScoreLoading />}>
+      <LoadingScore {...props} />
     </Suspense>
   )
 }

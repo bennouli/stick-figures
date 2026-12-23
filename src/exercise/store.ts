@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
+import { onStorageChange, storedList } from '../lib/storage'
 import { defaultExercises } from './defaults'
 import type { Exercise } from './model'
 
-const KEY = 'stick-figures.exercises'
+export const EXERCISES_KEY = 'stick-figures.exercises'
 
 /** User exercises, kept in localStorage for now (moves to a DB later). */
 export interface StoredExercise {
@@ -11,27 +12,25 @@ export interface StoredExercise {
   source?: { editor: string; doc: unknown }
 }
 
-function load(): StoredExercise[] {
-  try {
-    return JSON.parse(localStorage.getItem(KEY) ?? '[]') as StoredExercise[]
-  } catch {
-    return []
-  }
-}
+/** What is stored, or no exercises when that is not a list. */
+const load = () => storedList<StoredExercise>(EXERCISES_KEY)
+
+/**
+ * The ids of every exercise there is at this moment: the built-in ones and those in storage. They are read
+ * from storage and not from a tab's own list, which is behind while changes made in other tabs are on their way.
+ */
+export const exerciseIdsNow = () => new Set([...defaultExercises, ...load().map((o) => o.exercise)].map((e) => e.id))
 
 export function useExercises() {
   const [own, setOwn] = useState<StoredExercise[]>(load)
 
   useEffect(() => {
-    localStorage.setItem(KEY, JSON.stringify(own))
+    localStorage.setItem(EXERCISES_KEY, JSON.stringify(own))
   }, [own])
 
-  // Keep several open views in sync.
-  useEffect(() => {
-    const onStorage = (e: StorageEvent) => e.key === KEY && setOwn(load())
-    window.addEventListener('storage', onStorage)
-    return () => window.removeEventListener('storage', onStorage)
-  }, [])
+  // Keep several open views in sync. A null key means another tab cleared all storage: a tab that kept its
+  // exercises then would write them back later, after routines that point at them.
+  useEffect(() => onStorageChange([EXERCISES_KEY], () => setOwn(load())), [])
 
   const save = useCallback((item: StoredExercise) => {
     setOwn((list) => {

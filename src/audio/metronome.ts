@@ -59,6 +59,8 @@ export class Metronome {
   private sub = 0
   private bar = 0
   private running = false
+  /** Goes up with every start and stop, so a start that had to wait knows whether another one came after it. */
+  private turn = 0
   /** Recently scheduled clicks, used by the UI and later by timing analysis. */
   private queue: ClickEvent[] = []
 
@@ -81,9 +83,14 @@ export class Metronome {
     if (this.sub >= settings.subdivision) this.sub = 0
   }
 
-  /** Must be called from a user gesture (iOS/Safari autoplay rules). */
-  async start(): Promise<void> {
-    if (this.running) return
+  /**
+   * Must be called from a user gesture (iOS/Safari autoplay rules). The browser may take a moment to open
+   * the sound. A stop in that time cancels the start, and another start takes its place. Says whether the
+   * metronome clicks because of this call.
+   */
+  async start(): Promise<boolean> {
+    if (this.running) return false
+    const turn = ++this.turn
     if (!this.ctx) {
       // Treat audio as media playback so the iOS mute switch doesn't silence it (Safari 16.4+).
       const nav = navigator as Navigator & { audioSession?: { type: string } }
@@ -94,6 +101,7 @@ export class Metronome {
       this.master.connect(this.ctx.destination)
     }
     if (this.ctx.state !== 'running') await this.ctx.resume()
+    if (turn !== this.turn) return false
 
     if (!this.worker) {
       this.worker = new Worker(new URL('./ticker.worker.ts', import.meta.url), { type: 'module' })
@@ -108,9 +116,11 @@ export class Metronome {
     this.running = true
     this.schedule()
     this.worker.postMessage({ type: 'start', interval: LOOKAHEAD_MS })
+    return true
   }
 
   stop(): void {
+    this.turn++
     this.running = false
     this.worker?.postMessage({ type: 'stop' })
     this.queue = []

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   type AccentLevel,
   clampBpm,
@@ -24,8 +24,25 @@ export interface Position {
   sub: number
 }
 
+/** A tempo and a bar length that the metronome is pointed at for a while, in place of the user's own. */
+interface Pointing {
+  bpm: number
+  beats: number
+}
+
+/** The settings with this many beats per bar. The accents set so far stay, and a new beat is a normal one. */
+function withBeats(s: MetronomeSettings, beats: number): MetronomeSettings {
+  const n = Math.min(16, Math.max(1, beats))
+  const accents = Array.from({ length: n }, (_, i): AccentLevel => s.accents[i] ?? (i === 0 ? 2 : 1))
+  return { ...s, beats: n, accents }
+}
+
 export function useMetronome() {
+  // The user's own settings: what is stored, and what the metronome goes back to once it is released.
   const [settings, setSettings] = useState<MetronomeSettings>(loadSettings)
+  const [pointing, setPointing] = useState<Pointing | null>(null)
+  /** What the metronome clicks at and shows. While it is pointed, the user's settings are left as they are. */
+  const playedSettings = useMemo(() => (pointing ? withBeats({ ...settings, bpm: clampBpm(pointing.bpm) }, pointing.beats) : settings), [settings, pointing])
   const [running, setRunning] = useState(false)
   const [position, setPosition] = useState<Position | null>(null)
   const [metronome] = useState(() => new Metronome(defaultSettings))
@@ -33,10 +50,9 @@ export function useMetronome() {
   const taps = useRef<number[]>([])
   const wakeLock = useRef<WakeLockSentinel | null>(null)
 
-  useEffect(() => {
-    engine.current.update(settings)
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings))
-  }, [settings])
+  useEffect(() => engine.current.update(playedSettings), [playedSettings])
+
+  useEffect(() => localStorage.setItem(STORAGE_KEY, JSON.stringify(settings)), [settings])
 
   useEffect(() => () => engine.current.dispose(), [])
 
@@ -60,10 +76,14 @@ export function useMetronome() {
   }, [running])
 
   const start = useCallback(async () => {
-    await engine.current.start()
+    if (!(await engine.current.start())) return
     setRunning(true)
     try {
-      wakeLock.current = await navigator.wakeLock?.request('screen')
+      const lock = await navigator.wakeLock?.request('screen')
+      // Stopped while the lock was being asked for, or started again and that start has one: no later stop
+      // would give this one back, so it goes at once.
+      if (engine.current.isRunning && !wakeLock.current) wakeLock.current = lock
+      else void lock?.release()
     } catch {
       // wake lock is best effort
     }
@@ -82,15 +102,14 @@ export function useMetronome() {
   const setBpm = useCallback((bpm: number) => setSettings((s) => ({ ...s, bpm: clampBpm(bpm) })), [])
   const nudgeBpm = useCallback((delta: number) => setSettings((s) => ({ ...s, bpm: clampBpm(s.bpm + delta) })), [])
 
-  const setBeats = useCallback(
-    (beats: number) =>
-      setSettings((s) => {
-        const n = Math.min(16, Math.max(1, beats))
-        const accents = Array.from({ length: n }, (_, i): AccentLevel => s.accents[i] ?? (i === 0 ? 2 : 1))
-        return { ...s, beats: n, accents }
-      }),
-    [],
-  )
+  const setBeats = useCallback((beats: number) => setSettings((s) => withBeats(s, beats)), [])
+
+  /**
+   * Points the metronome at a tempo and a bar length without making them the user's: nothing of it is
+   * stored, and `release` gives the metronome back as the user left it. It neither starts nor stops.
+   */
+  const pointAt = useCallback((bpm: number, beats: number) => setPointing((p) => (p?.bpm === bpm && p.beats === beats ? p : { bpm, beats })), [])
+  const release = useCallback(() => setPointing(null), [])
 
   const cycleAccent = useCallback(
     (beat: number) =>
@@ -114,5 +133,5 @@ export function useMetronome() {
     setBpm(60000 / avg)
   }, [setBpm])
 
-  return { settings, running, position, toggle, setBpm, nudgeBpm, setBeats, cycleAccent, patch, tap }
+  return { settings: playedSettings, running, position, toggle, stop, setBpm, nudgeBpm, setBeats, cycleAccent, patch, tap, pointAt, release }
 }

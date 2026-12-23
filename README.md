@@ -29,6 +29,9 @@ overlay of `dialog` and `alert-dialog` is `bg-scrim`, where shadcn writes a pale
   palette classes, and no shadcn color name without an alias. A new component that fails needs an alias in
   `theme.css` (for instance `sidebar-*` or `chart-*`).
 - App code uses the app's token names (`bg-brand`, `text-fg-muted`), not shadcn's; `lint:tokens` checks that too.
+- Class names are joined with `cn` from the `cn` package, which generated components and app code import directly.
+  `aliases.utils` in `components.json` names that package and not a file: it is what the CLI writes where a
+  component of another registry imports `cn` from `@/lib/utils`, so no `src/lib/utils.ts` passes it on.
 - The older primitives in `src/ui` stay until the existing screens move to shadcn.
 
 ## Storybook

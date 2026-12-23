@@ -70,7 +70,7 @@ export function Privacy() {
           <h2 className="text-2xl font-bold">Datenschutzerklärung</h2>
           <Section title="Kurz gesagt">
             <p>
-              Stick Figures hat keine Benutzerkonten und setzt keine Cookies. Deine Übungen und Einstellungen bleiben auf deinem Gerät. Beim
+              Stick Figures hat keine Benutzerkonten und setzt keine Cookies. Deine Übungen, Routinen und Einstellungen bleiben auf deinem Gerät. Beim
               Laden der App verarbeitet unser Hosting-Anbieter technisch notwendige Daten. Besuche zählen wir mit Cloudflare Web Analytics nur, wenn
               du es erlaubst.
             </p>
@@ -117,14 +117,14 @@ export function Privacy() {
 
           <Section title="Speicherung auf deinem Gerät">
             <p>
-              Deine eigenen Übungen, deine Einstellungen (zum Beispiel Tempo und Takt des Metronoms) und deine Antwort zu Web Analytics speichert die App im lokalen Speicher
+              Deine eigenen Übungen, deine Routinen, deine Einstellungen (zum Beispiel Tempo und Takt des Metronoms) und deine Antwort zu Web Analytics speichert die App im lokalen Speicher
               deines Browsers (localStorage). Damit die App offline funktioniert, legt sie außerdem ihre eigenen Dateien im Cache des Browsers ab
               (Service Worker). Diese Daten werden nicht an uns oder an Dritte übertragen. Wir haben keinen Zugriff darauf.
             </p>
             <p>
               Diese Speicherung ist unbedingt erforderlich, damit die App die von dir gewünschten Funktionen bereitstellen kann (§ 25 Abs. 2 Nr.
               2 TDDDG). Du kannst die Daten jederzeit löschen, indem du die Websitedaten in deinem Browser löschst oder die App von deinem Gerät
-              entfernst. Deine eigenen Übungen gehen dabei verloren.
+              entfernst. Deine eigenen Übungen und Routinen gehen dabei verloren.
             </p>
           </Section>
 
@@ -151,7 +151,7 @@ export function Privacy() {
           <h2 className="text-2xl font-bold">Privacy policy</h2>
           <Section title="In short">
             <p>
-              Stick Figures has no user accounts and sets no cookies. Your exercises and settings stay on your device. When the app loads, our
+              Stick Figures has no user accounts and sets no cookies. Your exercises, routines and settings stay on your device. When the app loads, our
               hosting provider processes technically necessary data. We count visits with Cloudflare Web Analytics only if you allow it.
             </p>
           </Section>
@@ -195,14 +195,14 @@ export function Privacy() {
 
           <Section title="Storage on your device">
             <p>
-              The app keeps your own exercises, your settings (for example the metronome's tempo and time signature) and your answer about Web
+              The app keeps your own exercises, your routines, your settings (for example the metronome's tempo and time signature) and your answer about Web
               Analytics in your browser's local
               storage (localStorage). So that the app works offline, it also keeps its own files in the browser's cache (service worker). This
               data is not sent to us or to anyone else. We have no access to it.
             </p>
             <p>
               This storage is strictly necessary to provide the features you ask for (§ 25(2) no. 2 TDDDG). You can delete the data at any time
-              by clearing the site data in your browser or by removing the app from your device. Your own exercises are lost when you do.
+              by clearing the site data in your browser or by removing the app from your device. Your own exercises and routines are lost when you do.
             </p>
           </Section>
 
