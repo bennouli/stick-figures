@@ -11,7 +11,7 @@ import { connection } from '../store/device'
 import type { DeviceStore } from '../store/deviceStore'
 import { nameOf } from '../store/held'
 import type { RecordKey } from '../store/record'
-import { MAX_MUTATIONS_PER_PUSH } from './protocol'
+import { MAX_MUTATIONS_PER_PUSH, type PullAnswer } from './protocol'
 import type { Failure, SyncRoutes } from './server'
 import { answering, receiving, sending } from './steps'
 
@@ -54,21 +54,32 @@ async function sendAll(store: DeviceStore, server: SyncRoutes, account: string, 
   }
 }
 
+/** Whether an answer gets a pull on from where it started. A part that does not would be pulled for ever. */
+const getsOn = (pulled: PullAnswer, since: number | undefined) => !pulled.more || pulled.cursor > (since ?? 0)
+
+/**
+ * One request of a pull, from the cursor `since` or for everything, and what its answer came to: how the
+ * run ends with it, or that the account has more (rules Y10, Y11 and Y13).
+ */
+async function receiveOnce(store: DeviceStore, server: SyncRoutes, account: string, since: number | undefined): Promise<Ended | 'more'> {
+  const reply = await server.pull(since === undefined ? { account } : { account, since })
+  if (!reply.ok) return reply.error
+  if (!getsOn(reply.value, since)) return 'no-answer'
+  if (!(await store.carryOut(receiving(account, reply.value)))) return 'not-connected'
+  return reply.value.more ? 'more' : 'synced'
+}
+
 /**
  * Receives what changed in the account since the cursor the device has stored, or everything when it has
- * none, answer by answer until one says that there is no more (rules Y10 and Y11).
+ * none, answer by answer until one says that there is no more. The cursor is read from the store before
+ * each request, so a pull goes on from what was stored and from nothing else.
  */
 async function receiveAll(store: DeviceStore, server: SyncRoutes, account: string): Promise<Ended> {
   for (;;) {
     const connected = await store.carryOut(connection)
     if (connected?.account !== account) return 'not-connected'
-    const since = connected.cursor
-    const reply = await server.pull(since === undefined ? { account } : { account, since })
-    if (!reply.ok) return reply.error
-    // A part that does not get on from where the pull started would be pulled for ever.
-    if (reply.value.more && reply.value.cursor <= (since ?? 0)) return 'no-answer'
-    if (!(await store.carryOut(receiving(account, reply.value)))) return 'not-connected'
-    if (!reply.value.more) return 'synced'
+    const pulled = await receiveOnce(store, server, account, connected.cursor)
+    if (pulled !== 'more') return pulled
   }
 }
 

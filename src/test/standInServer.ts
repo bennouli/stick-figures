@@ -62,19 +62,38 @@ const overTheWire = <T>(value: T): T => (value === undefined ? value : JSON.pars
 const madeFromTheAccountsVersion = ({ base }: Mutation, row: Row | undefined) => (base === null ? !isLive(row) : row?.version === base)
 
 /**
+ * Rule S7: what a mutation that was applied before is answered with. A mutation id that was applied to
+ * another record is no mutation sent again: no device makes one.
+ */
+const answeredBefore = (before: Applied, { kind, id }: Mutation): PushAnswer =>
+  before.kind === kind && before.id === id ? { status: 'ok', version: before.version } : { status: 'rejected', reason: 'invalid' }
+
+/** The account's version of a record as a conflict carries it. null: the account has no trace of the record. */
+const currentOf = (row: Row | undefined) => (row ? { version: row.version, doc: contentOf(row.doc), savedAt: row.savedAt } : null)
+
+/** Rule S13: whether the mutation would add a live record to an account that holds as many as it may. */
+const isFullFor = (account: Account, { doc }: Mutation, row: Row | undefined) => doc !== null && !isLive(row) && liveIn(account).length >= MAX_LIVE_RECORDS
+
+/** What the account holds of a record once a mutation is applied: its content, or for a delete the mark of one. */
+const leftBy = (doc: Content | null, now: number) => (doc === null ? { doc: null, deletedAt: now } : { doc: JSON.stringify(doc), deletedAt: null })
+
+/** Applies a mutation at `version`, and notes that it was applied (rule S7). */
+function apply(account: Account, { mutationId, kind, id, doc, savedAt }: Mutation, version: number, now: number) {
+  account.applied.set(mutationId, { kind, id, version, appliedAt: now })
+  account.records.set(nameOf(kind, id), { kind, id, version, savedAt, ...leftBy(doc, now) })
+}
+
+/**
  * Judges one mutation against what the account holds, by the rules S7 to S10 in their order and then the
  * limit of rule S13, and applies it at `version` if it is to be applied.
  */
 function judged(account: Account, mutation: Mutation, version: number, now: number): PushAnswer {
-  const { mutationId, kind, id, doc, savedAt } = mutation
-  const before = account.applied.get(mutationId)
-  // A mutation id that was applied to another record is no mutation sent again: no device makes one.
-  if (before) return before.kind === kind && before.id === id ? { status: 'ok', version: before.version } : { status: 'rejected', reason: 'invalid' }
-  const row = account.records.get(nameOf(kind, id))
-  if (!madeFromTheAccountsVersion(mutation, row)) return { status: 'conflict', current: row ? { version: row.version, doc: contentOf(row.doc), savedAt: row.savedAt } : null }
-  if (doc !== null && !isLive(row) && liveIn(account).length >= MAX_LIVE_RECORDS) return { status: 'rejected', reason: 'account-full' }
-  account.applied.set(mutationId, { kind, id, version, appliedAt: now })
-  account.records.set(nameOf(kind, id), { kind, id, version, doc: doc === null ? null : JSON.stringify(doc), savedAt, deletedAt: doc === null ? now : null })
+  const before = account.applied.get(mutation.mutationId)
+  if (before) return answeredBefore(before, mutation)
+  const row = account.records.get(nameOf(mutation.kind, mutation.id))
+  if (!madeFromTheAccountsVersion(mutation, row)) return { status: 'conflict', current: currentOf(row) }
+  if (isFullFor(account, mutation, row)) return { status: 'rejected', reason: 'account-full' }
+  apply(account, mutation, version, now)
   return { status: 'ok', version }
 }
 

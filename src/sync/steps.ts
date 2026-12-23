@@ -30,6 +30,29 @@ const canBeRead = (record: DeviceRecord) => record.state !== 'unsent' || record.
 /** How large the content of a mutation is. A delete has none. */
 const sizeOf = ({ doc }: Mutation) => (doc === null ? 0 : contentSize(doc))
 
+/** The records that a push may hold, in the order in which they are sent. None on a device that is not connected to the account. */
+const sendable = (account: string, device: Device, refused: ReadonlySet<string>) =>
+  connectedTo(account, device) ? [...device.held.values()].filter((record) => !refused.has(nameOf(record)) && canBeRead(record)).sort(byKind) : []
+
+/** A push while it is put together: its mutations so far, and whether it takes one more (rule Y16). */
+function pushSoFar() {
+  const mutations: Mutation[] = []
+  let bytes = 0
+  return {
+    mutations,
+    isFull: () => mutations.length === MAX_MUTATIONS_PER_PUSH,
+    /** Whether the contents still fit with this mutation. The first mutation always fits, however large it is. */
+    takes: (mutation: Mutation) => mutations.length === 0 || bytes + sizeOf(mutation) <= MAX_PUSH_CONTENT_BYTES,
+    add(mutation: Mutation) {
+      bytes += sizeOf(mutation)
+      mutations.push(mutation)
+    },
+  }
+}
+
+/** The mutation that a record has on its way. */
+const onItsWay = (record: DeviceRecord) => (record.state === 'unsent' ? record.sent : undefined)
+
 /**
  * The next push of a run (rules Y4, Y8 and Y16): the mutations to send, each stored on its record before
  * the request goes out. There are none when nothing that can be sent is left.
@@ -43,20 +66,16 @@ export const sending =
   (account: string, ids: readonly string[], refused: ReadonlySet<string>): DeviceStep<Mutation[]> =>
   (device) => {
     const changes: Change[] = []
-    const mutations: Mutation[] = []
-    let bytes = 0
-    const records = connectedTo(account, device) ? [...device.held.values()].sort(byKind) : []
-    for (const record of records) {
-      if (mutations.length === MAX_MUTATIONS_PER_PUSH) break
-      if (refused.has(nameOf(record)) || !canBeRead(record)) continue
-      const next = send(record, ids[mutations.length])
-      const mutation = next.state === 'unsent' ? next.sent : undefined
-      if (mutation && mutations.length > 0 && bytes + sizeOf(mutation) > MAX_PUSH_CONTENT_BYTES) break
+    const push = pushSoFar()
+    for (const record of sendable(account, device, refused)) {
+      if (push.isFull()) break
+      const next = send(record, ids[push.mutations.length])
+      const mutation = onItsWay(next)
+      if (mutation && !push.takes(mutation)) break
       if (next !== record) changes.push([record, next])
-      if (mutation) bytes += sizeOf(mutation)
-      if (mutation) mutations.push(mutation)
+      if (mutation) push.add(mutation)
     }
-    return { changes, answer: mutations }
+    return { changes, answer: push.mutations }
   }
 
 /**
