@@ -121,5 +121,8 @@ export function addedNotice({ exercises, routines }: { exercises: number; routin
   return added.length > 0 ? `${added.join(' and ')} added to your account` : undefined
 }
 
+/** The notice that the account was deleted, as the user had asked (rule A17). */
+export const ACCOUNT_DELETED_NOTICE = 'Your account was deleted. Your exercises and routines are still on this device.'
+
 /** The notice that a delete was dropped because the account had a newer edit (rule Y6). */
 export const keptNotice = (name: string) => `${quoted(name)} was changed on another device, so it was not deleted`

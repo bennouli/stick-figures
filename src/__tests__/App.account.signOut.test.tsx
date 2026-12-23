@@ -309,15 +309,17 @@ describe('signing out while it is not known what came of a request to delete the
     device.network.mend()
     return device
   }
+  const DELETED = 'Your account was deleted. Your exercises and routines are still on this device.'
   const shownNow = () => storedOwn().map(({ exercise }) => exercise.title)
 
-  it('A19: the account is gone: the device forgets it and keeps everything, and nothing is signed out', async () => {
+  it('A19: the account is gone: the device forgets it, says so once and keeps everything, and nothing is signed out', async () => {
     const { network } = await asked({ gone: true })
     await tap('Sign out')
 
     expect(await screen.findByText(/An account keeps/)).toBeTruthy()
     await network.atRest()
     expect(network.requests).toEqual(['GET /api/auth/get-session'])
+    expect(notices()).toEqual([DELETED])
     expect(connectedNow()).toBeUndefined()
     expect(shownNow()).toEqual(['My fill'])
     expect(stored().map(({ name }) => name)).toEqual(['Warm-up'])
@@ -341,6 +343,7 @@ describe('signing out while it is not known what came of a request to delete the
     expect(await screen.findByText(/An account keeps/)).toBeTruthy()
     await network.atRest()
     await expectNothingLeft()
+    expect(notices()).toEqual([])
     expect(network.requests).toEqual(['GET /api/auth/get-session', 'POST /api/auth/sign-out'])
   })
 
@@ -391,6 +394,7 @@ describe('signing out while it is not known what came of a request to delete the
 
     expect(await screen.findByText('1 exercise and 1 routine added to your account')).toBeTruthy()
     await network.atRest()
+    expect(notices()).not.toContain(DELETED)
     expect(network.requests).not.toContain('POST /api/auth/sign-out')
     expect(connectedNow()).toMatchObject({ email: ANNA, session: 'holds' })
     expect(connectedNow()?.account).not.toBe(account.id)

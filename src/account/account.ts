@@ -17,7 +17,7 @@ import { askedFor, type CodeStep, type Deleting } from './codeStep'
 import { askingToDelete, declining, type Heard, hearing, lettingBe, type Removal, removingData, type Said, signingOut, takingOver } from './decision'
 import { accountRoutes, type Asked, type Deleted, type Entered, type SignedOut, type Unanswered } from './server'
 import { addedTo, nameAt } from './status'
-import { addedNotice, keptNotice, SESSION_ENDED_NOTICE } from './texts'
+import { ACCOUNT_DELETED_NOTICE, addedNotice, keptNotice, SESSION_ENDED_NOTICE } from './texts'
 
 /**
  * Carries a step out on the app's device. Nothing comes back when it could not be stored: the store runs
@@ -44,11 +44,15 @@ let leaving: Promise<unknown> = Promise.resolve()
  * one finds it known. That is so too when another account is signed in instead: the device's own session is
  * over, and what the other account waits for is asked on the account page (rule A10). An account that the
  * device was connected to instead of its own syncs for the first time (rule A18).
+ *
+ * That the device has forgotten its account, because the user asked for that to be deleted, is told by the tab
+ * that made it forget, whenever it finds out (rules A17 and A19).
  */
 async function hear(said: Said, about: string | undefined): Promise<Heard | undefined> {
   const heard = await carried(hearing(said, about))
   if (heard?.did === 'end' || heard?.did === 'ask') toast.warning(SESSION_ENDED_NOTICE)
   if (heard?.did === 'connect') void firstSync(heard.made)
+  if (heard?.did === 'forget') toast.success(ACCOUNT_DELETED_NOTICE)
   return heard
 }
 
@@ -260,7 +264,7 @@ async function deleted(account: string, told: number): Promise<DeletedHere> {
   // step answers says nothing: the device has asked by now in any case.
   await carried(askingToDelete(account))
   const said = saidBy(answer, asking)
-  const heard = await carried(hearing(said, account))
+  const heard = await hear(said, account)
   if (!answer.ok && said !== 'no-session') return { ok: false, why: answer.why }
   return heard ? { ok: true } : { ok: false, why: 'not-forgotten' }
 }

@@ -33,6 +33,7 @@ const CONFIRM = `To delete your account, confirm that it is you. We sent a code 
 const NOT_DELETED = 'Your account was not deleted. Try again.'
 const NEEDS_NETWORK = 'This needs a network connection.'
 const SESSION_WAS_OVER = 'Your account was not deleted: your session has ended. Sign in again, then delete it.'
+const DELETED = 'Your account was deleted. Your exercises and routines are still on this device.'
 const DAY = 24 * 60
 
 /** The dialog, once it is there. */
@@ -74,7 +75,7 @@ async function annasDevice({ at = '/account' }: { at?: string } = {}) {
   return { ...device, app }
 }
 
-/** The device is connected to no account, holds these exercises as ones that no account ever had, and the page asks to sign in. */
+/** The device is connected to no account, holds these exercises as ones that no account ever had, the page asks to sign in, and a notice has said once that the account was deleted. */
 async function expectForgotten(kept: string[]) {
   expect(await screen.findByLabelText('Email address')).toBeTruthy()
   expect(screen.getByText(/An account keeps/)).toBeTruthy()
@@ -85,7 +86,7 @@ async function expectForgotten(kept: string[]) {
   expect(records.filter((record) => (record as { base?: unknown }).base !== null)).toEqual([])
   expect(titles()).toEqual(kept)
   await aMoment()
-  expect(notices()).toEqual([])
+  expect(notices()).toEqual([DELETED])
 }
 
 describe('deleting the account', () => {
@@ -238,12 +239,15 @@ describe('deleting the account', () => {
 
     await waitFor(() => expect(said()).toBe('Your account was deleted, but this device could not store that. Open the app again.'))
     await noDialog()
+    expect(notices()).not.toContain(DELETED)
 
     vi.restoreAllMocks()
     await app.reload()
     await waitFor(() => expect(connectedNow()).toBeUndefined())
     expect(await screen.findByLabelText('Email address')).toBeTruthy()
     expect(titles()).toEqual(['My fill'])
+    // The other notice is the store's own, of the time in which it could store nothing (rule D8).
+    await waitFor(() => expect(notices().filter((notice) => notice === DELETED)).toHaveLength(1))
   })
 
   it('A15: while the request is on its way the dialog can be neither confirmed again nor closed', async () => {
@@ -505,7 +509,7 @@ describe('a request to delete the account whose answer is lost', () => {
     ['the next sync run', () => networkIsBack()],
     ['the first run after the app was opened again', ({ app }) => app.reload()],
     ['asking again', () => answer('Delete account')],
-  ])('A19: the account turns out to be deleted with %s: the device forgets it, and nothing is said of an ended session', async (_, next) => {
+  ])('A19: the account turns out to be deleted with %s: the device forgets it, says so once, and says nothing of an ended session', async (_, next) => {
     const device = await unanswered(true)
     await next(device)
     await expectForgotten(['My fill'])
@@ -594,7 +598,7 @@ describe('a request to delete the account whose answer is lost', () => {
     expect(connectedNow()).toMatchObject({ email: ANNA, session: 'ended' })
   })
 
-  it('A17: a run that finds no session while the answer is on its way waits for that answer: the account is forgotten once', async () => {
+  it('A17: a run that finds no session while the answer is on its way waits for that answer: the account is forgotten once, and that is said once', async () => {
     const { network } = await annasDevice()
     network.whileNextIsOnItsWay(async () => {
       networkIsBack()
@@ -660,6 +664,7 @@ describe('the other devices of a deleted account', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
     await network.atRest()
     expect(await screen.findByText('All synced')).toBeTruthy()
+    expect(notices()).not.toContain(DELETED)
     const now = connectedNow()
     expect(now?.account).not.toBe(account.id)
     const { changed } = await pull(server.deviceOf(now?.account ?? ''))
@@ -751,7 +756,7 @@ describe('the open tabs when the device forgets a deleted account', () => {
     expect(screen.getByText('The editor, with unsaved changes')).toBeTruthy()
   })
 
-  it('A17: an open account page asks for an address again, and says nothing of an ended session', async () => {
+  it('A17: an open account page asks for an address again, and says nothing: the tab that did it does', async () => {
     await annasDevice()
     await elsewhereInTheBrowser(withSession('asked'))
     await elsewhereInTheBrowser(forgettingAccount)
