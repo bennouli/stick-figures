@@ -187,6 +187,20 @@ describe('signing in with a code sent by mail', () => {
     })
   })
 
+  test('P8: signing in sets one cookie, the session’s, which no script can read and which travels over https alone; asking for a code sets none', async () => {
+    const on = server()
+    const email = newAddress()
+    const browser = on.browser()
+
+    const asked = await browser.askForCode(email)
+    const entered = await browser.enterCode(email, await on.codeFor(email))
+
+    expect(asked.headers.getSetCookie()).toEqual([])
+    expect(entered.headers.getSetCookie()).toEqual([
+      expect.stringMatching(/^__Secure-better-auth\.session_token=[^;]+; Max-Age=7776000; Path=\/; HttpOnly; Secure; SameSite=Lax$/),
+    ])
+  })
+
   test('A6: every device has a session of its own, and ending one leaves the other signed in', async () => {
     const on = server()
     const email = newAddress()
