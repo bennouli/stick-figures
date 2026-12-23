@@ -77,6 +77,10 @@ export function authOptions(setup: AuthSetup) {
       '/email-otp/reset-password',
       '/email-otp/request-email-change',
       '/email-otp/change-email',
+      // Not a use of a code, and off for the reason of rule A16: an account is deleted by a sign-in from the
+      // last 24 hours and by nothing else. This is the route a mailed link would open. No such link is ever
+      // mailed here, and the route is a GET, which the check of the page's origin lets through (rule S5).
+      '/delete-user/callback',
     ],
     // An error that is none of Better Auth's own answers is thrown on to the Worker, which answers and logs
     // every error in one place (rule S1). Left to itself Better Auth answers it with an empty 500.

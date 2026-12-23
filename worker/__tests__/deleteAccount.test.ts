@@ -266,4 +266,18 @@ describe('how fresh the sign-in has to be', () => {
     expect(await answer.json()).toEqual(refusal)
     expect(await rowsOf(account)).toEqual(before)
   })
+
+  test('A16: no link deletes an account: the route a mailed link would open is not there, also for a token the database knows', async () => {
+    const { browser, account, began } = await signedInAt(server())
+    const before = await rowsOf(account)
+    // What Better Auth would keep of a link it had mailed. Nothing here makes one.
+    const [now, later] = [new Date(began).toISOString(), new Date(began + DAY).toISOString()]
+    await database().prepare('INSERT INTO verification (id, identifier, value, expiresAt, createdAt, updatedAt) VALUES (?1, ?2, ?3, ?4, ?5, ?5)').bind('planted', 'delete-account-planted-token', account.id, later, now).run()
+
+    const answer = await browser.get(`${DELETE}/callback?token=planted-token`)
+
+    expect(answer.status).toBe(404)
+    expect(await answer.text()).toBe('Not Found')
+    expect(await rowsOf(account)).toEqual(before)
+  })
 })
