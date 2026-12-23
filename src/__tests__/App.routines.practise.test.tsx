@@ -50,7 +50,8 @@ describe('the read view', () => {
     const { path } = open('/routines/r1')
     await tap('Practise')
     expect(path()).toBe('/routines/r1/practise')
-    expect(within(paper()).getByRole('heading', { name: '1. Single paradiddle' })).toBeTruthy()
+    // One level below the screen's heading, the routine's name; on the routine sheet it is a level lower.
+    expect(within(paper()).getByRole('heading', { level: 2, name: '1. Single paradiddle' })).toBeTruthy()
   })
 
   it('cannot start practising an empty routine', () => {

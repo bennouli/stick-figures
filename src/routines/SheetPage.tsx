@@ -43,6 +43,8 @@ export function SheetPage({ width, leastHeight, roomBelow = 0, children }: PageP
 }
 
 interface ItemProps {
+  /** The heading the item's name is: one level below the heading it stands under on its screen. */
+  heading: 'h2' | 'h3'
   /** The item's place in the routine, counted from one. */
   number: number
   item: RoutineItem
@@ -56,13 +58,13 @@ interface ItemProps {
 }
 
 /** One routine item on the sheet: its number and the exercise's name, its note beside them, then the notation. */
-export function SheetItem({ number, item, exercise, tempo, leastWidth, onDrawn }: ItemProps) {
+export function SheetItem({ heading: Heading, number, item, exercise, tempo, leastWidth, onDrawn }: ItemProps) {
   return (
     <>
       <div className="px-2">
-        <h3 className="inline font-bold">
+        <Heading className="inline font-bold">
           {number}. {exercise.title}
-        </h3>
+        </Heading>
         {item.note && <span className="ml-3 text-sm text-paper-fg-muted italic">{item.note}</span>}
       </div>
       <ItemScore exercise={exercise} tempo={tempo} scale={SHEET_SCALE} leastWidth={leastWidth} onDrawn={onDrawn} />

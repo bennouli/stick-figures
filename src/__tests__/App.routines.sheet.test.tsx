@@ -30,7 +30,8 @@ describe('the routine sheet', () => {
     )
     open('/routines/r1')
     const sheet = screen.getByRole('article')
-    expect(within(sheet).getByRole('heading', { name: 'Warm-up' })).toBeTruthy()
+    expect(within(sheet).getByRole('heading', { level: 2, name: 'Warm-up' })).toBeTruthy()
+    expect(within(sheet).getByRole('heading', { level: 3, name: '2. Rock beat – eighths' })).toBeTruthy()
     expect(sheetRows()).toEqual([
       '1. Single paradiddleSlow and even.[notation: Single paradiddle at 66]',
       '2. Rock beat – eighths[notation: Rock beat – eighths at 80]',

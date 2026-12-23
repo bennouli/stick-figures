@@ -28,7 +28,7 @@ export function RoutineSheet({ routine, find, cut, roomBelow }: { routine: Routi
       <ol ref={above.list} className="mt-6 flex flex-col gap-5">
         {items.slice(0, above.shown).map(({ item, exercise }, i) => (
           <li key={item.id} className="py-1">
-            <SheetItem number={i + 1} item={item} exercise={exercise} tempo={item.tempo} leastWidth={leastWidth} onDrawn={cut === undefined ? undefined : () => above.onDrawn(item.id)} />
+            <SheetItem heading="h3" number={i + 1} item={item} exercise={exercise} tempo={item.tempo} leastWidth={leastWidth} onDrawn={cut === undefined ? undefined : () => above.onDrawn(item.id)} />
           </li>
         ))}
       </ol>

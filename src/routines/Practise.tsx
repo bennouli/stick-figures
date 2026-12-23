@@ -132,7 +132,7 @@ function Paper({ routine, find, number, item, exercise, tempo }: FoundItem & { r
       {(room) => (
         <SheetPage width={width} leastHeight={Math.min(room.height, page * A4)} roomBelow={room.below}>
           <div className="py-1">
-            <SheetItem number={number} item={item} exercise={exercise} tempo={tempo} leastWidth={leastWidth} />
+            <SheetItem heading="h2" number={number} item={item} exercise={exercise} tempo={tempo} leastWidth={leastWidth} />
           </div>
         </SheetPage>
       )}
