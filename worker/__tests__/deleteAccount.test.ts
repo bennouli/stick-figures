@@ -13,6 +13,7 @@ import { terminal } from '../test/terminal'
 
 /** The request, as worker/test/server.ts sends it for `deleteAccount()`: a POST of an empty JSON object to this path. */
 const DELETE = '/api/auth/delete-user'
+const SEND_CODE = '/api/auth/email-otp/send-verification-otp'
 
 const DAY = 24 * 60 * 60 * 1000
 
@@ -87,6 +88,44 @@ test('S16: deleting one account leaves another account as it is, with its rows, 
   expect((await pull(await device(theirs.browser))).live).toEqual([['exercise', 'paradiddle']])
 })
 
+/** The rows of Better Auth's table of codes that hold an account's address or its id, in whatever column. */
+async function codesThatName({ id, email }: Account) {
+  const kept = await database().prepare('SELECT * FROM verification').all()
+  return kept.results.filter((row) => Object.values(row).some((held) => [email, id].some((name) => String(held).includes(name))))
+}
+
+test('S16: deleting an account removes the unused codes of its address, so nothing in the table of codes names it, and leaves another address’s code alone', async () => {
+  const on = server()
+  const { browser, account } = await accountWithRecords(on)
+  // Codes that nobody entered. One to sign in, asked for on another device. And one for each other purpose
+  // that the plugin makes a code for: those are never mailed (rule A20), and kept all the same.
+  await on.browser().askForCode(account.email)
+  const unused = await on.codeFor(account.email)
+  for (const type of ['email-verification', 'forget-password']) await on.browser().post(SEND_CODE, { email: account.email, type })
+  const [someone, theirs] = [newAddress(), on.browser()]
+  await theirs.askForCode(someone)
+  const theirCode = await on.codeFor(someone)
+  expect(await codesThatName(account)).toHaveLength(3)
+
+  await browser.deleteAccount()
+
+  expect(await codesThatName(account)).toEqual([])
+  expect((await on.browser().enterCode(account.email, unused)).status).toBe(400)
+  expect((await theirs.enterCode(someone, theirCode)).status).toBe(200)
+  expect(await theirs.account()).toMatchObject({ email: someone })
+})
+
+test('S16: the unused codes of an account’s address go however the address is written', async () => {
+  const on = server()
+  const { account } = await accountWithRecords(on)
+  await on.browser().askForCode(account.email)
+  expect(await codesThatName(account)).toHaveLength(1)
+
+  await deleteAccount(database(), { ...account, email: account.email.toUpperCase() })
+
+  expect(await codesThatName(account)).toEqual([])
+})
+
 test('S16: deleting an account that is already gone finds nothing left to delete, and that is no failure', async () => {
   const { account } = await accountWithRecords(server())
   await deleteAccount(database(), account)
@@ -98,6 +137,7 @@ test('S16: deleting an account that is already gone finds nothing left to delete
 
 test.each([
   ['the record of the codes its address was sent', 'codeRequest'],
+  ['the unused codes of its address', 'DELETE FROM verification'],
   ['its user', 'DELETE FROM "user"'],
 ])('S16: an account is deleted in one step: when removing %s fails, nothing of it is removed and it stays signed in', async (_, statement) => {
   terminal()
