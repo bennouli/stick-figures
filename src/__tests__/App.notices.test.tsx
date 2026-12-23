@@ -1,11 +1,13 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import { StrictMode } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
+import { comesToTheFront } from '../test/account'
 import { aMoment, notices, open, tap } from '../test/app'
+import { breakableConnection } from '../test/connection'
 import { own, storedOwn, storeOwn, whenStored } from '../test/routines'
-import { startAgain } from '../test/tabs'
+import { inIndexedDB, startAgain } from '../test/tabs'
 
 // The app's notices: short messages at the edge of the screen that go away by themselves. alphaTab does
 // not run in jsdom, so the notation is left out.
@@ -51,6 +53,40 @@ describe('the notice that the browser cannot store data', () => {
     await tap('New routine')
     await tap('Save')
     expect(await screen.findByText(CANNOT_STORE)).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'New routine' })).toBeTruthy()
+  })
+
+  it('D8: goes when IndexedDB works again and everything is stored, and says it again if the store fails once more', async () => {
+    const connection = await breakableConnection()
+    open('/routines')
+    connection.drop()
+    connection.refuse()
+    await tap('New routine')
+    await tap('Save')
+    expect(await screen.findByText(CANNOT_STORE)).toBeTruthy()
+
+    connection.answer()
+    comesToTheFront()
+    await waitFor(() => expect(notices()).toEqual([]))
+    expect((await inIndexedDB()).records).toHaveLength(1)
+
+    connection.drop()
+    connection.refuse()
+    comesToTheFront()
+    expect(await screen.findByText(CANNOT_STORE)).toBeTruthy()
+    expect(notices()).toHaveLength(1)
+  })
+
+  it('D8: says nothing when the connection to IndexedDB is lost and can be opened again', async () => {
+    const connection = await breakableConnection()
+    const { reload } = open('/routines')
+    connection.drop()
+    await tap('New routine')
+    await tap('Save')
+    await whenStored()
+    await aMoment()
+    expect(notices()).toEqual([])
+    await reload()
     expect(screen.getByRole('heading', { name: 'New routine' })).toBeTruthy()
   })
 

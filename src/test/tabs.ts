@@ -43,6 +43,8 @@ const tabs = new Set<DeviceStore>()
 export async function freshBrowser() {
   for (const tab of tabs) tab.close()
   tabs.clear()
+  // Before the browser gets another IndexedDB: what the last test left waiting must not be stored in it.
+  deviceStore().close()
   open.clear()
   asleep = false
   localStorage.clear()

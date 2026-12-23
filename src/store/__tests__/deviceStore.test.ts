@@ -416,7 +416,7 @@ describe('without a usable IndexedDB', () => {
     })
   })
 
-  it('D8: a change that cannot be written stays shown, and the store runs from memory from then on', async () => {
+  it('D8: a change that can never be written stays shown, and the store runs from memory from then on: nothing that came after it is stored before it', async () => {
     deviceStore().change(save('a'))
     await deviceStore().settled()
     const told = vi.fn()
@@ -430,15 +430,15 @@ describe('without a usable IndexedDB', () => {
     expect(told).toHaveBeenCalledTimes(3)
     deviceStore().change(save('d'))
     expect(titles()).toEqual(['a', 'b', 'c', 'd'])
-    // Nothing of the change that failed is stored.
-    expect((await inIndexedDB()).records).not.toContainEqual(expect.objectContaining({ id: 'b' }))
+    await deviceStore().settled()
+    expect((await inIndexedDB()).records.map((record) => (record as DeviceRecord).id)).toEqual(['a'])
   })
 
-  it('D8: a store that cannot be read again runs from memory with what it shows', async () => {
+  it('D8: a store that cannot be read again, also not over a new connection, runs from memory with what it shows', async () => {
     deviceStore().change(save('a'))
     await deviceStore().settled()
     const tab = await otherTab()
-    vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementationOnce(() => {
+    vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(() => {
       throw new DOMException('Gone', 'InvalidStateError')
     })
     document.dispatchEvent(new Event('visibilitychange'))

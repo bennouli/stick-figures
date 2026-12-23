@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { breakableConnection } from '../../test/connection'
 import { inIndexedDB, startAgain } from '../../test/tabs'
 import { createDeviceStore, deviceStore } from '../deviceStore'
-import { contentAt, contentsOf, saving, setting } from '../held'
+import { contentAt, contentsOf, removing, saving, setting } from '../held'
 import { moveOutOfLocalStorage } from '../takeover'
 import { USER_SETTINGS, userSettings } from '../userSettings'
 
@@ -159,7 +160,7 @@ describe('moving out of localStorage', () => {
     old(EXERCISES, own('own-1', 'My fill'))
     localStorage.setItem(VOICES, 'separate')
     await startAgain()
-    const transaction = vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementationOnce(() => {
+    const transaction = vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(() => {
       throw new DOMException('No room', 'QuotaExceededError')
     })
     await moveOutOfLocalStorage(deviceStore(), NOW)
@@ -168,11 +169,30 @@ describe('moving out of localStorage', () => {
     expect(exercises()).toEqual([own('own-1', 'My fill')])
     expect(localStorage.getItem(EXERCISES)).not.toBeNull()
     expect(localStorage.getItem(VOICES)).toBe('separate')
+    transaction.mockRestore()
     expect((await inIndexedDB()).records).toEqual([])
     await start()
     expect(exercises()).toEqual([own('own-1', 'My fill')])
     expect((await inIndexedDB()).records).toHaveLength(2)
     expect({ ...localStorage }).toEqual({})
+  })
+
+  it('D7: removes the old keys as soon as the takeover is stored, also when IndexedDB works only later in the visit: what the user deletes after that does not come back at the next start', async () => {
+    old(EXERCISES, own('own-1', 'My fill'))
+    const connection = await breakableConnection()
+    connection.drop()
+    connection.refuse()
+    await moveOutOfLocalStorage(deviceStore(), NOW)
+    expect(exercises()).toEqual([own('own-1', 'My fill')])
+    expect(localStorage.getItem(EXERCISES)).not.toBeNull()
+
+    connection.answer()
+    deviceStore().change(removing({ kind: 'exercise', id: 'own-1' }, NOW))
+    await deviceStore().settled()
+    expect({ ...localStorage }).toEqual({})
+    await start()
+
+    expect(exercises()).toEqual([])
   })
 
   it('D7: keeps a key that was written again while the takeover was being stored: what is in it now was not taken over', async () => {
