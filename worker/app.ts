@@ -1,13 +1,15 @@
 import { type Context, Hono } from 'hono'
 import { createMiddleware } from 'hono/factory'
-import { type Auth, createAuth } from './auth'
+import { parsePullQuery } from '../src/sync/protocol'
+import { type Accounts, createAccounts } from './auth'
 import { errorAnswer } from './errors'
 import { ownPagesOnly } from './origin'
 import { surroundings } from './surroundings'
+import { pull } from './sync'
 
-/** Who a request comes from, once `signedIn` has let it through. */
+/** Who a request comes from, once `signedIn` has let it through, and the database their rows are in. */
 interface SignedIn {
-  Variables: { user: { id: string; email: string } }
+  Variables: { user: { id: string; email: string }; database: D1Database }
 }
 
 /**
@@ -21,12 +23,13 @@ function serverError(c: Context, failure: string) {
 }
 
 /** Lets a request through only if its session cookie is a signed-in user's, and tells the route whose. */
-function signedIn(auth: Auth | null) {
+function signedIn(accounts: Accounts | null) {
   return createMiddleware<SignedIn>(async (c, next) => {
-    if (!auth) return errorAnswer('auth-not-configured')
-    const session = await auth.api.getSession({ headers: c.req.raw.headers })
+    if (!accounts) return errorAnswer('auth-not-configured')
+    const session = await accounts.auth.api.getSession({ headers: c.req.raw.headers })
     if (!session) return errorAnswer('not-signed-in')
     c.set('user', { id: session.user.id, email: session.user.email })
+    c.set('database', accounts.database)
     await next()
   })
 }
@@ -39,7 +42,7 @@ function signedIn(auth: Auth | null) {
  */
 export function createApp(env: Cloudflare.Env): Hono {
   const where = surroundings(env)
-  const auth = createAuth(env, where)
+  const accounts = createAccounts(env, where)
   const app = new Hono()
 
   app.use('/api/*', ownPagesOnly(where.hosts))
@@ -47,11 +50,19 @@ export function createApp(env: Cloudflare.Env): Hono {
   // Better Auth's own routes: asking for a sign-in code, entering it, the session, signing out. Some of its
   // failures it answers itself, in its own words. To whoever asked they are an error inside the Worker too.
   app.all('/api/auth/*', async (c) => {
-    if (!auth) return errorAnswer('auth-not-configured')
-    const answer = await auth.handler(c.req.raw)
+    if (!accounts) return errorAnswer('auth-not-configured')
+    const answer = await accounts.auth.handler(c.req.raw)
     return answer.status < 500 ? answer : serverError(c, `Better Auth answered ${answer.status}`)
   })
-  app.get('/api/me', signedIn(auth), (c) => c.json(c.var.user))
+  app.get('/api/me', signedIn(accounts), (c) => c.json(c.var.user))
+  // Sync (rules S6 to S18). Every request names the account its device is connected to. A device that has
+  // been signed in to another account since is told so, and nothing is done for it (rule S18).
+  app.get('/api/sync', signedIn(accounts), async (c) => {
+    const query = parsePullQuery(c.req.query())
+    if (!query.ok) return errorAnswer('bad-request')
+    if (query.value.account !== c.var.user.id) return errorAnswer('wrong-account')
+    return c.json(await pull(c.var.database, c.var.user.id, query.value.since ?? 0))
+  })
   app.all('/api/*', () => errorAnswer('not-found'))
   app.all('*', (c) => env.ASSETS.fetch(c.req.raw))
   app.onError((error, c) => serverError(c, error.name))

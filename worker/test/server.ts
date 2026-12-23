@@ -106,6 +106,11 @@ function browser(app: Hono, origin: string) {
     readFrom: (page: string, method: 'GET' | 'HEAD' | 'OPTIONS', path: string) => send(method, path, undefined, page),
     /** The session cookie as the server set it, with its attributes, or undefined while signed out. */
     sessionCookie: () => [...cookies.values()].find((cookie) => /^[^=]*session_token=/.test(cookie)),
+    /** The account this browser is signed in to, as Better Auth's own session route says, or null if to none. */
+    account: async () => {
+      const answer = await send('GET', '/api/auth/get-session')
+      return (await answer.json<{ user: { id: string; email: string } } | null>())?.user ?? null
+    },
   }
 }
 

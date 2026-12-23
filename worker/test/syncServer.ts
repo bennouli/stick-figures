@@ -1,0 +1,51 @@
+import { ERROR_STATUS, type ErrorCode, type Parsed, parsePullAnswer, parsePushAnswers } from '../../src/sync/protocol'
+import type { Answered, SignedInDevice, SyncServer } from '../../src/test/syncContract'
+import { type Browser, type Server, signIn } from './server'
+
+/** The Worker as the sync contract suite sees it: every device a browser that signed in with a code. */
+export function syncServer(on: Server): SyncServer {
+  return {
+    signInToNewAccount: async () => device(await signIn(on)),
+    letDaysPass: async () => {
+      throw new Error('No test has needed time to pass yet')
+    },
+  }
+}
+
+/** A signed-in browser as a device that syncs: its requests go to the sync routes, as JSON. */
+export async function device(browser: Browser): Promise<SignedInDevice> {
+  const account = await browser.account()
+  if (!account) throw new Error('The browser is not signed in')
+  return {
+    account: account.id,
+    push: async (body) => answered(await browser.post('/api/sync', body), (answer) => parsePushAnswers(answer, mutationsIn(body))),
+    pull: async ({ account, since }) => {
+      const query = new URLSearchParams(since === undefined ? { account } : { account, since: String(since) })
+      return answered(await browser.get(`/api/sync?${query}`), parsePullAnswer)
+    },
+  }
+}
+
+/** How many mutations a push carries. One that carries no list of them is not answered with answers. */
+function mutationsIn(body: unknown): number {
+  const mutations: unknown = (body as { mutations?: unknown } | null)?.mutations
+  return Array.isArray(mutations) ? mutations.length : 0
+}
+
+const isErrorCode = (code: unknown): code is ErrorCode => typeof code === 'string' && code in ERROR_STATUS
+
+/**
+ * What the Worker answered, read the way the app reads it: an answer through the protocol module's parser, an
+ * error by its code. Anything else fails the test: an answer the app could not read, a code it does not know,
+ * a status that is not the code's.
+ */
+async function answered<T>(response: Response, parse: (body: unknown) => Parsed<T>): Promise<Answered<T>> {
+  const body: unknown = await response.json()
+  const answer = response.ok ? parse(body) : { ok: false as const }
+  if (answer.ok) return answer
+  const error: unknown = (body as { error?: unknown } | null)?.error
+  if (!isErrorCode(error) || ERROR_STATUS[error] !== response.status) {
+    throw new Error(`The Worker answered ${response.status} with what the app cannot read: ${JSON.stringify(body)}`)
+  }
+  return { ok: false, error }
+}

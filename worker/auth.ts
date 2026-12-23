@@ -5,7 +5,8 @@ import { noteCodeRequest } from './codeRequests'
 import { type CodeDelivery, sendSignInCode } from './mail'
 import type { Surroundings } from './surroundings'
 
-export type Auth = NonNullable<ReturnType<typeof createAuth>>
+/** Accounts where they are set up: sign-in, and the database that holds the users and what they sync. */
+export type Accounts = NonNullable<ReturnType<typeof createAccounts>>
 
 /**
  * How a sign-in code gets to its address (rule A5), or null where there is no way.
@@ -20,15 +21,16 @@ function codeDelivery(where: Surroundings, mail: SendEmail | undefined): CodeDel
 }
 
 /**
- * Sign-in for the Worker, or null where it is not set up (rule S3): no secret, no database, or deployed with
- * no way to send mail. Then nobody can sign in, which is safer than what Better Auth would do with a missing
- * piece. It would sign cookies with a secret that is printed in its documentation, and keep users in memory.
+ * Accounts for the Worker, or null where they are not set up (rule S3): no secret, no database, or deployed
+ * with no way to send mail. Then nobody can sign in, which is safer than what Better Auth would do with a
+ * missing piece. It would sign cookies with a secret that is printed in its documentation, and keep users in
+ * memory.
  */
-export function createAuth(env: Cloudflare.Env, where: Surroundings) {
+export function createAccounts(env: Cloudflare.Env, where: Surroundings) {
   const { BETTER_AUTH_SECRET: secret, DB: database } = env
   const codes = codeDelivery(where, env.EMAIL)
   if (!secret || !database || !codes) return null
-  return betterAuth(
+  const auth = betterAuth(
     authOptions({
       secret,
       database,
@@ -38,4 +40,5 @@ export function createAuth(env: Cloudflare.Env, where: Surroundings) {
       inBackground: waitUntil,
     }),
   )
+  return { auth, database }
 }
