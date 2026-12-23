@@ -163,7 +163,9 @@ describe('opening a swapped routine’s read view', () => {
 
   it('W13: closing the question without choosing returns to the catalog and changes nothing (rule W10)', async () => {
     const { made } = await routineSwapped()
-    const { path } = open('/routines/r1')
+    const { path, back } = open('/metronome')
+    await tap('Routines', 'link')
+    await tap(/^Renamed there/, 'link')
     await question(ASKED)
 
     await userEvent.keyboard('{Escape}')
@@ -172,6 +174,10 @@ describe('opening a swapped routine’s read view', () => {
     expect(path()).toBe('/routines')
     noQuestion()
     expect(held()).toBe(made)
+    // Back does not lead into the question again.
+    await back()
+    expect(path()).toBe('/routines')
+    noQuestion()
   })
 
   it('W13: the read view asks again when the routine is opened again while its swap is still there', async () => {
