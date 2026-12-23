@@ -108,8 +108,12 @@ export const OPEN_LIMIT = 3000
  * usable IndexedDB. A browser that has not answered after `limit` ms counts as offering none: there are
  * browsers whose open never answers, and the app must not wait for them (rule D8). An answer that comes
  * after that is ignored, and the database it opened is closed.
+ *
+ * `whenNewer` is called when a newer version of the app, in another tab, needs to change the database. It
+ * waits, and its user with it, until this connection is closed too. It is also called when that has
+ * happened already: then this version of the app can open the database no more, and opening it fails.
  */
-export function openDatabase(limit: number = OPEN_LIMIT): Promise<Database> {
+export function openDatabase(limit: number = OPEN_LIMIT, whenNewer: () => void = () => {}): Promise<Database> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(NAME, VERSION)
     let waiting = true
@@ -123,11 +127,13 @@ export function openDatabase(limit: number = OPEN_LIMIT): Promise<Database> {
     }
     request.onsuccess = () => {
       clearTimeout(givingUp)
-      if (waiting) resolve(over(request.result))
-      else request.result.close()
+      if (!waiting) return request.result.close()
+      request.result.onversionchange = whenNewer
+      resolve(over(request.result))
     }
     request.onerror = () => {
       clearTimeout(givingUp)
+      if (waiting && request.error?.name === 'VersionError') whenNewer()
       reject(request.error)
     }
   })

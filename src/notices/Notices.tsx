@@ -1,30 +1,50 @@
 import { useEffect } from 'react'
 import { toast } from 'sonner'
 import { Toaster } from '@/components/ui/sonner'
-import { type DeviceStore, deviceStore } from '../store/deviceStore'
+import { type DeviceStore, deviceStore, type Mode } from '../store/deviceStore'
 import { useStoreMode } from '../store/useRecords'
+import { Button } from '../ui/Button'
 
 /** What the notice says when the browser cannot store data (rule D8). */
 const CANNOT_STORE = 'This browser does not let the app save your changes. They are lost when you close it.'
 
-/** The notice of each store that has said that it cannot store, for as long as that holds. */
-const said = new WeakMap<DeviceStore, string | number>()
+/** What the notice says when a newer version of the app has the database (rule D8). */
+const OUTDATED = 'A newer version of Stick Figures is open in another tab. Reload to keep saving your changes.'
+
+/** The notice of a store that does not store, by its mode. */
+const NOTICES: Partial<Record<Mode, () => string | number>> = {
+  memory: () => toast.warning(CANNOT_STORE),
+  outdated: () =>
+    toast.warning(OUTDATED, {
+      // Only a reload helps, so it stays until then, and taps go through it to what it covers (rule P7).
+      duration: Number.POSITIVE_INFINITY,
+      style: { pointerEvents: 'none' },
+      action: (
+        <Button variant="primary" className="min-h-11 px-4 font-semibold" style={{ pointerEvents: 'auto' }} onClick={() => window.location.reload()}>
+          Reload
+        </Button>
+      ),
+    }),
+}
+
+/** The notice that each store has given, with the mode it is about, for as long as the store is in it. */
+const given = new WeakMap<DeviceStore, { mode: Mode; notice: string | number }>()
 
 /**
- * Says that changes are lost when the app is closed, as soon as the device store runs from memory: once,
- * however often the app is drawn. The notice goes when everything is stored again (rule D8). A store that
- * fails after that says so once more: the user has seen the notice go.
+ * Says that changes are lost when the app is closed, as soon as the device store does not store them any
+ * more: once, however often the app is drawn. The notice goes when that does not hold any more (rule D8). A
+ * store that fails after that says so once more: the user has seen the notice go.
  */
-function useCannotStoreNotice() {
+function useStoreNotice() {
   const mode = useStoreMode()
   useEffect(() => {
     const store = deviceStore()
-    const notice = said.get(store)
-    if (mode === 'memory' && notice === undefined) said.set(store, toast.warning(CANNOT_STORE))
-    if (mode === 'stored' && notice !== undefined) {
-      said.delete(store)
-      toast.dismiss(notice)
-    }
+    const last = given.get(store)
+    if (last?.mode === mode) return
+    if (last) toast.dismiss(last.notice)
+    const give = NOTICES[mode]
+    if (give) given.set(store, { mode, notice: give() })
+    else given.delete(store)
   }, [mode])
 }
 
@@ -34,7 +54,7 @@ function useCannotStoreNotice() {
  * Put it once into the app shell.
  */
 export function Notices() {
-  useCannotStoreNotice()
+  useStoreNotice()
   return (
     <Toaster
       position="top-center"

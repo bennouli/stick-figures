@@ -28,17 +28,25 @@ export interface Work {
   add(job: Job): void
   /** Settles when nothing is being done any more: everything asked for is done, dropped, or waits. */
   settled(): Promise<void>
-  /** Does what was asked for so far, as far as the connection there is allows it, and then lets go of the database for good. */
-  close(): void
+  /**
+   * Does everything that is asked for until nothing is left, as far as the connection there is allows it,
+   * and then lets go of the database for good. `then` is called at that moment: nothing is to be asked for
+   * any more.
+   */
+  close(then?: () => void): void
 }
 
-/** The work over a connection that `open` opens. `givenUp` is called each time the work is given up for now, before the jobs that are dropped are told. */
+/**
+ * The work over a connection that `open` opens. `givenUp` is called each time the work is given up for now,
+ * before the jobs that are dropped are told.
+ */
 export function createWork(open: () => Promise<Database>, givenUp: () => void): Work {
   let database: Database | undefined
   /** What is not done yet, in the order in which it was asked for. */
   let jobs: Job[] = []
   let busy = false
-  let closed = false
+  /** What is called when the work has let go for good. Nothing: nobody has closed it. */
+  let closed: (() => void) | undefined
   const waiting: Array<() => void> = []
 
   function letGo() {
@@ -65,7 +73,7 @@ export function createWork(open: () => Promise<Database>, givenUp: () => void): 
     letGo()
     const dropped = jobs.filter((job) => job.dropped)
     jobs = jobs.filter((job) => !job.dropped)
-    givenUp()
+    if (!closed) givenUp()
     for (const job of dropped) job.dropped?.(why)
   }
 
@@ -90,7 +98,10 @@ export function createWork(open: () => Promise<Database>, givenUp: () => void): 
   }
 
   function atRest() {
-    if (closed) letGo()
+    if (closed) {
+      letGo()
+      closed()
+    }
     for (const resolve of waiting.splice(0)) resolve()
   }
 
@@ -100,9 +111,9 @@ export function createWork(open: () => Promise<Database>, givenUp: () => void): 
       void goOn()
     },
     settled: () => (busy ? new Promise((resolve) => waiting.push(resolve)) : Promise.resolve()),
-    close() {
-      closed = true
-      if (!busy) letGo()
+    close(then = () => {}) {
+      closed = then
+      if (!busy) atRest()
     },
   }
 }

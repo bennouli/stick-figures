@@ -27,8 +27,10 @@ import { createWork } from './work'
  *   also when it was opened again: then the store tries again when the tab is shown, when another tab says
  *   that it has changed something, and with whatever is asked of the store next. Once that works and
  *   everything that waited is stored, the mode is `stored` again.
+ * - `outdated`: a newer version of the app has changed the database, or waits to. This tab has stored what it
+ *   could and closed the database, and cannot open it again. Changes are lost when it is closed or reloaded.
  */
-export type Mode = 'starting' | 'stored' | 'memory'
+export type Mode = 'starting' | 'stored' | 'memory' | 'outdated'
 
 export interface DeviceStore {
   /** Reads what IndexedDB holds. The first screen is drawn after this (rule D2). It never fails: see `mode`. */
@@ -253,10 +255,11 @@ function createShown() {
     },
     /** IndexedDB fails, or there is none. What waits to be confirmed goes on waiting. */
     fail: () => show('memory'),
-    /** There is no IndexedDB that could confirm anything: what is shown is all there is. */
-    settleForThis() {
+    /** There is no IndexedDB, or none any more, that could confirm anything: what is shown is all there is. */
+    settleForThis(next: Mode = mode) {
       committed = showing
       pending = []
+      show(next)
     },
   }
 }
@@ -306,12 +309,12 @@ function createTabs(changed: () => void) {
  */
 export function createDeviceStore(openLimit: number = OPEN_LIMIT): DeviceStore {
   const shown = createShown()
-  const work = createWork(() => openDatabase(openLimit), shown.fail)
+  const work = createWork(() => openDatabase(openLimit, letNewer), shown.fail)
   // Another tab has changed the store, or this one was asleep.
   const tabs = createTabs(() => read())
   /**
    * Whether there is a database behind the store, also while it fails. There is none before the store is
-   * loaded, when it could not be loaded, and once it is closed.
+   * loaded, when it could not be loaded, once it is closed, and once a newer version of the app has it.
    */
   let behind = false
   let closed = false
@@ -344,6 +347,14 @@ export function createDeviceStore(openLimit: number = OPEN_LIMIT): DeviceStore {
     behind = false
     tabs.close()
     work.close()
+  }
+
+  /** Lets a newer version of the app have the database, once everything that was changed in this tab until then is stored (rule D8). */
+  function letNewer() {
+    work.close(() => {
+      close()
+      shown.settleForThis('outdated')
+    })
   }
 
   /**

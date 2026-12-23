@@ -64,6 +64,7 @@ Terms used in the code and the specs. Code names in `backticks`.
 - **Device store** (`DeviceStore`): the device's own copy of every exercise and routine, the user settings and each routine's Keep running, kept in the browser's IndexedDB. Everything the app shows of them comes from it.
 - **Record** (`DeviceRecord`): one entry of the device store, under its kind and its id: one exercise, one routine, the user settings, or one routine's Keep running.
 - **Step** (`Step`): a change to the device store, said as a function of the records it is made to. It is made at once to what the tab shows, and then to the records as IndexedDB holds them at that moment.
+- **Outdated** (of a tab): a newer version of the app, open in another tab, has changed the database. The tab has stored what it was told until then, stores nothing any more, and has to be reloaded.
 - **Takeover**: moving what an older version of the app kept in localStorage into the device store. It is looked for at every start.
 - **Account's version**: an exercise or routine as the account holds it: what the devices agree on.
 - **Unsent change**: a save or a delete made on this device that has not reached the account yet.

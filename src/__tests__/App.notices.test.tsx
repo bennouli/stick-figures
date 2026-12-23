@@ -1,11 +1,12 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { StrictMode } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
 import { comesToTheFront } from '../test/account'
-import { aMoment, notices, open, tap } from '../test/app'
-import { breakableConnection } from '../test/connection'
+import { aMoment, heading, notices, open, tap } from '../test/app'
+import { breakableConnection, newerVersion, recordsIn } from '../test/connection'
 import { own, storedOwn, storeOwn, whenStored } from '../test/routines'
 import { inIndexedDB, startAgain } from '../test/tabs'
 
@@ -24,7 +25,10 @@ const withoutIndexedDB = async () => {
   await startAgain()
 }
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
 
 describe('the notice that the browser cannot store data', () => {
   it('D8: says that changes are lost when the app is closed, in a browser that offers no usable IndexedDB', async () => {
@@ -111,5 +115,78 @@ describe('the notice that the browser cannot store data', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull()
     await tap('Delete')
     expect(storedOwn()).toEqual([])
+  })
+})
+
+describe('the notice that a newer version of the app is open in another tab', () => {
+  const RELOAD = 'A newer version of Stick Figures is open in another tab. Reload to keep saving your changes.'
+  /** The notice itself, once it is there. */
+  const theNotice = async () => (await screen.findByText(RELOAD)).closest<HTMLElement>('[data-sonner-toast]') as HTMLElement
+
+  it('D8: says that a reload is needed to go on saving, when the newer version needs to change the database: what was saved before is stored, and what is saved after is shown', async () => {
+    open('/routines')
+    await tap('New routine')
+    await tap('Save')
+
+    const newer = await newerVersion()
+
+    expect(await screen.findByText(RELOAD)).toBeTruthy()
+    expect(await recordsIn(newer)).toHaveLength(1)
+    await tap('Edit')
+    await userEvent.type(screen.getByRole('textbox', { name: 'Routine name' }), ' two')
+    await tap('Save')
+    expect(await heading('New routine two')).toBeTruthy()
+  })
+
+  it('D8: its button reloads the page, and the notice stays until then: the browser may have asked, and the user may have stayed', async () => {
+    const reload = vi.fn()
+    vi.stubGlobal('location', { ...window.location, reload })
+    open('/exercises')
+    await newerVersion()
+    await theNotice()
+
+    await tap('Reload')
+    expect(reload).toHaveBeenCalledTimes(1)
+
+    await aMoment()
+    expect(notices()).toHaveLength(1)
+  })
+
+  it('D8: stays, however long the user goes on', async () => {
+    // Before the notice is there: what would take it away is a timer it starts then.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], shouldAdvanceTime: true })
+    try {
+      open('/exercises')
+      await newerVersion()
+      await theNotice()
+      await act(() => vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000))
+      expect(notices()).toHaveLength(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('D8: takes the place of the notice that the browser cannot store data', async () => {
+    const connection = await breakableConnection()
+    open('/exercises')
+    connection.drop()
+    connection.refuse()
+    comesToTheFront()
+    await screen.findByText(CANNOT_STORE)
+
+    connection.answer()
+    await newerVersion()
+    comesToTheFront()
+
+    expect(await screen.findByText(RELOAD)).toBeTruthy()
+    await waitFor(() => expect(notices()).toHaveLength(1))
+  })
+
+  it('P7: taps go through it to what is below, except on its button', async () => {
+    open('/exercises')
+    await newerVersion()
+    const notice = await theNotice()
+    expect(getComputedStyle(notice).pointerEvents).toBe('none')
+    expect(getComputedStyle(within(notice).getByRole('button', { name: 'Reload' })).pointerEvents).toBe('auto')
   })
 })

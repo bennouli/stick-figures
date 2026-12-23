@@ -12,6 +12,9 @@ type Ending =
   /** All of it is stored, and the app hears that it is not: the connection went between the two. */
   | 'stored and not said'
 
+/** The version of the database that a newer version of the app needs. */
+const NEWER = 2
+
 export interface Connection {
   /** The connection is dropped now, while nothing is going on. */
   drop(): void
@@ -19,6 +22,8 @@ export interface Connection {
   dropDuring(ending: Ending, after?: number): void
   /** The same for the connection that the app opens next. */
   dropNext(ending: Ending, after?: number): void
+  /** Does `then` as soon as the browser tells the app that a newer version needs to change the database. */
+  whenNewer(then: () => void): void
   /** How often the app has opened the database since it was started. */
   opened(): number
   /** From now on opening the database fails, or once it was opened so many times more. */
@@ -57,6 +62,7 @@ export async function breakableConnection(): Promise<Connection> {
   let left = Number.POSITIVE_INFINITY
 
   vi.spyOn(factory, 'open').mockImplementation((name, version) => {
+    if (version === NEWER) return really(name, version)
     opened += 1
     if (left-- <= 0) throw new DOMException('Internal error opening backing store for indexedDB.open.', 'UnknownError')
     const request = really(name, version)
@@ -106,6 +112,7 @@ export async function breakableConnection(): Promise<Connection> {
         connection = undefined
         dropsDuring(opened, ending, after)
       }),
+    whenNewer: (then) => connection?.addEventListener('versionchange', then),
     opened: () => opened,
     refuse: (after = 0) => void (left = after),
     hold: () => void (held = []),
@@ -117,3 +124,21 @@ export async function breakableConnection(): Promise<Connection> {
     },
   }
 }
+
+/**
+ * A newer version of the app is opened in another tab, and needs to change the database. Resolves once the
+ * browser lets it, which is when no other tab has the database open any more, and gives its connection.
+ */
+export const newerVersion = () =>
+  new Promise<IDBDatabase>((resolve, reject) => {
+    const opening = indexedDB.open('stick-figures', NEWER)
+    opening.onsuccess = () => resolve(opening.result)
+    opening.onerror = () => reject(opening.error)
+  })
+
+/** The stored records as the newer version of the app finds them. */
+export const recordsIn = (database: IDBDatabase) =>
+  new Promise<unknown[]>((resolve) => {
+    const reading = database.transaction('records').objectStore('records').getAll()
+    reading.onsuccess = () => resolve(reading.result)
+  })
