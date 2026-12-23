@@ -33,7 +33,7 @@ export function OtherAccountQuestion({ earlier, signingIn, neverSent }: Props) {
     <>
       <div className="flex flex-col items-start gap-4 break-words">
         {question}
-        <Button className="min-h-11 px-4" onClick={() => setOpen(true)}>
+        <Button size="touch" onClick={() => setOpen(true)}>
           Answer
         </Button>
         {!open && problem}
@@ -49,10 +49,10 @@ export function OtherAccountQuestion({ earlier, signingIn, neverSent }: Props) {
             {problem}
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" className="min-h-11 px-4" disabled={busy} onClick={() => made(turnAway())}>
+            <Button variant="outline" size="touch" disabled={busy} onClick={() => made(turnAway())}>
               Cancel
             </Button>
-            <Button variant="destructive" className="min-h-11 px-4" disabled={busy} onClick={() => made(takeOver(neverSent))}>
+            <Button variant="destructive" size="touch" disabled={busy} onClick={() => made(takeOver(neverSent))}>
               Remove and sign in
             </Button>
           </DialogFooter>

@@ -64,7 +64,7 @@ function Outdated() {
   return (
     <>
       <p>{RELOAD_FOR_ACCOUNT}</p>
-      <Button className="min-h-11 self-start px-4" onClick={() => window.location.reload()}>
+      <Button size="touch" className="self-start" onClick={() => window.location.reload()}>
         Reload
       </Button>
     </>

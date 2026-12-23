@@ -96,10 +96,10 @@ function Question({ swaps, problem, busy, onConfirm }: { swaps: number; problem:
       </AlertDialogHeader>
       <FieldError>{problem}</FieldError>
       <AlertDialogFooter>
-        <AlertDialogCancel className="min-h-11 px-4" disabled={busy}>
+        <AlertDialogCancel size="touch" disabled={busy}>
           Cancel
         </AlertDialogCancel>
-        <AlertDialogAction variant="destructive" className="min-h-11 px-4" disabled={busy} onClick={onConfirm}>
+        <AlertDialogAction variant="destructive" size="touch" disabled={busy} onClick={onConfirm}>
           Delete account
         </AlertDialogAction>
       </AlertDialogFooter>
@@ -120,7 +120,7 @@ export function DeleteAccount({ connected }: { connected: Connected }) {
   const { step, open, over, request, ask, close, goOn, entered, sent } = useDeleting(connected)
   return (
     <div className="flex flex-col gap-2">
-      <Button variant="destructive" className="min-h-11 self-start px-4" disabled={!online || over !== undefined} onClick={ask}>
+      <Button variant="destructive" size="touch" className="self-start" disabled={!online || over !== undefined} onClick={ask}>
         Delete account
       </Button>
       {!online && <p className="text-sm text-fg-muted">{WHY['no-answer']}</p>}

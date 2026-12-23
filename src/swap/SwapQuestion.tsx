@@ -44,7 +44,8 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 export function SwapQuestion({ name, swap, onOpenAccounts, onOpenDevices, onDiscard, onClose }: SwapQuestionProps) {
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-lg">
+      {/* As wide as the three buttons beside each other need. */}
+      <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle className="pr-8 leading-snug">
             {swap.account ? `‘${name}’ has a version on this device that was never sent` : `‘${name}’ was deleted on another device. This device has a version that was never sent.`}
@@ -68,14 +69,14 @@ export function SwapQuestion({ name, swap, onOpenAccounts, onOpenDevices, onDisc
         </dl>
         <DialogFooter className="flex-col sm:flex-row">
           {swap.account && (
-            <Button variant="secondary" onClick={onOpenAccounts}>
+            <Button variant="secondary" size="touch" onClick={onOpenAccounts}>
               Open the account’s
             </Button>
           )}
-          <Button variant="secondary" onClick={onOpenDevices}>
+          <Button variant="secondary" size="touch" onClick={onOpenDevices}>
             Open this device’s
           </Button>
-          <Button variant="destructive" onClick={onDiscard}>
+          <Button variant="destructive" size="touch" onClick={onDiscard}>
             Discard this device’s
           </Button>
         </DialogFooter>

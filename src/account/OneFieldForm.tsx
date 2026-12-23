@@ -39,7 +39,7 @@ export function OneFieldForm({ label, onType, why, send, destructive, ready, onS
         <FieldError id={`${id}-why`}>{why && WHY[why]}</FieldError>
       </Field>
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" variant={destructive ? 'destructive' : 'default'} className="min-h-11 px-4" disabled={!ready}>
+        <Button type="submit" variant={destructive ? 'destructive' : 'default'} size="touch" disabled={!ready}>
           {send}
         </Button>
         {children}

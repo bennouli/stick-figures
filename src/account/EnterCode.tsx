@@ -69,10 +69,10 @@ export function EnterCode({ step, says, send, destructive, request, onEntered, o
         ready={!busy && !over && isCode(digits)}
         onSend={enter}
       >
-        <Button variant="secondary" className="min-h-11 px-4" disabled={busy} onClick={askAgain}>
+        <Button variant="secondary" size="touch" disabled={busy} onClick={askAgain}>
           Send a new code
         </Button>
-        <Button variant="ghost" className="min-h-11 px-4" disabled={busy} onClick={onLeave}>
+        <Button variant="ghost" size="touch" disabled={busy} onClick={onLeave}>
           {leave}
         </Button>
       </OneFieldForm>
