@@ -18,8 +18,14 @@ function readJsonc(file: string): unknown {
   return JSON.parse(outsideStrings(',(?=\\s*[}\\]])', outsideStrings('//.*|/\\*[\\s\\S]*?\\*/', text)))
 }
 
+/** wrangler.jsonc, as far as these tests look at it. */
+interface Wrangler extends Bindings {
+  assets?: { run_worker_first?: string[]; not_found_handling?: string }
+  previews?: Bindings
+}
+
 /** What the live Worker is given, and in `previews` what a pull request's preview is given in its place. */
-const live = readJsonc('../wrangler.jsonc') as Bindings & { previews?: Bindings }
+const live = readJsonc('../wrangler.jsonc') as Wrangler
 
 /** A binding that is not listed here, a preview does not have: it takes none of the live Worker's. */
 const preview = live.previews
@@ -29,6 +35,10 @@ const DATABASE_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 /** The id of the database that a Worker with these bindings reaches as `DB`. */
 const databaseOf = (bindings: Bindings | undefined): string | undefined =>
   bindings?.d1_databases?.find((database) => database.binding === 'DB')?.database_id
+
+test('S1: a path under /api/ reaches the Worker before any file is looked up, and a navigation to no file gets the app', () => {
+  expect(live.assets).toMatchObject({ run_worker_first: ['/api/*'], not_found_handling: 'single-page-application' })
+})
 
 test('C2: a preview has a database of its own as DB, and never the live one', () => {
   expect(databaseOf(live)).toEqual(expect.stringMatching(DATABASE_ID))

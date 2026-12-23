@@ -44,6 +44,19 @@ describe('signing in with a code sent by mail', () => {
     expect(await me.json()).toEqual({ id: expect.any(String), email })
   })
 
+  test('A1: asking for a code is answered the same whether or not the address has an account, and both are mailed six digits', async () => {
+    const on = server()
+    const [known, unknown] = [newAddress(), newAddress()]
+    await signIn(on, known)
+
+    const answers = [await on.browser().askForCode(known), await on.browser().askForCode(unknown)]
+
+    expect(answers.map((answer) => answer.status)).toEqual([200, 200])
+    expect(await answers[0].json()).toEqual(await answers[1].json())
+    await vi.waitFor(() => expect(on.mailbox.map((mail) => mail.to)).toEqual([known, known, unknown]))
+    for (const mail of on.mailbox) expect(mail.text).toMatch(/ is \d{6}\./)
+  })
+
   test('A1: the database holds neither the code that was mailed nor its SHA-256, and the code still signs in', async () => {
     const email = newAddress()
     const on = server()
@@ -178,6 +191,20 @@ describe('signing in with a code sent by mail', () => {
     test('A6: using it sooner than that leaves it as it is', async () => {
       expect(await daysUntilSessionEnds({ after: DAY / 2 })).toBe(90)
     })
+  })
+
+  test('A6: every device has a session of its own, and ending one leaves the other signed in', async () => {
+    const on = server()
+    const email = newAddress()
+    const [tablet, laptop] = [await signIn(on, email), await signIn(on, email)]
+    const session = (device: Browser) => device.sessionCookie()?.split(';')[0]
+    expect(session(tablet)).not.toBe(session(laptop))
+    expect(await whoAmI(tablet)).toEqual(await whoAmI(laptop))
+
+    await tablet.post('/api/auth/sign-out')
+
+    expect((await tablet.get('/api/me')).status).toBe(401)
+    expect(await whoAmI(laptop)).toMatchObject({ email })
   })
 
   test('A6: signing out ends the session', async () => {
