@@ -38,6 +38,18 @@ Terms used in the code and the specs. Code names in `backticks`.
 - **Commit**: the one path every change takes. It shapes the document (autofill, feet voice), records an undo step (exercise + cursor) and keeps the cursor on something that exists.
 - **Toolbar / sheet / dock**: the editor's three stacked parts. The dock can be hidden.
 
+## Accounts and sync
+
+- **Account**: one person's identity on the server, which their exercises, routines and user settings belong to. It is optional: without one, everything stays on the device.
+- **Signed in**: said of a device, not of a person: the device is connected to an account, and to one account at a time. While it is, everything the user makes on it belongs to that account.
+- **Sync**: bringing a device and its account to the same exercises, routines and user settings. The device stays usable without a network; it syncs when it next can.
+- **User settings**: the settings that belong to the person and sync with the account: the editor's autofill and voice mode.
+- **Device settings**: the settings that belong to the device and never sync: whether the dock is shown, the metronome's settings and the analytics consent.
+- **Account's version**: an exercise or routine as the account holds it: what the devices agree on.
+- **Unsent change**: a save or a delete made on this device that has not reached the account yet.
+- **Conflict**: an exercise or routine was changed both on this device and in the account since the device last synced. Which change is newer by the clock plays no part.
+- **Swap**: this device's version of an exercise or routine, set aside because of a conflict. It exists only on this device, until the user saves or discards it. While it exists the device shows the account's version, and the entry carries a mark in its catalog.
+
 ## Styling
 
 - **Token**: a semantic color in `src/styles/theme.css` (`brand`, `surface`, `paper-fg`, …). App code uses tokens only; `npm run lint:tokens` enforces it. shadcn/ui's own color names (`primary`, `accent`, `muted`, …) are aliases of tokens, for its generated components in `src/components/ui` only.
