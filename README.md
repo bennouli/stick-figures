@@ -84,9 +84,9 @@ private-network one. A deployed Worker never writes a code or an address to its 
   and its host is missing from `AUTH_LOCAL_HOSTS`. Better Auth's own logger is switched off (`logger` in
   `worker/authOptions.ts`); switch it on there while you debug sign-in.
 - **A new table.** `npx wrangler d1 migrations create stick-figures <what it does>` writes the next numbered
-  file into `migrations/`; fill in the SQL. Nothing applies migrations on deploy: `npx wrangler d1 migrations
-  apply stick-figures --remote` does. Until then a request that needs the new table answers 500. A Worker that is
-  already running takes it up as soon as it is there.
+  file into `migrations/`; fill in the SQL. A push to `main` applies it to the live database (see
+  [Deploy](#deploy)); your machine's copy and the previews' database get it by hand. Until then a request that
+  needs the new table answers 500. A Worker that is already running takes it up as soon as it is there.
 - **A change to sign-in** (`worker/authOptions.ts`) that needs other tables or columns: Better Auth writes
   the migration. The command is at the top of `scripts/auth-schema.ts`.
 - `wrangler dev` alone does not work on `wrangler.jsonc`, which leaves the static files' directory to the
@@ -137,6 +137,13 @@ shows a fallback with the test id `story-loading`; a screenshot taken while it i
 Cloudflare builds and deploys every push to `main`, and gives each pull request a preview address. The hosting config is
 `wrangler.jsonc`; `npm run deploy` deploys by hand. The build writes the app to `dist/client` and the Worker to
 `dist/stick_figures`, with the config that `wrangler deploy` then uses.
+
+**Migrations.** `wrangler deploy` applies none, and neither does `npm run deploy`. For the live Worker the deploy
+command does it before each deploy: `npx wrangler d1 migrations apply stick-figures --remote && npx wrangler
+deploy`. That command is set in the Cloudflare dashboard, in the Worker's build settings, and not in this repo; the
+vault note `Stick Figures/Infrastructure.md` describes it. When you deploy by hand, run its first half yourself
+before. The previews' database, `stick-figures-preview`, gets its migrations by hand whenever a branch adds one;
+the same note says how.
 
 Analytics needs the build variable `VITE_CF_ANALYTICS_TOKEN` (the site token from Cloudflare Web Analytics), set in the Worker's
 build settings. Without it the app loads no analytics script.
