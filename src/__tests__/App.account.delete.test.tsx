@@ -64,6 +64,12 @@ async function makeSwap(elsewhere: SignedInDevice, network: Network, id = 'own-0
   await network.atRest()
 }
 
+/** A sync run starts while another request is on its way, and has been told that there is no session. */
+async function refusedARun({ requests }: Network) {
+  await waitFor(() => expect(requests).toContain('GET /api/sync'))
+  await aMoment()
+}
+
 /** The app on Anna's device, with an exercise and a routine of hers that are synced. The app is at `at`. */
 async function annasDevice({ at = '/account' }: { at?: string } = {}) {
   const device = await signedInAs(ANNA)
@@ -441,7 +447,7 @@ describe('deleting the account when the session has ended and the device does no
     const before = await inIndexedDB()
     device.network.whileNextIsOnItsWay(async () => {
       networkIsBack()
-      await new Promise((resolve) => void setTimeout(resolve, 50))
+      await refusedARun(device.network)
     })
     await confirmDeleting()
     await expectNotDeleted(device, before)
@@ -602,7 +608,7 @@ describe('a request to delete the account whose answer is lost', () => {
     const { network } = await annasDevice()
     network.whileNextIsOnItsWay(async () => {
       networkIsBack()
-      await new Promise((resolve) => void setTimeout(resolve, 50))
+      await refusedARun(network)
     })
     await confirmDeleting()
 

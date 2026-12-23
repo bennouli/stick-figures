@@ -336,6 +336,16 @@ describe('Keep running', () => {
     expect(app.current.routines.routines).toEqual([{ ...routine('r1', 'shuffle'), keepRunning: true }])
   })
 
+  it('D10: stays when its routine is deleted from an edit state that was open when the routine could no longer be read: that stays too', async () => {
+    const app = stores()
+    await storeAsItIs({ kind: 'routine', id: 'r1', arrival: 0, state: 'archived' })
+    await storeAsItIs({ kind: 'routine-prefs', id: 'r1', arrival: 0, state: 'unsent', doc: { keepRunning: false }, savedAt: 1, base: null })
+    await startAgain()
+    act(() => app.current.routines.remove('r1'))
+    await whenStored()
+    expect(await inIndexedDBOf('routine-prefs')).toEqual([['r1', { keepRunning: false }]])
+  })
+
   it('E6: stays as it is when its routine is saved: the routine handed in may be older than the last toggle', () => {
     store({ ...routine('r1', 'shuffle'), keepRunning: false })
     const app = stores()

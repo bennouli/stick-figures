@@ -3,7 +3,7 @@ import { hasExercise } from '../exercise/store'
 import type { RoutinePrefs, StoredRoutine } from '../store/content'
 import { deviceStore } from '../store/deviceStore'
 import { type Edited, saveEdited, savingEdited, UNOPENED } from '../store/editing'
-import { contentAt, type Held, type Listed, listedOf, removing, saving, setting, type Step, toEdit, together } from '../store/held'
+import { contentAt, type Held, type Listed, listedOf, nameOf, removing, saving, setting, type Step, toEdit, together } from '../store/held'
 import type { RecordKey } from '../store/record'
 import { useRecords } from '../store/useRecords'
 import type { Routine } from './model'
@@ -79,8 +79,14 @@ export const settingKeepRunning =
   (held, unreadable) =>
     contentAt(held, 'routine', id) ? setting(prefsKeyOf(id), { keepRunning }, now)(held, unreadable) : []
 
-/** The user deletes a routine. Its Keep running goes with it (rule E6). */
-export const removingRoutine = (id: string, now: number): Step => together(removing(keyOf(id), now), removing(prefsKeyOf(id), now))
+/**
+ * The user deletes a routine. Its Keep running goes with it (rule E6). A routine whose record this version of
+ * the app cannot read stays (rule D10), and so does its Keep running.
+ */
+export const removingRoutine =
+  (id: string, now: number): Step =>
+  (held, unreadable) =>
+    unreadable.has(nameOf(keyOf(id))) ? [] : together(removing(keyOf(id), now), removing(prefsKeyOf(id), now))(held, unreadable)
 
 /**
  * The user's routines, kept in the device store like their exercises. None ship with the app.
