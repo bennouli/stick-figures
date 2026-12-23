@@ -4,10 +4,11 @@ import { deviceStore } from '../store/deviceStore'
 import { heldAt, removing } from '../store/held'
 import type { DeviceRecord, RecordKey } from '../store/record'
 import type { Content, Mutation } from '../sync/protocol'
+import { runOnce } from '../sync/run'
 import { standInServer } from './standInServer'
 import { signedIn, type SyncingDevice } from './sync'
 import { push, type SyncServer } from './sync.contract'
-import { otherDevice } from './tabs'
+import { heardFrom, otherDevice, otherTab } from './tabs'
 
 // A swap as two devices of one account make it on the stand-in server (rule Y6): both change the same
 // record, and the one whose change reaches the account second finds a conflict and sets its own aside.
@@ -23,6 +24,8 @@ export interface TwoDevices {
   there: SyncingDevice
   /** A sync run of the app's device. Resolves once the app has drawn what the run stored. */
   run(): Promise<unknown>
+  /** The same, run by another tab of the app's browser: the app's tab only hears of what it stored. */
+  runInAnotherTab(): Promise<unknown>
 }
 
 /** Two devices of one account that holds `records`, which both devices have received. */
@@ -33,9 +36,14 @@ export async function twoDevices(...records: Mutation[]): Promise<TwoDevices> {
   const here = await signedIn(account)
   const there = await signedIn(account, await otherDevice())
   const run = () => act(() => here.sync())
+  const runInAnotherTab = async () => {
+    const tab = await otherTab()
+    await act(() => runOnce(tab, here.line))
+    await heardFrom(tab)
+  }
   await run()
   await there.sync()
-  return { server, here, there, run }
+  return { server, here, there, run, runInAnotherTab }
 }
 
 /**
