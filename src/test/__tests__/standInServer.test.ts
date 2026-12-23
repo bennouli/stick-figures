@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { MAX_LIVE_RECORDS } from '../../sync/protocol'
+import { signInContract } from '../signIn.contract'
 import { standInServer, unreliable } from '../standInServer'
 import { create, deletion, edit, filled, paradiddle, pull, push, syncContract, versionIn } from '../sync.contract'
 
 // The server that the app's tests sync against, held to what the Worker does: the contract suite that the
 // Worker passes too, and then the readings that only the Worker's own tests pin.
 syncContract(() => standInServer())
+signInContract(
+  () => standInServer(),
+  () => standInServer({ setUp: false }),
+)
 
 describe('the stand-in server, where only the Worker’s own tests say what a server does', () => {
   it('S7: a mutation whose id was applied to another record is rejected as invalid, and both records stay as they are', async () => {
