@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { inIndexedDB, otherTab, startAgain, storeAsItIs } from '../../test/tabs'
 import { ARRIVAL } from '../database'
-import type { DeviceStep } from '../device'
+import { connecting, type DeviceStep, removingAccountData } from '../device'
 import { createDeviceStore, deviceStore } from '../deviceStore'
 import { contentsOf, heldAt, saving, removing, type Step } from '../held'
 import type { DeviceRecord, RecordKey } from '../record'
@@ -507,6 +507,148 @@ describe('a step on everything the device holds', () => {
     expect(deviceStore().mode()).toBe('memory')
     const stored = await inIndexedDB()
     expect([stored.records, stored.meta.get(ARRIVAL)]).toEqual([[], 0])
+  })
+})
+
+describe('the account the device is connected to, as the store shows it', () => {
+  const ANNA = { id: 'anna', email: 'anna@example.com' }
+  const annas = { account: 'anna', email: 'anna@example.com', session: 'holds' }
+  const sessionEnds: DeviceStep<void> = ({ remembered }) => ({ changes: [], remembered: { ...remembered, ...(remembered.connected && { connected: { ...remembered.connected, session: 'ended' } }) }, answer: undefined })
+
+  it('Y3: a device that was never connected shows no account', () => {
+    expect(deviceStore().connected()).toBeUndefined()
+  })
+
+  it('A7: is shown as soon as the device is connected, and again when the app is started, before anything is drawn', async () => {
+    await deviceStore().carryOut(connecting(ANNA))
+    expect(deviceStore().connected()).toEqual(annas)
+
+    await startAgain()
+
+    expect(deviceStore().connected()).toEqual(annas)
+  })
+
+  it('A7: is nothing before the store is loaded', async () => {
+    await deviceStore().carryOut(connecting(ANNA))
+    const store = createDeviceStore()
+    expect(store.connected()).toBeUndefined()
+    await store.load()
+    expect(store.connected()).toEqual(annas)
+    store.close()
+  })
+
+  it('D4: another open tab shows it without a reload, and that the session has ended, and that the account’s data is gone', async () => {
+    const tab = await otherTab()
+    const heard = vi.fn()
+    tab.subscribe(heard)
+
+    await deviceStore().carryOut(connecting(ANNA))
+    await tab.settled()
+    expect(tab.connected()).toEqual(annas)
+    expect(heard).toHaveBeenCalledTimes(1)
+
+    await deviceStore().carryOut(sessionEnds)
+    await tab.settled()
+    expect(tab.connected()).toEqual({ ...annas, session: 'ended' })
+    expect(heard).toHaveBeenCalledTimes(2)
+
+    await deviceStore().carryOut(removingAccountData)
+    await tab.settled()
+    expect(tab.connected()).toBeUndefined()
+    expect(heard).toHaveBeenCalledTimes(3)
+  })
+
+  it('D3: is the same object for as long as nothing of it changes, whatever is saved meanwhile, so nothing that shows it is drawn again', async () => {
+    await deviceStore().carryOut(connecting(ANNA))
+    const before = deviceStore().connected()
+    const tab = await otherTab()
+    const shown = tab.connected()
+
+    deviceStore().change(save('a'))
+    await deviceStore().carryOut(connecting(ANNA))
+    await tab.settled()
+
+    expect(deviceStore().connected()).toBe(before)
+    expect(tab.connected()).toBe(shown)
+  })
+
+  it('D3: listeners are told when it changes, and not when a step leaves it as it was', async () => {
+    await deviceStore().carryOut(connecting(ANNA))
+    const told = vi.fn()
+    deviceStore().subscribe(told)
+
+    await deviceStore().carryOut(connecting(ANNA))
+    expect(told).not.toHaveBeenCalled()
+
+    await deviceStore().carryOut(sessionEnds)
+    expect(told).toHaveBeenCalledTimes(1)
+    expect(deviceStore().connected()).toMatchObject({ session: 'ended' })
+  })
+
+  it('D8: a store that runs from memory shows no account: it can remember none', async () => {
+    vi.spyOn(indexedDB, 'open').mockImplementation(() => {
+      throw new DOMException('The operation is insecure.', 'SecurityError')
+    })
+    await startAgain()
+    expect(deviceStore().connected()).toBeUndefined()
+  })
+})
+
+describe('telling of a change that this tab made', () => {
+  it('Y1: whoever listens is told after every change of this tab, once it is stored', async () => {
+    /** What IndexedDB holds at the moment the listener is told, read as a sync run reads it. */
+    const told = vi.fn(() => deviceStore().carryOut(({ held }) => ({ changes: [], answer: [...held.keys()] })))
+    deviceStore().whenChanged(told)
+
+    deviceStore().change(save('a'))
+    expect(told).not.toHaveBeenCalled()
+    await deviceStore().settled()
+    deviceStore().change(removing(exercise('a'), NOW))
+    await deviceStore().settled()
+
+    expect(told).toHaveBeenCalledTimes(2)
+    expect(await told.mock.results[0].value).toEqual(['exercise/a'])
+    expect(await told.mock.results[1].value).toEqual([])
+  })
+
+  it('Y1: is not told of another tab’s change, which that tab tells of itself, nor of a step of a sync run', async () => {
+    const tab = await otherTab()
+    const [here, there] = [vi.fn(), vi.fn()]
+    deviceStore().whenChanged(here)
+    tab.whenChanged(there)
+
+    tab.change(save('a'))
+    await tab.settled()
+    await deviceStore().carryOut(({ remembered }) => ({ changes: [], remembered: { ...remembered, arrival: 4 }, answer: undefined }))
+    await deviceStore().settled()
+
+    expect(here).not.toHaveBeenCalled()
+    expect(there).toHaveBeenCalledTimes(1)
+  })
+
+  it('Y1: who has stopped listening is told no more', async () => {
+    const told = vi.fn()
+    const stop = deviceStore().whenChanged(told)
+    stop()
+
+    deviceStore().change(save('a'))
+    await deviceStore().settled()
+
+    expect(told).not.toHaveBeenCalled()
+  })
+
+  it('D8: nobody is told of a change that could not be stored: no run could send it', async () => {
+    const told = vi.fn()
+    deviceStore().whenChanged(told)
+    vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(() => {
+      throw new DOMException('No room', 'QuotaExceededError')
+    })
+
+    deviceStore().change(save('a'))
+    await deviceStore().settled()
+
+    expect(deviceStore().mode()).toBe('memory')
+    expect(told).not.toHaveBeenCalled()
   })
 })
 

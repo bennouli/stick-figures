@@ -10,7 +10,7 @@
  */
 
 import { type Database, OPEN_LIMIT, openDatabase, type Stored } from './database'
-import { type DeviceStep, onRecords, readRemembered, rememberedWrites } from './device'
+import { type Connected, type DeviceStep, onRecords, readRemembered, rememberedWrites } from './device'
 import { applied, type Held, nameOf, type Step } from './held'
 import { type DeviceRecord, fieldsOf, parseDeviceRecord } from './record'
 
@@ -25,10 +25,16 @@ export type Mode = 'starting' | 'stored' | 'memory'
 export interface DeviceStore {
   /** Reads what IndexedDB holds. The first screen is drawn after this (rule D2). It never fails: see `mode`. */
   load(): Promise<void>
-  /** Calls `listener` whenever `records()` or `mode()` gives another answer than before. Gives back what stops that. */
+  /** Calls `listener` whenever `records()`, `connected()` or `mode()` gives another answer than before. Gives back what stops that. */
   subscribe(listener: () => void): () => void
   /** The records as the app shows them. The same object until something changes. */
   records(): Held
+  /**
+   * The account the device is connected to, with what the device knows of its session, as IndexedDB held
+   * it when this tab last looked: at the start, after each of its own steps, and whenever another tab
+   * says that it changed something. The same object until something of it changes. Nothing: no account.
+   */
+  connected(): Connected | undefined
   mode(): Mode
   /** Makes a change: at once to what is shown, and then to what IndexedDB holds. */
   change(step: Step): void
@@ -39,6 +45,12 @@ export interface DeviceStore {
    * memory takes no such step.
    */
   carryOut<T>(step: DeviceStep<T>): Promise<T>
+  /**
+   * Calls `listener` after each change that this tab made with `change`, once it is stored: then a sync run
+   * finds it (rule Y1). Not for another tab's change, which that tab tells of itself, and not for a step
+   * that was carried out. Gives back what stops that.
+   */
+  whenChanged(listener: () => void): () => void
   /** Says that the user has saved something of their own. After the first time the browser is asked to keep the data (rule D9). */
   saved(): void
   /** Settles when nothing is being written or read any more: every change made so far is stored, or the store runs from memory. */
@@ -55,6 +67,15 @@ interface Read {
   held: Held
   unreadable: ReadonlySet<string>
 }
+
+/** What IndexedDB holds, as far as a store shows it: the records, and the account the device is connected to. */
+interface Holds {
+  held: Held
+  connected: Connected | undefined
+}
+
+/** What a store shows of what was read from IndexedDB. */
+const holdsOf = (stored: Stored): Holds => ({ held: readRecords(stored).held, connected: readRemembered(stored.meta).connected })
 
 function readRecords(stored: Stored): Read {
   const held = new Map<string, DeviceRecord>()
@@ -81,9 +102,10 @@ const carriedOut =
     const done = step({ ...read, remembered })
     const { held, unreadable }: Read = done.clear ? { held: new Map(), unreadable: new Set() } : read
     const records = done.changes.filter(([key]) => !unreadable.has(nameOf(key)))
+    const { connected } = done.remembered ?? remembered
     const meta = rememberedWrites(stored.meta, done.remembered ?? remembered)
     const after = applied(held, records)
-    return { writes: { clear: done.clear === true, records, meta }, answer: { held: after, wrote: after !== read.held || meta.length > 0, answer: done.answer } }
+    return { writes: { clear: done.clear === true, records, meta }, answer: { holds: { held: after, connected }, wrote: after !== read.held || meta.length > 0, answer: done.answer } }
   }
 
 const texts = new WeakMap<DeviceRecord, string>()
@@ -109,9 +131,13 @@ function shared(before: Held, after: Held): Held {
   return same ? before : next
 }
 
+/** `after`, or `before` when nothing of it differs: an account that did not change stays the same object. */
+const sameAccount = (before: Connected | undefined, after: Connected | undefined) => (JSON.stringify(before) === JSON.stringify(after) ? before : after)
+
 /**
  * What a store shows: the records IndexedDB last held, with this tab's steps that are not confirmed yet
- * made to them again. Whoever listens is told only when that, or the mode, is not what it was.
+ * made to them again, and the account IndexedDB last named. Whoever listens is told only when one of
+ * them, or the mode, is not what it was.
  */
 function createShown() {
   let mode: Mode = 'starting'
@@ -121,16 +147,21 @@ function createShown() {
   let pending: Array<{ step: Step }> = []
   /** `committed` with `pending` made to it. */
   let showing: Held = committed
+  /** The account IndexedDB named when this tab last looked. Only a step that is stored changes it, so there is nothing to show ahead. */
+  let account: Connected | undefined
   const listeners = new Set<() => void>()
 
-  function show(next: Mode = mode) {
+  /** Shows what there is to show now, in the mode `next` and with the account `connected`, which may be none. */
+  function show(next: Mode, connected: Connected | undefined) {
     const records = shared(
       showing,
       pending.reduce((held, { step }) => applied(held, step(held)), committed),
     )
-    if (records === showing && next === mode) return
+    const named = sameAccount(account, connected)
+    if (records === showing && next === mode && named === account) return
     showing = records
     mode = next
+    account = named
     for (const listener of [...listeners]) listener()
   }
 
@@ -140,25 +171,26 @@ function createShown() {
       return () => void listeners.delete(listener)
     },
     records: () => showing,
+    connected: () => account,
     mode: () => mode,
     /** This tab makes a step. It is shown at once and waits to be confirmed. Gives back what to confirm it with. */
     make(step: Step) {
       const made = { step }
       pending = [...pending, made]
-      show()
+      show(mode, account)
       return made
     },
-    /** IndexedDB holds `held` now. `confirmed` is the step of this tab's that is part of it, if one is. */
-    take(held: Held, confirmed?: { step: Step }) {
+    /** IndexedDB holds this now. `confirmed` is the step of this tab's that is part of it, if one is. */
+    take({ held, connected }: Holds, confirmed?: { step: Step }) {
       committed = held
       pending = pending.filter((made) => made !== confirmed)
-      show()
+      show(mode, connected)
     },
-    /** Goes on in the mode `next` from `held`, or from what is shown: no step waits to be confirmed any more. */
-    rest(next: Mode, held: Held = showing) {
+    /** Goes on in the mode `next` from what IndexedDB holds, or from what is shown: no step waits to be confirmed any more. */
+    rest(next: Mode, { held, connected }: Holds = { held: showing, connected: account }) {
       committed = held
       pending = []
-      show(next)
+      show(next, connected)
     },
   }
 }
@@ -242,22 +274,22 @@ export function createDeviceStore(openLimit: number = OPEN_LIMIT): DeviceStore {
   }
 
   /** Takes over what IndexedDB holds, unless the store has let go of that database since it was asked. */
-  const takeOver = (from: Database, held: Held, confirmed?: { step: Step }) => {
-    if (database === from) shown.take(held, confirmed)
+  const takeOver = (from: Database, holds: Holds, confirmed?: { step: Step }) => {
+    if (database === from) shown.take(holds, confirmed)
   }
 
   /** Reads the store again: another tab has changed it, or this one was asleep. */
   function readAgain() {
     const from = database
-    if (from) work.during(from.read().then((stored) => takeOver(from, readRecords(stored).held), runFromMemory))
+    if (from) work.during(from.read().then((stored) => takeOver(from, holdsOf(stored)), runFromMemory))
   }
 
   async function load() {
     try {
       database = await openDatabase(openLimit)
-      const { held } = readRecords(await database.read())
+      const holds = holdsOf(await database.read())
       tabs.listen()
-      shown.rest('stored', held)
+      shown.rest('stored', holds)
     } catch {
       runFromMemory()
     }
@@ -269,8 +301,8 @@ export function createDeviceStore(openLimit: number = OPEN_LIMIT): DeviceStore {
    * step cannot be stored runs from memory from then on.
    */
   function carried<T>(into: Database, step: DeviceStep<T>, confirmed?: { step: Step }): Promise<T> {
-    const stored = into.transact(carriedOut(step)).then(({ held, wrote, answer }) => {
-      takeOver(into, held, confirmed)
+    const stored = into.transact(carriedOut(step)).then(({ holds, wrote, answer }) => {
+      takeOver(into, holds, confirmed)
       if (wrote || confirmed) tabs.tell()
       return answer
     })
@@ -278,19 +310,32 @@ export function createDeviceStore(openLimit: number = OPEN_LIMIT): DeviceStore {
     return stored
   }
 
+  /** Who is told after each change of this tab's that is stored. */
+  const whenStored = new Set<() => void>()
+
   function change(step: Step) {
     const made = shown.make(step)
     const into = database
     if (!into) return shown.rest(shown.mode())
     // Whether it could be stored shows in the store's mode: whoever made the change does not wait for it.
-    void carried(into, onRecords(step), made).catch(() => {})
+    void carried(into, onRecords(step), made).then(
+      () => {
+        for (const listener of [...whenStored]) listener()
+      },
+      () => {},
+    )
+  }
+
+  function whenChanged(listener: () => void) {
+    whenStored.add(listener)
+    return () => void whenStored.delete(listener)
   }
 
   function carryOut<T>(step: DeviceStep<T>): Promise<T> {
     return database ? carried(database, step) : Promise.reject(new Error('The device store has no IndexedDB behind it'))
   }
 
-  return { load, subscribe: shown.subscribe, records: shown.records, mode: shown.mode, change, carryOut, saved: createKeeper(), settled: work.settled, close }
+  return { load, subscribe: shown.subscribe, records: shown.records, connected: shown.connected, mode: shown.mode, change, carryOut, whenChanged, saved: createKeeper(), settled: work.settled, close }
 }
 
 let app = createDeviceStore()
