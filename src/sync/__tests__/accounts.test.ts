@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { ACCOUNT, CURSOR, connecting, removingAccountData } from '../../store/device'
+import { ARRIVAL } from '../../store/database'
+import { ACCOUNT, connecting, removingAccountData } from '../../store/device'
 import { saving } from '../../store/held'
 import type { RecordKey } from '../../store/record'
 import { standInServer, unreliable } from '../../test/standInServer'
-import { pulls, pushes, signedIn } from '../../test/sync'
+import { accountOf, connectedTo, pulls, pushes, signedIn, withSession } from '../../test/sync'
 import { create, edit, pull, push } from '../../test/sync.contract'
 import { inIndexedDB } from '../../test/tabs'
 import { runOnce } from '../run'
@@ -45,7 +46,9 @@ async function holdingAnnasData() {
 
 /**
  * What IndexedDB holds of an account on a device that names none: nothing, if the store keeps its promise.
- * That is a cursor, and every record that is not an unsent one made from nothing with nothing on its way.
+ * That is everything the device remembers beside its counter of arrivals (a cursor, an address, a word
+ * about a session, an account that waits), and every record that is not an unsent one made from nothing
+ * with nothing on its way.
  */
 async function tracesOfAnAccount() {
   const { records, meta } = await inIndexedDB()
@@ -54,7 +57,7 @@ async function tracesOfAnAccount() {
     const record = stored as { state?: unknown; base?: unknown }
     return record.state !== 'unsent' || record.base !== null || 'sent' in record
   })
-  return [...(meta.has(CURSOR) ? ['a cursor'] : []), ...ofAnAccount]
+  return [...[...meta.keys()].filter((name) => name !== ARRIVAL).map((name) => `${name} in meta`), ...ofAnAccount]
 }
 
 describe('a device that holds the data of one account, and another account', () => {
@@ -73,7 +76,7 @@ describe('a device that holds the data of one account, and another account', () 
     const { ben, store, bensLine, line } = await holdingAnnasData()
     const [before, sentBefore] = [await inIndexedDB(), line.requests.length]
 
-    expect(await store.carryOut(connecting(ben.account))).toBe('holds-another')
+    expect(await store.carryOut(connecting(accountOf(ben)))).toBe('holds-another')
 
     expect(await inIndexedDB()).toEqual(before)
     expect([line.requests.length, bensLine.requests]).toEqual([sentBefore, []])
@@ -82,7 +85,7 @@ describe('a device that holds the data of one account, and another account', () 
 
   it('S18: a run of that device over the other account’s session is still the first account’s run, which the server refuses: the other account gets nothing, and no record is compared with what it has', async () => {
     const { anna, ben, store, bensLine, connected } = await holdingAnnasData()
-    await store.carryOut(connecting(ben.account))
+    await store.carryOut(connecting(accountOf(ben)))
     const before = await connected()
 
     expect(await runOnce(store, bensLine)).toEqual({ ended: 'wrong-account', kept: [] })
@@ -102,7 +105,7 @@ describe('a device that holds the data of one account, and another account', () 
     const { anna, ben, store, bensLine } = await holdingAnnasData()
 
     await store.carryOut(removingAccountData)
-    expect(await store.carryOut(connecting(ben.account))).toBe('connected')
+    expect(await store.carryOut(connecting(accountOf(ben)))).toBe('connected')
     expect(await runOnce(store, bensLine)).toEqual(synced)
 
     expect(pushes(bensLine)).toEqual([])
@@ -135,7 +138,7 @@ describe('a device that holds the data of one account, and another account', () 
     save(exercise('a'), own('a'))
     line.whileOnItsWay(async () => {
       await store.carryOut(removingAccountData)
-      await store.carryOut(connecting(ben.account))
+      await store.carryOut(connecting(accountOf(ben)))
       store.change(saving(exercise('a'), own('a', 'made after the first account'), null, 3000))
       await store.settled()
     })
@@ -143,7 +146,7 @@ describe('a device that holds the data of one account, and another account', () 
     expect(await sync()).toEqual({ ended: 'not-connected', kept: [] })
 
     expect(await held(exercise('a'))).toEqual({ ...exercise('a'), arrival: 0, state: 'unsent', doc: own('a', 'made after the first account'), savedAt: 3000, base: null })
-    expect(await connected()).toEqual({ account: ben.account })
+    expect(await connected()).toEqual(connectedTo(ben.account))
     expect(line.requests).toHaveLength(1)
     expect(await pull(ben)).toMatchObject(nothing)
   })
@@ -164,13 +167,13 @@ describe('a device that holds the data of one account, and another account', () 
     await push(anna, [create('exercise', 'a', own('a'))])
     line.whileOnItsWay(async () => {
       await store.carryOut(removingAccountData)
-      await store.carryOut(connecting(ben.account))
+      await store.carryOut(connecting(accountOf(ben)))
     })
 
     expect(await sync()).toEqual({ ended: 'not-connected', kept: [] })
 
     expect((await inIndexedDB()).records).toEqual([])
-    expect(await connected()).toEqual({ account: ben.account })
+    expect(await connected()).toEqual(connectedTo(ben.account))
   })
 
   it('A14: a device that is connected to no account holds nothing of an account, whatever was done to it before', async () => {
@@ -184,16 +187,19 @@ describe('a device that holds the data of one account, and another account', () 
       ['an exercise is saved without an account', () => save(exercise('own'), own('own')), []],
       ['a run is asked for', sync, []],
       ['an account’s data is removed where there is none', () => store.carryOut(removingAccountData), []],
-      ['the device is connected to an account', () => store.carryOut(connecting(anna.account)), `connected to ${anna.account}`],
+      ['the device is connected to an account', () => store.carryOut(connecting(accountOf(anna))), `connected to ${anna.account}`],
       ['a run sends and receives', sync, `connected to ${anna.account}`],
       ['a record is swapped', async () => (await push(anna, [edit('exercise', 'own', 1, own('own', 'elsewhere'))]), save(exercise('own'), own('own', 'here'), 2000), sync()), `connected to ${anna.account}`],
       ['an answer is lost', () => (save(exercise('lost'), own('lost')), line.loseNextAnswer(), sync()), `connected to ${anna.account}`],
-      ['another account is refused', () => store.carryOut(connecting(ben.account)), `connected to ${anna.account}`],
+      ['another account is refused', () => store.carryOut(connecting(accountOf(ben))), `connected to ${anna.account}`],
+      ['its session ends', () => store.carryOut(withSession('ended')), `connected to ${anna.account}`],
+      ['a run is asked for after that', sync, `connected to ${anna.account}`],
+      ['another account waits for the user’s answer', () => store.carryOut(withSession({ waiting: accountOf(ben) })), `connected to ${anna.account}`],
       ['the account’s data is removed', () => store.carryOut(removingAccountData), []],
       ['an answer to a pull of that account arrives late', async () => store.carryOut(receiving(anna.account, await everything())), []],
       ['a push for that account is put together late', () => store.carryOut(sending(anna.account, ['late'], new Set())), []],
       ['an editor that had opened a record of that account saves it', () => store.change(saving(exercise('own'), own('own', 'saved late'), { arrival: 1 }, 4000)), []],
-      ['the device is connected to the other account', () => store.carryOut(connecting(ben.account)), `connected to ${ben.account}`],
+      ['the device is connected to the other account', () => store.carryOut(connecting(accountOf(ben))), `connected to ${ben.account}`],
       ['a run adds what was made without an account to it', () => runOnce(store, bensLine), `connected to ${ben.account}`],
       ['that account’s data is removed', () => store.carryOut(removingAccountData), []],
     ]

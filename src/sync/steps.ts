@@ -4,18 +4,26 @@
  *
  * Each is a `DeviceStep`: a pure function that the device store carries out on what IndexedDB holds at that
  * moment, in the transaction that writes it (rule D11). Each does nothing on a device that is not, or is no
- * longer, connected to the account its request names (rule Y15). What becomes of one record is said by the
+ * longer, connected to the account its request names (rule Y15), and nothing is put together to be sent
+ * for a device whose session with that account has ended (rule Y3). What becomes of one record is said by the
  * transitions in `store/record.ts`; here they are made to all the records a step touches.
  */
 
 import { parseContent } from '../store/content'
-import type { Device, DeviceStep, Remembered } from '../store/device'
+import { type Connected, type Device, type DeviceStep, type Remembered, syncing } from '../store/device'
 import { type Change, nameOf } from '../store/held'
 import { answer, type DeviceRecord, notInLive, type RecordKey, receive, send } from '../store/record'
 import { contentSize, KINDS, type LastPull, MAX_MUTATIONS_PER_PUSH, MAX_PUSH_CONTENT_BYTES, type Mutation, type PullAnswer, type PushAnswer } from './protocol'
 
-/** Whether the device is connected to the account that a request named. */
-const connectedTo = (account: string, { remembered }: Device) => remembered.connected?.account === account
+/**
+ * The account as the device remembers it, when it is the one a request named: what an answer to that
+ * request is stored for (rule Y15). An answer is stored also when the session has ended since: it is still
+ * this account's.
+ */
+const connectedTo = (account: string, { remembered }: Device): Connected | undefined => (remembered.connected?.account === account ? remembered.connected : undefined)
+
+/** Whether a run of the device with the account may send: the device is connected to it, and its session is believed to hold (rule Y3). */
+const syncsWith = (account: string, { remembered }: Device) => typeof syncing(remembered.connected, account) !== 'string'
 
 /**
  * The order in which records are sent: exercises, then routines, then the rest, so that a routine reaches
@@ -30,9 +38,9 @@ const canBeRead = (record: DeviceRecord) => record.state !== 'unsent' || record.
 /** How large the content of a mutation is. A delete has none. */
 const sizeOf = ({ doc }: Mutation) => (doc === null ? 0 : contentSize(doc))
 
-/** The records that a push may hold, in the order in which they are sent. None on a device that is not connected to the account. */
+/** The records that a push may hold, in the order in which they are sent. None on a device that does not sync with the account. */
 const sendable = (account: string, device: Device, refused: ReadonlySet<string>) =>
-  connectedTo(account, device) ? [...device.held.values()].filter((record) => !refused.has(nameOf(record)) && canBeRead(record)).sort(byKind) : []
+  syncsWith(account, device) ? [...device.held.values()].filter((record) => !refused.has(nameOf(record)) && canBeRead(record)).sort(byKind) : []
 
 /** A push while it is put together: its mutations so far, and whether it takes one more (rule Y16). */
 function pushSoFar() {
@@ -149,9 +157,11 @@ function afterTheLast(records: ReturnType<typeof working>, { live, cursor }: Las
 export const receiving =
   (account: string, pulled: PullAnswer): DeviceStep<boolean> =>
   (device) => {
-    if (!connectedTo(account, device)) return { changes: [], answer: false }
+    const connected = connectedTo(account, device)
+    if (!connected) return { changes: [], answer: false }
     const records = working(device)
     for (const changed of pulled.changed) records.put(changed, receive(records.at(changed), changed, records.next()))
     const cursor = pulled.more ? pulled.cursor : afterTheLast(records, pulled, device.unreadable)
-    return { changes: records.changes, remembered: records.remembered({ account, ...(cursor !== undefined && { cursor }) }), answer: true }
+    const { cursor: _before, ...rest } = connected
+    return { changes: records.changes, remembered: records.remembered({ ...rest, ...(cursor !== undefined && { cursor }) }), answer: true }
   }

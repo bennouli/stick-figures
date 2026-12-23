@@ -7,11 +7,15 @@ import { startAgain } from './tabs'
 // The whole app in a test. What does not run in jsdom is mocked by each test file itself, since `vi.mock`
 // is hoisted in the file it stands in.
 
-/** The app opened at `url`, with the browser's back and forward buttons, its reload and its address bar. */
-export function open(url = '/') {
+/**
+ * The app opened at `url`, with the browser's back and forward buttons, its reload and its address bar.
+ * `strict` draws it in React's strict mode, as `src/start.tsx` does: there every effect runs twice when its
+ * component is first drawn.
+ */
+export function open(url = '/', { strict = false }: { strict?: boolean } = {}) {
   const start = (entry: string) => {
     const router = createMemoryRouter([{ path: '*', Component: App }], { initialEntries: [entry] })
-    return { router, ...render(<RouterProvider router={router} />) }
+    return { router, ...render(<RouterProvider router={router} />, { reactStrictMode: strict }) }
   }
   let page = start(url)
   const path = () => page.router.state.location.pathname
@@ -20,6 +24,8 @@ export function open(url = '/') {
   return {
     path,
     address,
+    /** The user goes to another address of the app. */
+    goTo: (to: string) => act(() => page.router.navigate(to)),
     back: () => act(() => page.router.navigate(-1)),
     forward: () => act(() => page.router.navigate(1)),
     /** The page is loaded again: the app starts anew from what is stored. Resolves once it is drawn. */

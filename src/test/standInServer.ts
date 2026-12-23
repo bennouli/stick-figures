@@ -1,12 +1,15 @@
 import {
   type Content,
   contentSize,
+  ERROR_STATUS,
+  type ErrorCode,
   type Kind,
   MAX_CONTENT_BYTES,
   MAX_LIVE_RECORDS,
   MAX_PULL_RECORDS,
   type Mutation,
   type Parsed,
+  parsePullQuery,
   parsePushBody,
   type PullAnswer,
   type PullQuery,
@@ -15,11 +18,14 @@ import {
   type PushBody,
 } from '../sync/protocol'
 import type { Failure, Reply, SyncRoutes } from '../sync/server'
+import { type Answer, type Browser, ROUTES, type SignInServer } from './signIn.contract'
+import { standInSignIn } from './standInSignIn'
 import type { Answered, SignedInDevice, SyncServer } from './sync.contract'
 
-// The stand-in server: the two sync routes in memory, for the app's tests. It is a model of the rules S7 to
-// S14 and S18 in plain TypeScript, with no database and no network, and it passes the contract suite that
-// the Worker passes (`sync.contract.ts`), so it cannot drift from the server it stands for.
+// The stand-in server: the two sync routes and sign-in in memory, for the app's tests. The sync routes are
+// a model of the rules S7 to S14 and S18 in plain TypeScript, with no database and no network; sign-in is
+// modelled in `standInSignIn.ts`. Both pass the contract suites that the Worker passes (`sync.contract.ts`,
+// `signIn.contract.ts`), so the stand-in cannot drift from the server it stands for.
 
 const DAY = 24 * 60 * 60 * 1000
 /** How long the mark of a deleted record and the note of an applied mutation are kept (rule S15). */
@@ -140,10 +146,63 @@ function cleanedUp(account: Account, now: number) {
   for (const [id, { appliedAt }] of account.applied) if (appliedAt < now - KEPT_FOR) account.applied.delete(id)
 }
 
-/** The stand-in server: a `SyncServer` as the contract suite needs it. Its clock stands still until days are let pass. */
-export function standInServer(startingAt: number = Date.UTC(2027, 1, 1, 9)): SyncServer {
+/** A browser on the stand-in server: what the contract suite asks of one, and `fetch` as the app calls it. */
+export interface StandInBrowser extends Browser {
+  /**
+   * The browser's `fetch` for the server's routes under `/api/`. It keeps the session cookie the server
+   * sets and sends it along, as a browser does for its own origin.
+   */
+  fetch: typeof fetch
+}
+
+/** The stand-in server: what both contract suites need of a server, and what the app's tests need beside. */
+export interface StandInServer extends SyncServer, SignInServer {
+  browser(): StandInBrowser
+  /** The sign-in code that an address was last sent and has not used, or nothing. */
+  codeNow(email: string): string | undefined
+  /**
+   * A browser that is signed in to the account of an address already, as a device is whose user signed in
+   * on an earlier visit, and that account. The account is made if the address has none.
+   */
+  signedIn(email: string): { browser: StandInBrowser; account: { id: string; email: string } }
+  /** Another device of an account, as the server knows it: what a test pushes to and pulls from. */
+  deviceOf(account: string): SignedInDevice
+  /** Ends every session of an account, as when they have run out or the account was deleted elsewhere (rule A8). */
+  endSessionsOf(account: string): void
+}
+
+const MINUTE = 60 * 1000
+
+const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+const refused = (error: ErrorCode) => json(ERROR_STATUS[error], { error })
+/** What a sync route answered, as a response: its answer, or the error with the status that belongs to it. */
+const replied = <T>(answer: Answered<T>) => (answer.ok ? json(200, answer.value) : refused(answer.error))
+/** The body of a request as JSON. One that is none is read as nothing. */
+const bodyOf = (request: RequestInit | undefined): unknown => {
+  try {
+    return typeof request?.body === 'string' ? JSON.parse(request.body) : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * The stand-in server: a `SyncServer` and a `SignInServer` as the contract suites need them, and the routes
+ * under `/api/` for the app. Its clock stands still until time is let pass. `setUp: false` is a server
+ * whose sign-in is not set up: every account route and sync answer 503 (rule S3).
+ */
+export function standInServer({ startingAt = Date.UTC(2027, 1, 1, 9), setUp = true }: { startingAt?: number; setUp?: boolean } = {}): StandInServer {
   const accounts = new Map<string, Account>()
   let now = startingAt
+  let networkAddresses = 0
+
+  /** A new account, under the next id, for an address. */
+  const newUser = (email: string) => {
+    const id = `account-${accounts.size + 1}`
+    accounts.set(id, { counter: 0, records: new Map(), applied: new Map() })
+    return { id, email }
+  }
+  const signIn = standInSignIn(() => now, newUser)
 
   /** The session's user asks for something of the account a request names (rule S18). */
   const asked = <T>(user: string, named: string, answer: (account: Account) => T): Answered<T> => {
@@ -162,16 +221,67 @@ export function standInServer(startingAt: number = Date.UTC(2027, 1, 1, 9)): Syn
     }
   }
 
+  /** A sync request of a signed-in user, as the route answers it. */
+  async function synced(user: string, url: URL, request: RequestInit | undefined): Promise<Response> {
+    if (request?.method === 'POST') return replied(await signedIn(user).push(bodyOf(request)))
+    const query = parsePullQuery(Object.fromEntries(url.searchParams))
+    return query.ok ? replied(await signedIn(user).pull(query.value)) : refused('bad-request')
+  }
+
+  function browser(session?: string): StandInBrowser {
+    const networkAddress = ++networkAddresses
+    /** The browser's cookie: the token of its session, while it has one. */
+    let cookie = session
+
+    /** What the account routes answer. Entering the right code sets the cookie, signing out clears it. */
+    function account(path: string, body: unknown): Answer | undefined {
+      if (path === ROUTES.askForCode) return signIn.askForCode(networkAddress, body)
+      if (path === ROUTES.session) return signIn.session(cookie)
+      if (path !== ROUTES.enterCode && path !== ROUTES.signOut) return undefined
+      const { session: began, ...answer } = path === ROUTES.enterCode ? signIn.enterCode(networkAddress, body) : { ...signIn.signOut(cookie), session: undefined }
+      if (answer.status === 200) cookie = began
+      return answer
+    }
+
+    const ask: typeof fetch = async (input, request) => {
+      const url = new URL(String(input), 'http://stand-in.example')
+      if (!setUp) return refused('auth-not-configured')
+      const answer = account(url.pathname, bodyOf(request))
+      if (answer) return json(answer.status, overTheWire(answer.body))
+      if (url.pathname !== ROUTES.sync) return refused('not-found')
+      const user = signIn.signedIn(cookie)
+      return user ? synced(user.id, url, request) : refused('not-signed-in')
+    }
+    const answered = async (response: Response): Promise<Answer> => ({ status: response.status, body: await response.json() })
+    return {
+      fetch: ask,
+      post: async (path, body) => answered(await ask(path, { method: 'POST', body: JSON.stringify(body) })),
+      get: async (path) => answered(await ask(path)),
+    }
+  }
+
   return {
-    signInToNewAccount: async () => {
-      const user = `account-${accounts.size + 1}`
-      accounts.set(user, { counter: 0, records: new Map(), applied: new Map() })
-      return signedIn(user)
-    },
+    signInToNewAccount: async () => signedIn(newUser('').id),
     letDaysPass: async (days) => {
       now += days * DAY
       for (const account of accounts.values()) cleanedUp(account, now)
     },
+    browser: () => browser(),
+    codeFor: async (email) => {
+      const code = signIn.codeFor(email)
+      if (code === undefined) throw new Error(`No code was sent to ${email}`)
+      return code
+    },
+    letMinutesPass: async (minutes) => void (now += minutes * MINUTE),
+    codeNow: signIn.codeFor,
+    signedIn(email) {
+      const token = signIn.begin(email)
+      const account = signIn.signedIn(token)
+      if (!account) throw new Error('The session that was begun is not there')
+      return { browser: browser(token), account }
+    },
+    deviceOf: signedIn,
+    endSessionsOf: signIn.endSessionsOf,
   }
 }
 

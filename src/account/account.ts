@@ -1,0 +1,160 @@
+/**
+ * What the app does with the account beside showing it: the sync runs it asks for and what follows from how
+ * they end. Each function talks to the server through `server.ts`, changes the device through the steps of
+ * the device store, and says what the user is to hear with a notice.
+ *
+ * Whether a sync run may start is not decided here: a run decides that itself, from what the device store
+ * holds (rule Y3). So everything here may ask for a run at any time.
+ */
+
+import { toast } from 'sonner'
+import { type DeviceStep, removingAccountData } from '../store/device'
+import { deviceStore } from '../store/deviceStore'
+import type { RecordKey } from '../store/record'
+import type { Outcome } from '../sync/run'
+import { requestSync } from '../sync/sync'
+import { declining, hearing, takingOver } from './decision'
+import { accountRoutes, type Entered, type SignedOut } from './server'
+import { addedTo, nameAt } from './status'
+import { addedNotice, keptNotice, SESSION_ENDED_NOTICE } from './texts'
+
+/**
+ * Carries a step out on the app's device. Nothing comes back when it could not be stored: the store runs
+ * from memory then, and says so itself (rule D8).
+ */
+const carried = <T>(step: DeviceStep<T>): Promise<T | undefined> =>
+  deviceStore()
+    .carryOut(step)
+    .catch(() => undefined)
+
+/**
+ * The sign-out that this tab has asked for last, settled once it is over. Between the server ending the
+ * session and the device forgetting the account, a run finds no session. That is no ending to tell the user
+ * of, so what the server says of the session waits for the sign-out.
+ */
+let leaving: Promise<unknown> = Promise.resolve()
+
+/**
+ * What the server says about the session, in answer to a run that it refused. The user is told once that
+ * the session has ended (rule A8): the step that learns it says so, and every later one finds it known.
+ * That is so too when another account is signed in instead: the device's own session is over, and what
+ * the other account waits for is asked on the account page (rule A10).
+ */
+async function refused(said: Parameters<typeof hearing>[0], about: string | undefined) {
+  await leaving
+  const heard = await carried(hearing(said, about))
+  if (heard?.did === 'end' || heard?.did === 'ask') toast.warning(SESSION_ENDED_NOTICE)
+}
+
+/**
+ * What follows from how a run ended. `about` is the account the device was connected to when the run was
+ * asked for.
+ * - A delete that was dropped is told (rule Y6).
+ * - No session: the session has ended (rule A8).
+ * - The session is another account's: the server is asked who is signed in, and the device goes on as
+ *   after a sign-in (rule Y3).
+ * - Anything else, no answer among it, changes nothing (rules A8 and Y13).
+ */
+async function followed({ ended, kept }: Outcome, about: string | undefined) {
+  for (const key of kept) toast.info(keptNotice(nameAt(deviceStore().records(), key)))
+  if (ended === 'not-signed-in') await refused('no-session', about)
+  if (ended === 'wrong-account') await refused(await accountRoutes().session(), about)
+}
+
+/** The outcomes that were followed up. Whoever asked for the same run gets the same outcome, as one object, and it is followed up once. */
+const followedUp = new WeakSet<Outcome>()
+
+/**
+ * Asks for a sync run of the device and follows up how it ended. This is the one way the app asks for a
+ * run. It always resolves, once the run has ended and nothing of it is left to do.
+ */
+export async function sync(): Promise<void> {
+  const about = deviceStore().connected()?.account
+  const outcome = await requestSync()
+  if (followedUp.has(outcome)) return
+  followedUp.add(outcome)
+  await followed(outcome, about)
+}
+
+/** The first sync run after signing in, and the notice of how many of the records `made` without an account it added to the account (rule A11). */
+async function firstSync(made: RecordKey[]) {
+  await sync()
+  const added = addedNotice(addedTo(deviceStore().records(), made))
+  if (added) toast.success(added)
+}
+
+/** How signing in on this device went: how entering the code did, or that the device could not take the account and is signed in to it nonetheless. */
+export type SignedIn = Entered | { ok: false; why: 'not-signed-out' }
+
+/**
+ * Enters the code that an address was sent. With the right one the browser is signed in, and the device
+ * makes of that what `decision.ts` says: it is connected and syncs for the first time, its session
+ * resumes, or the account waits for the user's answer (rules A2, A9 and A10).
+ *
+ * A device that cannot take the account, because its store fails just then or holds what no step leaves, is
+ * signed out again. `not-available` says that signing in is not available on it, `not-signed-out` that the
+ * new session could not be ended either.
+ */
+export async function signIn(email: string, code: string): Promise<SignedIn> {
+  const entered = await accountRoutes().enterCode(email, code)
+  if (!entered.ok) return entered
+  const heard = await carried(hearing({ account: entered.account }))
+  if (heard === undefined || heard.did === 'refused') {
+    const { ok: ended } = await accountRoutes().signOut()
+    return { ok: false, why: ended ? 'not-available' : 'not-signed-out' }
+  }
+  if (heard.did === 'connect') void firstSync(heard.made)
+  if (heard.did === 'resume') void sync()
+  return entered
+}
+
+let removals = 0
+
+/** How often this tab itself has removed an account's data from the device. Any other tab has to follow when that happens (rule A14). */
+export const removalsHere = () => removals
+
+/** Carries out a step that removes an account's data from the device. */
+function removed<T>(step: DeviceStep<T>): Promise<T | undefined> {
+  // Counted before the store shows it: whoever looks then has to know whose doing it was.
+  removals += 1
+  return carried(step)
+}
+
+/** Removes the account's data from the device without asking the server (rule P5). */
+export const removeFromDevice = (): Promise<void> => removed(removingAccountData)
+
+/**
+ * Signs out (rules A12 and A14): the server ends the session, and then the account's data is removed from
+ * the device. If the server does not say that it ended the session, nothing is removed.
+ */
+export function signOut(): Promise<SignedOut> {
+  const over = accountRoutes()
+    .signOut()
+    .then(async (answer) => {
+      if (answer.ok) await removeFromDevice()
+      return answer
+    })
+  leaving = over
+  return over
+}
+
+/**
+ * The user lets the account that waits take the device over (rule A10): the earlier account's data goes, and
+ * the device, which holds nothing then, syncs as after a first sign-in.
+ */
+export async function takeOver(): Promise<void> {
+  if (await removed(takingOver)) void sync()
+  // Nobody waited any more, so nothing was removed here: the next removal is not this tab's doing for that.
+  else removals -= 1
+}
+
+/**
+ * The user turns the account that waits away (rule A10). Like signing out it needs the server: only once the
+ * server has ended the new session does nobody wait, and the device is as it was. Otherwise nothing changes
+ * and the account goes on waiting, so that no session is left over that the device says nothing of.
+ */
+export async function turnAway(): Promise<SignedOut> {
+  const answer = await accountRoutes().signOut()
+  if (answer.ok) await carried(declining)
+  return answer
+}

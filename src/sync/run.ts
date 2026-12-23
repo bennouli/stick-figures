@@ -7,7 +7,7 @@
  */
 
 import { newMutationId } from '../lib/newId'
-import { connection } from '../store/device'
+import { connection, syncing } from '../store/device'
 import type { DeviceStore } from '../store/deviceStore'
 import { nameOf } from '../store/held'
 import type { RecordKey } from '../store/record'
@@ -20,11 +20,13 @@ import { answering, receiving, sending } from './steps'
  * - `synced`: everything that could be sent was sent, and everything the account had was received.
  * - `not-connected`: the device is connected to no account, or was disconnected from the run's account on
  *   the way. Nothing was sent, or nothing more.
+ * - `session-ended`: the device's session with its account has ended, or another account waits for the
+ *   user's answer (rules Y3 and A10). Nothing was sent, or nothing more once that was known.
  * - `not-stored`: the device store has no IndexedDB behind it, so nothing a run does could be stored.
  * - anything else is why a request brought no answer to work with (rule Y13). Nothing is lost, and the next
  *   run tries again. `not-signed-in` says that the session has ended.
  */
-export type Ended = 'synced' | 'not-connected' | 'not-stored' | Failure
+export type Ended = 'synced' | 'not-connected' | 'session-ended' | 'not-stored' | Failure
 
 /** What a run hands to whoever asked for it. */
 export interface Outcome {
@@ -72,12 +74,13 @@ async function receiveOnce(store: DeviceStore, server: SyncRoutes, account: stri
 /**
  * Receives what changed in the account since the cursor the device has stored, or everything when it has
  * none, answer by answer until one says that there is no more. The cursor is read from the store before
- * each request, so a pull goes on from what was stored and from nothing else.
+ * each request, so a pull goes on from what was stored and from nothing else. Whether the device still
+ * syncs with the account is read with it: a run asks for nothing more once the session has ended (rule Y3).
  */
 async function receiveAll(store: DeviceStore, server: SyncRoutes, account: string): Promise<Ended> {
   for (;;) {
-    const connected = await store.carryOut(connection)
-    if (connected?.account !== account) return 'not-connected'
+    const connected = syncing(await store.carryOut(connection), account)
+    if (typeof connected === 'string') return connected
     const pulled = await receiveOnce(store, server, account, connected.cursor)
     if (pulled !== 'more') return pulled
   }
@@ -86,8 +89,8 @@ async function receiveAll(store: DeviceStore, server: SyncRoutes, account: strin
 /** How a run of the store's device with `server` ends. It fails only when the store can store nothing any more. */
 async function ended(store: DeviceStore, server: SyncRoutes, kept: RecordKey[]): Promise<Ended> {
   if (store.mode() !== 'stored') return 'not-stored'
-  const connected = await store.carryOut(connection)
-  if (!connected) return 'not-connected'
+  const connected = syncing(await store.carryOut(connection))
+  if (typeof connected === 'string') return connected
   return (await sendAll(store, server, connected.account, kept)) ?? (await receiveAll(store, server, connected.account))
 }
 

@@ -1,6 +1,10 @@
 import { clsx } from 'clsx'
-import { type ComponentProps, lazy, Suspense, useState } from 'react'
+import { type ComponentProps, lazy, type ReactNode, Suspense, useState } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router'
+import { AccountLink } from './account/AccountLink'
+import { AccountPage } from './account/AccountPage'
+import { ACCOUNT_PATH } from './account/paths'
+import { useAccountOnDevice } from './account/useAccountOnDevice'
 import { MetronomeProvider, useMetronomeContext } from './audio/MetronomeContext'
 import { Exercises } from './components/Exercises'
 import { Impressum, Privacy } from './components/Legal'
@@ -30,9 +34,10 @@ const CLOSED_EDITOR = { closedEditor: true }
 
 /** The app shell. Needs a data router around it, since the editor blocks navigation while it has unsaved changes. */
 export default function App() {
+  const accountsGone = useAccountOnDevice()
   const exerciseStore = useExercises()
   const routineStore = useRoutines()
-  const { active, paths } = useTabs()
+  const { active, paths } = useTabs(accountsGone.times)
   // Practising takes the whole screen: the header, the analytics question and the footer are not shown around it.
   const practised = usePractisedAt(useLocation().pathname, routineStore.find, exerciseStore.find)
   const practising = !!practised
@@ -59,21 +64,27 @@ export default function App() {
                 Editor
               </Tab>
             </nav>
-            <span id={HEADER_SLOT_ID} className="ml-auto flex items-center" />
-            <GitHubLink />
+            {/* Empty it takes no room, not even a gap: at 744px the links would not fit beside the tabs. On a
+                phone it has a row of its own, below the title and the links. */}
+            <span id={HEADER_SLOT_ID} className="peer order-1 ml-auto flex items-center empty:hidden sm:order-none" />
+            <span className="ml-auto flex items-center sm:peer-not-empty:ml-0">
+              <AccountLink />
+              <GitHubLink />
+            </span>
           </header>
         )}
         <main className="min-h-0 flex-1 overflow-auto">
-          <Routes>
+          <Pages leaving={accountsGone.leaving}>
             <Route path="/exercises/:id?" element={<ExercisesPage exerciseStore={exerciseStore} routineStore={routineStore} />} />
             <Route path={ROUTINES_ROUTE} element={<Routines routineStore={routineStore} exerciseStore={exerciseStore} practised={practised} />} />
             <Route path="/metronome" element={<Metronome />} />
             <Route path="/editor" element={<NewExercise />} />
             <Route path="/editor/:id" element={<EditorPage exerciseStore={exerciseStore} routines={routineStore.routines} />} />
+            <Route path={ACCOUNT_PATH} element={<AccountPage />} />
             <Route path="/impressum" element={<Impressum />} />
             <Route path="/privacy" element={<Privacy />} />
             <Route path="*" element={<Navigate to="/exercises" replace />} />
-          </Routes>
+          </Pages>
         </main>
         <AnalyticsConsent hidden={practising} />
         <Notices />
@@ -83,17 +94,26 @@ export default function App() {
   )
 }
 
-/** The tab for the current address, and the address each tab last showed, so a tab returns to it. */
-function useTabs() {
+/** The page at the current address. None while the tab is `leaving` it, as an account's data has gone from the device. */
+const Pages = ({ leaving, children }: { leaving: boolean; children: ReactNode }) => (leaving ? null : <Routes>{children}</Routes>)
+
+/**
+ * The tab for the current address, and the address each tab last showed, so a tab returns to it. They are
+ * forgotten when an account's data has gone from the device, which `accountsGone` counts: what they led to
+ * is gone, too.
+ */
+function useTabs(accountsGone: number) {
   const { pathname, search, state } = useLocation()
   // Only the close itself counts, not coming back to the page it led to.
   const closed = useNavigationType() === 'PUSH' && state?.closedEditor
   const path = pathname + search
   const active = pathname.split('/')[1]
-  const [last, setLast] = useState({ path: '', paths: TABS })
-  if (path !== last.path) {
+  const [last, setLast] = useState({ path: '', paths: TABS, accountsGone })
+  if (accountsGone !== last.accountsGone) {
+    setLast({ path, paths: TABS, accountsGone })
+  } else if (path !== last.path) {
     const paths = closed ? { ...last.paths, editor: TABS.editor } : last.paths
-    setLast({ path, paths: active in TABS ? { ...paths, [active]: path } : paths })
+    setLast({ path, paths: active in TABS ? { ...paths, [active]: path } : paths, accountsGone })
   }
   return { active, paths: last.paths }
 }
