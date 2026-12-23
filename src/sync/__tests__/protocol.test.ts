@@ -7,8 +7,11 @@ import {
   MAX_ID_LENGTH,
   MAX_LIVE_RECORDS,
   MAX_MUTATIONS_PER_PUSH,
+  parseAccountVersion,
   parseMutation,
+  parsePullAnswer,
   parsePullQuery,
+  parsePushAnswers,
   parsePushBody,
   REJECT_REASONS,
 } from '../protocol'
@@ -308,5 +311,216 @@ describe('parsePullQuery', () => {
 
   it('keeps the account and since and nothing else that was sent', () => {
     expect(parsePullQuery({ account: 'account-1', since: '12', user: 'another-account' })).toStrictEqual({ ok: true, value: { account: 'account-1', since: 12 } })
+  })
+})
+
+/** An exercise as the account holds it, at version 7. It parses; a bad one is this with one field changed or left out. */
+const accountVersion = (changes: Record<string, unknown> = {}) => ({ version: 7, doc: { exercise: { title: 'Paradiddle' } }, savedAt: 1_766_500_000_000, ...changes })
+
+describe('parseAccountVersion', () => {
+  it('S10: a record as the account holds it has its version, its content and when it was saved', () => {
+    expect(parseAccountVersion(accountVersion())).toEqual(good(accountVersion()))
+  })
+
+  it('S9: a doc of null is a deleted record', () => {
+    expect(parseAccountVersion(accountVersion({ doc: null }))).toEqual(good(accountVersion({ doc: null })))
+  })
+
+  it('S11: a version of 0 is a whole number', () => {
+    expect(parseAccountVersion(accountVersion({ version: 0 }))).toEqual(good(accountVersion({ version: 0 })))
+  })
+
+  it('keeps the three fields and nothing else that was sent', () => {
+    expect(parseAccountVersion(accountVersion({ kind: 'exercise', id: 'paradiddle' }))).toStrictEqual(good(accountVersion()))
+  })
+
+  it.each([
+    ['without a version', without('version', accountVersion())],
+    ['whose version is a fraction', accountVersion({ version: 7.5 })],
+    ['whose version is below 0', accountVersion({ version: -1 })],
+    ['whose version is text', accountVersion({ version: '7' })],
+    ['whose version is null', accountVersion({ version: null })],
+    // Read as null, a doc that was left out would delete the record on the device.
+    ['without a doc', without('doc', accountVersion())],
+    ['without a savedAt', without('savedAt', accountVersion())],
+    ['whose savedAt is text', accountVersion({ savedAt: 'yesterday' })],
+    ['whose savedAt is infinite', accountVersion({ savedAt: infinite })],
+  ])('S10: a record of the account %s does not parse', (_, value) => {
+    expect(parseAccountVersion(value)).toEqual(failed)
+  })
+
+  it.each([[null], [undefined], ['<html>'], [7], [[accountVersion()]]])('S10: %j is no record of the account', (value) => {
+    expect(parseAccountVersion(value)).toEqual(failed)
+  })
+})
+
+/** The body a push is answered with. */
+const answers = (...list: unknown[]) => ({ answers: list })
+
+/** The three answers, each as the server gives it. */
+const ok = { status: 'ok', version: 8 }
+const conflict = { status: 'conflict', current: accountVersion() }
+const noTrace = { status: 'conflict', current: null }
+const rejected = { status: 'rejected', reason: 'too-large' }
+
+describe('parsePushAnswers', () => {
+  it('Y5: an ok answer carries the version the mutation produced', () => {
+    expect(parsePushAnswers(answers(ok), 1)).toEqual(good([ok]))
+  })
+
+  it('S10: a conflict answer carries the record as the account holds it', () => {
+    expect(parsePushAnswers(answers(conflict), 1)).toEqual(good([conflict]))
+  })
+
+  it('S10: a conflict answer carries null when the account has no trace of the record', () => {
+    expect(parsePushAnswers(answers(noTrace), 1)).toEqual(good([noTrace]))
+  })
+
+  it.each([['too-large'], ['account-full'], ['invalid']])('S13: a rejected answer says %s', (reason) => {
+    expect(parsePushAnswers(answers({ status: 'rejected', reason }), 1)).toEqual(good([{ status: 'rejected', reason }]))
+  })
+
+  it('gives the answers in the order the server gave them, which is the order sent', () => {
+    expect(parsePushAnswers(answers(rejected, ok, noTrace, conflict), 4)).toEqual(good([rejected, ok, noTrace, conflict]))
+  })
+
+  it('a push of no mutations is answered with no answers', () => {
+    expect(parsePushAnswers(answers(), 0)).toEqual(good([]))
+  })
+
+  it('fewer answers than mutations were sent do not parse', () => {
+    expect(parsePushAnswers(answers(ok), 2)).toEqual(failed)
+    expect(parsePushAnswers(answers(), 1)).toEqual(failed)
+  })
+
+  it('more answers than mutations were sent do not parse', () => {
+    expect(parsePushAnswers(answers(ok, ok), 1)).toEqual(failed)
+    expect(parsePushAnswers(answers(ok), 0)).toEqual(failed)
+  })
+
+  it('a rejected answer carries its reason and never a version, whatever was sent with it', () => {
+    expect(parsePushAnswers(answers({ ...rejected, version: 8, current: accountVersion() }), 1)).toStrictEqual(good([rejected]))
+  })
+
+  it('an ok answer carries its version and nothing else that was sent', () => {
+    expect(parsePushAnswers(answers({ ...ok, current: accountVersion(), reason: 'invalid' }), 1)).toStrictEqual(good([ok]))
+  })
+
+  it('a conflict answer carries the account\'s record and nothing else that was sent', () => {
+    const more = { status: 'conflict', current: accountVersion({ kind: 'exercise' }), version: 8, reason: 'invalid' }
+    expect(parsePushAnswers(answers(more), 1)).toStrictEqual(good([conflict]))
+    expect(parsePushAnswers(answers({ ...noTrace, version: 8 }), 1)).toStrictEqual(good([noTrace]))
+  })
+
+  it.each([
+    ['an ok answer without a version', { status: 'ok' }],
+    ['an ok answer whose version is a fraction', { status: 'ok', version: 8.5 }],
+    ['an ok answer whose version is below 0', { status: 'ok', version: -1 }],
+    ['an ok answer whose version is text', { status: 'ok', version: '8' }],
+    // Read as null, a current that was left out would say that the account has no trace of the record.
+    ['a conflict answer without current', { status: 'conflict' }],
+    // Read as null, a doc that was left out would say that the account deleted the record.
+    ['a conflict answer whose current has no doc', { status: 'conflict', current: without('doc', accountVersion()) }],
+    ['a conflict answer whose current has no version', { status: 'conflict', current: without('version', accountVersion()) }],
+    ['a conflict answer whose current is text', { status: 'conflict', current: 'none' }],
+    ['a rejected answer without a reason', { status: 'rejected' }],
+    ['a rejected answer with a reason nobody knows', { status: 'rejected', reason: 'too-late' }],
+    ['a rejected answer whose reason is a name that every list has', { status: 'rejected', reason: 'length' }],
+    ['an answer of a status nobody knows', { status: 'done', version: 8 }],
+    ['an answer without a status', { version: 8 }],
+    ['an answer that is null', null],
+    ['an answer that is text', 'ok'],
+  ])('%s does not parse', (_, answer) => {
+    expect(parsePushAnswers(answers(answer), 1)).toEqual(failed)
+  })
+
+  it('one answer that does not parse fails them all', () => {
+    expect(parsePushAnswers(answers(ok, { status: 'done' }, ok), 3)).toEqual(failed)
+  })
+
+  // Asked with a count of 0, so that a body without answers cannot pass for one with none.
+  it.each([[null], [undefined], ['<html>Bad Gateway</html>'], [7], [[]], [{}], [{ answers: null }], [{ answers: {} }], [{ error: 'not-signed-in' }]])('a body of %j is no answer to a push', (body) => {
+    expect(parsePushAnswers(body, 0)).toEqual(failed)
+  })
+})
+
+/** A changed record in a pull's answer: the exercise above. */
+const changed = (changes: Record<string, unknown> = {}) => ({ kind: 'exercise', id: 'paradiddle', ...accountVersion(), ...changes })
+
+/** A pull's answer of one changed record and two live ones. It parses; a bad one is this with one thing changed. */
+const pull = (changes: Record<string, unknown> = {}) => ({
+  cursor: 9,
+  changed: [changed()],
+  live: [
+    ['exercise', 'paradiddle'],
+    ['settings', 'user'],
+  ],
+  ...changes,
+})
+
+describe('parsePullAnswer', () => {
+  it('S14: a pull answers with the cursor, the changed records and the names of the live ones', () => {
+    expect(parsePullAnswer(pull())).toEqual(good(pull()))
+  })
+
+  it('S14: an account without a record answers with a cursor of 0 and two empty lists', () => {
+    expect(parsePullAnswer({ cursor: 0, changed: [], live: [] })).toEqual(good({ cursor: 0, changed: [], live: [] }))
+  })
+
+  it('S14: a changed record with a doc of null is a deleted one', () => {
+    const deleted = pull({ changed: [changed({ doc: null })], live: [] })
+    expect(parsePullAnswer(deleted)).toEqual(good(deleted))
+  })
+
+  it('S14: the changed records and the live ones keep their order', () => {
+    const routine = changed({ kind: 'routine', id: 'warm-up', version: 8 })
+    const answer = pull({ changed: [routine, changed()], live: [['routine', 'warm-up'], ['exercise', 'paradiddle'], ['routine-prefs', 'warm-up']] })
+    expect(parsePullAnswer(answer)).toEqual(good(answer))
+  })
+
+  it('keeps what the shape names and nothing else that was sent', () => {
+    const more = pull({ changed: [changed({ user: 'another-account' })], user: 'another-account' })
+    expect(parsePullAnswer(more)).toStrictEqual(good(pull()))
+  })
+
+  it.each([
+    ['without a cursor', without('cursor', pull())],
+    ['whose cursor is a fraction', pull({ cursor: 9.5 })],
+    ['whose cursor is below 0', pull({ cursor: -1 })],
+    ['whose cursor is text', pull({ cursor: '9' })],
+    ['whose cursor is null', pull({ cursor: null })],
+    ['without changed', without('changed', pull())],
+    ['whose changed is one record and no list', pull({ changed: changed() })],
+    ['without live', without('live', pull())],
+    ['whose live is one name and no list', pull({ live: 'exercise' })],
+    ['with a changed record of a kind nobody knows', pull({ changed: [changed({ kind: 'recording' })] })],
+    ['with a changed record without a kind', pull({ changed: [without('kind', changed())] })],
+    ['with a changed record with an empty id', pull({ changed: [changed({ id: '' })] })],
+    ['with a changed record with an id of 129 characters', pull({ changed: [changed({ id: 'a'.repeat(129) })] })],
+    ['with a changed record without an id', pull({ changed: [without('id', changed())] })],
+    ['with a changed record without a version', pull({ changed: [without('version', changed())] })],
+    ['with a changed record whose version is a fraction', pull({ changed: [changed({ version: 7.5 })] })],
+    // Read as null, a doc that was left out would delete the record on the device.
+    ['with a changed record without a doc', pull({ changed: [without('doc', changed())] })],
+    ['with a changed record without a savedAt', pull({ changed: [without('savedAt', changed())] })],
+    ['with a changed record that is null', pull({ changed: [null] })],
+    ['with a live record of a kind nobody knows', pull({ live: [['recording', 'take-1']] })],
+    ['with a live record whose id is no text', pull({ live: [['exercise', 7]] })],
+    ['with a live record with an empty id', pull({ live: [['exercise', '']] })],
+    ['with a live record named by its kind alone', pull({ live: [['exercise']] })],
+    ['with a live record named by three things', pull({ live: [['exercise', 'paradiddle', 7]] })],
+    ['with a live record named by an object', pull({ live: [{ kind: 'exercise', id: 'paradiddle' }] })],
+    ['with a live record named by two letters', pull({ live: ['ex'] })],
+  ])('S14: a pull answer %s does not parse', (_, body) => {
+    expect(parsePullAnswer(body)).toEqual(failed)
+  })
+
+  it('Y11: one record that does not parse fails the whole answer, so that no cursor gets past it', () => {
+    expect(parsePullAnswer(pull({ changed: [changed(), changed({ id: 'shuffle', version: 'eight' })] }))).toEqual(failed)
+    expect(parsePullAnswer(pull({ live: [['exercise', 'paradiddle'], ['exercise']] }))).toEqual(failed)
+  })
+
+  it.each([[null], [undefined], ['<html>Bad Gateway</html>'], [7], [[pull()]], [{ error: 'not-signed-in' }]])('a body of %j is no answer to a pull', (body) => {
+    expect(parsePullAnswer(body)).toEqual(failed)
   })
 })

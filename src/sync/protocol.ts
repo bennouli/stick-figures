@@ -213,3 +213,81 @@ export function parsePullQuery(query: unknown): Parsed<PullQuery> {
   const count = isDigits(since) ? Number(since) : Number.NaN
   return isCount(count) ? parsed({ account, since: count }) : failed
 }
+
+const isRejectReason = (value: unknown): value is RejectReason => REJECT_REASONS.some((reason) => reason === value)
+
+/** Reads every item of a list. It fails when the value is no list or when one item does not parse. */
+function parseList<T>(value: unknown, parseItem: (item: unknown) => Parsed<T>): Parsed<T[]> {
+  if (!Array.isArray(value)) return failed
+  const items: T[] = []
+  for (const item of value) {
+    const read = parseItem(item)
+    if (!read.ok) return failed
+    items.push(read.value)
+  }
+  return parsed(items)
+}
+
+/**
+ * Reads a record as the account holds it: from an answer, or from where a device stored it. It does not
+ * parse without a `doc`: only a `doc` that is there and null says that the record is deleted.
+ */
+export function parseAccountVersion(value: unknown): Parsed<AccountVersion> {
+  const { version, doc, savedAt } = fieldsOf(value)
+  if (!isCount(version) || !isDoc(doc) || !isSavedAt(savedAt)) return failed
+  return parsed({ version, doc, savedAt })
+}
+
+/** Reads what a conflict answer carries. Only a `current` that is there and null says that the account has no trace. */
+function parseConflict(current: unknown): Parsed<PushAnswer> {
+  if (current === null) return parsed({ status: 'conflict', current })
+  const version = parseAccountVersion(current)
+  return version.ok ? parsed({ status: 'conflict', current: version.value }) : failed
+}
+
+/** Reads the answer to one mutation, and from it only what an answer of its status has. */
+function parsePushAnswer(value: unknown): Parsed<PushAnswer> {
+  const { status, version, current, reason } = fieldsOf(value)
+  if (status === 'ok') return isCount(version) ? parsed({ status, version }) : failed
+  if (status === 'conflict') return parseConflict(current)
+  if (status === 'rejected') return isRejectReason(reason) ? parsed({ status, reason }) : failed
+  return failed
+}
+
+/**
+ * Reads what a push was answered with, for the app. `sent` is how many mutations the push carried.
+ *
+ * The body is trusted no more than a request: it can be an old answer out of a cache or a proxy's error
+ * page. It fails when it is not `{ answers }`, when one answer does not have the shape, or when there is
+ * not one answer for each mutation sent, because then nobody can say which answer is whose.
+ */
+export function parsePushAnswers(body: unknown, sent: number): Parsed<PushAnswer[]> {
+  const answers = parseList(fieldsOf(body).answers, parsePushAnswer)
+  return answers.ok && answers.value.length === sent ? answers : failed
+}
+
+function parseChanged(value: unknown): Parsed<PullAnswer['changed'][number]> {
+  const { kind, id } = fieldsOf(value)
+  const version = parseAccountVersion(value)
+  if (!isKind(kind) || !isId(id) || !version.ok) return failed
+  return parsed({ kind, id, ...version.value })
+}
+
+function parseLive(value: unknown): Parsed<PullAnswer['live'][number]> {
+  if (!Array.isArray(value) || value.length !== 2) return failed
+  const [kind, id]: unknown[] = value
+  return isKind(kind) && isId(id) ? parsed([kind, id]) : failed
+}
+
+/**
+ * Reads what a pull was answered with, for the app. Like a push's answer it is trusted no more than a
+ * request. It fails as a whole when the cursor or one single record does not have the shape: a device that
+ * took the rest would store a cursor that is past a record it never got.
+ */
+export function parsePullAnswer(body: unknown): Parsed<PullAnswer> {
+  const { cursor, changed, live } = fieldsOf(body)
+  const records = parseList(changed, parseChanged)
+  const names = parseList(live, parseLive)
+  if (!isCount(cursor) || !records.ok || !names.ok) return failed
+  return parsed({ cursor, changed: records.value, live: names.value })
+}
