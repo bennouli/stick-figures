@@ -61,6 +61,34 @@ describe('deleting an exercise', () => {
     expect(stored()).toEqual([routine('r1', 'Warm-up'), routine('r2', 'Grooves')])
   })
 
+  it('says so when the last routine lets go of the exercise in another tab while it asks', async () => {
+    store(routine('r1', 'Warm-up', item('i1', 'own-1')))
+    open('/exercises/own-1')
+    await tap('Delete')
+    const question = await screen.findByRole('alertdialog')
+    elsewhere(() => store(routine('r1', 'Warm-up')), ROUTINES)
+    expect(document.getElementById(question.getAttribute('aria-describedby') ?? '')?.textContent).toBe('The exercise goes. No routine uses it any more.')
+    await tap('Delete exercise')
+    expect(ownIds()).toEqual(['own-2'])
+    expect(stored()).toEqual([routine('r1', 'Warm-up')])
+  })
+
+  it('keeps its texts while the dialog closes, though the routines have lost the exercise by then', async () => {
+    store(routine('r1', 'Warm-up', item('i1', 'own-1')))
+    open('/exercises/own-1')
+    await tap('Delete')
+    const question = await screen.findByRole('alertdialog')
+    elsewhere(() => store(routine('r1', 'Warm-up', item('i1', 'own-1')), routine('r2', 'Grooves', item('i2', 'own-1'))), ROUTINES)
+    const said = question.textContent
+    expect(said).toContain('Grooves')
+    // The dialog is on screen until its closing animation has ended, which here it never does.
+    question.getAnimations = () => [{ finished: new Promise(() => {}) } as unknown as Animation]
+    await tap('Delete exercise')
+    expect(stored()).toEqual([routine('r1', 'Warm-up'), routine('r2', 'Grooves')])
+    expect(question.isConnected).toBe(true)
+    expect(question.textContent).toBe(said)
+  })
+
   it('names the routines in what the warning says, so a screen reader reads them with the question', async () => {
     store(routine('r1', 'Warm-up', item('i1', 'own-1')))
     open('/exercises/own-1')

@@ -29,7 +29,7 @@ export function useDeleteExercise(exerciseStore: ExerciseStore, routineStore: Ro
   // Kept after the answer, so the texts stay while the dialog closes.
   const [asked, setAsked] = useState<Asked>()
   const [open, setOpen] = useState(false)
-  // Until the answer the list follows the routines: another tab may let one more of them use the exercise.
+  // Until the answer the list follows the routines: another tab may let one more of them use the exercise, or one fewer.
   const usedBy = asked && (open ? routinesUsing(routineStore.routines, asked.exercise.id) : asked.usedBy)
 
   const remove = (id: string) => {
@@ -59,10 +59,16 @@ export function useDeleteExercise(exerciseStore: ExerciseStore, routineStore: Ro
           <AlertDialogTitle>Delete "{asked.exercise.title}"?</AlertDialogTitle>
           {/* A list cannot stand inside the paragraph that a description is by default. */}
           <AlertDialogDescription render={<div />} className="flex w-full flex-col gap-2">
-            <p>{usedBy.length === 1 ? 'The exercise goes, also from the routine that uses it:' : 'The exercise goes, also from the routines that use it:'}</p>
-            {/* Many routines scroll inside the dialog, as in shadcn's example of a dialog with long content. */}
-            <UsedByList usedBy={usedBy} className="max-h-48 text-left text-fg" />
-            <p>{usedBy.length === 1 ? 'The routine itself stays.' : 'The routines themselves stay.'}</p>
+            {usedBy.length === 0 ? (
+              <p>The exercise goes. No routine uses it any more.</p>
+            ) : (
+              <>
+                <p>{usedBy.length === 1 ? 'The exercise goes, also from the routine that uses it:' : 'The exercise goes, also from the routines that use it:'}</p>
+                {/* Many routines scroll inside the dialog, as in shadcn's example of a dialog with long content. */}
+                <UsedByList usedBy={usedBy} className="max-h-48 text-left text-fg" />
+                <p>{usedBy.length === 1 ? 'The routine itself stays.' : 'The routines themselves stay.'}</p>
+              </>
+            )}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

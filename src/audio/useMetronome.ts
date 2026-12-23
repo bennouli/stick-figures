@@ -80,8 +80,9 @@ export function useMetronome() {
     setRunning(true)
     try {
       const lock = await navigator.wakeLock?.request('screen')
-      // Stopped while the lock was being asked for: it goes back at once, since no later stop would do it.
-      if (engine.current.isRunning) wakeLock.current = lock
+      // Stopped while the lock was being asked for, or started again and that start has one: no later stop
+      // would give this one back, so it goes at once.
+      if (engine.current.isRunning && !wakeLock.current) wakeLock.current = lock
       else void lock?.release()
     } catch {
       // wake lock is best effort

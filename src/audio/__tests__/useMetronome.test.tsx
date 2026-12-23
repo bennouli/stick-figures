@@ -102,6 +102,27 @@ describe('starting the metronome', () => {
     expect([m.current.running, clicks, ticker, locks]).toEqual([true, 1, 'start', 1])
   })
 
+  it('started twice while the sound is still being opened, it starts once', async () => {
+    const m = metronome()
+    act(() => m.current.toggle())
+    act(() => m.current.toggle())
+    await openSound()
+    await grantLock()
+    expect([m.current.running, clicks, ticker, locks]).toEqual([true, 1, 'start', 1])
+  })
+
+  it('stopped and started again before the browser has granted the wake lock, it keeps one, and the next stop gives it back', async () => {
+    const m = metronome()
+    act(() => m.current.toggle())
+    await openSound()
+    act(() => m.current.stop())
+    await act(async () => m.current.toggle())
+    await grantLock()
+    expect([m.current.running, locks]).toEqual([true, 1])
+    act(() => m.current.stop())
+    expect(locks).toBe(0)
+  })
+
   it('stopped before the browser has granted the wake lock, it does not keep the screen on', async () => {
     const m = metronome()
     act(() => m.current.toggle())
