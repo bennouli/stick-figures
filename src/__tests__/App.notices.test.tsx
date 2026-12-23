@@ -176,6 +176,20 @@ describe('the bar that says that a newer version of the app is open in another t
     await theBar()
   })
 
+  it('D8: stays, however long the user goes on', async () => {
+    // Before the bar is there: what would take it away is a timer it starts then.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], shouldAdvanceTime: true })
+    try {
+      open('/exercises')
+      await newerVersion()
+      await theBar()
+      await act(() => vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000))
+      await theBar()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('D8: takes the place of the notice that the browser cannot store data', async () => {
     const connection = await breakableConnection()
     open('/exercises')
