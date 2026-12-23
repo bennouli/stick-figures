@@ -21,6 +21,7 @@ import { type RoutineStore, useRoutines } from './routines/store'
 import { useOpened } from './store/editing'
 import { SwapQuestion } from './swap/SwapQuestion'
 import { useSwapEditing } from './swap/useSwapEditing'
+import type { SwapAnswer } from './swap/useSwapQuestion'
 import { buttonBase, buttonVariant } from './ui/buttonStyles'
 
 // alphaTab is large; load the sheet editor on demand.
@@ -226,7 +227,8 @@ function EditExercise({ id, exerciseStore, ...editor }: { id: string; exerciseSt
   const [opened, remember] = useOpened('exercise', id)
   // What opens is decided once, when the editor opens. An exercise that is deleted elsewhere while it is
   // being edited keeps its editor and its id, and saving brings it back.
-  const swap = useSwapEditing('exercise', id, { open: () => opening(exerciseStore, id, original), from: (stored) => stored.exercise, remember })
+  const [answer, onAnswer] = useState<SwapAnswer>()
+  const swap = useSwapEditing('exercise', id, { open: () => opening(exerciseStore, id, original), from: (stored) => stored.exercise, remember, answer, onAnswer })
   if (swap.stage === 'nothing') return <NewExercise copyOf={copyOf} />
   // As when the editor is closed: the Editor tab starts a new exercise next time.
   if (swap.stage === 'left') return <Navigate to={TABS.exercises} state={CLOSED_EDITOR} />

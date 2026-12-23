@@ -15,6 +15,7 @@ import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import type { ExerciseStore } from '../exercise/store'
 import { useConfirmLeave } from '../lib/useConfirmLeave'
+import type { OnTopOf } from '../store/editing'
 import { ExercisePicker } from './ExercisePicker'
 import { ItemList } from './ItemList'
 import { addItem, foundItems, itemCountText, type Routine, routineName } from './model'
@@ -23,8 +24,13 @@ import { SheetViewer } from './SheetViewer'
 import { SidebarLayout, SidebarToggle } from './Sidebar'
 
 interface Props {
-  /** The routine as it is stored, or a new one that is not stored yet. */
+  /** What edit state opens with: the routine as it is stored, or a new one that is not stored yet. */
   initial: Routine
+  /**
+   * What edit state holds is unsaved changes on top of this, and not on top of `initial`: the routine was
+   * opened with, or has got, a version that was set aside (rules W12 and W13).
+   */
+  onTopOf?: OnTopOf<Routine>
   /** Where the routine's exercises are looked up and picked from. */
   exerciseStore: ExerciseStore
   /** The routine was never saved. */
@@ -53,9 +59,9 @@ const editedKey = (routine: Routine) => JSON.stringify([routine.name, routine.it
  * A routine's edit state: entered with Edit or the dashed tile, left with Save or Cancel.
  * It works on its own copy, so nothing is stored before Save.
  */
-export function EditRoutine({ initial, exerciseStore, isNew, onSave, onDelete, onCancel }: Props) {
+export function EditRoutine({ initial, onTopOf = { saved: initial }, exerciseStore, isNew, onSave, onDelete, onCancel }: Props) {
   const [draft, setDraft] = useState(initial)
-  const changed = editedKey(draft) !== editedKey(initial)
+  const changed = onTopOf.saved === null || editedKey(draft) !== editedKey(onTopOf.saved)
   const leaving = useConfirmLeave(changed)
   const nameId = useId()
   // Open on every entry into edit state, and kept only as long as this edit state lasts.

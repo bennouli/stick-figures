@@ -17,7 +17,8 @@ export function open(url: string) {
   const path = () => page.router.state.location.pathname
   return {
     path,
-    back: () => act(() => page.router.navigate(-1)),
+    /** Back in the history: one step, or `steps` at once, as the browser's list of pages does. */
+    back: (steps = 1) => act(() => page.router.navigate(-steps)),
     /** The page is loaded again: the app starts anew from what is stored. Resolves once it is drawn. */
     reload: async () => {
       const here = path()
