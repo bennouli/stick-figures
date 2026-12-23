@@ -1,7 +1,7 @@
 import { exports } from 'cloudflare:workers'
 import { describe, expect, test } from 'vitest'
 import { breakable } from '../test/database'
-import { type Browser, newAddress, PRODUCTION, server, signIn } from '../test/server'
+import { type Browser, DEV_SERVER, LOCAL, newAddress, PRODUCTION, server, signIn } from '../test/server'
 import { terminal } from '../test/terminal'
 
 test('S1: the health check says the server is up', async () => {
@@ -123,3 +123,31 @@ test.each<[string, string, string, (browser: Browser, email: string, code: strin
     expect(written()).toEqual([logged])
   },
 )
+
+test.each([
+  ['on a developer’s machine the log line of an error also carries the error’s own words', LOCAL, DEV_SERVER, 'GET /api/sync failed: Error: D1_ERROR: no such table: record: SQLITE_ERROR'],
+  ['a deployed Worker’s log line never carries them', {}, PRODUCTION, 'GET /api/sync failed: Error'],
+])('S1: %s', async (_, where, origin, logged) => {
+  const { DB, failOn } = breakable()
+  const browser = await signIn(server({ ...where, DB }), newAddress(), origin)
+  const account = await accountOf(browser)
+  failOn('record', new Error('D1_ERROR: no such table: record: SQLITE_ERROR'))
+  const written = terminal()
+
+  const answer = await browser.get(`/api/sync?account=${account}`)
+
+  expect(answer.status).toBe(500)
+  expect(await answer.json()).toEqual({ error: 'server-error' })
+  // A local Worker has also written the code that signed the browser in.
+  expect(written().filter((line) => !line.startsWith('Sign-in code'))).toEqual([logged])
+})
+
+test('S1: on a developer’s machine a request under a host the Worker was not told of fails with a line that says so', async () => {
+  const written = terminal()
+
+  const answer = await server(LOCAL).browser('http://192.168.1.20:5173').get('/api/auth/get-session')
+
+  expect(answer.status).toBe(500)
+  expect(await answer.json()).toEqual({ error: 'server-error' })
+  expect(written()).toEqual([expect.stringMatching(/^GET \/api\/auth\/get-session failed: BetterAuthError: .*192\.168\.1\.20:5173/)])
+})

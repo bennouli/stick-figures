@@ -42,9 +42,12 @@ private-network one. A deployed Worker never writes a code or an address to its 
   alike); per email address 5 codes an hour and 20 a day (counted in the table `codeRequest`). Over a limit
   the answer is 429.
 - **Errors and the log.** An error inside the Worker answers 500 `{ "error": "server-error" }` and writes one
-  line: the request and the kind of failure (`POST /api/auth/sign-in/email-otp failed: Error`), never the
-  error's own words or the query, which can repeat what the request held. Better Auth's own logger is switched
-  off for the same reason (`logger` in `worker/authOptions.ts`); switch it on there while you debug sign-in.
+  line: the request and the kind of failure (`POST /api/auth/sign-in/email-otp failed: Error`). A deployed
+  Worker never writes the error's own words or the query, which can repeat what the request held. On your
+  machine the line also carries the error's message. The one you are most likely to meet: `Host
+  "192.168.1.20:5173" is not in the allowed hosts list`, when you open the dev server from another device
+  and its host is missing from `AUTH_LOCAL_HOSTS`. Better Auth's own logger is switched off (`logger` in
+  `worker/authOptions.ts`); switch it on there while you debug sign-in.
 - **A new table.** `npx wrangler d1 migrations create stick-figures <what it does>` writes the next numbered
   file into `migrations/`; fill in the SQL. Nothing applies migrations on deploy: `npx wrangler d1 migrations
   apply stick-figures --remote` does.

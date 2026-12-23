@@ -5,7 +5,7 @@ import { MAX_PUSH_BYTES, parsePullQuery, parsePushBody } from '../src/sync/proto
 import { type Accounts, createAccounts } from './auth'
 import { errorAnswer } from './errors'
 import { ownPagesOnly } from './origin'
-import { surroundings } from './surroundings'
+import { type Surroundings, surroundings } from './surroundings'
 import { pull, push } from './sync'
 
 /** Whose account a request comes from, once `signedIn` has let it through, and the database its rows are in. */
@@ -15,12 +15,21 @@ interface SignedIn {
 
 /**
  * What an error inside the Worker is answered with (rule S1), and what the log is told of it: the request
- * that failed and the kind of failure. Never the failure's own words, and not the query: either can repeat
- * what the request held, such as an address, a code or a cookie.
+ * that failed and the kind of failure. Never the query, and from a deployed Worker never the failure's own
+ * words: either can repeat what the request held, such as an address, a code or a cookie.
  */
 function serverError(c: Context, failure: string) {
   console.error(`${c.req.method} ${c.req.path} failed: ${failure}`)
   return errorAnswer('server-error')
+}
+
+/**
+ * What the log is told of an error: its kind. On a developer's machine also its own words, where the log is
+ * the developer's own terminal and the words are what tells them what to fix, such as a host that is missing
+ * from AUTH_LOCAL_HOSTS.
+ */
+function kindOf(error: Error, where: Surroundings): string {
+  return where.local ? `${error.name}: ${error.message}` : error.name
 }
 
 /** Lets a request through only if its session cookie is a signed-in user's, and tells the route whose. */
@@ -75,7 +84,7 @@ export function createApp(env: Cloudflare.Env): Hono {
   })
   app.all('/api/*', () => errorAnswer('not-found'))
   app.all('*', (c) => env.ASSETS.fetch(c.req.raw))
-  app.onError((error, c) => serverError(c, error.name))
+  app.onError((error, c) => serverError(c, kindOf(error, where)))
 
   return app
 }
