@@ -35,6 +35,7 @@ test.each([
 })
 
 test.each([
+  ['nothing, as on Cloudflare', undefined],
   ['the deployed host', 'www.stickfigures.online'],
   ['a developer’s host and the deployed one', 'localhost:*, www.stickfigures.online'],
   ['every host', '*'],
@@ -60,7 +61,8 @@ test.each([
   ['a private address with any last part', '192.168.1.*'],
   ['a name that starts like a private address', '10.0.0.1.evil.example'],
   ['a private address with a part too large', '10.0.0.256'],
-  ['a private address with a part read as octal', '010.0.0.1'],
+  ['an address that a browser reads as octal', '010.0.0.1'],
+  ['a private address with a zero before a part', '10.0.0.01'],
   ['a private address with three parts', '10.0.1'],
   ['a private address with five parts', '10.0.0.0.1'],
   ['another IPv6 address', '[::2]'],

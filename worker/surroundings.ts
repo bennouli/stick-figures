@@ -54,8 +54,8 @@ const LOCAL_HOST = new RegExp(`^(?:${LOCAL_HOSTS.join('|')})(?::(?:\\*|\\d+))?$`
  * The hosts that AUTH_LOCAL_HOSTS names, separated by commas, if each of them is local. Null if any is not,
  * and when the variable is empty or missing: then it says nothing about where the Worker runs.
  */
-function localHosts(named: string | undefined): LocalHost[] | null {
-  const hosts = (named ?? '').split(',').map((host) => host.trim())
+function localHosts(named = ''): LocalHost[] | null {
+  const hosts = named.split(',').map((host) => host.trim())
   return hosts.every((host): host is LocalHost => LOCAL_HOST.test(host)) ? hosts : null
 }
 
