@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { contentSize, MAX_CONTENT_BYTES, MAX_LIVE_RECORDS, MAX_MUTATIONS_PER_PUSH, MAX_PUSH_BYTES, parseMutation, parsePushBody } from '../../src/sync/protocol'
+import { contentSize, MAX_CONTENT_BYTES, MAX_LIVE_RECORDS, MAX_MUTATIONS_PER_PUSH, MAX_PULL_RECORDS, MAX_PUSH_BYTES, parseMutation, parsePushBody } from '../../src/sync/protocol'
 import { create, deletion, edit, exercises, expectWhollyInOrAfter, filled, leftBy, paradiddle, pull, push, versionIn } from '../../src/test/sync.contract'
 import * as sync from '../sync'
 import { database } from '../test/database'
@@ -316,6 +316,20 @@ test.each<[string, (browser: Browser, account: string) => Promise<Response>, str
   expect(answer.status).toBe(500)
   expect(await answer.json()).toEqual({ error: 'server-error' })
   expect(written()).toEqual([logged])
+})
+
+test('S14: a version that holds more records than an answer does, which no push can write, makes the pull an error inside the Worker: it sends no part of a version and no part without a record', async () => {
+  const browser = await signIn(server())
+  const account = (await browser.account())?.id ?? ''
+  const oneVersion = exercises(MAX_PULL_RECORDS + 1).map((id) => database().prepare("INSERT INTO record (user_id, kind, id, version, doc, saved_at) VALUES (?1, 'exercise', ?2, 1, '{}', 1)").bind(account, id))
+  await database().batch([database().prepare('INSERT INTO account_sync (user_id, seq) VALUES (?1, 1)').bind(account), ...oneVersion])
+  const written = terminal()
+
+  const answer = await browser.get(`/api/sync?account=${account}`)
+
+  expect(answer.status).toBe(500)
+  expect(await answer.json()).toEqual({ error: 'server-error' })
+  expect(written()).toEqual(['GET /api/sync failed: Error'])
 })
 
 // What the spec does not say, pinned as this server reads it.
