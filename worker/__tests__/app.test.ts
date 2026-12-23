@@ -151,3 +151,22 @@ test('S1: on a developer’s machine a request under a host the Worker was not t
   expect(await answer.json()).toEqual({ error: 'server-error' })
   expect(written()).toEqual([expect.stringMatching(/^GET \/api\/auth\/get-session failed: BetterAuthError: .*192\.168\.1\.20:5173/)])
 })
+
+test.each<[string, unknown]>([
+  ['a text', 'no such table: record, asked by drummer@example.com'],
+  ['an object that is no Error', { code: 'SQLITE_ERROR', askedBy: 'drummer@example.com' }],
+  ['nothing at all', undefined],
+])('S1: a thrown value that is no Error (%s) answers 500 server-error as JSON too, and none of it is logged', async (_, thrown) => {
+  const { DB, failOn } = breakable()
+  const browser = await signIn(server({ DB }))
+  const account = await accountOf(browser)
+  failOn('record', thrown)
+  const written = terminal()
+
+  const answer = await browser.get(`/api/sync?account=${account}`)
+
+  expect(answer.status).toBe(500)
+  expect(answer.headers.get('content-type')).toMatch(/^application\/json/)
+  expect(await answer.json()).toEqual({ error: 'server-error' })
+  expect(written()).toEqual(['GET /api/sync failed: Error'])
+})
