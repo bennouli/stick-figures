@@ -80,7 +80,7 @@ export function createApp(env: Cloudflare.Env): Hono {
     const query = parsePullQuery(c.req.query())
     if (!query.ok) return errorAnswer('bad-request')
     if (query.value.account !== c.var.user) return errorAnswer('wrong-account')
-    return c.json(await pull(c.var.database, c.var.user, query.value.since ?? 0))
+    return c.json(await pull(c.var.database, c.var.user, query.value.since))
   })
   app.all('/api/*', () => errorAnswer('not-found'))
   app.all('*', (c) => env.ASSETS.fetch(c.req.raw))

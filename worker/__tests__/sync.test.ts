@@ -249,6 +249,16 @@ test('S8: a delete without a base for a record the account never had is answered
   expect(await pull(account)).toEqual({ cursor: version, changed: [leftBy(gone, version)], live: [] })
 })
 
+test('S13: a delete is never refused by an account that is full, also not one for a record the account never had', async () => {
+  const account = await device(await signIn(server()))
+  await filled(account, MAX_LIVE_RECORDS)
+  const gone = { ...create('exercise', 'never-there', paradiddle()), doc: null }
+
+  const answers = await push(account, [gone])
+
+  expect(answers).toEqual([{ status: 'ok', version: MAX_LIVE_RECORDS / MAX_MUTATIONS_PER_PUSH + 1 }])
+})
+
 test('S9: a save made from the version of a deleted record brings the record back, and S13: not into an account that is full', async () => {
   const account = await device(await signIn(server()))
   const held = await filled(account, MAX_LIVE_RECORDS)
