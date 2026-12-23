@@ -32,13 +32,16 @@ export const ownExercises = (held: Held): StoredExercise[] => listedExercises(he
 
 const shipsWithTheApp = (id: string) => defaultExercises.some((exercise) => exercise.id === id)
 
+/** Whether something is stored under this id that this version of the app cannot read: the record as a whole (`unreadable` names it), or one of a swapped record's two versions. */
+const isUnreadable = (held: Held, id: string, unreadable: ReadonlySet<string>) => unreadable.has(nameOf(keyOf(id))) || hasUnreadableSwap(held, keyOf(id))
+
 /**
  * Whether there is an exercise with this id as the records are: one that ships with the app, or one of
  * the user's own that is stored and not deleted. One that this version of the app cannot read is there too.
  */
-export function hasExercise(held: Held, id: string) {
+export function hasExercise(held: Held, id: string, unreadable: ReadonlySet<string>) {
   const record = heldAt(held, keyOf(id))
-  return shipsWithTheApp(id) || (record !== undefined && shown(record) !== null)
+  return shipsWithTheApp(id) || isUnreadable(held, id, unreadable) || (record !== undefined && shown(record) !== null)
 }
 
 /** What the swapped routines have set aside, as far as this version of the app can read it. A routine's set-aside version becomes the routine again if the user saves it. */
@@ -76,8 +79,8 @@ const namedByRoutineItem = (held: Held, id: string) =>
  */
 export function mayMakeExercise(held: Held, id: string, unreadable: ReadonlySet<string>) {
   const record = heldAt(held, keyOf(id))
-  if (record?.state === 'swapped') return !hasUnreadableSwap(held, keyOf(id))
-  return !record && !unreadable.has(nameOf(keyOf(id))) && !shipsWithTheApp(id) && !namedByRoutineItem(held, id)
+  if (isUnreadable(held, id, unreadable)) return false
+  return record ? record.state === 'swapped' : !shipsWithTheApp(id) && !namedByRoutineItem(held, id)
 }
 
 /** The exercises: those that ship with the app, and the user's own, which are kept in the device store. */

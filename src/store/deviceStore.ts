@@ -270,12 +270,12 @@ function createShown() {
 
   /** Shows what there is to show now, in the mode `next`, with the account `connected`, which may be none, with the names of what is `unreadable`, and with the `removals`. */
   function show(next: Mode, { connected, unreadable, removals }: Pick<Holds, 'connected' | 'unreadable'> & { removals: Removals } = { connected: account, unreadable: unread, removals: removed }) {
+    const names = sameNames(unread, unreadable)
     const records = shared(
       showing,
-      pending.reduce((held, { step }) => applied(held, step(held)), committed),
+      pending.reduce((held, { step }) => applied(held, step(held, names)), committed),
     )
     const named = sameAccount(account, connected)
-    const names = sameNames(unread, unreadable)
     if (records === showing && next === mode && named === account && names === unread && removals === removed) return
     showing = records
     mode = next

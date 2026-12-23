@@ -201,7 +201,7 @@ export type DeviceStep<T> = (device: Device) => Done<T>
 /** A step on the records, as a step on the device. */
 export const onRecords =
   (step: Step): DeviceStep<void> =>
-  ({ held }) => ({ changes: step(held), answer: undefined })
+  ({ held, unreadable }) => ({ changes: step(held, unreadable), answer: undefined })
 
 /** A step that changes nothing and gives back the account the device is connected to, if it is connected to one. */
 export const connection: DeviceStep<Connected | undefined> = ({ remembered }) => ({ changes: [], answer: remembered.connected })

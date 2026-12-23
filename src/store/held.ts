@@ -22,8 +22,11 @@ export const heldAt = (held: Held, key: RecordKey) => held.get(nameOf(key))
 /** What is to be held under a key from now on. undefined: nothing. */
 export type Change = [key: RecordKey, record: DeviceRecord | undefined]
 
-/** A change to the records, said as a function of the records it is made to. */
-export type Step = (held: Held) => Change[]
+/**
+ * A change to the records, said as a function of the records it is made to. `unreadable` names what is
+ * stored beside them and is no record that this version of the app can read: it is there, too.
+ */
+export type Step = (held: Held, unreadable: ReadonlySet<string>) => Change[]
 
 /** The records after the changes. The same records when the changes change nothing. */
 export function applied(held: Held, changes: Change[]): Held {
@@ -40,9 +43,9 @@ export function applied(held: Held, changes: Change[]): Held {
 /** Makes one step of several. Each is made to the records as the ones before it leave them. */
 export const together =
   (...steps: Step[]): Step =>
-  (held) => {
+  (held, unreadable) => {
     const changes: Change[] = []
-    for (const step of steps) changes.push(...step(applied(held, changes)))
+    for (const step of steps) changes.push(...step(applied(held, changes), unreadable))
     return changes
   }
 

@@ -159,7 +159,7 @@ describe('the device store', () => {
     await tab.settled()
     expect(titles()).toEqual(['a'])
     // A change that depends on the exercise being there: a second one is saved only beside it.
-    deviceStore().change((held) => (heldAt(held, exercise('a')) ? save('b')(held) : []))
+    deviceStore().change((held, unreadable) => (heldAt(held, exercise('a')) ? save('b')(held, unreadable) : []))
     expect(titles()).toEqual(['a', 'b'])
     await deviceStore().settled()
     expect(titles()).toEqual([])

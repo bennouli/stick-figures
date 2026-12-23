@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RoutineItem } from '../routines/model'
 import { aMoment, notices, open, sheetRows, tap } from '../test/app'
 import { elsewhere, everythingStored, own, routine, store, stored, storedOwn, storeOwn, unheard, whenStored } from '../test/routines'
-import { shownAgain } from '../test/tabs'
+import { shownAgain, startAgain, storeAsItIs } from '../test/tabs'
 
 // What happens to routines when an exercise they use goes: deleted by the user, or missing from the store.
 // Its items are hidden wherever the routine is shown, and stay in the stored routine (rules E2 to E5).
@@ -102,6 +102,17 @@ describe('deleting an exercise', () => {
     const question = await screen.findByRole('alertdialog')
     const said = document.getElementById(question.getAttribute('aria-describedby') ?? '')
     expect(said?.textContent).toBe('The exercise goes, also from the routine that uses it:Warm-upThe routine itself stays.')
+  })
+
+  it('E3: that is swapped, with a version set aside that this version of the app cannot read, asks like any other', async () => {
+    store(routine('r1', 'Warm-up', item('i1', 'own-1')))
+    await whenStored()
+    await storeAsItIs({ kind: 'exercise', id: 'own-1', arrival: 1, state: 'swapped', account: { version: 3, doc: own('own-1', 'My fill'), savedAt: 1 }, swap: { doc: { newer: true }, savedAt: 2 } })
+    await startAgain()
+    open('/exercises/own-1')
+    await tap('Delete')
+    const question = await screen.findByRole('alertdialog', { name: 'Delete "My fill"?' })
+    expect(within(question).getAllByRole('listitem').map((row) => row.textContent)).toEqual(['Warm-up'])
   })
 
   it('Cancel changes nothing', async () => {

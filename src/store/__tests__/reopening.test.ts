@@ -24,8 +24,8 @@ const save = (id: string, title = id): Step => saving(exercise(id), own(id, titl
 /** Adds a letter to the title of an exercise: what is stored in the end says which steps were carried out, and in which order. */
 const append =
   (id: string, letter: string): Step =>
-  (held) =>
-    save(id, (contentAt(held, 'exercise', id)?.exercise.title ?? '') + letter)(new Map())
+  (held, unreadable) =>
+    save(id, (contentAt(held, 'exercise', id)?.exercise.title ?? '') + letter)(new Map(), unreadable)
 /** The titles of the exercises a store shows. */
 const titles = (store = deviceStore()) => contentsOf(store.records(), 'exercise').map(({ content }) => content.exercise.title)
 /** The titles of the exercises that IndexedDB holds. */
@@ -309,7 +309,7 @@ describe('a database that fails also when it is opened again', () => {
     deviceStore().change(save('a'))
     const adds =
       (id: string): DeviceStep<string[]> =>
-      ({ held }) => ({ changes: save(id)(held), answer: [...held.keys()] })
+      ({ held, unreadable }) => ({ changes: save(id)(held, unreadable), answer: [...held.keys()] })
     await expect(deviceStore().carryOut(adds('b'))).rejects.toThrow('Internal error')
     await deviceStore().settled()
     connection.answer()
@@ -533,7 +533,7 @@ describe('a step that was stored although the browser said that it was not', () 
   ])('D8: is carried out once more, and nobody can tell: %s', async (_, before, step) => {
     if (before) deviceStore().change(() => [[before, before]])
     await deviceStore().settled()
-    const once = step(deviceStore().records())[0][1]
+    const once = step(deviceStore().records(), deviceStore().unreadable())[0][1]
     const connection = await breakableConnection()
     const told = vi.fn()
     deviceStore().whenChanged(told)
@@ -559,7 +559,7 @@ describe('what a step gives back when its connection goes', () => {
   /** Writes one more exercise, and gives back how many there were. */
   const adding =
     (id: string): DeviceStep<number> =>
-    ({ held }) => ({ changes: save(id)(held), answer: held.size })
+    ({ held, unreadable }) => ({ changes: save(id)(held, unreadable), answer: held.size })
 
   it('D8: is what it gave back when it was stored, on a device that held something before too', async () => {
     deviceStore().change(save('a'))

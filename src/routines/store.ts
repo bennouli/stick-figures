@@ -67,8 +67,8 @@ export const routinesOf = (held: Held): Routine[] => listedRoutines(held).flatMa
  */
 export const savingRoutine =
   ({ id, name, items }: Routine, { opened, changed }: Edited, now: number): Step =>
-  (held) =>
-    saving(keyOf(id), { id, name, items: items.filter((item) => hasExercise(held, item.exerciseId)) }, opened, now, changed)(held)
+  (held, unreadable) =>
+    saving(keyOf(id), { id, name, items: items.filter((item) => hasExercise(held, item.exerciseId, unreadable)) }, opened, now, changed)(held, unreadable)
 
 /**
  * The user toggles a routine's Keep running. It is stored at once and on its own, and never makes the
@@ -76,8 +76,8 @@ export const savingRoutine =
  */
 export const settingKeepRunning =
   (id: string, keepRunning: boolean, now: number): Step =>
-  (held) =>
-    contentAt(held, 'routine', id) ? setting(prefsKeyOf(id), { keepRunning }, now)(held) : []
+  (held, unreadable) =>
+    contentAt(held, 'routine', id) ? setting(prefsKeyOf(id), { keepRunning }, now)(held, unreadable) : []
 
 /** The user deletes a routine. Its Keep running goes with it (rule E6). */
 export const removingRoutine = (id: string, now: number): Step => together(removing(keyOf(id), now), removing(prefsKeyOf(id), now))
