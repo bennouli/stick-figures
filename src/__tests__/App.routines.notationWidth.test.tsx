@@ -46,7 +46,8 @@ const wide = () => routine('r2', 'Rudiments', { id: 'i1', exerciseId: 'paradiddl
 
 /** The scores inside `within`, as what each was asked to draw. */
 const scores = (inside: HTMLElement) => [...inside.querySelectorAll('[data-score]')].map((score) => score.textContent)
-const sheet = () => screen.getByRole('article')
+/** The routine sheet, also while a dialog over it hides it from the accessibility tree. */
+const sheet = () => document.querySelector<HTMLElement>('article')!
 
 describe.each([
   ['the read view', '/routines/r2'],
@@ -92,6 +93,34 @@ describe.each([
     // And where the width decides: 588 / 1176 = 0.5.
     resizeTo(588, 2000)
     expect(screen.getByRole('button', { name: /^Zoom \d+ %, change$/ }).textContent?.replace(/\s/g, ' ')).toBe('50 %')
+  })
+})
+
+describe('the routine sheet in edit state, when an exercise is added whose notation is not measured yet', () => {
+  it('keeps what is drawn as it is, and asks for the new notation only once every least width is known', async () => {
+    store(narrow())
+    open('/routines/r1/edit')
+    expect(sheet().style.width).toBe('760px')
+    widths.at1['drag-buzz'] = undefined
+    await tap('Add exercises')
+    await tap(/^Single drag tap & buzz/)
+    // Two scores as before, with the least width they were drawn with; the third is not asked for yet.
+    expect(scores(sheet())).toEqual(['[Single paradiddle: scale 1.2, least width 480]', '[Rock beat – eighths: scale 1.2, least width 480]'])
+    expect(sheet().querySelectorAll('ol > li')).toHaveLength(3)
+    expect(sheet().style.width).toBe('760px')
+    expect(sheet().querySelector('.invisible')).toBeNull()
+
+    // Measured: now all three are as wide as the new one needs, and so is the sheet.
+    widths.at1['drag-buzz'] = 900
+    await tap('Done')
+    // The stand-in for the measuring tells nobody: the sheet learns of it when it is next drawn.
+    await tap('Hide list')
+    expect(scores(sheet())).toEqual([
+      '[Single paradiddle: scale 1.2, least width 1080]',
+      '[Rock beat – eighths: scale 1.2, least width 1080]',
+      '[Single drag tap & buzz: scale 1.2, least width 1080]',
+    ])
+    expect(sheet().style.width).toBe('1176px')
   })
 })
 

@@ -20,6 +20,8 @@ Terms used in the code and the specs. Code names in `backticks`.
 - **Routine item** (`RoutineItem`): one entry in a routine: an exercise's place in it. It has its own item tempo and an optional note. The same exercise can be in many routines, and more than once in one routine; each place is its own item.
 - **Item tempo**: the tempo a routine item is practised at. It begins as the exercise's start tempo and then belongs to the item: changing it changes neither the exercise nor any other item.
 - **Routine sheet**: a routine drawn as one music sheet: its name, then each routine item's notation in order, one exercise per row, with the item tempo as its tempo mark. An empty routine is a blank page with its name. Not the editor's **sheet**, which shows one exercise.
+- **Natural width** (of a bar): how wide alphaTab draws a bar when it neither stretches nor presses it, at a given scale.
+- **Least width** (of notation, `leastWidth`): the narrowest its score may be for no bar to be pressed together and no line but the last to have one bar: what its widest two neighbouring bars need side by side. Every score of the Routines tab has it; a paper narrower than that scrolls (practising) or is wider (the routine sheet). Several notations on one paper share the widest of theirs.
 
 ## Editor
 
