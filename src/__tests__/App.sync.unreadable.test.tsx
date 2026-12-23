@@ -1,4 +1,4 @@
-import { act } from '@testing-library/react'
+import { act, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { newSheetExercise } from '../editor/sheet'
 import type { DeviceRecord, RecordKey } from '../store/record'
@@ -8,7 +8,7 @@ import { standInServer } from '../test/standInServer'
 import { asksAbout, heldNow, noQuestion, question } from '../test/swaps'
 import { signedIn } from '../test/sync'
 import { create, edit, pull, push } from '../test/sync.contract'
-import { inIndexedDB, startAgain, storeAsItIs } from '../test/tabs'
+import { inIndexedDB, shownAgain, startAgain, storeAsItIs } from '../test/tabs'
 
 // What a newer version of the app has made of an exercise and this one cannot read (rules D10 and E11),
 // with the real editor. The account gets it as from a device that runs the newer version. alphaTab does not
@@ -131,5 +131,40 @@ describe('an editor that is open when a version arrives that this version of the
     await tap('Open this device’s')
     await tap('Save')
     expect(held()).toMatchObject({ state: 'unsent', base: 3, doc: { exercise: { title: 'My fill' } } })
+  })
+})
+
+describe('the address of an exercise whose stored record this version of the app cannot read as a record', () => {
+  /** A record in a state that this version of the app does not know. */
+  const archived = { kind: 'exercise', id: 'own-1', arrival: 1, state: 'archived', theirs: sheet('Newer') }
+
+  it.each([
+    ['the app starts with it', startAgain],
+    ['a newer version of the app stores it in another tab', shownAgain],
+  ])('E11: opens a new exercise under a fresh id, whose Save is stored, and the record stays as it is: %s', async (_, readBy) => {
+    await storeAsItIs(archived)
+    await readBy()
+
+    const { path, reload } = open('/editor/own-1')
+    await tap('Kick')
+    await tap('Save')
+    expect(await screen.findByRole('button', { name: 'Saved ✓' })).toBeTruthy()
+    expect(path()).toMatch(FRESH)
+    await reload()
+
+    expect(storedOwn().map(({ exercise }) => `/editor/${exercise.id}`)).toEqual([path()])
+    expect(await fillInIndexedDB()).toEqual(archived)
+  })
+
+  it('D10: a routine has no such way: the address of one that cannot be read leads to the catalog, and nothing can be saved under its id', async () => {
+    const routine = { kind: 'routine', id: 'r1', arrival: 1, state: 'archived', theirs: { id: 'r1', name: 'Newer', items: [] } }
+    await storeAsItIs(routine)
+    await startAgain()
+
+    const { path, goTo } = open('/routines/r1/edit')
+    expect(path()).toBe('/routines')
+    await goTo('/routines/r1')
+    expect(path()).toBe('/routines')
+    expect((await inIndexedDB()).records).toEqual([routine])
   })
 })

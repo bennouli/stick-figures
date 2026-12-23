@@ -25,10 +25,16 @@ export type Mode = 'starting' | 'stored' | 'memory'
 export interface DeviceStore {
   /** Reads what IndexedDB holds. The first screen is drawn after this (rule D2). It never fails: see `mode`. */
   load(): Promise<void>
-  /** Calls `listener` whenever `records()`, `connected()` or `mode()` gives another answer than before. Gives back what stops that. */
+  /** Calls `listener` whenever `records()`, `unreadable()`, `connected()` or `mode()` gives another answer than before. Gives back what stops that. */
   subscribe(listener: () => void): () => void
   /** The records as the app shows them. The same object until something changes. */
   records(): Held
+  /**
+   * The names (`nameOf`) of stored records that this version of the app cannot read, as IndexedDB held them
+   * when this tab last looked. They are not among `records()`, and nothing is stored in their place (rule
+   * D10), so nothing may be made under such a name. The same object until one is added or goes.
+   */
+  unreadable(): ReadonlySet<string>
   /**
    * The account the device is connected to, with what the device knows of its session, as IndexedDB held
    * it when this tab last looked: at the start, after each of its own steps, and whenever another tab
@@ -68,14 +74,13 @@ interface Read {
   unreadable: ReadonlySet<string>
 }
 
-/** What IndexedDB holds, as far as a store shows it: the records, and the account the device is connected to. */
-interface Holds {
-  held: Held
+/** What IndexedDB holds, as far as a store shows it: the records, the names of what cannot be read, and the account the device is connected to. */
+interface Holds extends Read {
   connected: Connected | undefined
 }
 
 /** What a store shows of what was read from IndexedDB. */
-const holdsOf = (stored: Stored): Holds => ({ held: readRecords(stored).held, connected: readRemembered(stored.meta).connected })
+const holdsOf = (stored: Stored): Holds => ({ ...readRecords(stored), connected: readRemembered(stored.meta).connected })
 
 function readRecords(stored: Stored): Read {
   const held = new Map<string, DeviceRecord>()
@@ -105,7 +110,7 @@ const carriedOut =
     const { connected } = done.remembered ?? remembered
     const meta = rememberedWrites(stored.meta, done.remembered ?? remembered)
     const after = applied(held, records)
-    return { writes: { clear: done.clear === true, records, meta }, answer: { holds: { held: after, connected }, wrote: after !== read.held || meta.length > 0, answer: done.answer } }
+    return { writes: { clear: done.clear === true, records, meta }, answer: { holds: { held: after, unreadable, connected }, wrote: after !== read.held || meta.length > 0, answer: done.answer } }
   }
 
 const texts = new WeakMap<DeviceRecord, string>()
@@ -134,6 +139,9 @@ function shared(before: Held, after: Held): Held {
 /** `after`, or `before` when nothing of it differs: an account that did not change stays the same object. */
 const sameAccount = (before: Connected | undefined, after: Connected | undefined) => (JSON.stringify(before) === JSON.stringify(after) ? before : after)
 
+/** `after`, or `before` when it holds the same names. */
+const sameNames = (before: ReadonlySet<string>, after: ReadonlySet<string>) => (before.size === after.size && [...after].every((name) => before.has(name)) ? before : after)
+
 /**
  * What a store shows: the records IndexedDB last held, with this tab's steps that are not confirmed yet
  * made to them again, and the account IndexedDB last named. Whoever listens is told only when one of
@@ -149,19 +157,23 @@ function createShown() {
   let showing: Held = committed
   /** The account IndexedDB named when this tab last looked. Only a step that is stored changes it, so there is nothing to show ahead. */
   let account: Connected | undefined
+  /** The names of what this version of the app could not read when this tab last looked. */
+  let unread: ReadonlySet<string> = new Set()
   const listeners = new Set<() => void>()
 
-  /** Shows what there is to show now, in the mode `next` and with the account `connected`, which may be none. */
-  function show(next: Mode, connected: Connected | undefined) {
+  /** Shows what there is to show now, in the mode `next`, with the account `connected`, which may be none, and with the names of what is `unreadable`. */
+  function show(next: Mode, { connected, unreadable }: Pick<Holds, 'connected' | 'unreadable'> = { connected: account, unreadable: unread }) {
     const records = shared(
       showing,
       pending.reduce((held, { step }) => applied(held, step(held)), committed),
     )
     const named = sameAccount(account, connected)
-    if (records === showing && next === mode && named === account) return
+    const names = sameNames(unread, unreadable)
+    if (records === showing && next === mode && named === account && names === unread) return
     showing = records
     mode = next
     account = named
+    unread = names
     for (const listener of [...listeners]) listener()
   }
 
@@ -171,26 +183,27 @@ function createShown() {
       return () => void listeners.delete(listener)
     },
     records: () => showing,
+    unreadable: () => unread,
     connected: () => account,
     mode: () => mode,
     /** This tab makes a step. It is shown at once and waits to be confirmed. Gives back what to confirm it with. */
     make(step: Step) {
       const made = { step }
       pending = [...pending, made]
-      show(mode, account)
+      show(mode)
       return made
     },
     /** IndexedDB holds this now. `confirmed` is the step of this tab's that is part of it, if one is. */
-    take({ held, connected }: Holds, confirmed?: { step: Step }) {
-      committed = held
+    take(holds: Holds, confirmed?: { step: Step }) {
+      committed = holds.held
       pending = pending.filter((made) => made !== confirmed)
-      show(mode, connected)
+      show(mode, holds)
     },
     /** Goes on in the mode `next` from what IndexedDB holds, or from what is shown: no step waits to be confirmed any more. */
-    rest(next: Mode, { held, connected }: Holds = { held: showing, connected: account }) {
-      committed = held
+    rest(next: Mode, holds: Holds = { held: showing, unreadable: unread, connected: account }) {
+      committed = holds.held
       pending = []
-      show(next, connected)
+      show(next, holds)
     },
   }
 }
@@ -335,7 +348,7 @@ export function createDeviceStore(openLimit: number = OPEN_LIMIT): DeviceStore {
     return database ? carried(database, step) : Promise.reject(new Error('The device store has no IndexedDB behind it'))
   }
 
-  return { load, subscribe: shown.subscribe, records: shown.records, connected: shown.connected, mode: shown.mode, change, carryOut, whenChanged, saved: createKeeper(), settled: work.settled, close }
+  return { load, subscribe: shown.subscribe, records: shown.records, unreadable: shown.unreadable, connected: shown.connected, mode: shown.mode, change, carryOut, whenChanged, saved: createKeeper(), settled: work.settled, close }
 }
 
 let app = createDeviceStore()

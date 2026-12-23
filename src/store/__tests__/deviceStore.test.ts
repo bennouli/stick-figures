@@ -253,6 +253,56 @@ describe('the device store', () => {
   })
 })
 
+describe('the names of what this version of the app cannot read', () => {
+  const unknown = (id: string) => ({ kind: 'exercise', id, arrival: 3, state: 'merging', theirs: own(id) })
+
+  it('E11: are known as soon as the store is loaded, and are none when everything can be read', async () => {
+    deviceStore().change(save('a'))
+    await startAgain()
+    expect([...deviceStore().unreadable()]).toEqual([])
+
+    await storeAsItIs(unknown('n'))
+    await startAgain()
+
+    expect([...deviceStore().unreadable()]).toEqual(['exercise/n'])
+  })
+
+  it('E11: are the same object until one is added or goes, and whoever listens is told then', async () => {
+    await storeAsItIs(unknown('n'))
+    await startAgain()
+    const told = vi.fn()
+    deviceStore().subscribe(told)
+    const before = deviceStore().unreadable()
+
+    deviceStore().change(save('a'))
+    await deviceStore().settled()
+    expect(deviceStore().unreadable()).toBe(before)
+    expect(told).toHaveBeenCalledTimes(1)
+
+    // A newer version of the app stores another one in the place of a record that could be read.
+    await storeAsItIs(unknown('m'))
+    document.dispatchEvent(new Event('visibilitychange'))
+    await deviceStore().settled()
+    expect([...deviceStore().unreadable()]).toEqual(['exercise/m', 'exercise/n'])
+    expect(told).toHaveBeenCalledTimes(2)
+
+    // As many as before, but not the same ones.
+    await deviceStore().carryOut(() => ({ clear: true, changes: [], answer: undefined }))
+    await storeAsItIs(unknown('m'))
+    await storeAsItIs(unknown('o'))
+    document.dispatchEvent(new Event('visibilitychange'))
+    await deviceStore().settled()
+    expect([...deviceStore().unreadable()]).toEqual(['exercise/m', 'exercise/o'])
+  })
+
+  it('A14: are none once an account’s data is removed: what could not be read goes with it', async () => {
+    await storeAsItIs(unknown('n'))
+    await startAgain()
+    await deviceStore().carryOut(() => ({ clear: true, changes: [], answer: undefined }))
+    expect([...deviceStore().unreadable()]).toEqual([])
+  })
+})
+
 describe('without a usable IndexedDB', () => {
   it.each<[string, () => void]>([
     ['the browser has none', () => vi.stubGlobal('indexedDB', undefined)],

@@ -15,19 +15,22 @@ const swapped = (id: string): DeviceRecord => ({ kind: 'exercise', id, arrival: 
 const holding = (...records: DeviceRecord[]): Held => new Map(records.map((record) => [nameOf(record), record]))
 
 describe('whether a new exercise may be made under an id', () => {
+  /** The same as `mayMakeExercise`, on a device where every stored record can be read unless named. */
+  const mayMake = (held: Held, id: string, ...unreadable: string[]) => mayMakeExercise(held, id, new Set(unreadable))
+
   it('E11: it may under an id that nothing holds and no routine item names', () => {
     const held = holding(unsent('exercise', 'own-2', own('own-2')), unsent('routine', 'r1', routineWith('r1', 'own-2', 'shuffle')))
-    expect(mayMakeExercise(held, 'own-1')).toBe(true)
-    expect(mayMakeExercise(holding(), 'own-1')).toBe(true)
+    expect(mayMake(held, 'own-1')).toBe(true)
+    expect(mayMake(holding(), 'own-1')).toBe(true)
   })
 
   it('E11: it may not under the id of an exercise whose delete is waiting to be sent', () => {
-    expect(mayMakeExercise(holding(deleted('own-1')), 'own-1')).toBe(false)
+    expect(mayMake(holding(deleted('own-1')), 'own-1')).toBe(false)
   })
 
   it('E11: it may not under an id that a stored routine item names while its exercise is not there', () => {
     const held = holding(unsent('routine', 'r1', routineWith('r1', 'shuffle')), unsent('routine', 'r2', routineWith('r2', 'shuffle', 'own-1')))
-    expect(mayMakeExercise(held, 'own-1')).toBe(false)
+    expect(mayMake(held, 'own-1')).toBe(false)
   })
 
   it('E11: it may not under an id that the set-aside version of a swapped routine names: its items come back if the user saves that version', () => {
@@ -40,42 +43,48 @@ describe('whether a new exercise may be made under an id', () => {
       swap: { doc: setAside, savedAt: 2 },
     })
     // Only what was set aside names the exercise: the account's version does not, or the account has none.
-    expect(mayMakeExercise(holding(routine(routineWith('r1', 'own-2'), routineWith('r1', 'own-1'))), 'own-1')).toBe(false)
-    expect(mayMakeExercise(holding(routine(null, routineWith('r1', 'own-1'))), 'own-1')).toBe(false)
+    expect(mayMake(holding(routine(routineWith('r1', 'own-2'), routineWith('r1', 'own-1'))), 'own-1')).toBe(false)
+    expect(mayMake(holding(routine(null, routineWith('r1', 'own-1'))), 'own-1')).toBe(false)
     // What the routine shows counts as before.
-    expect(mayMakeExercise(holding(routine(routineWith('r1', 'own-1'), routineWith('r1', 'own-2'))), 'own-1')).toBe(false)
-    expect(mayMakeExercise(holding(routine(routineWith('r1', 'own-2'), routineWith('r1', 'own-3'))), 'own-1')).toBe(true)
+    expect(mayMake(holding(routine(routineWith('r1', 'own-1'), routineWith('r1', 'own-2'))), 'own-1')).toBe(false)
+    expect(mayMake(holding(routine(routineWith('r1', 'own-2'), routineWith('r1', 'own-3'))), 'own-1')).toBe(true)
   })
 
   it('E11: what is set aside counts for a routine only, and only when this version of the app can read it', () => {
     const setAside = (kind: DeviceRecord['kind'], doc: object): DeviceRecord => ({ kind, id: 'r1', arrival: 4, state: 'swapped', account: null, swap: { doc, savedAt: 2 } })
-    expect(mayMakeExercise(holding(setAside('routine', { items: [{ exerciseId: 'own-1' }] })), 'own-1')).toBe(true)
-    expect(mayMakeExercise(holding(setAside('settings', routineWith('r1', 'own-1'))), 'own-1')).toBe(true)
+    expect(mayMake(holding(setAside('routine', { items: [{ exerciseId: 'own-1' }] })), 'own-1')).toBe(true)
+    expect(mayMake(holding(setAside('settings', routineWith('r1', 'own-1'))), 'own-1')).toBe(true)
   })
 
   it('E11: a swapped exercise is not asked about here, also when a routine item names it: its address asks the question of rule W4', () => {
     const held = holding(swapped('own-1'), unsent('routine', 'r1', routineWith('r1', 'own-1')))
-    expect(mayMakeExercise(held, 'own-1')).toBe(true)
+    expect(mayMake(held, 'own-1')).toBe(true)
   })
 
   it('E11: it may not under the id of a swapped exercise when this version of the app cannot read one of the two versions: its address asks no question', () => {
     const newer = { exercise: { id: 'own-1', title: 'From a newer version', bars: [] } }
     const between = (account: object, setAside: object): DeviceRecord => ({ kind: 'exercise', id: 'own-1', arrival: 4, state: 'swapped', account: { version: 3, doc: account, savedAt: 1 }, swap: { doc: setAside, savedAt: 2 } })
-    expect(mayMakeExercise(holding(between(newer, own('own-1'))), 'own-1')).toBe(false)
-    expect(mayMakeExercise(holding(between(own('own-1'), newer)), 'own-1')).toBe(false)
-    expect(mayMakeExercise(holding(between(own('own-1'), own('own-1'))), 'own-1')).toBe(true)
+    expect(mayMake(holding(between(newer, own('own-1'))), 'own-1')).toBe(false)
+    expect(mayMake(holding(between(own('own-1'), newer)), 'own-1')).toBe(false)
+    expect(mayMake(holding(between(own('own-1'), own('own-1'))), 'own-1')).toBe(true)
   })
 
   it('it may not under the id of an exercise that is there: an own one, one this version of the app cannot read, or one that ships with the app', () => {
     const newer = { exercise: { id: 'own-2', title: 'From a newer version', bars: [] } }
     const held = holding(unsent('exercise', 'own-1', own('own-1')), unsent('exercise', 'own-2', newer))
-    expect(mayMakeExercise(held, 'own-1')).toBe(false)
-    expect(mayMakeExercise(held, 'own-2')).toBe(false)
-    expect(mayMakeExercise(held, 'paradiddle')).toBe(false)
+    expect(mayMake(held, 'own-1')).toBe(false)
+    expect(mayMake(held, 'own-2')).toBe(false)
+    expect(mayMake(held, 'paradiddle')).toBe(false)
+  })
+
+  it('E11: it may not under the id of a stored exercise that is no record this version of the app can read', () => {
+    expect(mayMake(holding(), 'own-1', 'exercise/own-1')).toBe(false)
+    expect(mayMake(holding(), 'own-2', 'exercise/own-1')).toBe(true)
+    expect(mayMake(holding(), 'own-1', 'routine/own-1')).toBe(true)
   })
 
   it('a record of another kind under the same id holds no exercise id', () => {
-    expect(mayMakeExercise(holding(unsent('routine', 'own-1', routineWith('own-1'))), 'own-1')).toBe(true)
+    expect(mayMake(holding(unsent('routine', 'own-1', routineWith('own-1'))), 'own-1')).toBe(true)
   })
 })
 
