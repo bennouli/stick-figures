@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { askedFor, codeStepAt, enteredWrong, forgetCodeStep, isVoid, rememberCodeStep } from '../codeStep'
+import { afterEntering, askedFor, codeStepAt, enteredWrong, forgetCodeStep, isVoid, rememberCodeStep } from '../codeStep'
+import type { Entered } from '../server'
 
 // The step after asking for a code, as the device remembers it across a reload and a restart (rule P3).
 // Every test starts with an empty localStorage (`src/test/setup.ts`).
@@ -61,5 +62,28 @@ describe('a code that was entered wrong', () => {
 
   it('A1: a new code starts with no wrong tries', () => {
     expect(isVoid(askedFor('anna@example.com', NOON + MINUTE))).toBe(false)
+  })
+})
+
+describe('what is left of the step once its code was entered', () => {
+  const step = askedFor('anna@example.com', NOON)
+  const refused = (why: Extract<Entered, { ok: false }>['why']): Entered => ({ ok: false, why })
+
+  it('P3: nothing, when the code signed in', () => {
+    expect(afterEntering(step, { ok: true, account: { id: 'anna', email: 'anna@example.com' } })).toBeUndefined()
+  })
+
+  it('A3: a wrong try more, when it was wrong', () => {
+    expect(afterEntering(step, refused('wrong-code'))).toEqual({ ...step, wrong: 1 })
+  })
+
+  it('A3: a void code, when the server says that it is void, however few wrong tries the device has counted', () => {
+    const after = afterEntering(step, refused('void-code'))
+    expect(after).toMatchObject({ email: 'anna@example.com', askedAt: NOON })
+    expect(after && isVoid(after)).toBe(true)
+  })
+
+  it.each(['no-answer', 'not-available', 'too-many'] as const)('A3: the step as it was, when the code was not judged: %s', (why) => {
+    expect(afterEntering(step, refused(why))).toEqual(step)
   })
 })

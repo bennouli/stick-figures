@@ -10,12 +10,13 @@
 import { toast } from 'sonner'
 import type { DeviceStep } from '../store/device'
 import { deviceStore } from '../store/deviceStore'
+import type { RecordKey } from '../store/record'
 import type { Outcome } from '../sync/run'
 import { requestSync } from '../sync/sync'
 import { hearing } from './decision'
-import { accountRoutes } from './server'
-import { nameAt } from './status'
-import { keptNotice, SESSION_ENDED_NOTICE } from './texts'
+import { accountRoutes, type Entered } from './server'
+import { addedTo, nameAt } from './status'
+import { addedNotice, keptNotice, SESSION_ENDED_NOTICE } from './texts'
 
 /**
  * Carries a step out on the app's device. Nothing comes back when it could not be stored: the store runs
@@ -65,4 +66,32 @@ export async function sync(): Promise<void> {
   if (followedUp.has(outcome)) return
   followedUp.add(outcome)
   await followed(outcome, about)
+}
+
+/** The first sync run after signing in, and the notice of how many of the records `made` without an account it added to the account (rule A11). */
+async function firstSync(made: RecordKey[]) {
+  await sync()
+  const added = addedNotice(addedTo(deviceStore().records(), made))
+  if (added) toast.success(added)
+}
+
+/**
+ * Enters the code that an address was sent. With the right one the browser is signed in, and the device
+ * makes of that what `decision.ts` says: it is connected and syncs for the first time, its session
+ * resumes, or the account waits for the user's answer (rules A2, A9 and A10).
+ *
+ * A device that cannot take the account, because its store stores nothing or holds what no step leaves,
+ * is signed out again: signing in is not available on it.
+ */
+export async function signIn(email: string, code: string): Promise<Entered> {
+  const entered = await accountRoutes().enterCode(email, code)
+  if (!entered.ok) return entered
+  const heard = await carried(hearing({ account: entered.account }))
+  if (heard === undefined || heard.did === 'refused') {
+    await accountRoutes().signOut()
+    return { ok: false, why: 'not-available' }
+  }
+  if (heard.did === 'connect') void firstSync(heard.made)
+  if (heard.did === 'resume') void sync()
+  return entered
 }

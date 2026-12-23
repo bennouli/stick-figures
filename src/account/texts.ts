@@ -18,7 +18,7 @@ const oneOrMore = (count: number, one: string, more: string) => (count === 1 ? o
 const quoted = (name: string) => `‘${name}’`
 
 /** Why a request to the server brought nothing, in the page's words. */
-type Why = Exclude<Asked | Entered, { ok: true }>['why']
+export type Why = Exclude<Asked | Entered, { ok: true }>['why']
 
 /**
  * What the page says when a request brought nothing to go on with. A missing answer never blames the
@@ -36,6 +36,9 @@ export const WHY: Record<Why, string> = {
 
 /** What an account is for (rule P2). */
 export const WHAT_FOR = 'An account keeps your exercises and routines in sync between your devices. It is free and optional.'
+
+/** Where the code went, on the step after asking for one (rule P3). `again`: another one had been sent before. */
+export const codeSentTo = (address: string, again: boolean) => `We sent a ${again ? 'new' : 'six-digit'} code to ${address}. It is valid for 5 minutes.`
 
 export const SIGN_OUT_NEEDS_NETWORK = 'Signing out needs a network connection.'
 export const SESSION_ENDED = 'Your session has ended. Everything on this device is still here.'

@@ -9,6 +9,8 @@
  * trace of an account.
  */
 
+import type { Entered } from './server'
+
 /** A code is void this long after it was sent (rule A3). The server counts the same: the stand-in server of the tests takes the number from here, and one suite holds it to the Worker. */
 export const CODE_VALID_FOR = 5 * 60 * 1000
 
@@ -61,3 +63,11 @@ export const enteredWrong = (step: CodeStep): CodeStep => ({ ...step, wrong: ste
  * try after: its answer to the third wrong try is that of any wrong code. So the device counts, too.
  */
 export const isVoid = (step: CodeStep) => step.wrong >= WRONG_TRIES
+
+/** What is left of the step once its code was entered and `entered` came back. Nothing: the code signed in. */
+export function afterEntering(step: CodeStep, entered: Entered): CodeStep | undefined {
+  if (entered.ok) return undefined
+  if (entered.why === 'wrong-code') return enteredWrong(step)
+  // The server can count more wrong tries than this device: a code can be entered on any device.
+  return entered.why === 'void-code' ? { ...step, wrong: WRONG_TRIES } : step
+}

@@ -1,6 +1,9 @@
 import { clsx } from 'clsx'
 import { type ComponentProps, lazy, Suspense, useState } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router'
+import { AccountLink } from './account/AccountLink'
+import { AccountPage } from './account/AccountPage'
+import { ACCOUNT_PATH } from './account/paths'
 import { useAccountOnDevice } from './account/useAccountOnDevice'
 import { MetronomeProvider, useMetronomeContext } from './audio/MetronomeContext'
 import { Exercises } from './components/Exercises'
@@ -62,6 +65,7 @@ export default function App() {
               </Tab>
             </nav>
             <span id={HEADER_SLOT_ID} className="ml-auto flex items-center" />
+            <AccountLink />
             <GitHubLink />
           </header>
         )}
@@ -72,6 +76,7 @@ export default function App() {
             <Route path="/metronome" element={<Metronome />} />
             <Route path="/editor" element={<NewExercise />} />
             <Route path="/editor/:id" element={<EditorPage exerciseStore={exerciseStore} routines={routineStore.routines} />} />
+            <Route path={ACCOUNT_PATH} element={<AccountPage />} />
             <Route path="/impressum" element={<Impressum />} />
             <Route path="/privacy" element={<Privacy />} />
             <Route path="*" element={<Navigate to="/exercises" replace />} />

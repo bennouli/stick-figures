@@ -1,14 +1,21 @@
-import { act, fireEvent } from '@testing-library/react'
-import { vi } from 'vitest'
+import { act, configure, fireEvent, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, vi } from 'vitest'
 import { type Account, type Connected, connecting } from '../store/device'
 import { deviceStore } from '../store/deviceStore'
 import type { StandInBrowser, StandInServer } from './standInServer'
 import { standInServer } from './standInServer'
 import type { SignedInDevice } from './sync.contract'
+import { tap } from './app'
 
 // The whole app and a server, for the tests that go through the screen: the app asks the stand-in server
 // with its own `fetch`, as it asks the Worker in a browser. A request that fails is no failure to the app,
 // so a test that says that nothing is sent looks at `requests`: they are there also when they never arrived.
+
+// Between a press on this screen and what it brings lie a request, a run and several transactions of the
+// store. That takes milliseconds, and has passed the limits below on a machine that several suites share.
+configure({ asyncUtilTimeout: 5000 })
+vi.setConfig({ testTimeout: 20_000 })
 
 /** The network between the app and the server, which a test can break. */
 export interface Network {
@@ -31,6 +38,11 @@ const aTurn = () => new Promise<void>((resolve) => void setTimeout(resolve, 1))
 /** So many turns without a request say that nothing is going on: between two requests of a run lie some steps of the store. */
 const QUIET_TURNS = 5
 
+let latest: Network | undefined
+// A run that is still going on when a test ends would ask the server of the next one, and what it brought
+// back would be done to the next test's device.
+afterEach(() => latest?.atRest())
+
 /** Puts the app onto the network, where `browser` is the app's browser on the server. */
 export function online(browser: StandInBrowser): Network {
   const requests: string[] = []
@@ -52,7 +64,7 @@ export function online(browser: StandInBrowser): Network {
     }
   })
 
-  return {
+  latest = {
     requests,
     cut: () =>
       void (instead = () => {
@@ -71,6 +83,7 @@ export function online(browser: StandInBrowser): Network {
         }
       }),
   }
+  return latest
 }
 
 /** The app on a device that is connected to an account, and what stands around it. */
@@ -105,3 +118,34 @@ export const connectedNow = (): Connected | undefined => deviceStore().connected
 export const comesToTheFront = () => void fireEvent(document, new Event('visibilitychange'))
 /** The browser says that the network is back. */
 export const networkIsBack = () => void fireEvent(window, new Event('online'))
+
+// The account page, as the user works it.
+
+/** The field with that label, once it is there. */
+export const field = (label: string) => screen.findByLabelText<HTMLInputElement>(label)
+
+/** Puts `text` into the field with that label, in place of what is there. */
+async function fill(label: string, text: string) {
+  const input = await field(label)
+  await userEvent.clear(input)
+  await userEvent.type(input, text)
+}
+
+/** Has a code sent to an address. */
+export async function sendCode(address: string) {
+  await fill('Email address', address)
+  await tap('Send code')
+}
+
+/** Enters a code and presses Sign in. */
+export async function enterCode(code: string) {
+  await fill('Code', code)
+  await tap('Sign in')
+}
+
+/** Signs in on the open account page: has a code sent to the address, and enters it. */
+export async function signInOnThePage(server: StandInServer, address: string) {
+  await sendCode(address)
+  await field('Code')
+  await enterCode(server.codeNow(address) ?? '')
+}
