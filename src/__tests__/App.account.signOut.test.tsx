@@ -1,6 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { takeOver } from '../account/account'
 import { takingOver } from '../account/decision'
 import { useConfirmLeave } from '../lib/useConfirmLeave'
 import { connecting, type DeviceStep, removingAccountData } from '../store/device'
@@ -357,6 +358,16 @@ describe('the other open tabs when an account’s data goes from the device', ()
     await screen.findByLabelText('Email address')
     await act(() => deviceStore().carryOut(connecting(server.signedIn(ANNA).account)))
     expect(app.path()).toBe('/account')
+
+    await elsewhereInTheBrowser(removingAccountData)
+
+    await waitFor(() => expect(app.path()).toBe('/exercises'))
+  })
+
+  it('A14: a tab in which taking the device over came to nothing, as nobody waited any more, follows another tab', async () => {
+    const { app } = await annasDevice()
+    await act(takeOver)
+    expect(connectedNow()).toMatchObject({ email: ANNA })
 
     await elsewhereInTheBrowser(removingAccountData)
 

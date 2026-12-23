@@ -68,14 +68,14 @@ const isText = (value: unknown): value is string => typeof value === 'string' &&
  * that mean something to the route that was asked.
  *
  * The library's refusals are `{ code, message }`, the Worker's own are `{ error }` with the status that
- * belongs to the code, and over a limit the answer is a 429 with a `message` alone. Anything else was
- * not written by the server.
+ * belongs to the code, and over a limit the answer is a 429 that names neither. Anything else was not
+ * written by the server.
  */
 function refusal<Why extends string>(status: number, body: unknown, codes: Readonly<Record<string, Why>>): Unanswered | Why {
-  const { code, message } = fieldsOf(body)
+  const { code } = fieldsOf(body)
   if (typeof code === 'string') return Object.hasOwn(codes, code) ? codes[code] : 'not-available'
   if (parseErrorAnswer(body, status).ok) return 'not-available'
-  return status === 429 && typeof message === 'string' ? 'too-many' : 'no-answer'
+  return status === 429 ? 'too-many' : 'no-answer'
 }
 
 /** What a request came back with: the body of an answer that is no refusal, or why there is none. */

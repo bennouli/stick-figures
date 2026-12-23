@@ -45,9 +45,9 @@ describe('the sync status of what a device holds', () => {
 
   it('Y8: names every rejected exercise and routine with its reason, and counts it as unsent', () => {
     const held = holding(
-      refused(exercise('a'), 'Paradiddle', 'too-large'),
       refused(aRoutine('r'), 'Warm-up', 'account-full'),
       refused(exercise('b'), 'Flam', 'invalid'),
+      refused(exercise('a'), 'Paradiddle', 'too-large'),
       unsent(exercise('c'), 'Fine'),
     )
     expect(statusOf(held)).toEqual({

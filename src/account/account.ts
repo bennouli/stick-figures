@@ -144,6 +144,8 @@ export function signOut(): Promise<SignedOut> {
  */
 export async function takeOver(): Promise<void> {
   if (await removed(takingOver)) void sync()
+  // Nobody waited any more, so nothing was removed here: the next removal is not this tab's doing for that.
+  else removals -= 1
 }
 
 /**

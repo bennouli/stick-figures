@@ -1,5 +1,5 @@
 import { clsx } from 'clsx'
-import { type ComponentProps, lazy, Suspense, useState } from 'react'
+import { type ComponentProps, lazy, type ReactNode, Suspense, useState } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router'
 import { AccountLink } from './account/AccountLink'
 import { AccountPage } from './account/AccountPage'
@@ -74,19 +74,17 @@ export default function App() {
           </header>
         )}
         <main className="min-h-0 flex-1 overflow-auto">
-          {!accountsGone.leaving && (
-            <Routes>
-              <Route path="/exercises/:id?" element={<ExercisesPage exerciseStore={exerciseStore} routineStore={routineStore} />} />
-              <Route path={ROUTINES_ROUTE} element={<Routines routineStore={routineStore} exerciseStore={exerciseStore} practised={practised} />} />
-              <Route path="/metronome" element={<Metronome />} />
-              <Route path="/editor" element={<NewExercise />} />
-              <Route path="/editor/:id" element={<EditorPage exerciseStore={exerciseStore} routines={routineStore.routines} />} />
-              <Route path={ACCOUNT_PATH} element={<AccountPage />} />
-              <Route path="/impressum" element={<Impressum />} />
-              <Route path="/privacy" element={<Privacy />} />
-              <Route path="*" element={<Navigate to="/exercises" replace />} />
-            </Routes>
-          )}
+          <Pages leaving={accountsGone.leaving}>
+            <Route path="/exercises/:id?" element={<ExercisesPage exerciseStore={exerciseStore} routineStore={routineStore} />} />
+            <Route path={ROUTINES_ROUTE} element={<Routines routineStore={routineStore} exerciseStore={exerciseStore} practised={practised} />} />
+            <Route path="/metronome" element={<Metronome />} />
+            <Route path="/editor" element={<NewExercise />} />
+            <Route path="/editor/:id" element={<EditorPage exerciseStore={exerciseStore} routines={routineStore.routines} />} />
+            <Route path={ACCOUNT_PATH} element={<AccountPage />} />
+            <Route path="/impressum" element={<Impressum />} />
+            <Route path="/privacy" element={<Privacy />} />
+            <Route path="*" element={<Navigate to="/exercises" replace />} />
+          </Pages>
         </main>
         <AnalyticsConsent hidden={practising} />
         <Notices />
@@ -95,6 +93,9 @@ export default function App() {
     </MetronomeProvider>
   )
 }
+
+/** The page at the current address. None while the tab is `leaving` it, as an account's data has gone from the device. */
+const Pages = ({ leaving, children }: { leaving: boolean; children: ReactNode }) => (leaving ? null : <Routes>{children}</Routes>)
 
 /**
  * The tab for the current address, and the address each tab last showed, so a tab returns to it. They are
