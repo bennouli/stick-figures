@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { inIndexedDB, startAgain } from '../../test/tabs'
+import { inIndexedDB, otherTab, startAgain, storeAsItIs, storeInMeta } from '../../test/tabs'
 import { ARRIVAL } from '../database'
-import { ACCOUNT, CURSOR, connecting, connection, type Device, type DeviceStep, disconnecting, onRecords, readRemembered, rememberedWrites } from '../device'
+import { ACCOUNT, CURSOR, connecting, connection, type Device, type DeviceStep, onRecords, readRemembered, rememberedWrites, removingAccountData } from '../device'
 import { deviceStore } from '../deviceStore'
-import { saving } from '../held'
+import { type Held, nameOf, saving } from '../held'
+import type { DeviceRecord } from '../record'
 
-// What a device remembers beside its records, and the steps that connect it to an account and disconnect it.
+// What a device remembers beside its records, and the two steps that change whose its records are: connecting
+// it to an account, and removing an account's data from it.
 
 const meta = (entries: Record<string, unknown>) => new Map(Object.entries(entries))
-const device = (remembered: Device['remembered']): Device => ({ held: new Map(), remembered, unreadable: new Set() })
+const device = (remembered: Device['remembered'], ...records: DeviceRecord[]): Device => ({ held: holding(records), remembered, unreadable: new Set() })
+const holding = (records: DeviceRecord[]): Held => new Map(records.map((record) => [nameOf(record), record]))
 /** A step that sets the cursor of the account the device is connected to, as a pull that was stored does. */
 const pulledUpTo =
   (cursor: number): DeviceStep<void> =>
@@ -48,22 +51,52 @@ describe('what a device remembers', () => {
     expect(readRemembered(meta(held))).toEqual(read)
   })
 
-  it('D1: only what differs is written to meta, and what is no longer remembered is removed', () => {
+  it('D1: only what differs from what meta holds is written, and what is no longer remembered is removed', () => {
     const before = { arrival: 3, connected: { account: 'anna', cursor: 40 } }
-    expect(rememberedWrites(before, before)).toEqual([])
-    expect(rememberedWrites(before, { ...before, arrival: 4 })).toEqual([[ARRIVAL, 4]])
-    expect(rememberedWrites(before, { arrival: 3, connected: { account: 'anna', cursor: 41 } })).toEqual([[CURSOR, 41]])
-    expect(rememberedWrites(before, { arrival: 3, connected: { account: 'anna' } })).toEqual([[CURSOR, undefined]])
-    expect(rememberedWrites(before, { arrival: 3 })).toEqual([
+    const held = meta({ arrival: 3, account: 'anna', cursor: 40 })
+    expect(rememberedWrites(held, before)).toEqual([])
+    expect(rememberedWrites(held, { ...before, arrival: 4 })).toEqual([[ARRIVAL, 4]])
+    expect(rememberedWrites(held, { arrival: 3, connected: { account: 'anna', cursor: 41 } })).toEqual([[CURSOR, 41]])
+    expect(rememberedWrites(held, { arrival: 3, connected: { account: 'anna' } })).toEqual([[CURSOR, undefined]])
+    expect(rememberedWrites(held, { arrival: 3 })).toEqual([
       [ACCOUNT, undefined],
       [CURSOR, undefined],
     ])
-    expect(rememberedWrites({ arrival: 3 }, before)).toEqual([
+    expect(rememberedWrites(meta({ arrival: 3 }), before)).toEqual([
       [ACCOUNT, 'anna'],
       [CURSOR, 40],
     ])
   })
+
+  it('D1: what meta holds and was not read is put right with the next write: nothing that counted as not there stays stored', () => {
+    expect(rememberedWrites(meta({ arrival: 3, cursor: 40 }), { arrival: 3 })).toEqual([[CURSOR, undefined]])
+    expect(rememberedWrites(meta({ arrival: '7', account: 7 }), { arrival: 0 })).toEqual([
+      [ARRIVAL, 0],
+      [ACCOUNT, undefined],
+    ])
+  })
+
+  it('A10: a cursor that meta holds without an account never becomes the cursor of the account the device is connected to later', async () => {
+    // No step of this app leaves such a cursor.
+    await storeInMeta(CURSOR, 40)
+    await startAgain()
+
+    expect(await deviceStore().carryOut(connecting('ben'))).toBe('connected')
+
+    expect(await stored()).toEqual({ arrival: 0, account: 'ben', cursor: undefined })
+    expect(await deviceStore().carryOut(connection)).toEqual({ account: 'ben' })
+  })
 })
+
+// Records of one exercise as a device can hold them. Only the first is one that no account ever had.
+const KEY = { kind: 'exercise', id: 'a' } as const
+const neverSent: DeviceRecord = { ...KEY, arrival: 0, state: 'unsent', doc: { title: 'a' }, savedAt: 1, base: null }
+const fromAnAccount: Array<[string, DeviceRecord]> = [
+  ['a synced record', { ...KEY, arrival: 1, state: 'synced', doc: { title: 'a' }, savedAt: 1, base: 3 }],
+  ['an unsent change to a record an account has', { ...neverSent, base: 3 }],
+  ['a record with a mutation on its way', { ...neverSent, sent: { mutationId: 'm1', ...KEY, base: null, doc: { title: 'a' }, savedAt: 1 } }],
+  ['a swapped record', { ...KEY, arrival: 1, state: 'swapped', account: null, swap: { doc: { title: 'a' }, savedAt: 1 } }],
+]
 
 describe('connecting a device to an account', () => {
   it('Y3: a device that was never connected is connected to no account', async () => {
@@ -71,57 +104,143 @@ describe('connecting a device to an account', () => {
     expect(await stored()).toEqual({ arrival: 0, account: undefined, cursor: undefined })
   })
 
-  it('Y1: connecting stores the account, with no cursor, so that the first pull is a complete one, and it is still there after a restart', async () => {
-    await deviceStore().carryOut(connecting('anna'))
+  it('A11: a device that is connected to nobody is connected, with no cursor, so that its first pull is a complete one, and keeps what it holds', async () => {
+    deviceStore().change(saving(KEY, { title: 'a' }, null, 1))
+
+    expect(await deviceStore().carryOut(connecting('anna'))).toBe('connected')
+
     expect(await deviceStore().carryOut(connection)).toEqual({ account: 'anna' })
     expect(await stored()).toEqual({ arrival: 0, account: 'anna', cursor: undefined })
-
-    await startAgain()
-    expect(await deviceStore().carryOut(connection)).toEqual({ account: 'anna' })
+    expect((await inIndexedDB()).records).toEqual([neverSent])
   })
 
-  it('A9: connecting to the account the device is connected to changes nothing: the cursor stays', async () => {
+  it('A7: the device is still connected to its account after a restart', async () => {
     await deviceStore().carryOut(connecting('anna'))
     await deviceStore().carryOut(pulledUpTo(40))
 
-    await deviceStore().carryOut(connecting('anna'))
+    await startAgain()
 
     expect(await deviceStore().carryOut(connection)).toEqual({ account: 'anna', cursor: 40 })
   })
 
-  it('A10: connecting to another account forgets the cursor of the one before', async () => {
+  it('A9: connecting to the account the device is connected to already resumes: nothing changes, and the cursor stays', async () => {
     await deviceStore().carryOut(connecting('anna'))
     await deviceStore().carryOut(pulledUpTo(40))
 
-    await deviceStore().carryOut(connecting('ben'))
+    expect(await deviceStore().carryOut(connecting('anna'))).toBe('resumed')
 
-    expect(await deviceStore().carryOut(connection)).toEqual({ account: 'ben' })
-    expect(await stored()).toEqual({ arrival: 0, account: 'ben', cursor: undefined })
+    expect(await deviceStore().carryOut(connection)).toEqual({ account: 'anna', cursor: 40 })
   })
 
-  it('A14: disconnecting forgets the account and its cursor, and leaves the records and the counter of arrivals as they are', async () => {
-    deviceStore().change(saving({ kind: 'settings', id: 'user' }, { autofill: true, voices: 'single' }, null, 1))
-    await deviceStore().carryOut(({ remembered }) => ({ changes: [], remembered: { ...remembered, arrival: 7 }, answer: undefined }))
+  it('A10: connecting to another account while the device is connected to one changes nothing, and says that the device holds another account’s data', async () => {
     await deviceStore().carryOut(connecting('anna'))
     await deviceStore().carryOut(pulledUpTo(40))
+    deviceStore().change(saving(KEY, { title: 'a' }, null, 1))
+    await deviceStore().settled()
+    const before = await inIndexedDB()
 
-    await deviceStore().carryOut(disconnecting)
+    expect(await deviceStore().carryOut(connecting('ben'))).toBe('holds-another')
 
+    expect(await inIndexedDB()).toEqual(before)
+    expect(await deviceStore().carryOut(connection)).toEqual({ account: 'anna', cursor: 40 })
+  })
+
+  it.each(fromAnAccount)('A10: a device that names no account and yet holds %s cannot be connected: what it holds came from an account, and has to be removed first', async (_, record) => {
+    // No step of this app leaves such a device. One that is found like this shows what it holds and syncs with nobody.
+    await storeAsItIs(record)
+    await storeAsItIs({ ...neverSent, id: 'b' })
+    await startAgain()
+    const before = await inIndexedDB()
+
+    expect(await deviceStore().carryOut(connecting('ben'))).toBe('holds-another')
+
+    expect(await inIndexedDB()).toEqual(before)
+    expect(deviceStore().records().size).toBe(2)
     expect(await deviceStore().carryOut(connection)).toBeUndefined()
-    expect(await stored()).toEqual({ arrival: 7, account: undefined, cursor: undefined })
-    expect((await inIndexedDB()).records).toHaveLength(1)
+
+    await deviceStore().carryOut(removingAccountData)
+    expect(await deviceStore().carryOut(connecting('ben'))).toBe('connected')
+    expect((await inIndexedDB()).records).toEqual([])
   })
 
-  it('the steps say what a device remembers afterwards, and touch no record', () => {
+  it('the step says what a device remembers afterwards, and touches no record', () => {
     const connected = { arrival: 7, connected: { account: 'anna', cursor: 40 } }
-    expect(connecting('ben')(device(connected))).toEqual({ changes: [], remembered: { arrival: 7, connected: { account: 'ben' } }, answer: undefined })
-    expect(connecting('anna')(device(connected))).toEqual({ changes: [], remembered: connected, answer: undefined })
-    expect(disconnecting(device(connected))).toEqual({ changes: [], remembered: { arrival: 7 }, answer: undefined })
+    expect(connecting('anna')(device({ arrival: 7 }, neverSent))).toEqual({ changes: [], remembered: { arrival: 7, connected: { account: 'anna' } }, answer: 'connected' })
+    expect(connecting('anna')(device(connected, neverSent))).toEqual({ changes: [], answer: 'resumed' })
+    expect(connecting('ben')(device(connected))).toEqual({ changes: [], answer: 'holds-another' })
+    for (const [, record] of fromAnAccount) expect(connecting('ben')(device({ arrival: 7 }, neverSent, { ...record, id: 'b' }))).toEqual({ changes: [], answer: 'holds-another' })
     expect(connection(device(connected))).toEqual({ changes: [], answer: { account: 'anna', cursor: 40 } })
   })
 
   it('a step on the records is a step on the device that remembers what it remembered', () => {
     const step = onRecords(saving({ kind: 'settings', id: 'user' }, { autofill: true }, null, 1))
     expect(step(device({ arrival: 7 }))).toEqual({ changes: [[{ kind: 'settings', id: 'user' }, expect.objectContaining({ state: 'unsent' })]], answer: undefined })
+  })
+})
+
+describe('removing an account’s data from the device', () => {
+  /** A device that is connected to an account, has pulled, and holds an exercise and the user settings. */
+  async function connectedDevice() {
+    await deviceStore().carryOut(connecting('anna'))
+    await deviceStore().carryOut(pulledUpTo(40))
+    await deviceStore().carryOut(({ remembered }) => ({ changes: [], remembered: { ...remembered, arrival: 7 }, answer: undefined }))
+    deviceStore().change(saving(KEY, { title: 'a' }, null, 1))
+    deviceStore().change(saving({ kind: 'settings', id: 'user' }, { autofill: false, voices: 'separate' }, null, 1))
+    await deviceStore().settled()
+  }
+
+  it('A14: every record, the user settings among them, the cursor and the remembered account go, in one step, and the device is connected to nobody', async () => {
+    await connectedDevice()
+
+    await deviceStore().carryOut(removingAccountData)
+
+    expect(await inIndexedDB()).toEqual({ records: [], meta: new Map([[ARRIVAL, 7]]) })
+    expect(deviceStore().records().size).toBe(0)
+    expect(await deviceStore().carryOut(connection)).toBeUndefined()
+  })
+
+  it('A14: what is stored in a form this version of the app cannot read goes too: nothing of the account stays on the device', async () => {
+    await connectedDevice()
+    await storeAsItIs({ kind: 'exercise', id: 'newer', arrival: 4, state: 'from-a-newer-version' })
+    await storeAsItIs({ kind: 'recording', id: 'r', anything: true })
+
+    await deviceStore().carryOut(removingAccountData)
+
+    expect((await inIndexedDB()).records).toEqual([])
+  })
+
+  it('A14: every other open tab learns of it like of any change, and the device settings in localStorage are not touched', async () => {
+    await connectedDevice()
+    localStorage.setItem('stick-figures.editor.controls', 'hidden')
+    const tab = await otherTab()
+    expect(tab.records().size).toBe(2)
+
+    await deviceStore().carryOut(removingAccountData)
+    await tab.settled()
+
+    expect(tab.records().size).toBe(0)
+    expect({ ...localStorage }).toEqual({ 'stick-figures.editor.controls': 'hidden' })
+  })
+
+  it('A14: the counter of arrivals stays where it is: a number is never handed out twice', async () => {
+    await connectedDevice()
+    await deviceStore().carryOut(removingAccountData)
+    expect((await stored()).arrival).toBe(7)
+  })
+
+  it('A14: on a device that is connected to nobody and holds nothing of an account there is no account’s data: nothing is removed', async () => {
+    deviceStore().change(saving(KEY, { title: 'a' }, null, 1))
+    await deviceStore().settled()
+
+    await deviceStore().carryOut(removingAccountData)
+
+    expect((await inIndexedDB()).records).toEqual([neverSent])
+  })
+
+  it('the step clears the records and keeps the counter, and on a device with nothing of an account it does nothing', () => {
+    const connected = { arrival: 7, connected: { account: 'anna', cursor: 40 } }
+    expect(removingAccountData(device(connected, neverSent))).toEqual({ clear: true, changes: [], remembered: { arrival: 7 }, answer: undefined })
+    for (const [, record] of fromAnAccount) expect(removingAccountData(device({ arrival: 7 }, record))).toEqual({ clear: true, changes: [], remembered: { arrival: 7 }, answer: undefined })
+    expect(removingAccountData(device({ arrival: 7 }, neverSent))).toEqual({ changes: [], answer: undefined })
   })
 })

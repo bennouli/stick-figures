@@ -69,19 +69,21 @@ function readRecords(stored: Stored): Read {
 
 /**
  * Carries a step out on what IndexedDB holds: the one way anything gets written. What this version of the
- * app cannot read stays stored as it is, also when the step would write in its place (rule D10). Gives the
- * records as they are held afterwards, whether anything was written, and what the step gives back.
+ * app cannot read stays stored as it is, also when the step would write in its place (rule D10), unless
+ * the step clears the device: then nothing stays. Gives the records as they are held afterwards, whether
+ * anything was written, and what the step gives back.
  */
 const carriedOut =
   <T>(step: DeviceStep<T>) =>
   (stored: Stored) => {
-    const { held, unreadable } = readRecords(stored)
+    const read = readRecords(stored)
     const remembered = readRemembered(stored.meta)
-    const done = step({ held, remembered, unreadable })
+    const done = step({ ...read, remembered })
+    const { held, unreadable }: Read = done.clear ? { held: new Map(), unreadable: new Set() } : read
     const records = done.changes.filter(([key]) => !unreadable.has(nameOf(key)))
-    const meta = rememberedWrites(remembered, done.remembered ?? remembered)
+    const meta = rememberedWrites(stored.meta, done.remembered ?? remembered)
     const after = applied(held, records)
-    return { writes: { records, meta }, answer: { held: after, wrote: after !== held || meta.length > 0, answer: done.answer } }
+    return { writes: { clear: done.clear === true, records, meta }, answer: { held: after, wrote: after !== read.held || meta.length > 0, answer: done.answer } }
   }
 
 const texts = new WeakMap<DeviceRecord, string>()

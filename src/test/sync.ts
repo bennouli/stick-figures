@@ -27,10 +27,13 @@ export interface SyncingDevice {
 /** A new account on a stand-in server of its own, as the server knows it: what a test pushes to and pulls from as another device would. */
 export const newAccount = (): Promise<SignedInDevice> => standInServer().signInToNewAccount()
 
-/** Connects a device store to an account, over a line of its own. The store is the app's unless another is given. */
-export async function signedIn(account: SignedInDevice, store: DeviceStore = deviceStore()): Promise<SyncingDevice> {
+/**
+ * A device store with a line of its own to an account, connected to that account unless `connect` says
+ * not to. The store is the app's unless another is given.
+ */
+export async function signedIn(account: SignedInDevice, store: DeviceStore = deviceStore(), connect = true): Promise<SyncingDevice> {
   const line = unreliable(account)
-  await store.carryOut(connecting(account.account))
+  if (connect && (await store.carryOut(connecting(account.account))) === 'holds-another') throw new Error('The device holds the data of another account')
   return {
     store,
     line,

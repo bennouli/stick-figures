@@ -6,10 +6,18 @@
  * account holds. A step that needs more than the records, as every step of a sync run does, is a
  * `DeviceStep`: it is handed all of this as IndexedDB holds it at that moment, says what is to be held
  * from then on, and gives something back to whoever asked for it (rule D11).
+ *
+ * Whose the records are is said in one place: the account that `meta` names. Everything a device holds
+ * that came from an account, or is on its way to one, belongs to that account. So a device that is
+ * connected to no account holds nothing of one: every record is one that no account ever had
+ * (`ofNoAccount`), and there is no cursor. The two steps that change the account keep it so: `connecting`
+ * connects only a device that holds nothing of an account, and the only way to be connected to none again
+ * is `removingAccountData`, which removes everything.
  */
 
 import { ARRIVAL } from './database'
 import type { Change, Held, Step } from './held'
+import { ofNoAccount } from './record'
 
 /** The names under which `meta` keeps the account the device is connected to, and the cursor of its last pull. */
 export const ACCOUNT = 'account'
@@ -30,7 +38,7 @@ export interface Connected {
 export interface Remembered {
   /** The counter that records get their arrival numbers from. It only goes up, and a new number is one above it. */
   arrival: number
-  /** The account the device is connected to. None: the device is not signed in. A cursor cannot be without its account. */
+  /** The account the device is connected to. None: the device holds nothing of an account. A cursor cannot be without its account. */
   connected?: Connected
 }
 
@@ -54,10 +62,13 @@ const asStored = ({ arrival, connected }: Remembered): Array<[name: string, valu
   [CURSOR, connected?.cursor],
 ]
 
-/** What has to be written to `meta` so that it holds `after` where it held `before`: only what differs. */
-export function rememberedWrites(before: Remembered, after: Remembered): Array<[name: string, value: unknown]> {
-  const was = new Map(asStored(before))
-  return asStored(after).filter(([name, value]) => was.get(name) !== value)
+/**
+ * What has to be written to `meta` so that it holds `after`: only what differs from what is `stored`
+ * there. What is stored and was not read, such as a cursor without its account, is removed with the first
+ * step that is carried out: it can never become the cursor of an account the device is connected to later.
+ */
+export function rememberedWrites(stored: ReadonlyMap<string, unknown>, after: Remembered): Array<[name: string, value: unknown]> {
+  return asStored(after).filter(([name, value]) => stored.get(name) !== value)
 }
 
 /** Everything a device holds, as IndexedDB holds it at one moment. */
@@ -73,6 +84,11 @@ export interface Device {
 
 /** What a step does to a device, and what it gives back. */
 export interface Done<T> {
+  /**
+   * Nothing that is stored as a record stays, also what this version of the app cannot read. `changes` are
+   * then made to a device that holds nothing.
+   */
+  clear?: true
   /** What is to be held under which key from now on. */
   changes: Change[]
   /** What the device remembers from now on. Left out: what it remembered. */
@@ -96,17 +112,44 @@ export const onRecords =
 /** A step that changes nothing and gives back the account the device is connected to, if it is connected to one. */
 export const connection: DeviceStep<Connected | undefined> = ({ remembered }) => ({ changes: [], answer: remembered.connected })
 
-/**
- * Connects the device to an account: from now on a sync run syncs with it. The device has received
- * nothing of it yet, so its first pull is a complete one. Connecting to the account the device is
- * connected to already changes nothing: it keeps its cursor.
- */
-export const connecting =
-  (account: string): DeviceStep<void> =>
-  ({ remembered }) => ({ changes: [], remembered: remembered.connected?.account === account ? remembered : { arrival: remembered.arrival, connected: { account } }, answer: undefined })
+/** Whether the device holds something of an account: it is connected to one, or one of its records is not one that no account ever had. */
+const holdsOfAnAccount = ({ held, remembered }: Device) => remembered.connected !== undefined || [...held.values()].some((record) => !ofNoAccount(record))
 
 /**
- * Disconnects the device from its account: the account and the cursor are forgotten, and no sync run runs
- * until the device is connected again. The records stay as they are.
+ * How connecting a device to an account went.
+ * - `connected`: the device held nothing of an account, and is connected to this one now. What it holds
+ *   was made without an account, and its first sync run adds it to this one (rule A11).
+ * - `resumed`: the device was connected to this account already. Nothing changed (rule A9).
+ * - `holds-another`: the device holds the data of another account, and nothing changed. It can be
+ *   connected once that data is removed (`removingAccountData`), which is for the user to decide (rule A10).
  */
-export const disconnecting: DeviceStep<void> = ({ remembered }) => ({ changes: [], remembered: { arrival: remembered.arrival }, answer: undefined })
+export type HowConnected = 'connected' | 'resumed' | 'holds-another'
+
+/**
+ * Connects the device to an account: from now on a sync run syncs with it. The device has received
+ * nothing of it yet, so its first pull is a complete one. Only a device that holds nothing of an account
+ * is connected, so that what one account had is never sent to another, or compared with what another has.
+ *
+ * A device that names no account and yet holds a record of one is in a state that no step leaves. It is
+ * treated as holding another account's data: it shows what it holds, syncs with nobody, and is not
+ * connected before that data is removed.
+ */
+export const connecting =
+  (account: string): DeviceStep<HowConnected> =>
+  (device) => {
+    if (device.remembered.connected?.account === account) return { changes: [], answer: 'resumed' }
+    if (holdsOfAnAccount(device)) return { changes: [], answer: 'holds-another' }
+    return { changes: [], remembered: { arrival: device.remembered.arrival, connected: { account } }, answer: 'connected' }
+  }
+
+/**
+ * Removes the account's data from the device (rule A14): every record, the user settings among them, the
+ * cursor and the remembered account, in one transaction. Afterwards the device is connected to no account
+ * and holds nothing. The counter of arrivals stays, and so does what is not in the device store: the
+ * device settings and the exercises that ship with the app.
+ *
+ * This is the only way for a device to be connected to no account again. A device that holds nothing of
+ * an account has no account's data: nothing is removed from it.
+ */
+export const removingAccountData: DeviceStep<void> = (device) =>
+  holdsOfAnAccount(device) ? { clear: true, changes: [], remembered: { arrival: device.remembered.arrival }, answer: undefined } : { changes: [], answer: undefined }

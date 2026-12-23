@@ -127,14 +127,14 @@ export async function inIndexedDB() {
   return stored
 }
 
-/** Puts `value` among the stored records as it is, the way another version of the app could have. */
-export const storeAsItIs = (value: unknown) =>
+/** Puts something into one of the database's two object stores as it is, the way another version of the app could have. */
+const storeIn = (store: 'records' | 'meta', put: (into: IDBObjectStore) => void) =>
   new Promise<void>((resolve, reject) => {
     const opening = indexedDB.open('stick-figures')
     opening.onerror = () => reject(opening.error)
     opening.onsuccess = () => {
-      const transaction = opening.result.transaction('records', 'readwrite')
-      transaction.objectStore('records').put(value)
+      const transaction = opening.result.transaction(store, 'readwrite')
+      put(transaction.objectStore(store))
       transaction.onabort = () => reject(transaction.error)
       transaction.oncomplete = () => {
         opening.result.close()
@@ -142,3 +142,9 @@ export const storeAsItIs = (value: unknown) =>
       }
     }
   })
+
+/** Puts `value` among the stored records as it is, the way another version of the app could have. */
+export const storeAsItIs = (value: unknown) => storeIn('records', (records) => records.put(value))
+
+/** Puts `value` under `name` into what the device remembers beside its records, as it is. */
+export const storeInMeta = (name: string, value: unknown) => storeIn('meta', (meta) => meta.put(value, name))

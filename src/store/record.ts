@@ -77,6 +77,13 @@ export type Opened = { arrival: number } | null
 /** What an editor that opens the record now remembers of it. */
 export const seen = (record: DeviceRecord | undefined): Opened => (record ? { arrival: record.arrival } : null)
 
+/**
+ * Whether the record is one that no account ever had: a change of this device's that was made from nothing
+ * and is not on its way to an account. Every other record holds something of an account: a version number
+ * of the account's, its content, or a mutation that may have reached it.
+ */
+export const ofNoAccount = (record: DeviceRecord) => record.state === 'unsent' && record.base === null && !record.sent
+
 /** What a record shows. null: nothing, because its delete waits to be sent or the account has no version of it. */
 export function shown(record: DeviceRecord): Content | null {
   return record.state === 'swapped' ? (record.account?.doc ?? null) : record.doc
@@ -143,7 +150,7 @@ export function remove(held: DeviceRecord | undefined, now: number): DeviceRecor
   if (!held) return undefined
   if (held.state === 'swapped') return deleteFrom(held, versionShown(held.account), now)
   if (held.state === 'synced') return unsent(held, null, now, held.base)
-  if (held.base === null && !held.sent) return undefined
+  if (ofNoAccount(held)) return undefined
   return held.doc === null ? held : unsent(held, null, now, held.base, held.sent)
 }
 

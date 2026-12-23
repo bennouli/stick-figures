@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { ARRIVAL } from '../../store/database'
-import { connecting, disconnecting } from '../../store/device'
 import { deviceStore } from '../../store/deviceStore'
-import { removing } from '../../store/held'
+import { removing, saving } from '../../store/held'
 import type { DeviceRecord, RecordKey } from '../../store/record'
-import { standInServer } from '../../test/standInServer'
+import { standInServer, unreliable } from '../../test/standInServer'
 import { newAccount, pulls, pushes, signedIn } from '../../test/sync'
 import { create, deletion, edit, exercises, filled, pull, push, type SyncServer } from '../../test/sync.contract'
 import { inIndexedDB, storeAsItIs } from '../../test/tabs'
@@ -253,53 +252,6 @@ describe('sending', () => {
   })
 })
 
-describe('an answer that arrives when the device is no longer connected to the account the request named', () => {
-  it('Y15: what a push answers is dropped after signing out: the record stays as it was sent', async () => {
-    const { line, sync, held, save, store } = await device()
-    save(exercise('a'), own('a'))
-    line.whileOnItsWay(() => store.carryOut(disconnecting))
-
-    expect(await sync()).toEqual({ ended: 'not-connected', kept: [] })
-
-    expect(await held(exercise('a'))).toMatchObject({ state: 'unsent', base: null, sent: pushes(line)[0][0] })
-    expect(line.requests).toHaveLength(1)
-  })
-
-  it('Y15: what a push answers is dropped when another account has taken over the device, and nothing is sent to that account in this run', async () => {
-    const { line, sync, held, save, store, connected } = await device()
-    save(exercise('a'), own('a'))
-    line.whileOnItsWay(() => store.carryOut(connecting('another-account')))
-
-    expect(await sync()).toEqual({ ended: 'not-connected', kept: [] })
-
-    expect(await held(exercise('a'))).toMatchObject({ state: 'unsent', base: null })
-    expect(line.requests).toHaveLength(1)
-    expect(await connected()).toEqual({ account: 'another-account' })
-  })
-
-  it('Y15: what a pull answers, and its cursor, are not stored after signing out', async () => {
-    const { account, line, sync, store, connected } = await device()
-    await push(account, [create('exercise', 'a', own('a'))])
-    line.whileOnItsWay(() => store.carryOut(disconnecting))
-
-    expect(await sync()).toEqual({ ended: 'not-connected', kept: [] })
-
-    expect([...store.records().values()]).toEqual([])
-    expect(await connected()).toBeUndefined()
-  })
-
-  it('Y15: what a pull answers is not stored for another account that has taken over meanwhile, and that account keeps having no cursor', async () => {
-    const { account, line, sync, store, connected } = await device()
-    await push(account, [create('exercise', 'a', own('a'))])
-    line.whileOnItsWay(() => store.carryOut(connecting('another-account')))
-
-    await sync()
-
-    expect([...store.records().values()]).toEqual([])
-    expect(await connected()).toEqual({ account: 'another-account' })
-  })
-})
-
 describe('receiving', () => {
   it('Y9: a record the device does not hold is added as synced, each under a new arrival number, and the cursor is stored', async () => {
     const { account, sync, held, connected } = await device()
@@ -538,14 +490,13 @@ describe('when it does not work', () => {
 
 describe('a device that cannot sync', () => {
   it('Y3: a device that is connected to no account does not run: nothing is sent', async () => {
-    const { line, sync, held, save, store } = await device()
-    save(exercise('a'), own('a'))
-    await store.carryOut(disconnecting)
+    const line = unreliable(await newAccount())
+    deviceStore().change(saving(exercise('a'), own('a'), null, 1000))
 
-    expect(await sync()).toEqual({ ended: 'not-connected', kept: [] })
+    expect(await runOnce(deviceStore(), line)).toEqual({ ended: 'not-connected', kept: [] })
 
     expect(line.requests).toEqual([])
-    expect(await held(exercise('a'))).toEqual({ ...exercise('a'), arrival: 0, state: 'unsent', doc: own('a'), savedAt: 1000, base: null })
+    expect((await inIndexedDB()).records).toEqual([{ ...exercise('a'), arrival: 0, state: 'unsent', doc: own('a'), savedAt: 1000, base: null }])
   })
 
   it('D8: a device whose store runs from memory does not run: nothing could be stored', async () => {

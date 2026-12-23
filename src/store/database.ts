@@ -28,6 +28,8 @@ export interface Stored {
 
 /** What a transaction is to write. */
 export interface Writes {
+  /** Whether every stored record is removed first, whatever it is: also what no version of the app can read. */
+  clear: boolean
   /** For each key the record to hold from now on, or undefined for none. */
   records: Array<[key: RecordKey, record: DeviceRecord | undefined]>
   /** For each name what `meta` is to hold under it from now on, or undefined for nothing. */
@@ -58,6 +60,7 @@ function everything(transaction: IDBTransaction, then: (stored: Stored) => void)
 
 function write(transaction: IDBTransaction, writes: Writes) {
   const records = transaction.objectStore(RECORDS)
+  if (writes.clear) records.clear()
   for (const [key, record] of writes.records) {
     if (record) records.put(record)
     else records.delete(keyOf(key))
