@@ -8,11 +8,11 @@
  */
 
 import { toast } from 'sonner'
-import { type Connected, connection, type DeviceStep } from '../store/device'
+import type { Connected, DeviceStep, Done, Remembered } from '../store/device'
 import { deviceStore } from '../store/deviceStore'
 import type { RecordKey } from '../store/record'
 import type { Outcome } from '../sync/run'
-import { requestSync } from '../sync/sync'
+import { requestRun } from './again'
 import { askedFor, type CodeStep, type Deleting } from './codeStep'
 import { askingToDelete, declining, type Heard, hearing, lettingBe, type Removal, removingData, type Said, signingOut, takingOver } from './decision'
 import { accountRoutes, type Asked, type Deleted, type Entered, type SignedOut, type Unanswered } from './server'
@@ -27,6 +27,18 @@ const carried = <T>(step: DeviceStep<T>): Promise<T | undefined> =>
   deviceStore()
     .carryOut(step)
     .catch(() => undefined)
+
+/**
+ * What the device remembers of its account, as IndexedDB holds it now, asked before the server is asked for
+ * anything that the device has to follow: signing out ends the session, and then the account's data has to go.
+ * Nothing comes back when the device can store nothing. A tab whose connection to the database was lost opens it
+ * again for this (rule D8), and one that is outdated cannot. Then the server is not to be asked, or it would do
+ * what the device cannot (rule A14).
+ */
+const rememberedNow = () => carried((device): Done<Pick<Remembered, 'connected'>> => ({ changes: [], answer: { connected: device.remembered.connected } }))
+
+/** What comes of a request that is not made, as the device could store nothing of what it brings. */
+const NOT_STORING = { ok: false, why: 'not-available' } as const
 
 /**
  * The sign-out or the request to delete the account that this tab has asked for last, settled once it is over.
@@ -85,14 +97,15 @@ const followedUp = new WeakSet<Outcome>()
 
 /**
  * Asks for a sync run of the device and follows up how it ended. This is the one way the app asks for a
- * run. It always resolves, once the run has ended and nothing of it is left to do.
+ * run. It always resolves with how the run ended, once nothing of it is left to do.
  */
-export async function sync(): Promise<void> {
+export async function sync(): Promise<Outcome> {
   const about = deviceStore().connected()
-  const outcome = await requestSync()
-  if (followedUp.has(outcome)) return
+  const outcome = await requestRun()
+  if (followedUp.has(outcome)) return outcome
   followedUp.add(outcome)
   await followed(outcome, about)
+  return outcome
 }
 
 /**
@@ -100,6 +113,7 @@ export async function sync(): Promise<void> {
  * is given when it is entered to delete an account (rule A16).
  */
 export async function requestCode(email: string, deleting?: Deleting): Promise<{ ok: true; step: CodeStep } | Extract<Asked, { ok: false }>> {
+  if (!(await rememberedNow())) return NOT_STORING
   const now = Date.now()
   const asked = await accountRoutes().askForCode(email)
   return asked.ok ? { ok: true, step: askedFor(email, now, deleting) } : asked
@@ -125,6 +139,7 @@ export type SignedIn = Entered | { ok: false; why: 'not-signed-out' }
  * new session could not be ended either.
  */
 export async function signIn(email: string, code: string): Promise<SignedIn> {
+  if (!(await rememberedNow())) return NOT_STORING
   const entered = await accountRoutes().enterCode(email, code)
   if (!entered.ok) return entered
   const heard = await carried(hearing({ account: entered.account }))
@@ -164,10 +179,11 @@ const cameOf = (did: Removal | 'not-removed'): RemovedHere => (did === 'more' ||
 export const removeFromDevice = async (told: number): Promise<RemovedHere> => cameOf(await removed(removingData(told)))
 
 /**
- * How signing out went. `not-forgotten`: the account had been deleted, and the device could not store that. It
- * learns it again with its next sync run (rule A19).
+ * How signing out went. `not-stored`: the device can store nothing now, so nobody was signed out (rule A14).
+ * `not-forgotten`: the account had been deleted, and the device could not store that. It learns it again with
+ * its next sync run (rule A19).
  */
-export type LeftHere = SignedOut | RemovedHere | { ok: false; why: 'not-forgotten' }
+export type LeftHere = SignedOut | RemovedHere | { ok: false; why: 'not-stored' | 'not-forgotten' }
 
 /**
  * Finds out what became of an account that the user has asked to be deleted, when the answer was lost and the
@@ -176,10 +192,9 @@ export type LeftHere = SignedOut | RemovedHere | { ok: false; why: 'not-forgotte
  * signs out a browser that has no session, too.
  *
  * Nothing comes back when signing out goes on: the device had not asked, or its session holds. Otherwise
- * signing out is over with this. What the device has asked is read from the store: another tab can have asked.
+ * signing out is over with this.
  */
-async function foundOut(): Promise<LeftHere | undefined> {
-  const connected = (await carried(connection)) ?? deviceStore().connected()
+async function foundOut(connected: Connected | undefined): Promise<LeftHere | undefined> {
   if (connected?.session !== 'asked') return undefined
   const said = await accountRoutes().session()
   const heard = await hear(said, connected.account)
@@ -189,7 +204,10 @@ async function foundOut(): Promise<LeftHere | undefined> {
 }
 
 async function signedOut(told: number): Promise<LeftHere> {
-  const found = await foundOut()
+  // Read from the store and not from what this tab shows: another tab can have asked for the account to be deleted.
+  const device = await rememberedNow()
+  if (!device) return { ok: false, why: 'not-stored' }
+  const found = await foundOut(device.connected)
   if (found) return found
   const answer = await accountRoutes().signOut()
   return answer.ok ? cameOf(await removed(signingOut(told))) : answer
@@ -197,10 +215,11 @@ async function signedOut(told: number): Promise<LeftHere> {
 
 /**
  * Signs out (rules A12 to A14): the server ends the session, and then the account's data is removed from
- * the device. If the server does not say that it ended the session, nothing is removed. `told` is how many
- * changes the user was told are lost. If there are more when the server has answered, nothing is removed
- * either: the session has ended, which the account page says. A device that cannot store the removal finds the
- * session ended with its first sync run once the app is opened again (rule A8).
+ * the device. A device that can store nothing asks the server for nothing. If the server does not say that it
+ * ended the session, nothing is removed. `told` is how many changes the user was told are lost. If there are
+ * more when the server has answered, nothing is removed either: the session has ended, which the account page
+ * says. A device that can no longer store the removal by then finds the session ended with its first sync run
+ * once the app is opened again (rule A8).
  *
  * A device that waits for the answer to a request to delete the account finds out first what became of it.
  */
@@ -227,6 +246,7 @@ export async function takeOver(told: number): Promise<RemovedHere> {
  * and the account goes on waiting, so that no session is left over that the device says nothing of.
  */
 export async function turnAway(): Promise<SignedOut> {
+  if (!(await rememberedNow())) return NOT_STORING
   const answer = await accountRoutes().signOut()
   if (answer.ok) await carried(declining)
   return answer

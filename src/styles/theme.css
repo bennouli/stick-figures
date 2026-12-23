@@ -137,6 +137,13 @@
   padding-top: var(--page-pad-top);
 }
 
+/* For something above the header or the page: it has the inset, and what comes after it only the gap. */
+@utility takes-inset-top {
+  & ~ * {
+    --page-pad-top: calc(var(--spacing) * 4);
+  }
+}
+
 @utility page-pb {
   padding-bottom: var(--page-pad-bottom);
 }

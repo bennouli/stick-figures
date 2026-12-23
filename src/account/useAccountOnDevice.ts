@@ -3,12 +3,14 @@ import { useLocation, useNavigate } from 'react-router'
 import { deviceStore } from '../store/deviceStore'
 import { useConnected, useRecords, useStoreMode } from '../store/useRecords'
 import { removalsHere, sync } from './account'
+import { noMoreTries, syncUntilAnswered } from './again'
 import { dataGone, type Seen } from './gone'
 import { ACCOUNT_PATH } from './paths'
 
 /**
  * Asks for a sync run whenever rule Y1 says so: when the app opens, when it becomes visible again, when
- * the network comes back, and after every save or delete of this tab. Signing in asks for its own.
+ * the network comes back, and after every save or delete of this tab. Signing in asks for its own. The run for
+ * the network that came back is tried again when it gets no answer.
  *
  * It asks on every device. Whether a run starts is decided by the run, from what the device store holds
  * (rule Y3): a device that is not connected, or whose session has ended, sends nothing.
@@ -24,12 +26,14 @@ function useSyncTriggers() {
     }
     run()
     document.addEventListener('visibilitychange', whenVisible)
-    window.addEventListener('online', run)
+    const whenOnline = () => void syncUntilAnswered(sync)
+    window.addEventListener('online', whenOnline)
     const stop = deviceStore().whenChanged(run)
     return () => {
       document.removeEventListener('visibilitychange', whenVisible)
-      window.removeEventListener('online', run)
+      window.removeEventListener('online', whenOnline)
       stop()
+      noMoreTries()
     }
   }, [mode])
 }

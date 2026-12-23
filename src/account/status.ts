@@ -51,7 +51,7 @@ export function statusOf(held: Held): Status {
 }
 
 /** How many changes would be lost with the account's data: the unsent exercises and routines and the swaps together (rule A13). */
-export const neverSent = ({ unsent, swaps }: Status) => unsent + swaps
+export const neverSent = ({ unsent, swaps }: Pick<Status, 'unsent' | 'swaps'>) => unsent + swaps
 
 /**
  * How many swaps are discarded when the account is deleted (rule A15): those that stand beside the account's

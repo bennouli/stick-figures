@@ -41,7 +41,7 @@ export function LosingButton({ children, neverSent, warning, anyway, disabled, o
   }
   return (
     <>
-      <Button variant="secondary" className="min-h-11 self-start px-4" disabled={disabled} onClick={() => (neverSent > 0 ? setAsked(true) : void goOn())}>
+      <Button variant="secondary" size="touch" className="self-start" disabled={disabled} onClick={() => (neverSent > 0 ? setAsked(true) : void goOn())}>
         {children}
       </Button>
       <AlertDialog open={asked} onOpenChange={setAsked}>
@@ -51,8 +51,8 @@ export function LosingButton({ children, neverSent, warning, anyway, disabled, o
             <AlertDialogDescription>{warning(neverSent)}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel className="min-h-11 px-4">Cancel</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" className="min-h-11 px-4" onClick={goOn}>
+            <AlertDialogCancel size="touch">Cancel</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" size="touch" onClick={goOn}>
               {anyway}
             </AlertDialogAction>
           </AlertDialogFooter>

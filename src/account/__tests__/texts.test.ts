@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ACCOUNT_DELETED_NOTICE, addedNotice, confirmWithCode, deletingAccount, keptNotice, NOT_DELETED_SESSION_ENDED, notDeleted, notRemoved, notSentYet, notSignedOut, otherAccountQuestion, REJECTED, removeWarning, signOutWarning, swapsLine, WHY } from '../texts'
+import { ACCOUNT_DELETED_NOTICE, addedNotice, confirmWithCode, deletingAccount, keptNotice, NOT_DELETED_SESSION_ENDED, notAnswered, notDeleted, notRemoved, notSentYet, notSignedOut, otherAccountQuestion, REJECTED, removeWarning, signOutWarning, swapsLine, WHY } from '../texts'
 
 // The texts the user reads on the account page and in its notices, as rule P9 writes them. The table
 // gives each for one number; for 1 the same sentence is said of one thing.
@@ -23,9 +23,17 @@ describe('the texts for what a request brought', () => {
     expect(notSignedOut('too-many')).toBe('Too many attempts. Try again later.')
   })
 
-  it('A14: a removal that could not be stored says so, and after signing out also that the user is signed out', () => {
+  it('A14: a removal that could not be stored says so, and when signing out also whether the user is signed out', () => {
     expect(notRemoved('not-removed')).toBe('Your exercises and routines could not be removed from this device. Open the app again and remove them here.')
+    expect(notSignedOut('not-stored')).toBe('You were not signed out: your exercises and routines could not be removed from this device. Open the app again and sign out then.')
     expect(notSignedOut('not-removed')).toBe('You are signed out, but your exercises and routines could not be removed from this device. Open the app again and remove them here.')
+  })
+
+  it('A10: an answer to the question about another account that came to nothing says why, and nothing of signing out: the user was signing in', () => {
+    expect(notAnswered('no-answer')).toBe('This needs a network connection.')
+    expect(notAnswered('not-available')).toBe('Signing in is not available at the moment.')
+    expect(notAnswered('not-removed')).toBe('Your exercises and routines could not be removed from this device. Open the app again and remove them here.')
+    expect(notAnswered('more')).toBeUndefined()
   })
 
   it('A19: an account that turned out to be deleted when signing out, which could not be stored, says so', () => {

@@ -49,6 +49,12 @@ let addresses = 0
 /** An email address that no other test of the suite has used. */
 export const newAddress = () => `player-${++addresses}@contract.example`
 
+/** An email address of so many characters that no other test of the suite has used. No part of its domain is longer than the 63 characters it may have. */
+const addressOf = (length: number) => {
+  const [local, end] = [`player-${++addresses}@`, '.example']
+  return local + 'a'.repeat(length - local.length - end.length).replace(/(.{63})./g, '$1.') + end
+}
+
 /** What the account page does first: it asks for a sign-in code to be sent to an address. */
 export const askForCode = (browser: Browser, email: unknown) => browser.post(ROUTES.askForCode, { email, type: 'sign-in' })
 /** What it does next: it enters the code. */
@@ -82,6 +88,7 @@ export async function signedIn(server: SignInServer, email: string = newAddress(
 }
 
 /** The answers of the library that the server signs in with, as the app tells them apart: by status and by `code`. */
+const NO_ADDRESS = { status: 400, body: { code: 'INVALID_EMAIL' } }
 const WRONG_CODE = { status: 400, body: { code: 'INVALID_OTP' } }
 const VOID_CODE = { status: 403, body: { code: 'TOO_MANY_ATTEMPTS' } }
 const EXPIRED_CODE = { status: 400, body: { code: 'OTP_EXPIRED' } }
@@ -112,7 +119,26 @@ export function signInContract(connect: () => SignInServer | Promise<SignInServe
 
     it('A1: for what is no email address is answered 400 with the code INVALID_EMAIL', async () => {
       const server = await connect()
-      for (const email of ['nonsense', 'anna@', '']) expect(await askForCode(server.browser(), email)).toMatchObject({ status: 400, body: { code: 'INVALID_EMAIL' } })
+      for (const email of ['nonsense', 'anna@', '']) expect(await askForCode(server.browser(), email)).toMatchObject(NO_ADDRESS)
+    })
+
+    it('A4: what is no email address is answered 400 with INVALID_EMAIL whoever asks and however often: only the limit per network address counts it', async () => {
+      const server = await connect()
+      for (let asked = 0; asked < 6; asked++) expect(await askForCode(server.browser(), 'nonsense')).toMatchObject(NO_ADDRESS)
+
+      const browser = server.browser()
+      for (let asked = 0; asked < 5; asked++) expect(await askForCode(browser, 'nonsense')).toMatchObject(NO_ADDRESS)
+      expectTooMany(await askForCode(browser, 'nonsense'))
+    })
+
+    it('A20: an address of 254 characters is sent a code, and one of 255 is answered 400 with INVALID_EMAIL, however often it is asked for', async () => {
+      const server = await connect()
+      const [longest, tooLong] = [addressOf(254), addressOf(255)]
+
+      expect(await askForCode(server.browser(), longest)).toEqual(OK)
+      expect((await enterCode(server.browser(), longest, await server.codeFor(longest))).status).toBe(200)
+
+      for (let asked = 0; asked < 6; asked++) expect(await askForCode(server.browser(), tooLong)).toMatchObject(NO_ADDRESS)
     })
 
     it('A20: without saying that the code is for signing in is answered 400 with the code VALIDATION_ERROR', async () => {

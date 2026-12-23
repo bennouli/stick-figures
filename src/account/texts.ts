@@ -7,7 +7,7 @@
 
 import type { RejectReason } from '../sync/protocol'
 import type { LeftHere, RemovedHere, SignedIn } from './account'
-import type { Asked } from './server'
+import type { Asked, Unanswered } from './server'
 
 /** `3 changes`, `1 change`. */
 const counted = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`
@@ -40,6 +40,9 @@ export const WHY: Record<Why, string> = {
 /** What an account is for (rule P2). */
 export const WHAT_FOR = 'An account keeps your exercises and routines in sync between your devices. It is free and optional.'
 
+/** What the page says, in place of all it offers, in a tab that is outdated (rule D8). */
+export const RELOAD_FOR_ACCOUNT = 'A newer version of Stick Figures is open in another tab. Reload to use your account here.'
+
 /** Where the code went, on the step after asking for one (rule P3). `again`: another one had been sent before. */
 export const codeSentTo = (address: string, again: boolean) => `We sent a ${again ? 'new' : 'six-digit'} code to ${address}. It is valid for 5 minutes.`
 
@@ -48,16 +51,22 @@ export const SIGN_OUT_NEEDS_NETWORK = 'Signing out needs a network connection.'
 export type NotRemoved = Extract<RemovedHere, { ok: false }>['why']
 /** What the page says when the account's data was not removed (rules A14 and P5). Nothing, when more would have been lost than the user was told: that is asked again. */
 export const notRemoved = (why: NotRemoved) => (why === 'more' ? undefined : 'Your exercises and routines could not be removed from this device. Open the app again and remove them here.')
+/**
+ * What the page says when an answer to the question about another account came to nothing (rule A10). It says
+ * nothing of signing out: the user was signing in.
+ */
+export const notAnswered = (why: Unanswered | NotRemoved) => (why === 'more' || why === 'not-removed' ? notRemoved(why) : WHY[why])
 /** Why signing out did not do all it was to do. */
 export type NotSignedOut = Extract<LeftHere, { ok: false }>['why']
 /**
- * What the page says when signing out did not do all it was to do: the server did not end the session (rules
- * A12 and A10), the account's data was not removed (rule A14), or the account turned out to be deleted and the
- * device could not store that (rule A19).
+ * What the page says when signing out did not do all it was to do: the server did not end the session (rule
+ * A12), the account's data could not be removed, which the device found out before the server was asked or
+ * after it (rule A14), or the account turned out to be deleted and the device could not store that (rule A19).
  */
 export const notSignedOut = (why: NotSignedOut) => {
   if (why === 'more') return undefined
   if (why === 'not-forgotten') return NOT_FORGOTTEN
+  if (why === 'not-stored') return 'You were not signed out: your exercises and routines could not be removed from this device. Open the app again and sign out then.'
   if (why === 'not-removed') return 'You are signed out, but your exercises and routines could not be removed from this device. Open the app again and remove them here.'
   return why === 'no-answer' ? SIGN_OUT_NEEDS_NETWORK : WHY[why]
 }

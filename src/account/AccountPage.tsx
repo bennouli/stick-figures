@@ -1,6 +1,7 @@
 import { FieldError } from '@/components/ui/field'
+import { ReloadButton } from '../components/ReloadButton'
 import { type Connected, holds } from '../store/device'
-import { useConnected, useRecords } from '../store/useRecords'
+import { useConnected, useRecords, useStoreMode } from '../store/useRecords'
 import { DeleteAccount } from './DeleteAccount'
 import { OtherAccountQuestion } from './OtherAccountQuestion'
 import { RemoveFromDevice } from './RemoveFromDevice'
@@ -8,7 +9,7 @@ import { SignIn } from './SignIn'
 import { SignOut } from './SignOut'
 import { neverSent, statusOf } from './status'
 import { SyncStatus } from './SyncStatus'
-import { NOT_DELETED_SESSION_ENDED, SESSION_ENDED, WHAT_FOR } from './texts'
+import { NOT_DELETED_SESSION_ENDED, RELOAD_FOR_ACCOUNT, SESSION_ENDED, WHAT_FOR } from './texts'
 
 /** The device is connected to no account (rule P2). */
 function NotSignedIn() {
@@ -55,8 +56,24 @@ function SessionEnded({ email, session }: Connected) {
   )
 }
 
+/**
+ * This tab has let a newer version of the app have the database. Nothing that is done here could be stored: signing
+ * out would end the session and remove nothing. So the page offers nothing but to reload (rules D8 and A14).
+ */
+function Outdated() {
+  return (
+    <>
+      <p>{RELOAD_FOR_ACCOUNT}</p>
+      <ReloadButton className="self-start" />
+    </>
+  )
+}
+
 /** What the page shows follows from what the device remembers of its account, so it is the same without a network (rule A7). */
-function Content({ connected }: { connected: Connected | undefined }) {
+function Content() {
+  const connected = useConnected()
+  const outdated = useStoreMode() === 'outdated'
+  if (outdated) return <Outdated />
   if (!connected) return <NotSignedIn />
   return holds(connected.session) ? <SignedIn {...connected} /> : <SessionEnded {...connected} />
 }
@@ -66,7 +83,7 @@ export function AccountPage() {
   return (
     <div className="flex max-w-prose flex-col gap-6 page-pad">
       <h2 className="text-2xl font-bold">Account</h2>
-      <Content connected={useConnected()} />
+      <Content />
     </div>
   )
 }

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { requestCode, type SignedIn, signIn } from './account'
 import { type CodeStep, isVoid } from './codeStep'
@@ -33,6 +33,7 @@ interface Props {
 export function EnterCode({ step, says, send, destructive, request, onEntered, onSent, leave, onLeave }: Props) {
   const [code, setCode] = useState('')
   const [again, setAgain] = useState(false)
+  const field = useRef<HTMLInputElement>(null)
   const { busy, why, made } = request
   const digits = code.replace(SEPARATORS, '')
   const over = isVoid(step)
@@ -42,6 +43,8 @@ export function EnterCode({ step, says, send, destructive, request, onEntered, o
   const enter = async () => onEntered(await made(signIn(step.email, digits)))
   const askAgain = async () => {
     const asked = await made(requestCode(step.email, step.deleting))
+    // The button had it, and lost it while it was disabled.
+    field.current?.focus()
     if (!asked.ok) return
     setCode('')
     setAgain(true)
@@ -57,6 +60,7 @@ export function EnterCode({ step, says, send, destructive, request, onEntered, o
         inputMode="numeric"
         autoComplete="one-time-code"
         autoFocus
+        ref={field}
         value={code}
         onType={setCode}
         why={said}
@@ -65,10 +69,10 @@ export function EnterCode({ step, says, send, destructive, request, onEntered, o
         ready={!busy && !over && isCode(digits)}
         onSend={enter}
       >
-        <Button variant="secondary" className="min-h-11 px-4" disabled={busy} onClick={askAgain}>
+        <Button variant="secondary" size="touch" disabled={busy} onClick={askAgain}>
           Send a new code
         </Button>
-        <Button variant="ghost" className="min-h-11 px-4" disabled={busy} onClick={onLeave}>
+        <Button variant="ghost" size="touch" disabled={busy} onClick={onLeave}>
           {leave}
         </Button>
       </OneFieldForm>
