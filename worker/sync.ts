@@ -97,9 +97,10 @@ function judged(database: D1Database, user: string, { mutationId, kind, id, base
 
 /**
  * The answer that a verdict of the tables stands for. A verdict that is none of an answer's, which `apply`
- * is once the mutation should have been applied, gives what no answer is: the push then fails as a whole.
+ * is once the mutation should have been applied, and no verdict at all give what no answer is: the push
+ * then fails as a whole.
  */
-function answerTo({ verdict, applied, version, doc, savedAt }: Record<string, unknown>): unknown {
+function answerTo({ verdict, applied, version, doc, savedAt }: Record<string, unknown> = {}): unknown {
   if (verdict === 'ok') return { status: 'ok', version: applied }
   if (verdict === 'conflict') return { status: 'conflict', current: version === null ? null : { version, doc: contentOf(doc), savedAt } }
   return { status: 'rejected', reason: verdict }
@@ -131,7 +132,7 @@ export async function push(database: D1Database, user: string, mutations: Array<
   // Only the statements that read a verdict give rows: one each, in the order of their mutations.
   const verdicts = results.flatMap((result) => result.results)
   const answers = parsePushAnswers(
-    { answers: sent.map((mutation) => (typeof mutation === 'string' ? { status: 'rejected', reason: mutation } : answerTo(verdicts.shift() ?? {}))) },
+    { answers: sent.map((mutation) => (typeof mutation === 'string' ? { status: 'rejected', reason: mutation } : answerTo(verdicts.shift()))) },
     mutations.length,
   )
   if (!answers.ok) throw new Error('The tables gave what no push can be answered with')
