@@ -46,16 +46,21 @@ export const together =
     return changes
   }
 
-/** Whether the record is there for the user: it is held, and it shows something. */
-const isThere = (record: DeviceRecord | undefined) => record !== undefined && shown(record) !== null
+/**
+ * Whether there is something under a key that a save without unsaved changes would only replace: a record
+ * that shows something, or a swap. A swap is there also when the account has no version of the record.
+ */
+const isThere = (record: DeviceRecord | undefined) => record !== undefined && (record.state === 'swapped' || shown(record) !== null)
 
 /**
  * The user saves `doc` as the record `key`, from an editor or an edit state that remembers `opened` (rule
  * Y12). `now` is the device's clock at the save.
  *
  * `changed` is whether the editor has unsaved changes, as it says itself. A save without any stores
- * nothing for a record that is there: no unsent change is made, and no swap is ended (rule Y17). A record
- * that is not there is made by it like by any save.
+ * nothing for a record that is there: no unsent change is made, and no swap is ended or replaced (rule
+ * Y17). That holds for every swap, whatever has become of the account's version since the editor opened: a
+ * save that is to end one comes from an editor that shows the swap as unsaved changes (rules W6 and W9). A
+ * record that is not there is made by it like by any save.
  */
 export const saving =
   (key: RecordKey, doc: Content, opened: Opened, now: number, changed = true): Step =>

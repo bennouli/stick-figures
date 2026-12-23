@@ -57,6 +57,9 @@ describe('a step', () => {
     ['a synced record', synced('exercise', 'a', own('a'), 4)],
     ['a synced record that has changed since it was opened', synced('exercise', 'a', own('a', 'Changed'), 9)],
     ['a swapped record', { ...key, arrival: 4, state: 'swapped', account: { version: 3, doc: own('a', 'Theirs'), savedAt: 1000 }, swap: { doc: own('a', 'Mine'), savedAt: 2000 } }],
+    ['a swap that is left after the account deleted the record', { ...key, arrival: 9, state: 'swapped', account: { version: 3, doc: null, savedAt: 1000 }, swap: { doc: own('a', 'Mine'), savedAt: 2000 } }],
+    // The account's version went without an arrival: the editor remembers the record as it is (rule Y10).
+    ['a swap that is left after the account has no trace of the record any more', { ...key, arrival: 4, state: 'swapped', account: null, swap: { doc: own('a', 'Mine'), savedAt: 2000 } }],
   ])('Y17: a save without unsaved changes stores nothing for a record that is there: %s stays as it is', (_, record) => {
     const held = holding(record)
     expect(saving(key, own('a', 'Shown in the editor'), { arrival: 4 }, NOW, false)(held)).toEqual([])
@@ -66,7 +69,6 @@ describe('a step', () => {
   it.each<[string, DeviceRecord[]]>([
     ['there is no record', []],
     ['its delete waits to be sent', [{ ...key, arrival: 4, state: 'unsent', doc: null, savedAt: 1000, base: 3 }]],
-    ['the account deleted it and only a swap is left', [{ ...key, arrival: 4, state: 'swapped', account: { version: 3, doc: null, savedAt: 1000 }, swap: { doc: own('a', 'Mine'), savedAt: 2000 } }]],
   ])('Y17: a save without unsaved changes stores like any other when the record is not there: %s', (_, records) => {
     const held = holding(...records)
     const [unchanged, changed] = [saving(key, own('a'), { arrival: 4 }, NOW, false), saving(key, own('a'), { arrival: 4 }, NOW)]

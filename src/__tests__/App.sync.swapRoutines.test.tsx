@@ -285,6 +285,29 @@ describe('the address of a swapped routine’s edit state', () => {
     expect(held()).toBe(made)
   })
 
+  it.each([
+    ['the account says that it deleted the routine', 0, expect.objectContaining({ doc: null })],
+    ['the account has no trace of the routine left', 31, null],
+  ])('Y17: its Save without a change keeps the swap also when the routine was deleted on another device meanwhile: %s', async (_, daysLater, account) => {
+    const devices = await routineSwapped()
+    const { path } = open('/routines/r1')
+    await tap('Open the account’s')
+    await tap('Edit')
+    expect(await nameInEditState()).toBe('Renamed there')
+    await changedElsewhere(devices, FILLS, null)
+    await devices.server.letDaysPass(daysLater)
+    await devices.run()
+    const alone = held()
+    expect(alone).toMatchObject({ state: 'swapped', account, swap: { doc: MINE } })
+
+    await tap('Save')
+
+    expect(held()).toBe(alone)
+    // There is nothing to read any more. What was set aside is still there to be opened.
+    expect(path()).toBe('/routines')
+    expect(within(await tile(/^Renamed here/)).getByRole('img', { name: MARK })).toBeTruthy()
+  })
+
   it('W13: “Open this device’s” there opens the edit state with the swap as unsaved changes: Save ends the swap', async () => {
     const { made } = await routineSwapped()
     open('/routines/r1/edit')
