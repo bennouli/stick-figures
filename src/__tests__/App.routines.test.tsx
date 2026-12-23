@@ -322,6 +322,7 @@ describe('storage', () => {
     const { path } = open('/routines')
     await startNew(path)
     await tap('Save')
+    // Not `storedOwn`, which takes a store that was never written for an empty list: this one was written.
     expect(JSON.parse(localStorage.getItem(EXERCISES) ?? 'null')).toEqual([])
     expect(stored()).toHaveLength(1)
   })

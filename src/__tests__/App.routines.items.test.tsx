@@ -10,6 +10,7 @@ import { EXERCISES, own, routine, store, stored, storeOwn } from '../test/routin
 vi.mock('../components/LazyScore', async () => ({ LazyScore: (await import('../test/notation')).NotationLine }))
 vi.mock('../editor/SheetEditor', () => ({ default: () => null }))
 
+// The stored text itself, not the list `storedOwn` reads from it: what is checked is that nothing wrote it again.
 const storedExercises = () => localStorage.getItem(EXERCISES)
 
 beforeEach(() => localStorage.clear())
