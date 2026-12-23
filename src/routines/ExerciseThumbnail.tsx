@@ -1,11 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { useLeastWidth } from '../components/leastWidths'
-import { SCORE_FRAME_SIDES } from '../components/ScoreFrame'
 import type { Exercise } from '../exercise/model'
 import { ItemScore } from './ItemScore'
 import { ScaledPaper } from './ScaledPaper'
 
-/** The width the notation is drawn at before it is shrunk, where it needs no more. */
+/** The width the notation is drawn at before it is shrunk. */
 const DRAWN_WIDTH = 460
 /** The scale it is drawn at. */
 const SCALE = 0.9
@@ -21,8 +19,11 @@ interface Props {
 
 /**
  * One exercise's notation as a picture on paper. It is as tall as its notation, within limits, so a
- * short exercise stays small and a long one is not cut. Notation that needs more than the drawn width
- * is drawn as wide as it needs, and so comes out smaller. What it shows is named beside it.
+ * short exercise stays small and a long one is not cut. What it shows is named beside it.
+ *
+ * It is a picture to know the exercise by, not paper to play from: the notation is drawn in a fixed
+ * width and breaks its lines there, so that it stays as large as the tile allows. The rule of the papers,
+ * that notation takes the width it needs, would shrink a wide exercise until nothing could be made out.
  */
 export function ExerciseThumbnail({ exercise, width, tempo = exercise.tempo.start }: Props) {
   const drawn = useRef<HTMLDivElement>(null)
@@ -34,12 +35,10 @@ export function ExerciseThumbnail({ exercise, width, tempo = exercise.tempo.star
     return () => observer.disconnect()
   }, [])
 
-  const leastWidth = useLeastWidth([exercise], SCALE)
-  const drawnWidth = Math.max(DRAWN_WIDTH, (leastWidth ?? 0) + SCORE_FRAME_SIDES)
-  const height = Math.min(width * HEIGHT.max, Math.max(width * HEIGHT.min, drawnHeight * (width / drawnWidth)))
+  const height = Math.min(width * HEIGHT.max, Math.max(width * HEIGHT.min, drawnHeight * (width / DRAWN_WIDTH)))
   return (
-    <ScaledPaper width={width} height={height} drawnWidth={drawnWidth} drawnRef={drawn}>
-      <ItemScore exercise={exercise} tempo={tempo} scale={SCALE} leastWidth={leastWidth} />
+    <ScaledPaper width={width} height={height} drawnWidth={DRAWN_WIDTH} drawnRef={drawn}>
+      <ItemScore exercise={exercise} tempo={tempo} scale={SCALE} leastWidth={null} />
     </ScaledPaper>
   )
 }

@@ -144,27 +144,18 @@ describe('the thumbnail of a routine in the catalog', () => {
 })
 
 describe('the exercises beside the sheet in edit state', () => {
-  it('hand each score its own least width at their scale, in the list and in the picker', async () => {
+  // Pictures to know an exercise by: drawn in a fixed width, so a wide exercise is not shrunk to nothing.
+  it('draw each score in the thumbnail\'s own width, with no least width, in the list and in the picker', async () => {
     store(wide())
     open('/routines/r2/edit')
     const list = screen.getByRole('list', { name: 'Exercises in this routine' })
-    // 400 and 900 px at a scale of 1 are 360 and 810 at the thumbnails' 0.9.
-    expect(scores(list)).toEqual(['[Single paradiddle: scale 0.9, least width 360]', '[Single drag tap & buzz: scale 0.9, least width 810]'])
+    expect(scores(list)).toEqual(['[Single paradiddle: scale 0.9, least width none]', '[Single drag tap & buzz: scale 0.9, least width none]'])
+    for (const score of list.querySelectorAll('[data-score]')) expect(score.parentElement!.style.width).toBe('460px')
 
     await tap('Add exercises')
     const picker = await screen.findByRole('dialog')
-    expect(scores(picker)).toContain('[Rock beat – eighths: scale 0.9, least width 270]')
-    expect(scores(picker)).toContain('[Single drag tap & buzz: scale 0.9, least width 810]')
-  })
-
-  it('draw a notation wider than the thumbnail at its real width, shrunk to the thumbnail', () => {
-    store(wide())
-    open('/routines/r2/edit')
-    const list = screen.getByRole('list', { name: 'Exercises in this routine' })
-    const [paradiddle, drag] = [...list.querySelectorAll('[data-score]')].map((score) => score.parentElement!)
-    // Drawn 460 px wide where that is enough; 810 px of notation and 8 px of the score's frame on each side where it is not.
-    expect(paradiddle.style.width).toBe('460px')
-    expect(drag.style.width).toBe('826px')
+    expect(scores(picker)).toContain('[Rock beat – eighths: scale 0.9, least width none]')
+    expect(scores(picker)).toContain('[Single drag tap & buzz: scale 0.9, least width none]')
   })
 })
 
