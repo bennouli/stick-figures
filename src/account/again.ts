@@ -36,12 +36,11 @@ export function requestRun(): Promise<Outcome> {
  * A tab that is hidden by the time of the next try, or a browser that is offline again, does not try: coming
  * back starts a run of its own.
  */
-export async function syncUntilAnswered(sync: () => Promise<void>, waits = WAITS) {
-  const done = sync()
-  const run = latest
-  await done
+export async function syncUntilAnswered(sync: () => Promise<Outcome>, waits = WAITS) {
+  const outcome = await sync()
   const [wait, ...later] = waits
-  if (wait === undefined || latest !== run || (await run)?.ended !== 'no-answer') return
+  // The same run has the same outcome, as one object: with another one, a run was asked for since.
+  if (wait === undefined || outcome.ended !== 'no-answer' || (await latest) !== outcome) return
   next = setTimeout(() => {
     if (navigator.onLine && document.visibilityState === 'visible') void syncUntilAnswered(sync, later)
   }, wait)

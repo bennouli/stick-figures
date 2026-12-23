@@ -97,14 +97,15 @@ const followedUp = new WeakSet<Outcome>()
 
 /**
  * Asks for a sync run of the device and follows up how it ended. This is the one way the app asks for a
- * run. It always resolves, once the run has ended and nothing of it is left to do.
+ * run. It always resolves with how the run ended, once nothing of it is left to do.
  */
-export async function sync(): Promise<void> {
+export async function sync(): Promise<Outcome> {
   const about = deviceStore().connected()
   const outcome = await requestRun()
-  if (followedUp.has(outcome)) return
+  if (followedUp.has(outcome)) return outcome
   followedUp.add(outcome)
   await followed(outcome, about)
+  return outcome
 }
 
 /**
