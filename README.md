@@ -36,9 +36,10 @@ log.
 
 - **Tests.** `npm test` runs the app's tests in jsdom and the Worker's (`worker/**/__tests__/`) inside the
   Workers runtime, each test file on an empty local database with the migrations applied.
-- **Limits on codes.** The numbers are in `worker/codeLimits.ts`: per network address 5 requests in 10 minutes
-  (Better Auth counts them, for asking and for entering alike), per email address 5 codes an hour and 20 a day
-  (counted in the table `codeRequest`), and 3 wrong guesses per code. Over a limit the answer is 429.
+- **Limits on codes.** The numbers are in `worker/codeLimits.ts`: a code is valid for 5 minutes and for 3 wrong
+  guesses; per network address 5 requests in 10 minutes (Better Auth counts them, for asking and for entering
+  alike); per email address 5 codes an hour and 20 a day (counted in the table `codeRequest`). Over a limit
+  the answer is 429.
 - **A new table.** `npx wrangler d1 migrations create stick-figures <what it does>` writes the next numbered
   file into `migrations/`; fill in the SQL. Nothing applies migrations on deploy: `npx wrangler d1 migrations
   apply stick-figures --remote` does.

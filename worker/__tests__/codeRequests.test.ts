@@ -175,6 +175,21 @@ test('A4: asking again forgets what the address was sent more than a day ago', a
   expect(kept).toEqual({ requests: 1 })
 })
 
+test('A3: a code is void 5 minutes after it was sent, not sooner', async () => {
+  const on = server()
+  const [early, late] = [newAddress(), newAddress()]
+  const browser = on.browser()
+  await browser.askForCode(early)
+  await browser.askForCode(late)
+  const codes = { early: await on.codeFor(early), late: await on.codeFor(late) }
+
+  vi.setSystemTime(start + 4.5 * MINUTE)
+  expect(await guess(on.browser(), early, codes.early)).toMatchObject({ status: 200 })
+
+  vi.setSystemTime(start + 5 * MINUTE + 1000)
+  expect(await guess(on.browser(), late, codes.late)).toMatchObject({ status: 400, code: 'OTP_EXPIRED' })
+})
+
 test('A4: a code is void after 3 wrong guesses', async () => {
   const on = server()
   const email = newAddress()

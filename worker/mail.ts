@@ -1,4 +1,5 @@
 import type { SignInCode } from './authOptions'
+import { CODE_LIMITS } from './codeLimits'
 
 /** An address of the domain that is set up for sending in Cloudflare's Email Service. Nobody reads its mail. */
 const SENDER = { name: 'Stick Figures', email: 'login@stickfigures.online' }
@@ -37,24 +38,15 @@ function nameOf(failure: unknown): string {
   return typeof name === 'string' && /^E_[A-Z_]+$/.test(name) ? `: ${name}` : ''
 }
 
+/** Plain text, in English like the app (rule A5). The subject carries the code, so a notification shows it. */
 function mailWith(email: string, code: string): EmailMessageBuilder {
-  // German first, as the app is; English for whoever does not read it. Text and HTML both, which mail
-  // providers want from a sender they are to trust.
   return {
     to: email,
     from: SENDER,
-    subject: `${code} ist dein Anmeldecode für Stick Figures`,
+    subject: `Your sign-in code for Stick Figures: ${code}`,
     text: [
-      `Dein Anmeldecode für Stick Figures: ${code}`,
-      'Wenn du dich nicht anmelden wolltest, kannst du diese Mail ignorieren.',
-      `Your sign-in code for Stick Figures: ${code}`,
-      'If you did not try to sign in, you can ignore this mail.',
+      `Your sign-in code for Stick Figures is ${code}.`,
+      `It is valid for ${CODE_LIMITS.validMinutes} minutes. If you did not ask for it, you can ignore this mail.`,
     ].join('\n\n'),
-    html: [
-      `<p>Dein Anmeldecode für Stick Figures: <strong>${code}</strong></p>`,
-      '<p>Wenn du dich nicht anmelden wolltest, kannst du diese Mail ignorieren.</p>',
-      `<p lang="en">Your sign-in code for Stick Figures: <strong>${code}</strong></p>`,
-      '<p lang="en">If you did not try to sign in, you can ignore this mail.</p>',
-    ].join('\n'),
   }
 }

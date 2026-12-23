@@ -1,10 +1,12 @@
 const MINUTE = 60
 
 /**
- * How many sign-in codes there are to be had, and how often one may be guessed (rule A4). The numbers are
- * here and nowhere else.
+ * How long a sign-in code is good for, how many there are to be had, and how often one may be guessed
+ * (rules A3 and A4). The numbers are here and nowhere else.
  */
 export const CODE_LIMITS = {
+  /** A code is void this long after it was sent. The mail says so. */
+  validMinutes: 5,
   /** One network address may ask this often, whatever addresses it asks for. `window` is in seconds. */
   perNetworkAddress: { max: 5, window: 10 * MINUTE },
   /**

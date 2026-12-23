@@ -18,7 +18,7 @@ function failingWith(failure: (mail: EmailMessageBuilder) => unknown) {
   return { EMAIL, refused }
 }
 
-test('A5: a sign-in code goes to its address through the mail service, as text and as HTML', async () => {
+test('A5: the mail is plain text in English: the code, that it is valid for 5 minutes, that it can be ignored', async () => {
   const on = server()
   const email = newAddress()
 
@@ -29,9 +29,11 @@ test('A5: a sign-in code goes to its address through the mail service, as text a
     {
       to: email,
       from: { name: 'Stick Figures', email: 'login@stickfigures.online' },
-      subject: expect.stringContaining(code),
-      text: expect.stringContaining(code),
-      html: expect.stringContaining(code),
+      subject: `Your sign-in code for Stick Figures: ${code}`,
+      text: [
+        `Your sign-in code for Stick Figures is ${code}.`,
+        'It is valid for 5 minutes. If you did not ask for it, you can ignore this mail.',
+      ].join('\n\n'),
     },
   ])
 })

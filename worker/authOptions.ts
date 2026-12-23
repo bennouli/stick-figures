@@ -83,6 +83,7 @@ export function authOptions(setup: AuthSetup) {
     plugins: [
       emailOTP({
         otpLength: 6,
+        expiresIn: CODE_LIMITS.validMinutes * 60,
         allowedAttempts: CODE_LIMITS.wrongGuesses,
         // Per network address. The plugin applies it to each of its paths on its own, so entering codes is
         // limited by the same numbers as asking for them.

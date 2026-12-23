@@ -69,7 +69,7 @@ describe('signing in with a code sent by mail', () => {
       await signIn(on)
 
       const subjects = on.mailbox.filter((mail) => mail.to === email).map((mail) => mail.subject)
-      expect(subjects).toEqual([expect.stringContaining('Anmeldecode')])
+      expect(subjects).toEqual([expect.stringContaining('sign-in code')])
     },
   )
 
