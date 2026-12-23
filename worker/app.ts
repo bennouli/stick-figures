@@ -1,6 +1,7 @@
 import { type Context, Hono } from 'hono'
 import { createMiddleware } from 'hono/factory'
 import { type Auth, createAuth } from './auth'
+import { errorAnswer } from './errors'
 import { ownPagesOnly } from './origin'
 import { surroundings } from './surroundings'
 
@@ -9,9 +10,6 @@ interface SignedIn {
   Variables: { user: { id: string; email: string } }
 }
 
-/** What every route that has to do with accounts answers while accounts are not set up. */
-const notConfigured = (c: Context) => c.json({ error: 'auth-not-configured' }, 503)
-
 /**
  * What an error inside the Worker is answered with (rule S1), and what the log is told of it: the request
  * that failed and the kind of failure. Never the failure's own words, and not the query: either can repeat
@@ -19,15 +17,15 @@ const notConfigured = (c: Context) => c.json({ error: 'auth-not-configured' }, 5
  */
 function serverError(c: Context, failure: string) {
   console.error(`${c.req.method} ${c.req.path} failed: ${failure}`)
-  return c.json({ error: 'server-error' }, 500)
+  return errorAnswer('server-error')
 }
 
 /** Lets a request through only if its session cookie is a signed-in user's, and tells the route whose. */
 function signedIn(auth: Auth | null) {
   return createMiddleware<SignedIn>(async (c, next) => {
-    if (!auth) return notConfigured(c)
+    if (!auth) return errorAnswer('auth-not-configured')
     const session = await auth.api.getSession({ headers: c.req.raw.headers })
-    if (!session) return c.json({ error: 'not-signed-in' }, 401)
+    if (!session) return errorAnswer('not-signed-in')
     c.set('user', { id: session.user.id, email: session.user.email })
     await next()
   })
@@ -49,12 +47,12 @@ export function createApp(env: Cloudflare.Env): Hono {
   // Better Auth's own routes: asking for a sign-in code, entering it, the session, signing out. Some of its
   // failures it answers itself, in its own words. To whoever asked they are an error inside the Worker too.
   app.all('/api/auth/*', async (c) => {
-    if (!auth) return notConfigured(c)
+    if (!auth) return errorAnswer('auth-not-configured')
     const answer = await auth.handler(c.req.raw)
     return answer.status < 500 ? answer : serverError(c, `Better Auth answered ${answer.status}`)
   })
   app.get('/api/me', signedIn(auth), (c) => c.json(c.var.user))
-  app.all('/api/*', (c) => c.json({ error: 'not-found' }, 404))
+  app.all('/api/*', () => errorAnswer('not-found'))
   app.all('*', (c) => env.ASSETS.fetch(c.req.raw))
   app.onError((error, c) => serverError(c, error.name))
 

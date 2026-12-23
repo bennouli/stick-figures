@@ -1,5 +1,6 @@
 import { createMiddleware } from 'hono/factory'
 import type { ServedHosts } from './authOptions'
+import { errorAnswer } from './errors'
 
 /** The methods that change nothing. A browser lets any page send these anywhere. */
 const READS = ['GET', 'HEAD', 'OPTIONS']
@@ -16,7 +17,7 @@ export function ownPagesOnly(hosts: ServedHosts) {
   return createMiddleware(async (c, next) => {
     const origin = c.req.header('origin')
     if (READS.includes(c.req.method) || origin === undefined || isOurs(origin, hosts)) return next()
-    return c.json({ error: 'bad-origin' }, 403)
+    return errorAnswer('bad-origin')
   })
 }
 
