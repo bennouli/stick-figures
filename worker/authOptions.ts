@@ -1,6 +1,7 @@
-import type { BetterAuthOptions } from 'better-auth'
+import { BASE_ERROR_CODES, type BetterAuthOptions } from 'better-auth'
 import { APIError, createAuthMiddleware } from 'better-auth/api'
 import { emailOTP } from 'better-auth/plugins'
+import * as z from 'zod'
 // With its extension: scripts/auth-schema.ts loads this file in Node, which wants one.
 import { CODE_LIMITS } from './codeLimits.ts'
 
@@ -66,22 +67,6 @@ export function authOptions(setup: AuthSetup) {
     // On by hand, for the same NODE_ENV reason. In the database, because a Worker's memory is neither
     // shared between its instances nor kept.
     rateLimit: { enabled: true, storage: 'database' },
-    // A code does one thing here: it signs in. The plugin's other uses of a code are switched off, because a
-    // code that is never mailed can still be guessed, and the limit per email address covers sign-in alone.
-    // The worst of them sets a password for the account of whoever's address is given.
-    disabledPaths: [
-      '/email-otp/check-verification-otp',
-      '/email-otp/verify-email',
-      '/email-otp/request-password-reset',
-      '/forget-password/email-otp',
-      '/email-otp/reset-password',
-      '/email-otp/request-email-change',
-      '/email-otp/change-email',
-      // Not a use of a code, and off for the reason of rule A16: an account is deleted by a sign-in from the
-      // last 24 hours and by nothing else. This is the route a mailed link would open. No such link is ever
-      // mailed here, and the route is a GET, which the check of the page's origin lets through (rule S5).
-      '/delete-user/callback',
-    ],
     // An error that is none of Better Auth's own answers is thrown on to the Worker, which answers and logs
     // every error in one place (rule S1). Left to itself Better Auth answers it with an empty 500.
     onAPIError: { throw: true },
@@ -92,12 +77,16 @@ export function authOptions(setup: AuthSetup) {
       // What this server decides itself about a request for a code, before the plugin makes one. This is
       // where it has to be: after Better Auth's own limit per network address, and before a new code is
       // written, which replaces the one that was sent before and forgets that code's wrong guesses.
-      // - A code is for signing in (rule A20). The plugin makes one for other purposes too and keeps it
-      //   under the address, for whoever asks, so a request that does not say `sign-in` is refused here.
+      // - A code is for signing in (rule A20). The routes of its other uses are not there
+      //   (worker/accountRoutes.ts), but the one that sends codes would make one for them too and keep it
+      //   under the address, for whoever asks. So a request that does not say `sign-in` is refused here.
+      // - A code goes to an address. The plugin looks at that too, but only after this, when what was asked
+      //   for has been counted in the database.
       // - The limit per email address, which Better Auth does not have.
       before: createAuthMiddleware(async (ctx) => {
         const asked = codeAskedFor(ctx.path, ctx.body)
         if (asked === 'not-to-sign-in') throw notForSigningIn()
+        if (asked === 'to-no-address') throw APIError.from('BAD_REQUEST', BASE_ERROR_CODES.INVALID_EMAIL)
         if (asked !== undefined && !(await setup.mayBeSentACode(asked.email))) throw tooManyRequests()
       }),
     },
@@ -107,6 +96,11 @@ export function authOptions(setup: AuthSetup) {
       // Better Auth hands the sending of mail here, so the answer does not wait for it. How long a request
       // for a code takes would otherwise tell whether mail was sent.
       backgroundTasks: { handler: setup.inBackground },
+      // Left to itself, Better Auth compares the tables with these options at the first request and keeps the
+      // verdict for as long as the instance lives. An instance that started before the migrations were applied
+      // would then answer 500 long after they are. Without the check a table that is missing fails the request
+      // that needs it, and no other.
+      database: { validateSchema: false },
     },
     plugins: [
       emailOTP({
@@ -122,8 +116,8 @@ export function authOptions(setup: AuthSetup) {
         // limited by the same numbers as asking for them.
         rateLimit: CODE_LIMITS.perNetworkAddress,
         // Signing in is the only use of a code here, so a code for anything else is never sent. No request
-        // gets this far with one: the hook above refuses it and the plugin's other routes are off. Should
-        // either ever change, this still holds.
+        // gets this far with one: the hook above refuses it and the plugin's other routes are not there.
+        // Should either ever change, this still holds.
         sendVerificationOTP: async ({ email, otp, type }) => {
           if (type === 'sign-in') await setup.sendSignInCode({ email, code: otp })
         },
@@ -148,17 +142,25 @@ async function keyedHash(secret: string, code: string): Promise<string> {
 }
 
 /**
+ * An email address, as Better Auth's plugin takes a text for one: with the same function of the same package.
+ * The plugin has no limit on the length. The longest address that mail can be sent to has 254 characters.
+ */
+const EMAIL_ADDRESS = z.email().max(254)
+
+/**
  * What a request asks of the route that sends codes, read once, before Better Auth has looked at it:
  *
  * - a sign-in code for an address;
  * - `not-to-sign-in`: a code for another purpose, for none that it names, or nothing that can be read;
+ * - `to-no-address`: a sign-in code for a text that is no address, or is too long to be one;
  * - undefined: nothing this server decides. The request is to another route, or it asks for a sign-in code
  *   and names no address as text, which Better Auth refuses as malformed.
  */
 function codeAskedFor(path: string | undefined, body: { email?: unknown; type?: unknown } | undefined) {
   if (path !== '/email-otp/send-verification-otp') return undefined
   if (body?.type !== 'sign-in') return 'not-to-sign-in'
-  return typeof body.email === 'string' ? { email: body.email } : undefined
+  if (typeof body.email !== 'string') return undefined
+  return EMAIL_ADDRESS.safeParse(body.email).success ? { email: body.email } : 'to-no-address'
 }
 
 /**

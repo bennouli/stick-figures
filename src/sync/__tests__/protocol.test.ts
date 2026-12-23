@@ -127,6 +127,7 @@ describe('the error codes', () => {
     ['S5', 'bad-origin', 403],
     ['S1', 'not-found', 404],
     ['S18', 'wrong-account', 409],
+    ['S13', 'too-large', 413],
     ['S3', 'auth-not-configured', 503],
   ] as const)('%s: %s answers %i', (_, code, status) => {
     expect(ERROR_STATUS[code]).toBe(status)
@@ -137,7 +138,7 @@ describe('the error codes', () => {
   })
 
   it('has no other code', () => {
-    expect(Object.keys(ERROR_STATUS)).toHaveLength(7)
+    expect(Object.keys(ERROR_STATUS)).toHaveLength(8)
   })
 })
 

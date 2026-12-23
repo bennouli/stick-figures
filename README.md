@@ -55,19 +55,26 @@ private-network one. A deployed Worker never writes a code or an address to its 
   deleted more than 30 days ago, and what sign-in leaves behind. A cron trigger in `wrangler.jsonc` runs it
   on the live Worker at 03:23 UTC. A preview and your machine have no cron trigger. On your machine, run it
   with `curl http://localhost:5173/cdn-cgi/handler/scheduled` while `npm run dev` is up.
+- **How long a session lasts.** 90 days from its last use (`session` in `worker/authOptions.ts`). A sync request
+  is a use: once a day its answer renews the browser's cookie, also when it refuses the request.
 - **Limits on codes.** The numbers are in `worker/codeLimits.ts`: a code is valid for 5 minutes and for 3 wrong
   guesses; per network address 5 requests in 10 minutes (Better Auth counts them, for asking and for entering
   alike); per email address 5 codes an hour and 20 a day (counted in the table `codeRequest`). Over a limit
   the answer is 429. A code is for signing in and for nothing else: a request to send one that does not say
-  `"type": "sign-in"` is answered 400 before a code is made, kept or counted.
+  `"type": "sign-in"`, or that names no valid address of at most 254 characters, is answered 400 before a code
+  is made, kept or counted.
+- **The account routes** under `/api/auth/` are Better Auth's own, and only the five that the app uses are there.
+  `worker/accountRoutes.ts` lists them by method and path. Any other, such as one the library gains with an
+  update, answers 404 `not-found` before the library sees the request. A request to one of the five is read up
+  to 4 KB and answered 413 `too-large` beyond that.
 - **Deleting an account.** `POST /api/auth/delete-user` with the body `{}` is Better Auth's own route. It needs
   a sign-in from the last 24 hours (`session.freshAge` in `worker/authOptions.ts`): a session that began earlier
   is answered 400 with the code `SESSION_EXPIRED`, and signing in again with a new code makes a fresh one.
   `worker/deleteAccount.ts` removes everything in one D1 batch, so all of it or none: the user's row, which
   takes its sessions, records and applied mutations with it, the record of the codes its address was sent, and
   the address's unused codes. Better Auth's own delete runs after it and finds nothing left; on D1 it has no
-  transaction and could stop halfway. The route a mailed link would open (`/delete-user/callback`) is switched
-  off. The tests are in `worker/__tests__/deleteAccount.test.ts`.
+  transaction and could stop halfway. The route a mailed link would open (`/delete-user/callback`) is not there.
+  The tests are in `worker/__tests__/deleteAccount.test.ts`.
 - **Errors and the log.** An error inside the Worker answers 500 `{ "error": "server-error" }` and writes one
   line: the request and the kind of failure (`POST /api/auth/sign-in/email-otp failed: Error`). A deployed
   Worker never writes the error's own words or the query, which can repeat what the request held. On your
@@ -77,7 +84,8 @@ private-network one. A deployed Worker never writes a code or an address to its 
   `worker/authOptions.ts`); switch it on there while you debug sign-in.
 - **A new table.** `npx wrangler d1 migrations create stick-figures <what it does>` writes the next numbered
   file into `migrations/`; fill in the SQL. Nothing applies migrations on deploy: `npx wrangler d1 migrations
-  apply stick-figures --remote` does.
+  apply stick-figures --remote` does. Until then a request that needs the new table answers 500. A Worker that is
+  already running takes it up as soon as it is there.
 - **A change to sign-in** (`worker/authOptions.ts`) that needs other tables or columns: Better Auth writes
   the migration. The command is at the top of `scripts/auth-schema.ts`.
 - `wrangler dev` alone does not work on `wrangler.jsonc`, which leaves the static files' directory to the

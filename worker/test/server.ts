@@ -62,16 +62,19 @@ function networkAddress(n: number): string {
 }
 
 /**
- * One browser's side of the conversation: it names the host it talks to, keeps the cookies it is given, says
- * which page it posts from, and has a client address of its own, which is what the rate limits count by.
+ * One browser's side of the conversation: it names the host it talks to, keeps the cookies it is given for as
+ * long as they say, says which page it posts from, and has a client address of its own, which is what the
+ * rate limits count by.
  *
  * Requests to the account routes go through one of these. A bare `new Request(url)` has no Host header, which
  * every real request has and the session check reads.
  */
 function browser(app: Hono, origin: string) {
   const address = networkAddress(++browsers)
-  /** By name, each cookie as the server set it: `name=value; attributes`. */
-  const cookies = new Map<string, string>()
+  /** By name, each cookie as the server set it (`name=value; attributes`), and the instant it runs out. */
+  const cookies = new Map<string, { set: string; until: number }>()
+  /** The cookies that have not run out. */
+  const held = () => [...cookies.values()].filter(({ until }) => Date.now() < until).map(({ set }) => set)
 
   /** `page` is the page that makes the request, which a browser names as its origin. Null: none is named. */
   async function send(method: string, path: string, body?: unknown, page: string | null = method === 'POST' ? origin : null) {
@@ -91,7 +94,7 @@ function browser(app: Hono, origin: string) {
     bytes = typeof body === 'string' ? new TextEncoder().encode(body).length : undefined,
   ) {
     const headers = new Headers({ host: new URL(origin).host, 'cf-connecting-ip': address })
-    if (cookies.size > 0) headers.set('cookie', [...cookies.values()].map((cookie) => cookie.split(';')[0]).join('; '))
+    if (held().length > 0) headers.set('cookie', held().map((cookie) => cookie.split(';')[0]).join('; '))
     if (page !== null) headers.set('origin', page)
     if (body !== undefined) headers.set('content-type', 'application/json')
     if (bytes !== undefined) headers.set('content-length', String(bytes))
@@ -99,9 +102,9 @@ function browser(app: Hono, origin: string) {
     const response = await app.fetch(new Request(origin + path, { method, headers, body }))
 
     for (const cookie of response.headers.getSetCookie()) {
-      const name = cookie.slice(0, cookie.indexOf('='))
-      if (/;\s*max-age=0/i.test(cookie)) cookies.delete(name)
-      else cookies.set(name, cookie)
+      const seconds = /;\s*max-age=(\d+)/i.exec(cookie)?.[1]
+      // A `Max-Age` of 0 has run out at once: that is how a server takes a cookie back.
+      cookies.set(cookie.slice(0, cookie.indexOf('=')), { set: cookie, until: seconds === undefined ? Infinity : Date.now() + Number(seconds) * 1000 })
     }
     return response
   }
@@ -109,6 +112,8 @@ function browser(app: Hono, origin: string) {
   return {
     get: (path: string) => send('GET', path),
     post: (path: string, body?: unknown) => send('POST', path, body),
+    /** Any other request that a page of the app could make, by its method. */
+    request: (method: string, path: string, body?: unknown) => send(method, path, body, origin),
     /** What the account page does first: asks for a sign-in code to be mailed to an address. */
     askForCode: (email: unknown) => send('POST', '/api/auth/email-otp/send-verification-otp', { email, type: 'sign-in' }),
     /** What it does next: enters the code, which signs this browser in if the code is the right one. */
@@ -126,8 +131,8 @@ function browser(app: Hono, origin: string) {
     postStream: (path: string, body: ReadableStream<Uint8Array>, bytes?: number) => sendText('POST', path, body, origin, bytes),
     /** A request that only reads, made by a page of another site. */
     readFrom: (page: string, method: 'GET' | 'HEAD' | 'OPTIONS', path: string) => send(method, path, undefined, page),
-    /** The session cookie as the server set it, with its attributes, or undefined while signed out. */
-    sessionCookie: () => [...cookies.values()].find((cookie) => /^[^=]*session_token=/.test(cookie)),
+    /** The session cookie as the server set it, with its attributes, or undefined while signed out or once it has run out. */
+    sessionCookie: () => held().find((cookie) => /^[^=]*session_token=/.test(cookie)),
     /** The account this browser is signed in to, as Better Auth's own session route says, or null if to none. */
     account: async () => {
       const answer = await send('GET', '/api/auth/get-session')

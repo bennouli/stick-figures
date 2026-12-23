@@ -147,6 +147,43 @@ test.each<[string, (browser: Browser, email: string) => Promise<Response>]>([
   expect(await ask(on, email, 5)).toEqual(through(5))
 })
 
+/** How many codes the database has noted as sent, and how many it keeps to be entered, for all addresses together. */
+async function codesInTheDatabase() {
+  const [sent, kept] = await database().batch<{ codes: number }>(['codeRequest', 'verification'].map((table) => database().prepare(`SELECT count(*) AS codes FROM ${table}`)))
+  return { sent: sent.results[0].codes, kept: kept.results[0].codes }
+}
+
+/** An address of so many characters that is right in every other way. */
+const addressOf = (characters: number) => '@example.com'.padStart(characters, 'a')
+
+test.each([
+  ['nothing', ''],
+  ['a word', 'nonsense'],
+  ['an address without a domain', 'anna@'],
+  ['an address whose domain is one name', 'anna@localhost'],
+  ['an address with a space after it', 'anna@example.com '],
+  ['two addresses', 'anna@example.com,ben@example.com'],
+  ['three thousand letters', 'a'.repeat(3000)],
+  ['an address of 255 characters', addressOf(255)],
+])('A4: a code for %s is refused with 400 INVALID_EMAIL as often as it is asked for, and nothing of it is stored', async (_, text) => {
+  const on = server()
+  const before = await codesInTheDatabase()
+
+  const refused: Response[] = []
+  for (let asked = 0; asked < 6; asked++) refused.push(await on.browser().askForCode(text))
+
+  for (const answer of refused) expect([answer.status, await answer.json()]).toEqual([400, { code: 'INVALID_EMAIL', message: 'Invalid email' }])
+  expect(await codesInTheDatabase()).toEqual(before)
+})
+
+test('A4: an address of 254 characters, which is as long as one can be, is sent its codes', async () => {
+  const on = server()
+
+  expect(await ask(on, addressOf(254), 6)).toEqual([...through(5), 429])
+
+  expect(await mailsTo(on, addressOf(254))).toBe(5)
+})
+
 /** What a request for a code is refused with when it does not say that the code is for signing in. */
 const NOT_FOR_SIGNING_IN = { code: 'VALIDATION_ERROR', message: '[body.type] Invalid option: expected "sign-in"' }
 
