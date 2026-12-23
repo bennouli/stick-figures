@@ -1,21 +1,14 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Exercise } from '../../exercise/model'
 import { useExercises } from '../../exercise/store'
+import { EXERCISES, own, ROUTINES, routine as named, stored } from '../../test/routines'
 import type { Routine } from '../model'
 import { type RoutineStore, useRoutines } from '../store'
 
-const ROUTINES = 'stick-figures.routines'
-const EXERCISES = 'stick-figures.exercises'
-const own = (id: string) => ({
-  exercise: { id, title: id, tempo: { start: 80 }, timeSignature: { beats: 4, unit: 4 }, measures: [] } satisfies Exercise,
-})
-const routine = (id: string, ...exerciseIds: string[]): Routine => ({
-  id,
-  name: id,
-  items: exerciseIds.map((exerciseId, i) => ({ id: `${id}-${i}`, exerciseId, tempo: 60 })),
-})
-const stored = () => JSON.parse(localStorage.getItem(ROUTINES) ?? 'null') as Routine[]
+// What the stores do with a routine depends on its id and on the exercises its items point at, so that is
+// all a routine is given here: its name is its id, and each item is numbered and has the same tempo.
+const routine = (id: string, ...exerciseIds: string[]): Routine =>
+  named(id, id, ...exerciseIds.map((exerciseId, i) => ({ id: `${id}-${i}`, exerciseId, tempo: 60 })))
 
 /** Both stores in one component, in the order the app shell calls them. */
 const stores = () => renderHook(() => ({ exercises: useExercises(), routines: useRoutines() })).result
@@ -35,7 +28,7 @@ describe('the exercises and the routines, stored under their own keys', () => {
     const written = vi.spyOn(Storage.prototype, 'setItem')
     act(() => {
       app.current.routines.save(routine('r1', 'own-1', 'shuffle'))
-      app.current.exercises.save(own('own-1'))
+      app.current.exercises.save(own('own-1', 'Own'))
     })
     expect(written.mock.calls.map(([key]) => key)).toEqual([EXERCISES, ROUTINES])
     expect(app.current.routines.routines).toEqual([routine('r1', 'own-1', 'shuffle')])
@@ -99,7 +92,7 @@ describe('a change to the routines, made while another tab has stored routines t
     const written = vi.spyOn(Storage.prototype, 'setItem')
     act(() => {
       app.current.routines.save(routine('r3', 'own-1'))
-      app.current.exercises.save(own('own-1'))
+      app.current.exercises.save(own('own-1', 'Own'))
     })
     expect(written.mock.calls.map(([key]) => key)).toEqual([EXERCISES, ROUTINES])
     expect(stored()).toEqual([routine('r1', 'shuffle'), routine('r2', 'shuffle', 'paradiddle'), routine('r3', 'own-1')])

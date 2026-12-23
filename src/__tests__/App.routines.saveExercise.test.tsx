@@ -5,14 +5,12 @@ import { newSheetExercise } from '../editor/sheet'
 import type { StoredExercise } from '../exercise/store'
 import type { Routine } from '../routines/model'
 import { open, tap } from '../test/app'
-import { EXERCISES, ROUTINES, stored } from '../test/routines'
+import { EXERCISES, ROUTINES, stored, storedOwn } from '../test/routines'
 
 // Saving an exercise that routines use, through the app with the real editor and its guard; only the
 // alphaTab views, which do not run in jsdom, are stubbed.
 vi.mock('../components/LazyScore', () => ({ LazyScore: () => null }))
 vi.mock('../editor/SheetSurface', () => ({ SheetSurface: () => null }))
-
-const storedExercises = () => JSON.parse(localStorage.getItem(EXERCISES) ?? '[]') as StoredExercise[]
 
 /** An exercise of the user's own, as the editor stores it. */
 const own = (id: string, title: string): StoredExercise => ({ exercise: { ...newSheetExercise(id), title } })
@@ -49,7 +47,7 @@ describe('saving an exercise that routines use', () => {
     await tap('Kick')
     await tap('Save')
     expect(listed()).toEqual(['Warm-up', 'Untitled'])
-    expect(storedExercises()).toEqual([GROOVE])
+    expect(storedOwn()).toEqual([GROOVE])
   })
 
   it('warns on every save, also one with nothing changed, as the rule goes by use alone', async () => {
@@ -67,8 +65,8 @@ describe('saving an exercise that routines use', () => {
     await tap('Save')
     await tap('Overwrite')
     expect(warning()).toBeNull()
-    expect(storedExercises().map((o) => [o.exercise.id, o.exercise.title])).toEqual([['own-1', 'Groove']])
-    expect(storedExercises()[0].exercise.measures).not.toEqual(GROOVE.exercise.measures)
+    expect(storedOwn().map((o) => [o.exercise.id, o.exercise.title])).toEqual([['own-1', 'Groove']])
+    expect(storedOwn()[0].exercise.measures).not.toEqual(GROOVE.exercise.measures)
     expect(stored()).toEqual(ROUTINES_STORED)
     expect(path()).toBe('/editor/own-1')
     expect(screen.getByRole('button', { name: 'Saved ✓' })).toBeTruthy()
@@ -81,8 +79,8 @@ describe('saving an exercise that routines use', () => {
     await tap('Save as a new copy')
     // Neither the warning nor the question about unsaved changes.
     expect(warning()).toBeNull()
-    expect(storedExercises()).toHaveLength(2)
-    const [original, copy] = storedExercises()
+    expect(storedOwn()).toHaveLength(2)
+    const [original, copy] = storedOwn()
     expect(original).toEqual(GROOVE)
     expect(copy.exercise.id).not.toBe('own-1')
     expect(copy.exercise.title).toBe('Groove (copy)')
@@ -96,14 +94,14 @@ describe('saving an exercise that routines use', () => {
     await tap('Kick')
     await tap('Save')
     await tap('Save as a new copy')
-    const copy = storedExercises()[1].exercise
+    const copy = storedOwn()[1].exercise
     await tap('Exercise settings')
     expect(screen.getByDisplayValue('Groove (copy)')).toBeTruthy()
     await tap('Done')
     // The copy is saved already, and Save says so, as after any save.
     await tap('Saved ✓')
     expect(warning()).toBeNull()
-    expect(storedExercises().map((o) => o.exercise)).toEqual([GROOVE.exercise, copy])
+    expect(storedOwn().map((o) => o.exercise)).toEqual([GROOVE.exercise, copy])
     await tap('Close editor')
     expect(warning()).toBeNull()
     expect(path()).toBe(`/exercises/${copy.id}`)
@@ -115,7 +113,7 @@ describe('saving an exercise that routines use', () => {
     await tap('Save')
     await tap('Cancel')
     expect(warning()).toBeNull()
-    expect(storedExercises()).toEqual([GROOVE])
+    expect(storedOwn()).toEqual([GROOVE])
     expect(screen.getByRole('button', { name: 'Save' })).toBeTruthy()
     // Still unsaved: leaving asks about the changes.
     await tap('Close editor')
@@ -129,7 +127,7 @@ describe('saving an exercise that routines use', () => {
     await tap('Done')
     await tap('Save')
     await tap('Save as a new copy')
-    expect(storedExercises().map((o) => o.exercise.title)).toEqual(['Groove', 'Groove with ghost notes'])
+    expect(storedOwn().map((o) => o.exercise.title)).toEqual(['Groove', 'Groove with ghost notes'])
   })
 })
 
@@ -140,8 +138,8 @@ describe('saving an exercise that no routine uses', () => {
     await tap('Kick')
     await tap('Save')
     expect(warning()).toBeNull()
-    expect(storedExercises()).toHaveLength(1)
-    expect(storedExercises()[0].exercise.measures).not.toEqual(GROOVE.exercise.measures)
+    expect(storedOwn()).toHaveLength(1)
+    expect(storedOwn()[0].exercise.measures).not.toEqual(GROOVE.exercise.measures)
     expect(screen.getByRole('button', { name: 'Saved ✓' })).toBeTruthy()
   })
 
@@ -150,8 +148,8 @@ describe('saving an exercise that no routine uses', () => {
     await tap('Kick')
     await tap('Save')
     expect(warning()).toBeNull()
-    expect(storedExercises().map((o) => o.exercise.title)).toEqual(['Groove', 'Single paradiddle (copy)'])
-    expect(path()).toBe(`/editor/${storedExercises()[1].exercise.id}`)
+    expect(storedOwn().map((o) => o.exercise.title)).toEqual(['Groove', 'Single paradiddle (copy)'])
+    expect(path()).toBe(`/editor/${storedOwn()[1].exercise.id}`)
     expect(stored()).toEqual(ROUTINES_STORED)
   })
 })

@@ -1,27 +1,15 @@
-import { act, render, screen, within } from '@testing-library/react'
-import userEvent from '@testing-library/user-event'
-import { createMemoryRouter, RouterProvider } from 'react-router'
+import { screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import App from '../App'
-import type { StoredExercise } from '../exercise/store'
+import { open, tap } from '../test/app'
+import { storedOwn } from '../test/routines'
 
 // The app with the real editor and its guard; only the alphaTab views, which do not run in jsdom, are stubbed.
 vi.mock('../components/LazyScore', () => ({ LazyScore: () => null }))
 vi.mock('../editor/SheetSurface', () => ({ SheetSurface: () => null }))
 
-const KEY = 'stick-figures.exercises'
-const own = () => JSON.parse(localStorage.getItem(KEY) ?? '[]') as StoredExercise[]
-
 beforeEach(() => localStorage.clear())
 
-const tap = async (name: string, role = 'button') => userEvent.click(await screen.findByRole(role, { name }))
 const heading = (name: string) => screen.findByRole('heading', { name })
-
-function open(url: string) {
-  const router = createMemoryRouter([{ path: '*', Component: App }], { initialEntries: [url] })
-  render(<RouterProvider router={router} />)
-  return { path: () => router.state.location.pathname, back: () => act(() => router.navigate(-1)) }
-}
 
 describe('leaving the editor', () => {
   it('a cancelled close keeps the exercise on the Editor tab', async () => {
@@ -79,5 +67,5 @@ it('the address of a built-in exercise edits a copy of it', async () => {
   const { path } = open('/editor/shuffle')
   await tap('Save')
   expect(path()).toMatch(/^\/editor\/own-/)
-  expect(own().map((o) => [o.exercise.title, o.exercise.id === 'shuffle'])).toEqual([['Shuffle (copy)', false]])
+  expect(storedOwn().map((o) => [o.exercise.title, o.exercise.id === 'shuffle'])).toEqual([['Shuffle (copy)', false]])
 })

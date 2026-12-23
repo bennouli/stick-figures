@@ -1,4 +1,5 @@
 import type { Exercise } from '../exercise/model'
+import type { StoredExercise } from '../exercise/store'
 import type { Routine, RoutineItem } from '../routines/model'
 
 // Routines and the user's own exercises as the tests put them into the browser's storage and read them back.
@@ -18,6 +19,8 @@ export const own = (id: string, title: string, start = 80) => ({
 })
 /** Puts these exercises into storage as the user's own, in place of what is there. */
 export const storeOwn = (...items: ReturnType<typeof own>[]) => localStorage.setItem(EXERCISES, JSON.stringify(items))
+/** The user's own exercises as they are in storage now. */
+export const storedOwn = () => JSON.parse(localStorage.getItem(EXERCISES) ?? '[]') as StoredExercise[]
 
 /** Warm-up with two built-in exercises. */
 export const warmUpOfTwo = () => routine('r1', 'Warm-up', { id: 'i1', exerciseId: 'paradiddle', tempo: 66 }, { id: 'i2', exerciseId: 'rock-8ths', tempo: 80 })
