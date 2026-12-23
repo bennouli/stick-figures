@@ -43,6 +43,10 @@ npm run build-storybook   # static build in storybook-static/
 Storybook builds with `vite.config.ts`, minus the PWA plugin, and loads `src/index.css`, so stories
 use the same Tailwind theme tokens as the app. Stories are under `src`, so `lint:tokens` checks them too.
 
+For screenshot tests: the static build lists every story in `storybook-static/index.json`, and
+`/iframe.html?id=<story id>&viewMode=story` renders one story alone. While a story suspends, the preview
+shows a fallback with the test id `story-loading`; a screenshot taken while it is on screen shows a loading state.
+
 ## Deploy
 
 Cloudflare builds and deploys every push to `main`, and gives each pull request a preview address. The hosting config is
