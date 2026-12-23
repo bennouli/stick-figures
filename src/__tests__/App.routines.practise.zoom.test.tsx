@@ -110,7 +110,7 @@ describe('the paper while practising', () => {
     expect(paper().textContent).toBe('1. Single paradiddleSlow and even.[notation: Single paradiddle at scale 1.2]')
   })
 
-  it('is at least as high as its area at every zoom, and as high as the exercise beyond that', async () => {
+  it('fills its area in height at every zoom, with the exercise free to make it higher', async () => {
     store(warmUp())
     resizeTo(380, 500)
     open('/routines/r1/practise')
@@ -122,6 +122,17 @@ describe('the paper while practising', () => {
     expect(paper().style.minHeight).toBe('500px')
     resizeTo(380, 300)
     expect(paper().style.minHeight).toBe('300px')
+  })
+
+  it('is no higher than an A4 page of its width where the area is higher than that', async () => {
+    store(warmUp())
+    // Fitted to 380 px the paper is at 50 %: 700 px of the screen are 1400 of its own, more than A4's 1074.86.
+    resizeTo(380, 700)
+    open('/routines/r1/practise')
+    expect(parseFloat(paper().style.minHeight)).toBeCloseTo((760 * 297) / 210, 1)
+    // Zoomed out the area is higher still in the paper's px, and the paper stays A4.
+    await userEvent.click(zoomOut())
+    expect(parseFloat(paper().style.minHeight)).toBeCloseTo((760 * 297) / 210, 1)
   })
 
   it('has room below what is on the page for the zoom control, the same on the screen at every zoom', async () => {

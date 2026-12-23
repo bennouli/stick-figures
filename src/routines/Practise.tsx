@@ -6,7 +6,7 @@ import { PageViewer } from './PageViewer'
 import { PractiseList } from './PractiseList'
 import { PractiseMetronome } from './PractiseMetronome'
 import { SheetItem, SheetPage } from './SheetPage'
-import { SHEET_WIDTH, useSheetLayout } from './sheetLayout'
+import { A4, SHEET_WIDTH, useSheetLayout } from './sheetLayout'
 import { SidebarLayout, SidebarToggle } from './Sidebar'
 import { usePractice } from './usePractice'
 import { fitWidthScale } from './zoom'
@@ -114,8 +114,9 @@ function UpNext({ number, title, tempo }: { number: number; title: string; tempo
  * as the sheet shows it, the same type and the same size of notation, and `tempo` as its tempo mark. So
  * an exercise stands to its paper while practising as it does in the read view, only larger.
  *
- * - The paper is not A4 in shape: it is as high as its area, and as high as the exercise where that is
- *   longer. So a short exercise leaves no empty page to scroll, and a long one is scrolled.
+ * - The paper fills its area in height, but empty paper is never higher than an A4 page of its width:
+ *   in an area higher than that, the paper is A4 and centred. Only an exercise that needs more makes it
+ *   higher, and it is then scrolled. So a short exercise leaves no empty page to scroll.
  * - It starts at Fit to width: the paper is as wide as its area, and at most `FIT_WIDTH_MAX` px.
  * - Every item of a routine is on a page of one width, the sheet's, so the size does not change from
  *   item to item. The notations are measured for the sheet, all on entering practice and none again if
@@ -124,10 +125,11 @@ function UpNext({ number, title, tempo }: { number: number; title: string; tempo
  */
 function Paper({ routine, find, number, item, exercise, tempo }: FoundItem & { routine: Routine; find: FindExercise; number: number; tempo: number }) {
   const { leastWidth, width } = useSheetLayout(routine, find)
+  const page = width ?? SHEET_WIDTH
   return (
-    <PageViewer fit={(room) => fitWidthScale(room, width ?? SHEET_WIDTH)} fitLabel="Fit to width" showing={item.id}>
+    <PageViewer fit={(room) => fitWidthScale(room, page)} fitLabel="Fit to width" showing={item.id}>
       {(room) => (
-        <SheetPage width={width} leastHeight={room.height} roomBelow={room.below}>
+        <SheetPage width={width} leastHeight={Math.min(room.height, page * A4)} roomBelow={room.below}>
           <div className="py-1">
             <SheetItem number={number} item={item} exercise={exercise} tempo={tempo} leastWidth={leastWidth} />
           </div>
