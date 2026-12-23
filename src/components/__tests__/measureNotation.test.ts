@@ -86,9 +86,10 @@ const frames = () => document.body.querySelectorAll('[aria-hidden="true"]').leng
 
 describe('measureNotation', () => {
   it('lays the notation out on one endless line, out of sight, and then each bar after the first as the first of a line', async () => {
-    fake.notations.set('three bars', { x: 35, inLine: [200, 250, 240], atLineStart: [200, 282, 270] })
-    // The second bar at a line's start with the third beside it, 35 px on each side of the staff, and 1 px for alphaTab's rounding.
-    expect(await measureNotation('three bars', 1)).toBe(282 + 240 + 70 + 1)
+    fake.notations.set('three bars', { x: 35, inLine: [200, 150, 340], atLineStart: [200, 182, 372] })
+    // The third bar at a line's start, where it needs more than the first two do on the first line: with
+    // 35 px on each side of the staff, and 1 px for alphaTab's rounding.
+    expect(await measureNotation('three bars', 1)).toBe(372 + 70 + 1)
 
     // One instance was given the notation once and laid it out three times.
     expect(fake.instances).toHaveLength(1)

@@ -19,21 +19,26 @@ describe('leastWidth', () => {
     expect(leastWidth(bars(300, 200), extras)).toBe(300 + 200 + 70 + 1)
   })
 
-  it('is what the widest two neighbouring bars need, wherever they are', () => {
-    // 100 + 120, 120 + 400, 400 + 380, 380 + 90: the third and fourth bar.
+  it("is what a bar from the third on needs at a line's start with the bar after it, where that is the most", () => {
+    // 100 + 120 for the first line, then 400 + 50 + 380, 380 + 50 + 90 and 90 + 50: the third and fourth bar.
     expect(leastWidth(bars(100, 120, 400, 380, 90), extras)).toBe(400 + 380 + 50 + 70 + 1)
+    // 300 + 200 = 500 for the first line, 260 + 50 + 255 = 565 for the third bar and the fourth.
+    expect(leastWidth(bars(300, 200, 260, 255), extras)).toBe(565 + 70 + 1)
+    // And the first line where it needs more even so: 300 + 260 = 560 against 200 + 50 + 255 = 505.
+    expect(leastWidth(bars(300, 260, 200, 255), extras)).toBe(560 + 70 + 1)
   })
 
-  it('counts the clef for every pair but the first: that pair may start a line', () => {
-    // 300 + 200 = 500 for the first pair, 200 + 260 + 50 = 510 for the second.
-    expect(leastWidth(bars(300, 200, 260), extras)).toBe(510 + 70 + 1)
-    // And the first pair where it is the wider one even so: 300 + 260 = 560 against 260 + 200 + 50 = 510.
-    expect(leastWidth(bars(300, 260, 200), extras)).toBe(560 + 70 + 1)
+  it("does not take the second bar to start a line: the first two bars always share the first line", () => {
+    // 100 + 400 = 500 for the first line, 380 + 50 = 430 for the third bar on a line of its own. The second
+    // bar at a line's start with the third beside it would need 400 + 50 + 380 = 830, and never stands there.
+    expect(leastWidth(bars(100, 400, 380), extras)).toBe(500 + 70 + 1)
+    // Nor in a longer notation: 500 for the first line, 380 + 50 + 60 = 490 for the third bar and the fourth.
+    expect(leastWidth(bars(100, 400, 380, 60), extras)).toBe(500 + 70 + 1)
   })
 
   it("counts for each pair what its own first bar is wider by at a line's start", () => {
     // The third bar is wider by 80 px there, the others by 30: 340 + 250 = 590 for it and the fourth.
-    // With 30 px for every bar it would be the first pair, 300 + 250 = 550.
+    // With 30 px for every bar it would be the first line, 300 + 250 = 550.
     const notation = [
       { inLine: 300, atLineStart: 300 },
       { inLine: 250, atLineStart: 280 },
@@ -44,7 +49,7 @@ describe('leastWidth', () => {
   })
 
   it("has room for the last bar alone at a line's start", () => {
-    // 100 + 30 = 130 for the first pair, 40 + 600 = 640 for the second, 650 for the third bar on a line of its own.
+    // 100 + 30 = 130 for the first line, 650 for the third bar on a line of its own.
     const notation = [
       { inLine: 100, atLineStart: 100 },
       { inLine: 30, atLineStart: 40 },
