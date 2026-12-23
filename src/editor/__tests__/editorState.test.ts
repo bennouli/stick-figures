@@ -463,7 +463,7 @@ describe('unsaved changes on top of another version', () => {
     expect(isDirty(initEditor(filled, { ...settings, autofill: false }, false, exercise([hit(4, 'snare')])))).toBe(true)
     // The feet of the saved one are merged onto the hands' stems like those on the sheet.
     const twoVoices: Exercise = { ...fourRests(), measures: [{ voices: [[hit(1, 'snare')], [hit(1, 'kick')]] }] }
-    expect(initEditor(fourRests(), settings, false, twoVoices).saved.measures[0].voices).toEqual([[hit(1, 'snare', 'kick')]])
+    expect(initEditor(fourRests(), settings, false, twoVoices).saved?.measures[0].voices).toEqual([[hit(1, 'snare', 'kick')]])
     expect(isDirty(initEditor(exercise([hit(1, 'snare', 'kick')]), settings, false, twoVoices))).toBe(false)
   })
 
@@ -483,6 +483,20 @@ describe('unsaved changes on top of another version', () => {
     expect(isDirty(s)).toBe(false)
     const twoVoices: Exercise = { ...fourRests(), measures: [{ voices: [[hit(1, 'snare')], [hit(1, 'kick')]] }] }
     expect(isDirty(run(open(exercise([hit(1, 'snare', 'kick')])), { type: 'onTopOf', saved: twoVoices }))).toBe(false)
+  })
+
+  it('W9: with nothing saved to be on top of, all that is on the sheet is unsaved until it is saved, in either voice mode', () => {
+    const s = initEditor(withSnare(), settings, false, null)
+    expect(isDirty(s)).toBe(true)
+    expect(isDirty(run(s, { type: 'voices', mode: 'separate' }))).toBe(true)
+    expect(isDirty(run(s, { type: 'saved' }))).toBe(false)
+  })
+
+  it('W12: what was just saved is unsaved again when its saved version is gone', () => {
+    const s = run(open(), enter('snare'), { type: 'saved' }, { type: 'onTopOf', saved: null })
+    expect(hands(s)).toEqual(['4:snare', '4:-', '4:-', '4:-'])
+    expect(isDirty(s)).toBe(true)
+    expect(s.justSaved).toBe(false)
   })
 })
 

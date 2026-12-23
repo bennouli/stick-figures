@@ -17,6 +17,15 @@ export interface Edited {
   changed: boolean
 }
 
+/**
+ * What the content of an editor or an edit state is unsaved changes on top of, when that is not what it
+ * opened: the account's version of a record whose swap it shows (rules W6 and W12). `saved` null: nothing,
+ * because the account has no version, so all of the content is unsaved (rule W9).
+ */
+export interface OnTopOf<T> {
+  saved: T | null
+}
+
 /** What a save says that comes from nothing that opened a record, and has something to save: a copy that is saved as a new exercise. */
 export const UNOPENED: Edited = { opened: null, changed: true }
 

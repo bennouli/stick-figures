@@ -252,7 +252,7 @@ function EditExercise({ id, exerciseStore, ...editor }: { id: string; exerciseSt
       {swap.stage === 'editing' && (
         <Suspense fallback={<p className="page-pad">Loading editor…</p>}>
           {/* Keyed, so the editor starts anew when it is told to show another version. */}
-          <SheetEditor key={swap.editing.round} initial={swap.editing.initial} saved={swap.editing.saved} onSave={save} onClose={close} {...editor} />
+          <SheetEditor key={swap.editing.round} initial={swap.editing.initial} onTopOf={swap.editing.onTopOf} onSave={save} onClose={close} {...editor} />
         </Suspense>
       )}
     </>

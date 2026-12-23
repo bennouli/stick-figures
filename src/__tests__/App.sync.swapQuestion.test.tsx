@@ -249,6 +249,20 @@ describe('a swapped exercise with no account’s version', () => {
     expect(stored()[0].items.map(({ id }) => id)).toEqual(['i1', 'i2'])
   })
 
+  it('W9: what “Open this device’s” opened is unsaved changes: leaving asks about them as it always does, and keeps the swap', async () => {
+    const { made } = await fillSwappedAlone()
+    const { path } = open('/editor/own-1')
+    await tap('Open this device’s')
+
+    await tap('Close editor')
+
+    expect(await screen.findByRole('alertdialog', { name: 'Discard unsaved changes?' })).toBeTruthy()
+    await tap('Discard')
+    expect(await screen.findByRole('button', { name: `Edited here ${MARK}` })).toBeTruthy()
+    expect(path()).toBe('/exercises')
+    expect(held()).toBe(made)
+  })
+
   it('W9: “Discard this device’s” removes the record and returns to the list', async () => {
     await fillSwappedAlone()
     const { path } = open('/editor/own-1')

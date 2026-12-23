@@ -51,8 +51,11 @@ export interface EditorState extends EditorSettings, Snapshot {
   focus: Instrument | null
   past: Snapshot[]
   future: Snapshot[]
-  /** The last saved (or opened) exercise, in the current voice mode. */
-  saved: Exercise
+  /**
+   * The last saved (or opened) exercise, in the current voice mode. null: nothing is saved that what is on
+   * the sheet could be the same as, so all of it is unsaved changes.
+   */
+  saved: Exercise | null
   /** "Saved ✓" until the next change. */
   justSaved: boolean
   /** Where the last entered note went, and where entry moved the cursor: the target of a chord. */
@@ -91,7 +94,7 @@ export type Action =
   | { type: 'undo' }
   | { type: 'redo' }
   | { type: 'saved' }
-  | { type: 'onTopOf'; saved: Exercise }
+  | { type: 'onTopOf'; saved: Exercise | null }
 
 // --- shaping and the commit path ---------------------------------------------
 
@@ -129,12 +132,15 @@ function commit(s: EditorState, ex: Exercise, cursor: Cursor = s.cursor): Editor
 
 /** A document as the editor holds it: in the voice mode of the settings, and shaped by them. */
 const shaped = (settings: EditorSettings, ex: Exercise) => shapeEx(settings, toMode(ex, settings.voices))
+/** The saved document as the editor holds it, when there is one. */
+const shapedSaved = (settings: EditorSettings, saved: Exercise | null) => saved && shaped(settings, saved)
 
 /**
  * `justSaved` is for an exercise that was saved on the way into the editor. `saved` is the saved document
- * when that is not `initial`: the editor then opens `initial` as unsaved changes on top of it (rule W6).
+ * when that is not `initial`: the editor then opens `initial` as unsaved changes on top of it (rule W6), or
+ * on top of nothing when it is null (rule W9).
  */
-export function initEditor(initial: Exercise, settings: EditorSettings, justSaved = false, saved?: Exercise): EditorState {
+export function initEditor(initial: Exercise, settings: EditorSettings, justSaved = false, saved: Exercise | null = initial): EditorState {
   const ex = shaped(settings, initial)
   return {
     ...settings,
@@ -145,7 +151,7 @@ export function initEditor(initial: Exercise, settings: EditorSettings, justSave
     focus: null,
     past: [],
     future: [],
-    saved: saved ? shaped(settings, saved) : ex,
+    saved: shapedSaved(settings, saved),
     justSaved,
     lastEntry: null,
   }
@@ -174,7 +180,7 @@ export const selectedDivision = (s: EditorState): TupletDivision =>
   TUPLET_DIVISIONS.find((d) => d === selectedValue(s).tuplet?.n) ?? s.tupletN
 export const canUndo = (s: EditorState) => s.past.length > 0
 export const canRedo = (s: EditorState) => s.future.length > 0
-export const isDirty = (s: EditorState) => musicKey(s.ex) !== musicKey(s.saved)
+export const isDirty = (s: EditorState) => s.saved === null || musicKey(s.ex) !== musicKey(s.saved)
 const hasHandDrum = (b?: Beat) => !!b?.notes.some((n) => !isFeet(n))
 export const hasHands = (s: EditorState) => hasHandDrum(cursorBeat(s))
 export const canSwitchVoice = (s: EditorState) => s.voices === 'separate' || voiceOf(s.ex.measures[s.cursor.measure], 1).length > 0
@@ -299,7 +305,7 @@ function setAutofill(s: EditorState, on: boolean): EditorState {
 function setVoices(s: EditorState, mode: VoiceMode): EditorState {
   const settings = { autofill: s.autofill, voices: mode }
   const reshape = (snap: Snapshot): Snapshot => {
-    const ex = shapeEx(settings, toMode(snap.ex, mode))
+    const ex = shaped(settings, snap.ex)
     return { ex, cursor: clampCursor(ex, snap.cursor) }
   }
   const now = reshape(s)
@@ -309,7 +315,7 @@ function setVoices(s: EditorState, mode: VoiceMode): EditorState {
     voices: mode,
     past: s.past.map(reshape),
     future: s.future.map(reshape),
-    saved: reshape({ ex: s.saved, cursor: s.cursor }).ex,
+    saved: shapedSaved(settings, s.saved),
     lastEntry: null,
   }
 }
@@ -361,8 +367,8 @@ const HANDLERS: Handlers = {
   undo: (s) => travel(s, 'past'),
   redo: (s) => travel(s, 'future'),
   saved: (s) => ({ ...s, saved: s.ex, justSaved: true }),
-  // What is on the sheet stays, and is unsaved changes on top of another saved document from now on (rule W12).
-  onTopOf: (s, a) => ({ ...s, saved: shaped(s, a.saved), justSaved: false }),
+  // What is on the sheet stays, and is unsaved changes on top of another saved document, or of none, from now on (rule W12).
+  onTopOf: (s, a) => ({ ...s, saved: shapedSaved(s, a.saved), justSaved: false }),
 }
 
 export function editorReducer(s: EditorState, a: Action): EditorState {

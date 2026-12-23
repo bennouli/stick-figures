@@ -1,18 +1,18 @@
 import { useState } from 'react'
 import type { Contents } from '../store/content'
-import { openedNow } from '../store/editing'
+import { type OnTopOf, openedNow } from '../store/editing'
 import type { Swap } from '../store/held'
 import type { Opened } from '../store/record'
 import type { SwapQuestionProps } from './SwapQuestion'
 import { type SwapKind, useSwapQuestion } from './useSwapQuestion'
 
 /**
- * What an editor or an edit state shows: `initial`, as unsaved changes on top of `saved` when there is one.
+ * What an editor or an edit state shows: `initial`, as unsaved changes when it is told on top of what.
  * `round` counts how often it was told to show something anew: an editor that is keyed by it starts again.
  */
 export interface Editing<T> {
   initial: T
-  saved?: T
+  onTopOf?: OnTopOf<T>
   round: number
 }
 
@@ -59,12 +59,12 @@ interface Options<K extends SwapKind, T> {
  */
 export function useSwapEditing<K extends SwapKind, T>(kind: K, id: string, { open, from, remember, openDevices = false }: Options<K, T>): SwapEditing<K, T> {
   const { swap, asked, answered, discard } = useSwapQuestion(kind, id, openDevices)
-  /** The account's version of a swap, as the editor shows it, when the account has one. */
-  const accounts = (of: Swap<Contents[K]>) => (of.account ? from(of.account.content) : undefined)
+  /** The account's version of a swap, as the editor shows it. null: the account has none. */
+  const accounts = (of: Swap<Contents[K]>) => of.account && from(of.account.content)
 
   // Decided once, when the editor opens.
   const [editing, setEditing] = useState<Editing<T> | undefined>(() => {
-    if (swap && openDevices) return { initial: from(swap.device.content), saved: accounts(swap), round: 0 }
+    if (swap && openDevices) return { initial: from(swap.device.content), onTopOf: { saved: accounts(swap) }, round: 0 }
     const initial = swap ? undefined : open()
     return initial && { initial, round: 0 }
   })
@@ -75,14 +75,15 @@ export function useSwapEditing<K extends SwapKind, T>(kind: K, id: string, { ope
   // A question that went away unanswered, because the swap ended elsewhere, leaves like one that was closed.
   if (!asked) return editing ? { stage: 'editing', editing } : { stage: swappedAtOpening ? 'left' : 'nothing' }
 
-  const show = (initial: T, saved?: T) => setEditing({ initial, saved, round: (editing?.round ?? 0) + 1 })
+  const show = (initial: T, onTopOf?: OnTopOf<T>) => setEditing({ initial, onTopOf, round: (editing?.round ?? 0) + 1 })
   const settled = () => {
     remember(openedNow({ kind, id }))
     answered()
   }
   const openTheDevices = () => {
-    if (editing) setEditing({ ...editing, saved: accounts(asked) ?? editing.saved })
-    else show(from(asked.device.content), accounts(asked))
+    const onTopOf = { saved: accounts(asked) }
+    if (editing) setEditing({ ...editing, onTopOf })
+    else show(from(asked.device.content), onTopOf)
     settled()
   }
   const question: Question<K> = {
