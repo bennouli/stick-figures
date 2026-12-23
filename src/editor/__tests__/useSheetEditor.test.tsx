@@ -141,4 +141,47 @@ describe('useSheetEditor', () => {
     act(() => result.current.saveCopy('own-copy'))
     expect(onSave.mock.calls.map(([item, changed]) => [item.exercise.id, changed])).toEqual([['own-copy', true]])
   })
+
+  describe('with a saved version that is not what it opened', () => {
+    const mine = { ...newSheetExercise('own-1'), title: 'Mine' }
+    const theirs = { ...newSheetExercise('own-1'), title: 'Theirs' }
+    const opened = (saved?: Exercise) => {
+      const onSave = vi.fn()
+      const hook = renderHook(({ saved }) => useSheetEditor(mine, onSave, false, saved), { initialProps: { saved } })
+      return { ...hook, onSave }
+    }
+
+    it('W6: has unsaved changes at once, and its Save says so and makes it clean', () => {
+      const { result, onSave } = opened(theirs)
+      expect(result.current.dirty).toBe(true)
+
+      act(() => result.current.save())
+
+      expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ exercise: expect.objectContaining({ title: 'Mine' }) }), true)
+      expect(result.current.dirty).toBe(false)
+    })
+
+    it('W12: when it is handed another saved version while it is open, what is on the sheet stays and is unsaved changes on top of that version', () => {
+      const { result, rerender } = opened()
+      act(() => result.current.dispatch({ type: 'enter', drum: 'snare', chord: false }))
+      act(() => result.current.save())
+      const before = result.current.state
+      expect(result.current.dirty).toBe(false)
+
+      rerender({ saved: theirs })
+
+      expect(result.current.dirty).toBe(true)
+      expect(result.current.state.ex).toBe(before.ex)
+      expect(result.current.canUndo).toBe(true)
+    })
+
+    it('W12: the saved version it was handed before changes nothing when it is handed again: after its own save the editor stays clean', () => {
+      const { result, rerender } = opened(theirs)
+      act(() => result.current.save())
+
+      rerender({ saved: theirs })
+
+      expect(result.current.dirty).toBe(false)
+    })
+  })
 })

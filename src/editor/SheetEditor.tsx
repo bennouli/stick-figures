@@ -14,6 +14,11 @@ import { type OnSave, useSheetEditor } from './useSheetEditor'
 
 interface Props {
   initial: Exercise
+  /**
+   * The saved exercise, when that is not `initial`: `initial` then opens as unsaved changes on top of it,
+   * and so does what is on the sheet when another one is handed in later (see `useSheetEditor`).
+   */
+  saved?: Exercise
   onSave: OnSave
   onClose: () => void
   /** `initial` was saved on the way here, so Save starts out saying so. */
@@ -25,8 +30,8 @@ interface Props {
 }
 
 /** Write drum exercises on the rendered sheet: toolbar, sheet and dock fill the screen below the header. */
-export default function SheetEditor({ initial, onSave, onClose, justSaved, usedBy = [], onSavedCopy }: Props) {
-  const editor = useSheetEditor(initial, onSave, justSaved)
+export default function SheetEditor({ initial, saved, onSave, onClose, justSaved, usedBy = [], onSavedCopy }: Props) {
+  const editor = useSheetEditor(initial, onSave, justSaved, saved)
   const { state, dispatch } = editor
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [warning, setWarning] = useState(false)

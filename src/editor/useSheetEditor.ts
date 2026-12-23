@@ -42,10 +42,22 @@ function historyKey(e: KeyboardEvent): 'undo' | 'redo' | null {
  */
 export type OnSave = (item: StoredExercise, changed: boolean) => void
 
-export function useSheetEditor(initial: Exercise, onSave: OnSave, justSaved = false) {
+/**
+ * `saved` is the saved document when that is not `initial`: the account's version of an exercise whose
+ * swap the editor opens, so that `initial` is unsaved changes on top of it (rule W6). When another one is
+ * handed in while the editor is open, what is on the sheet stays as it is and is unsaved changes on top of
+ * that one from then on (rule W12).
+ */
+export function useSheetEditor(initial: Exercise, onSave: OnSave, justSaved = false, saved?: Exercise) {
   // The user settings are read once, when the editor opens. What changes them elsewhere after that does
   // not reach this editor (rule E8).
-  const [state, dispatch] = useReducer(editorReducer, initial, (ex) => initEditor(ex, userSettings(deviceStore().records()), justSaved))
+  const [state, dispatch] = useReducer(editorReducer, initial, (ex) => initEditor(ex, userSettings(deviceStore().records()), justSaved, saved))
+  // The saved document that was handed in last.
+  const [onTopOf, setOnTopOf] = useState(saved)
+  if (saved !== onTopOf) {
+    setOnTopOf(saved)
+    if (saved) dispatch({ type: 'onTopOf', saved })
+  }
   const [controls, setControls] = useState(() => localStorage.getItem(CONTROLS_KEY) !== 'hidden')
 
   useStoredSetting('autofill', state.autofill)

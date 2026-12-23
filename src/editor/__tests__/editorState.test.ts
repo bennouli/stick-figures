@@ -439,6 +439,53 @@ describe('unsaved changes', () => {
   })
 })
 
+describe('unsaved changes on top of another version', () => {
+  const settings = { autofill: true, voices: 'single' } as const
+  const withSnare = () => exercise([hit(4, 'snare'), rest(4), rest(4), rest(4)])
+
+  it('W6: an exercise opened on top of a saved one is unsaved changes at once, with nothing to undo', () => {
+    const s = initEditor(withSnare(), settings, false, fourRests())
+    expect(hands(s)).toEqual(['4:snare', '4:-', '4:-', '4:-'])
+    expect(isDirty(s)).toBe(true)
+    expect(canUndo(s)).toBe(false)
+    expect(s.justSaved).toBe(false)
+  })
+
+  it('W6: saving it makes it clean, and it is clean from the start when the saved one has the same music', () => {
+    expect(isDirty(run(initEditor(withSnare(), settings, false, fourRests()), { type: 'saved' }))).toBe(false)
+    expect(isDirty(initEditor(withSnare(), settings, false, withSnare()))).toBe(false)
+  })
+
+  it('W6: the saved one is shaped the same way as the one on the sheet: filled by autofill, and in the voice mode', () => {
+    // A short bar is filled in the saved one too, so the rest that autofill adds is no unsaved change.
+    const filled = exercise([hit(4, 'snare'), { duration: 2, dots: 1, notes: [] }])
+    expect(isDirty(initEditor(filled, settings, false, exercise([hit(4, 'snare')])))).toBe(false)
+    expect(isDirty(initEditor(filled, { ...settings, autofill: false }, false, exercise([hit(4, 'snare')])))).toBe(true)
+    // The feet of the saved one are merged onto the hands' stems like those on the sheet.
+    const twoVoices: Exercise = { ...fourRests(), measures: [{ voices: [[hit(1, 'snare')], [hit(1, 'kick')]] }] }
+    expect(initEditor(fourRests(), settings, false, twoVoices).saved.measures[0].voices).toEqual([[hit(1, 'snare', 'kick')]])
+    expect(isDirty(initEditor(exercise([hit(1, 'snare', 'kick')]), settings, false, twoVoices))).toBe(false)
+  })
+
+  it('W12: what is on the sheet becomes unsaved changes on top of another version, and stays as it is', () => {
+    const edited = run(open(), enter('snare'), { type: 'saved' })
+    const s = run(edited, { type: 'onTopOf', saved: exercise([hit(4, 'kick'), rest(4), rest(4), rest(4)]) })
+    expect(isDirty(s)).toBe(true)
+    expect(s.justSaved).toBe(false)
+    expect({ ex: s.ex, cursor: s.cursor, past: s.past, future: s.future }).toEqual({ ex: edited.ex, cursor: edited.cursor, past: edited.past, future: edited.future })
+    // Saving is what makes it clean again.
+    expect(isDirty(run(s, { type: 'saved' }))).toBe(false)
+  })
+
+  it('W12: on top of a version with the same music nothing is unsaved, however that version is shaped', () => {
+    const s = run(open(fourRests()), enter('snare'), { type: 'onTopOf', saved: exercise([hit(4, 'snare'), rest(4), rest(4)]) })
+    expect(hands(s)).toEqual(['4:snare', '4:-', '4:-', '4:-'])
+    expect(isDirty(s)).toBe(false)
+    const twoVoices: Exercise = { ...fourRests(), measures: [{ voices: [[hit(1, 'snare')], [hit(1, 'kick')]] }] }
+    expect(isDirty(run(open(exercise([hit(1, 'snare', 'kick')])), { type: 'onTopOf', saved: twoVoices }))).toBe(false)
+  })
+})
+
 describe('settings', () => {
   it('title, time signature and tempo are undoable changes', () => {
     const s = run(open(), { type: 'title', title: 'Groove' }, { type: 'beats', delta: -1 }, { type: 'unit' }, { type: 'tempo', bpm: 120 })

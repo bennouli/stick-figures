@@ -91,6 +91,7 @@ export type Action =
   | { type: 'undo' }
   | { type: 'redo' }
   | { type: 'saved' }
+  | { type: 'onTopOf'; saved: Exercise }
 
 // --- shaping and the commit path ---------------------------------------------
 
@@ -126,9 +127,15 @@ function commit(s: EditorState, ex: Exercise, cursor: Cursor = s.cursor): Editor
   }
 }
 
-/** `justSaved` is for an exercise that was saved on the way into the editor. */
-export function initEditor(initial: Exercise, settings: EditorSettings, justSaved = false): EditorState {
-  const ex = shapeEx(settings, toMode(initial, settings.voices))
+/** A document as the editor holds it: in the voice mode of the settings, and shaped by them. */
+const shaped = (settings: EditorSettings, ex: Exercise) => shapeEx(settings, toMode(ex, settings.voices))
+
+/**
+ * `justSaved` is for an exercise that was saved on the way into the editor. `saved` is the saved document
+ * when that is not `initial`: the editor then opens `initial` as unsaved changes on top of it (rule W6).
+ */
+export function initEditor(initial: Exercise, settings: EditorSettings, justSaved = false, saved?: Exercise): EditorState {
+  const ex = shaped(settings, initial)
   return {
     ...settings,
     ex,
@@ -138,7 +145,7 @@ export function initEditor(initial: Exercise, settings: EditorSettings, justSave
     focus: null,
     past: [],
     future: [],
-    saved: ex,
+    saved: saved ? shaped(settings, saved) : ex,
     justSaved,
     lastEntry: null,
   }
@@ -354,6 +361,8 @@ const HANDLERS: Handlers = {
   undo: (s) => travel(s, 'past'),
   redo: (s) => travel(s, 'future'),
   saved: (s) => ({ ...s, saved: s.ex, justSaved: true }),
+  // What is on the sheet stays, and is unsaved changes on top of another saved document from now on (rule W12).
+  onTopOf: (s, a) => ({ ...s, saved: shaped(s, a.saved), justSaved: false }),
 }
 
 export function editorReducer(s: EditorState, a: Action): EditorState {
