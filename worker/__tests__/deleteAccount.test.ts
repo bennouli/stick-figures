@@ -1,17 +1,20 @@
-import { expect, test } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import { create, deletion, paradiddle, pull, push, versionIn } from '../../src/test/sync.contract'
 import { breakable, database } from '../test/database'
 import { type Browser, newAddress, type Server, server, signIn } from '../test/server'
 import { device } from '../test/syncServer'
 import { terminal } from '../test/terminal'
 
-// Deleting an account, as a browser asks for it: through Better Auth's own route (rules S16 and A18).
+// Deleting an account, as a browser asks for it: through Better Auth's own route (rules S16, A16 and A18).
 
 /** The request, as worker/test/server.ts sends it for `deleteAccount()`: a POST of an empty JSON object to this path. */
 const DELETE = '/api/auth/delete-user'
 
+const DAY = 24 * 60 * 60 * 1000
+
 /** The answers of Better Auth's route that a device has to tell apart, as the route words them. */
 const DELETED = { success: true, message: 'User deleted' }
+const TOO_OLD = { code: 'SESSION_EXPIRED', message: 'Session expired. Re-authenticate to perform this action.' }
 const NO_SESSION = { code: 'UNAUTHORIZED', message: 'Unauthorized' }
 
 /** The tables that hold rows of an account, each with the column that names the account: its id, or its address. */
@@ -182,4 +185,85 @@ test('A16: the request is a POST with a JSON object, if an empty one: without a 
   expect(await bare.json()).toMatchObject({ code: 'VALIDATION_ERROR' })
   expect(await rowsOf(account)).toEqual(before)
   expect(await (await browser.post(DELETE, {})).json()).toEqual(DELETED)
+})
+
+describe('how fresh the sign-in has to be', () => {
+  const start = new Date('2027-03-01T12:00:00Z').getTime()
+
+  afterEach(() => void vi.useRealTimers())
+
+  /** A browser signed in to a new account with records, on a clock that the test moves, and the instant its session began. */
+  async function signedInAt(on: Server) {
+    vi.useFakeTimers({ toFake: ['Date'], now: start })
+    const { browser, account } = await accountWithRecords(on)
+    const { session } = await (await browser.get('/api/auth/get-session')).json<{ session: { createdAt: string } }>()
+    return { browser, account, began: new Date(session.createdAt).getTime() }
+  }
+
+  test('A16: a sign-in from the last 24 hours deletes the account, up to the last millisecond', async () => {
+    const { browser, account, began } = await signedInAt(server())
+    vi.setSystemTime(began + DAY - 1)
+
+    const answer = await browser.deleteAccount()
+
+    expect(answer.status).toBe(200)
+    expect(await answer.json()).toEqual(DELETED)
+    expect(await rowsOf(account)).toEqual(NO_ROWS)
+  })
+
+  test('A16: a sign-in that is 24 hours old is refused with 400 SESSION_EXPIRED, and nothing is deleted', async () => {
+    const { browser, account, began } = await signedInAt(server())
+    const before = await rowsOf(account)
+    vi.setSystemTime(began + DAY)
+
+    const answer = await browser.deleteAccount()
+
+    expect(answer.status).toBe(400)
+    expect(await answer.json()).toEqual(TOO_OLD)
+    expect(await rowsOf(account)).toEqual(before)
+    expect(await browser.account()).toMatchObject(account)
+  })
+
+  test('A16: using the session does not make it fresh: the 24 hours count from signing in', async () => {
+    const { browser, account, began } = await signedInAt(server())
+    // Two days on, a request extends the session by 90 days from then (rule A6). It began when it began.
+    vi.setSystemTime(began + 2 * DAY)
+    expect(await browser.account()).toMatchObject(account)
+
+    const answer = await browser.deleteAccount()
+
+    expect(answer.status).toBe(400)
+    expect(await answer.json()).toEqual(TOO_OLD)
+  })
+
+  test('A16: signing in again with a new code to the account’s address makes the session fresh, and the delete goes through', async () => {
+    const on = server()
+    const { browser, account } = await signedInAt(on)
+    vi.setSystemTime(start + 30 * DAY)
+    expect((await browser.deleteAccount()).status).toBe(400)
+
+    await browser.askForCode(account.email)
+    const entered = await browser.enterCode(account.email, await on.codeFor(account.email))
+    expect(await entered.json()).toMatchObject({ user: { id: account.id } })
+    const answer = await browser.deleteAccount()
+
+    expect(answer.status).toBe(200)
+    expect(await answer.json()).toEqual(DELETED)
+    expect(await rowsOf(account)).toEqual(NO_ROWS)
+  })
+
+  test.each([
+    ['a password', { password: 'a-password-nobody-set' }, 400, { code: 'CREDENTIAL_ACCOUNT_NOT_FOUND', message: 'Credential account not found' }],
+    ['a token from a mailed link', { token: 'a-token-nobody-was-mailed' }, 404, { code: 'INVALID_TOKEN', message: 'Invalid token' }],
+  ])('A16: nothing stands in for a fresh sign-in: %s deletes nothing, there is none', async (_, body, status, refusal) => {
+    const { browser, account, began } = await signedInAt(server())
+    const before = await rowsOf(account)
+    vi.setSystemTime(began + DAY)
+
+    const answer = await browser.post(DELETE, body)
+
+    expect(answer.status).toBe(status)
+    expect(await answer.json()).toEqual(refusal)
+    expect(await rowsOf(account)).toEqual(before)
+  })
 })

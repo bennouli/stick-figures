@@ -49,8 +49,10 @@ export function authOptions(setup: AuthSetup) {
     // spelled out because it also decides whether the session cookie is `Secure`: left to itself, Better
     // Auth asks NODE_ENV, which a Worker does not have.
     baseURL: setup.hosts,
-    // Signed in for 90 days after the last use: a session used after a day or more is extended.
-    session: { expiresIn: 90 * DAY, updateAge: DAY },
+    // Signed in for 90 days after the last use: a session used after a day or more is extended. Deleting the
+    // account takes a sign-in from the last 24 hours (rule A16): `freshAge` counts from when the session
+    // began, and using the session does not move that. It is Better Auth's default, spelled out.
+    session: { expiresIn: 90 * DAY, updateAge: DAY, freshAge: DAY },
     user: {
       deleteUser: {
         enabled: true,
