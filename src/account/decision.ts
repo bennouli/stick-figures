@@ -17,10 +17,11 @@ import { neverSent, statusOf, swapsDiscarded } from './status'
 /**
  * What the server says about the session of this browser: the account that is signed in, or that there is
  * no session. Asked to delete the account, it says that it is `deleted`, that there is no session, or, with
- * any refusal, that it is `not-deleted`. `no-session-to-delete`: it was asked to delete the account for the
+ * a refusal, that it is `not-deleted`. `no-session-to-delete`: it was asked to delete the account for the
  * first time and there was no session to do it with, so it deleted nothing. After an earlier request whose
  * answer was lost it says `no-session` instead, as that one can be why there is none. `no-answer` is not the
- * server's word: nothing came back that could be read (no network, a server error, a 503).
+ * server's word: nothing came back that could be read (no network, a server error, a 503), or nothing that
+ * says what became of an earlier request to delete the account.
  */
 export type Said = { account: Account } | 'no-session' | 'no-session-to-delete' | 'deleted' | 'not-deleted' | 'no-answer'
 

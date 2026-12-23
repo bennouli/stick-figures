@@ -511,6 +511,31 @@ describe('a request to delete the account whose answer is lost', () => {
     await expectForgotten(['My fill'])
   })
 
+  it.each<[number, unknown]>([
+    [429, { message: 'Too many requests. Please try again later.' }],
+    [503, { error: 'auth-not-configured' }],
+    [403, { error: 'bad-origin' }],
+  ])('A19: asking again is refused with %i, which says nothing of the earlier request: the device goes on waiting for the answer, and forgets the account with the next run', async (status, body) => {
+    const { network } = await unanswered(true)
+    network.answerWith(status, body)
+    await answer('Delete account')
+    await waitFor(() => expect(said()).not.toBe(NEEDS_NETWORK))
+    await network.atRest()
+    expect(connectedNow()).toMatchObject({ session: 'asked' })
+
+    network.mend()
+    networkIsBack()
+    await expectForgotten(['My fill'])
+  })
+
+  it('A19: asking again with a sign-in that is too old shows that the session holds: the earlier request never arrived', async () => {
+    const { server } = await unanswered(false)
+    await server.letMinutesPass(DAY)
+    await answer('Delete account')
+    await field('Code')
+    expect(connectedNow()).toMatchObject({ session: 'holds' })
+  })
+
   it('A19: the request never arrived: the next run says so on the page, the sync goes on, and the user can try again', async () => {
     const { network } = await unanswered(false)
     await answer('Cancel')

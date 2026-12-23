@@ -239,13 +239,17 @@ export async function turnAway(): Promise<SignedOut> {
 export type DeletedHere = { ok: true } | { ok: false; why: Unanswered | 'old-session' | 'more-swaps' | 'not-forgotten' | 'no-session' }
 
 /**
- * What the answer to a request to delete the account says of it. Whether the device had `asked` before makes a
- * difference to having no session: only an earlier request can be why there is none (rule A19).
+ * What the answer to a request to delete the account says of it (rule A19). It makes a difference whether the
+ * device had `asked` before and does not know what came of that. Only an earlier request can be why there is no
+ * session. And a refusal is of this request alone: it says nothing of the earlier one, unless it is that the
+ * sign-in is too old, for which there has to be a session.
  */
 function saidBy(answer: Deleted, asked: 'asked' | 'asked-again'): Said {
   if (answer.ok) return 'deleted'
-  if (answer.why === 'no-session') return asked === 'asked-again' ? 'no-session' : 'no-session-to-delete'
-  return answer.why === 'no-answer' ? 'no-answer' : 'not-deleted'
+  const again = asked === 'asked-again'
+  if (answer.why === 'no-session') return again ? 'no-session' : 'no-session-to-delete'
+  if (answer.why === 'old-session') return 'not-deleted'
+  return again || answer.why === 'no-answer' ? 'no-answer' : 'not-deleted'
 }
 
 async function deleted(account: string, told: number): Promise<DeletedHere> {
