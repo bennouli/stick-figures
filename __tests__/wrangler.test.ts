@@ -21,6 +21,7 @@ function readJsonc(file: string): unknown {
 /** wrangler.jsonc, as far as these tests look at it. */
 interface Wrangler extends Bindings {
   assets?: { run_worker_first?: string[]; not_found_handling?: string }
+  triggers?: { crons?: string[] }
   previews?: Bindings
 }
 
@@ -48,4 +49,15 @@ test('C2: a preview has a database of its own as DB, and never the live one', ()
 
 test('C2: a preview has the mail binding, so that it mails a sign-in code and never has to log one', () => {
   expect(preview?.send_email?.map((mail) => mail.name)).toContain('EMAIL')
+})
+
+test('S15: one cron trigger runs the cleanup once a day, in the small hours by UTC', () => {
+  const [cron, ...more] = live.triggers?.crons ?? []
+  expect(more).toEqual([])
+  expect(cron).toMatch(/^\d{1,2} \d{1,2} \* \* \*$/)
+
+  const [minute, hour] = cron.split(' ').map(Number)
+  expect(minute).toBeLessThan(60)
+  expect(hour).toBeGreaterThanOrEqual(1)
+  expect(hour).toBeLessThanOrEqual(4)
 })

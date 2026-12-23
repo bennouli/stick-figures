@@ -212,6 +212,26 @@ export function syncContract(connect: () => SyncServer | Promise<SyncServer>): v
       expect((await pull(device)).changed).toEqual([leftBy(made, version)])
     })
 
+    it('S7: a mutation that is sent again 29 days later is still answered with the version it produced', async () => {
+      const server = await connect()
+      const device = await server.signInToNewAccount()
+      const { made, version } = await createdIn(device)
+
+      await server.letDaysPass(29)
+
+      expect(await push(device, [made])).toEqual([{ status: 'ok', version }])
+    })
+
+    it('S10: a mutation that is sent again after 31 days, when the server has forgotten it, is a conflict that carries what it wrote itself', async () => {
+      const server = await connect()
+      const device = await server.signInToNewAccount()
+      const { made, version } = await createdIn(device)
+
+      await server.letDaysPass(31)
+
+      expect(await push(device, [made])).toEqual([{ status: 'conflict', current: { version, doc: made.doc, savedAt: made.savedAt } }])
+    })
+
     it('S8: a mutation without a base for a record the account never had creates the record', async () => {
       const device = await (await connect()).signInToNewAccount()
       const made = create('exercise', 'paradiddle', paradiddle())
@@ -227,6 +247,21 @@ export function syncContract(connect: () => SyncServer | Promise<SyncServer>): v
       const device = await (await connect()).signInToNewAccount()
       const { version: first } = await createdIn(device)
       const second = versionIn((await push(device, [deletion('exercise', 'paradiddle', first)]))[0])
+      const again = create('exercise', 'paradiddle', paradiddle('Paradiddle, once more'))
+
+      const [answer] = await push(device, [again])
+
+      const version = versionIn(answer)
+      expect(version).toBeGreaterThan(second)
+      expect(await pull(device)).toEqual({ cursor: version, changed: [leftBy(again, version)], live: [['exercise', 'paradiddle']] })
+    })
+
+    it('S8: a mutation without a base creates a deleted record again also once the cleanup has removed every trace of it', async () => {
+      const server = await connect()
+      const device = await server.signInToNewAccount()
+      const { version: first } = await createdIn(device)
+      const second = versionIn((await push(device, [deletion('exercise', 'paradiddle', first)]))[0])
+      await server.letDaysPass(31)
       const again = create('exercise', 'paradiddle', paradiddle('Paradiddle, once more'))
 
       const [answer] = await push(device, [again])
@@ -290,6 +325,32 @@ export function syncContract(connect: () => SyncServer | Promise<SyncServer>): v
       expect((await pull(device)).live).toEqual([])
     })
 
+    it('S9: a deleted record is returned as deleted for 30 days, and by no pull once the cleanup has removed it', async () => {
+      const server = await connect()
+      const device = await server.signInToNewAccount()
+      const { version: first } = await createdIn(device)
+      const gone = deletion('exercise', 'paradiddle', first)
+      const second = versionIn((await push(device, [gone]))[0])
+
+      await server.letDaysPass(29)
+      expect((await pull(device)).changed).toEqual([leftBy(gone, second)])
+
+      await server.letDaysPass(2)
+      expect(await pull(device)).toMatchObject({ changed: [], live: [] })
+    })
+
+    it('S10: a mutation made from a version of a record that the cleanup has removed every trace of is a conflict that carries null', async () => {
+      const server = await connect()
+      const device = await server.signInToNewAccount()
+      const { version: first } = await createdIn(device)
+      await push(device, [deletion('exercise', 'paradiddle', first)])
+      await server.letDaysPass(31)
+
+      const [answer] = await push(device, [edit('exercise', 'paradiddle', first, paradiddle('Mine'))])
+
+      expect(answer).toEqual({ status: 'conflict', current: null })
+    })
+
     it.each([
       ['a save', edit('exercise', 'paradiddle', 3, paradiddle('Mine'))],
       ['a delete', deletion('exercise', 'paradiddle', 3)],
@@ -326,6 +387,21 @@ export function syncContract(connect: () => SyncServer | Promise<SyncServer>): v
       expect(cursor).toBeGreaterThanOrEqual(first)
       expect(version).toBeGreaterThan(cursor)
       expect((await pull(device, cursor)).changed).toEqual([leftBy(flam, version)])
+    })
+
+    it('S11: a version is not used twice, also not once the cleanup has removed every record the account had', async () => {
+      const server = await connect()
+      const device = await server.signInToNewAccount()
+      const { version: first } = await createdIn(device)
+      const second = versionIn((await push(device, [deletion('exercise', 'paradiddle', first)]))[0])
+
+      await server.letDaysPass(31)
+
+      const emptied = await pull(device)
+      expect(emptied).toMatchObject({ changed: [], live: [] })
+      expect(emptied.cursor).toBeGreaterThanOrEqual(second)
+      const { version } = await createdIn(device, 'flam')
+      expect(version).toBeGreaterThan(emptied.cursor)
     })
 
     it.each([

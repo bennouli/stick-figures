@@ -1,13 +1,25 @@
+import { createScheduledController } from 'cloudflare:test'
+import { vi } from 'vitest'
 import { ERROR_STATUS, type ErrorCode, type Parsed, parsePullAnswer, parsePushAnswers } from '../../src/sync/protocol'
 import type { Answered, SignedInDevice, SyncServer } from '../../src/test/syncContract'
+import worker from '../index'
 import { type Browser, type Server, signIn } from './server'
 
-/** The Worker as the sync contract suite sees it: every device a browser that signed in with a code. */
+const DAY = 24 * 60 * 60 * 1000
+
+/**
+ * The Worker as the sync contract suite sees it: every device a browser that signed in with a code.
+ *
+ * Time passes on the test's clock, which the test file has to have taken over (`vi.useFakeTimers`), and the
+ * daily cleanup runs the way Cloudflare runs it: through the Worker's scheduled handler.
+ */
 export function syncServer(on: Server): SyncServer {
   return {
     signInToNewAccount: async () => device(await signIn(on)),
-    letDaysPass: async () => {
-      throw new Error('No test has needed time to pass yet')
+    letDaysPass: async (days) => {
+      if (!vi.isFakeTimers()) throw new Error('Time can only pass on a clock that the test has taken over')
+      vi.setSystemTime(Date.now() + days * DAY)
+      await worker.scheduled(createScheduledController({ scheduledTime: Date.now() }))
     },
   }
 }

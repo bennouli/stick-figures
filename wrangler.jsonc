@@ -30,6 +30,10 @@
   // sending there. A deployed Worker without this binding has no sign-in: every account route answers 503.
   // On a developer's machine nothing is mailed; the code is written to the terminal.
   "send_email": [{ "name": "EMAIL" }],
+  // The daily cleanup (worker/cleanup.ts): once a day at 03:23 UTC, when few people in Europe practise, the
+  // Worker removes what it no longer needs. Cloudflare runs cron triggers for the live Worker only. A preview
+  // has none, whatever is listed here or under "previews", so the previews' database is never cleaned.
+  "triggers": { "crons": ["23 3 * * *"] },
   // Lets Cloudflare build a preview for every pull request. A preview takes none of the bindings above, it
   // has only what is listed here: one database of their own that all previews share, so that no preview
   // reads or writes production's rows. A binding that is missing here is missing in a preview.
