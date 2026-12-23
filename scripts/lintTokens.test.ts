@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { violations } from './tokenRules.mjs'
+import { isGenerated, themeTokens, violations } from './tokenRules.mjs'
 
 const rules = (text: string) => violations(text).map((v: { rule: string }) => v.rule)
 
@@ -35,8 +35,76 @@ describe('lint:tokens', () => {
   })
 
   it('fails on color opacity modifiers', () => {
-    expect(rules(`className="bg-accent/20 text-fg/50"`)).toEqual(['opacity modifier', 'opacity modifier'])
-    expect(rules(`className="bg-accent/[0.2] border-t-accent/30"`)).toEqual(['opacity modifier', 'opacity modifier'])
+    expect(rules(`className="bg-brand/20 text-fg/50"`)).toEqual(['opacity modifier', 'opacity modifier'])
+    expect(rules(`className="bg-brand/[0.2] border-t-brand/30"`)).toEqual(['opacity modifier', 'opacity modifier'])
+  })
+
+  describe('in generated shadcn components', () => {
+    const generated = (text: string) => violations(text, { generated: true }).map((v: { rule: string }) => v.rule)
+
+    it('passes arbitrary values and opacity modifiers', () => {
+      expect(generated(`"rounded-[min(var(--radius-md),10px)] ring-ring/50 bg-input/30 [&_svg]:size-4"`)).toEqual([])
+      expect(generated(`"hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)]"`)).toEqual([])
+    })
+
+    it('still fails on colors from outside the tokens', () => {
+      expect(generated(`"bg-black/10 text-zinc-400"`)).toEqual(['palette color', 'palette color'])
+      expect(generated(`"bg-[#fff]"`)).toEqual(['hex color'])
+      expect(generated(`"bg-[oklch(0.7_0.1_30)]"`)).toEqual(['color function'])
+    })
+  })
+
+  describe('shadcn color names', () => {
+    const tokens = themeTokens(
+      '@theme static {\n  --color-primary: var(--color-brand);\n  --color-primary-foreground: red;\n  /* --color-muted: gone; */\n  --color-ring: blue;\n}\n:root {\n  --secondary: var(--color-secondary);\n}',
+    )
+    const found = (text: string, generated: boolean) => violations(text, { generated, tokens }).map((v: { rule: string; text: string }) => `${v.rule}: ${v.text}`)
+
+    it('reads the variables a theme defines, not those in comments', () => {
+      expect([...tokens]).toEqual(['color-primary', 'color-primary-foreground', 'color-ring', 'secondary'])
+    })
+
+    it('passes names the theme defines in generated components, and classes that are not colors', () => {
+      expect(found(`"bg-primary/80 text-primary-foreground focus-visible:ring-ring/50 ring-3 border-transparent text-sm bg-clip-padding"`, true)).toEqual([])
+      expect(found(`"hover:bg-[color-mix(in_oklch,var(--secondary),transparent)] rounded-[min(var(--radius-md),10px)]"`, true)).toEqual([])
+    })
+
+    it('fails on names the theme lacks in generated components', () => {
+      expect(found(`"bg-sidebar hover:text-sidebar-accent-foreground fill-chart-1 border-input/50 bg-muted"`, true)).toEqual([
+        'unknown shadcn color: bg-sidebar',
+        'unknown shadcn color: hover:text-sidebar-accent-foreground',
+        'unknown shadcn color: fill-chart-1',
+        'unknown shadcn color: border-input',
+        'unknown shadcn color: bg-muted',
+      ])
+    })
+
+    it('fails on plain variables the theme lacks in generated components', () => {
+      expect(found(`"bg-[var(--sidebar)] text-(--chart-1) bg-[color-mix(in_oklch,var(--foreground),transparent)]"`, true)).toEqual([
+        'unknown shadcn variable: --sidebar',
+        'unknown shadcn variable: --chart-1',
+        'unknown shadcn variable: --foreground',
+      ])
+    })
+
+    it('fails on shadcn names in app code, which uses the app\'s own', () => {
+      expect(found(`className="bg-primary hover:text-muted-foreground ring-ring"`, false)).toEqual([
+        'shadcn color name: bg-primary',
+        'shadcn color name: hover:text-muted-foreground',
+        'shadcn color name: ring-ring',
+      ])
+      expect(found(`className="bg-brand text-fg-muted accent-brand border-border ring-2 ring-inset"`, false)).toEqual([])
+    })
+
+    it('checks names against the theme only when given one', () => {
+      expect(violations(`"bg-sidebar"`, { generated: true })).toEqual([])
+    })
+  })
+
+  it('tells generated components by their folder', () => {
+    expect(isGenerated('src/components/ui/button.tsx')).toBe(true)
+    expect(isGenerated('src\\components\\ui\\button.tsx')).toBe(true)
+    expect(isGenerated('src/components/Metronome.tsx')).toBe(false)
   })
 
   it('reports the line of each violation', () => {

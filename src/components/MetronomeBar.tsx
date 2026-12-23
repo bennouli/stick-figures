@@ -33,7 +33,7 @@ export function MetronomeBar() {
       </IconButton>
       <span className="ml-2 flex gap-1.5" aria-hidden>
         {accents.map((_, i) => (
-          <i key={i} className={clsx('size-3.5 rounded-full', m.position?.beat === i ? 'bg-accent' : 'bg-surface-raised')} />
+          <i key={i} className={clsx('size-3.5 rounded-full', m.position?.beat === i ? 'bg-brand' : 'bg-surface-raised')} />
         ))}
       </span>
     </div>

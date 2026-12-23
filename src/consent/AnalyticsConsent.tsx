@@ -1,12 +1,12 @@
-import { Analytics } from '@vercel/analytics/react'
 import { Link } from 'react-router'
 import { Button } from '../ui/Button'
 import { setAnalyticsConsent, useAnalyticsConsent } from './analyticsConsent'
+import { Beacon } from './Beacon'
 
-/** Loads Vercel Web Analytics once the visitor allows it, and asks until they answer. */
+/** Loads Cloudflare Web Analytics once the visitor allows it, and asks until they answer. */
 export function AnalyticsConsent() {
   const consent = useAnalyticsConsent()
-  if (consent === 'granted') return <Analytics />
+  if (consent === 'granted') return <Beacon />
   if (consent === 'denied') return null
   return (
     <section
@@ -14,7 +14,7 @@ export function AnalyticsConsent() {
       className="mx-auto flex max-w-prose flex-wrap items-center justify-center gap-3 page-px pt-3 text-sm text-fg-muted"
     >
       <p>
-        May Stick Figures count visits with Vercel Web Analytics? No cookies.{' '}
+        May Stick Figures count visits with Cloudflare Web Analytics? No cookies.{' '}
         <Link to="/privacy" className="underline">
           Details
         </Link>

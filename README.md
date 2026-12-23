@@ -15,7 +15,21 @@ npm run build
 ```
 
 Microphone access and service workers need a secure context, so test on the tablet against
-`localhost`, a Vercel preview deploy, or `vite --host` with HTTPS.
+`localhost`, a Cloudflare preview deploy, or `vite --host` with HTTPS.
+
+## UI components
+
+Controls come from [shadcn/ui](https://ui.shadcn.com) (Base UI, style `base-nova`) and live in `src/components/ui`.
+Add one with `npx shadcn add <name>`; the files are generated, so leave them as they come. One exception: the
+overlay of `dialog` and `alert-dialog` is `bg-scrim`, where shadcn writes a palette color.
+
+- shadcn's color names (`primary`, `muted`, `destructive`, …) are aliases of the app's tokens in
+  `src/styles/theme.css`. There is no second palette, and the radius and font scales are Tailwind's and the app's.
+- `npm run lint:tokens` checks the generated files only for where colors come from: no hex, color functions or
+  palette classes, and no shadcn color name without an alias. A new component that fails needs an alias in
+  `theme.css` (for instance `sidebar-*` or `chart-*`).
+- App code uses the app's token names (`bg-brand`, `text-fg-muted`), not shadcn's; `lint:tokens` checks that too.
+- The older primitives in `src/ui` stay until the existing screens move to shadcn.
 
 ## Storybook
 
@@ -31,4 +45,8 @@ use the same Tailwind theme tokens as the app. Stories are under `src`, so `lint
 
 ## Deploy
 
-Vercel detects Vite automatically: import the repo, no settings needed.
+Cloudflare builds and deploys every push to `main`, and gives each pull request a preview address. The hosting config is
+`wrangler.jsonc`; `npm run deploy` deploys by hand.
+
+Analytics needs the build variable `VITE_CF_ANALYTICS_TOKEN` (the site token from Cloudflare Web Analytics), set in the Worker's
+build settings. Without it the app loads no analytics script.

@@ -95,7 +95,7 @@ describe('the sheet surface', () => {
   it('colours the cursor by voice: yellow for the hands, blue for the feet', () => {
     const ex = exercise([fourQuarters(), [hit(2, 'kick'), hit(2, 'kick')]])
     const { move } = setup(ex)
-    expect(screen.getByTestId('cursor').className).toContain('border-accent')
+    expect(screen.getByTestId('cursor').className).toContain('border-brand')
     move({ measure: 0, voice: 1, beat: 1 })
     expect(screen.getByTestId('cursor').className).toContain('border-voice-feet')
   })
