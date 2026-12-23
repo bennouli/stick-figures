@@ -43,7 +43,7 @@ npm run storybook         # http://localhost:6006
 npm run build-storybook   # static build in storybook-static/
 ```
 
-Storybook builds with `vite.config.ts`, minus the PWA plugin, and loads `src/index.css`, so stories
+Storybook builds with `vite.config.ts`, minus the PWA and Cloudflare plugins, and loads `src/index.css`, so stories
 use the same Tailwind theme tokens as the app. Stories are under `src`, so `lint:tokens` checks them too.
 
 For screenshot tests: the static build lists every story in `storybook-static/index.json`, and

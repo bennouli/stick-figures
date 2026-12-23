@@ -1,7 +1,8 @@
 import { fileURLToPath } from 'node:url'
+import { cloudflare } from '@cloudflare/vite-plugin'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import { configDefaults } from 'vitest/config'
 import { VitePWA } from 'vite-plugin-pwa'
 
@@ -13,7 +14,10 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
-    VitePWA({
+    // Runs and builds the Worker (wrangler.jsonc, worker/) beside the app. Not under Vitest: the Worker's tests
+    // bring their own runtime (vitest.worker.config.ts), and the app's tests have no use for one.
+    ...(process.env.VITEST ? [] : [cloudflare()]),
+    ...VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'favicon.ico', 'apple-touch-icon-180x180.png'],
       manifest: {
@@ -37,12 +41,14 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
         // alphaTab's worker is unused (useWorkers: false)
         globIgnores: ['**/alphaTab.worker-*'],
-        // Cloudflare serves its own pages under /cdn-cgi/ (security checks, trace).
-        // Navigations there must reach the network, not the cached app.
-        navigateFallbackDenylist: [/^\/cdn-cgi\//],
+        // Cloudflare serves its own pages under /cdn-cgi/ (security checks, trace), and the Worker answers
+        // /api/. Navigations there must reach the network, not the cached app.
+        navigateFallbackDenylist: [/^\/cdn-cgi\//, /^\/api\//],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
       },
-    }),
+      // The service worker and the manifest belong to the app. Left alone, the plugin also writes
+      // registerSW.js and the manifest into the Worker's build, which would upload them as Worker code.
+    }).map((plugin): Plugin => ({ ...plugin, applyToEnvironment: (environment) => environment.name === 'client' })),
   ],
   test: {
     projects: [
