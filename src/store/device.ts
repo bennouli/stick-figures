@@ -39,13 +39,20 @@ export interface Account {
 
 /**
  * What a device knows of its session with the account it is connected to.
- * - `holds`: nothing has said otherwise. Only such a device syncs (rule Y3).
+ * - `holds`: nothing has said otherwise.
+ * - `asked`: nothing has said otherwise, and the user has asked for the account to be deleted. The server has
+ *   not said what came of that. Its next word on the session says it (rule A19).
+ * - `missed`: the session holds, and a request to delete the account never arrived. The account page says so
+ *   until the user asks again or lets the account be (rule A19).
  * - `ended`: the server has said that there is no session (rule A8). The device stays connected to the
  *   account and keeps everything, until the user signs in again or removes the account's data.
  * - `waiting`: the session has ended, and the user has signed in to another account since. That account
  *   waits for the user's answer: it takes the device over, or it is signed out again (rule A10).
  */
-export type Session = 'holds' | 'ended' | { waiting: Account }
+export type Session = 'holds' | 'asked' | 'missed' | 'ended' | { waiting: Account }
+
+/** Whether a session is believed to hold. Only a device whose session is syncs (rule Y3), and only it is shown as signed in. */
+export const holds = (session: Session): boolean => session !== 'ended' && typeof session !== 'object'
 
 /** The account a device is connected to, and how far the device has received what the account holds. */
 export interface Connected {
@@ -88,8 +95,9 @@ const accountAt = (id: unknown, email: unknown): Account | undefined => (isText(
  */
 function readSession(meta: ReadonlyMap<string, unknown>): Session {
   const said = meta.get(SESSION)
-  if (said !== 'ended' && said !== 'waiting') return 'holds'
-  const waiting = said === 'waiting' ? accountAt(meta.get(WAITING), meta.get(WAITING_EMAIL)) : undefined
+  if (said === 'asked' || said === 'missed' || said === 'ended') return said
+  if (said !== 'waiting') return 'holds'
+  const waiting = accountAt(meta.get(WAITING), meta.get(WAITING_EMAIL))
   return waiting ? { waiting } : 'ended'
 }
 
@@ -110,10 +118,11 @@ export function readRemembered(meta: ReadonlyMap<string, unknown>): Remembered {
 }
 
 /** What `meta` is to hold of a session under each of its names. undefined: nothing. A session that holds leaves nothing. */
-function sessionAsStored(session: Session | undefined): Array<[name: string, value: unknown]> {
+function sessionAsStored(session: Session = 'holds'): Array<[name: string, value: unknown]> {
   const waiting = typeof session === 'object' ? session.waiting : undefined
+  const said = typeof session === 'object' ? 'waiting' : session
   return [
-    [SESSION, waiting ? 'waiting' : session === 'ended' ? 'ended' : undefined],
+    [SESSION, said === 'holds' ? undefined : said],
     [WAITING, waiting?.id],
     [WAITING_EMAIL, waiting?.email],
   ]
@@ -199,7 +208,7 @@ export type NotSyncing = 'not-connected' | 'session-ended'
  */
 export function syncing(connected: Connected | undefined, account: string | undefined = connected?.account): Connected | NotSyncing {
   if (connected === undefined || connected.account !== account) return 'not-connected'
-  return connected.session === 'holds' ? connected : 'session-ended'
+  return holds(connected.session) ? connected : 'session-ended'
 }
 
 /**

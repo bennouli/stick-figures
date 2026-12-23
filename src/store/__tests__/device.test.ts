@@ -81,6 +81,8 @@ describe('what a device remembers', () => {
     ['is believed to hold while nothing says otherwise', {}, 'holds'],
     ['has ended', { session: 'ended' }, 'ended'],
     ['has ended, and another account waits for the user’s answer', { session: 'waiting', waiting: 'ben', 'waiting-email': 'ben@example.com' }, { waiting: BEN }],
+    ['is believed to hold, and the device has asked for the account to be deleted', { session: 'asked' }, 'asked'],
+    ['holds, as a request to delete the account never arrived', { session: 'missed' }, 'missed'],
   ])('A8: the session of the account %s', (_, held, session) => {
     expect(readRemembered(meta({ arrival: 1, ...ANNAS, ...held }))).toEqual({ arrival: 1, connected: annas({ session }) })
   })
@@ -153,6 +155,18 @@ describe('what a device remembers', () => {
     ])
   })
 
+  it.each(['asked', 'missed'] as const)('A19: that the account was asked to be deleted, and what came of it, is part of what is remembered of the account, and goes with it: %s', (session) => {
+    const written = rememberedWrites(meta({ arrival: 3, ...ANNAS }), { arrival: 3, connected: annas({ session }) })
+    expect(written).toEqual([[SESSION, session]])
+    const held = meta({ arrival: 3, ...ANNAS, ...Object.fromEntries(written) })
+    expect(rememberedWrites(held, { arrival: 3, connected: annas() })).toEqual([[SESSION, undefined]])
+    expect(rememberedWrites(held, { arrival: 3 })).toEqual([
+      [ACCOUNT, undefined],
+      [EMAIL, undefined],
+      [SESSION, undefined],
+    ])
+  })
+
   it('D1: what meta holds and was not read is put right with the next write: nothing that counted as not there stays stored', () => {
     expect(rememberedWrites(meta({ arrival: 3, cursor: 40 }), { arrival: 3 })).toEqual([[CURSOR, undefined]])
     expect(rememberedWrites(meta({ arrival: '7', account: 7 }), { arrival: 0 })).toEqual([
@@ -216,6 +230,8 @@ describe('connecting a device to an account', () => {
   it.each<[string, Session]>([
     ['has ended', 'ended'],
     ['has ended, with another account waiting', { waiting: BEN }],
+    ['is believed to hold and it has asked for the account to be deleted', 'asked'],
+    ['holds as that request never arrived', 'missed'],
   ])('A8: that its session %s is still known after a restart', async (_, session) => {
     await deviceStore().carryOut(connecting(ANNA))
     await deviceStore().carryOut(withSession(session))
@@ -317,6 +333,8 @@ describe('whether a device syncs with an account', () => {
     ['a device whose session is believed to hold does, with the account it is connected to', annas(), undefined, annas()],
     ['a device whose session has ended does not', annas({ session: 'ended' }), 'anna', 'session-ended'],
     ['a device whose session has ended does not, with the account it is connected to', annas({ session: 'ended' }), undefined, 'session-ended'],
+    ['a device that has asked for its account to be deleted does: that is how it finds out what came of it', annas({ session: 'asked' }), 'anna', annas({ session: 'asked' })],
+    ['a device whose request to delete the account never arrived does', annas({ session: 'missed' }), 'anna', annas({ session: 'missed' })],
     ['a device on which another account waits for the user’s answer does not', annas({ session: { waiting: BEN } }), 'anna', 'session-ended'],
     ['a device on which another account waits does not sync with that one either', annas({ session: { waiting: BEN } }), 'ben', 'not-connected'],
   ])('Y3: %s', (_, connected, account, standing) => {
@@ -408,6 +426,7 @@ describe('forgetting the account', () => {
 
   it.each<[string, Session]>([
     ['is believed to hold', 'holds'],
+    ['is believed to hold, having asked for the account to be deleted,', 'asked'],
     ['has ended', 'ended'],
     ['has ended, with another account waiting', { waiting: BEN }],
   ])('A17: a device whose session %s forgets the account with its address, its session and its cursor, and keeps every record as one that no account ever had', async (_, session) => {

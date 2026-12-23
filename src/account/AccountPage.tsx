@@ -1,4 +1,4 @@
-import type { Connected } from '../store/device'
+import { type Connected, holds } from '../store/device'
 import { useConnected, useRecords } from '../store/useRecords'
 import { removeFromDevice } from './account'
 import { LosingButton } from './LosingButton'
@@ -58,7 +58,7 @@ function SessionEnded({ email, session }: Connected) {
 /** What the page shows follows from what the device remembers of its account, so it is the same without a network (rule A7). */
 function Content({ connected }: { connected: Connected | undefined }) {
   if (!connected) return <NotSignedIn />
-  return connected.session === 'holds' ? <SignedIn {...connected} /> : <SessionEnded {...connected} />
+  return holds(connected.session) ? <SignedIn {...connected} /> : <SessionEnded {...connected} />
 }
 
 /** The account page (rules P1 to P6). */
