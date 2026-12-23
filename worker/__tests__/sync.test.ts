@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest'
-import { contentSize, MAX_CONTENT_BYTES, MAX_LIVE_RECORDS, MAX_MUTATIONS_PER_PUSH, MAX_PUSH_BYTES } from '../../src/sync/protocol'
+import { contentSize, MAX_CONTENT_BYTES, MAX_LIVE_RECORDS, MAX_MUTATIONS_PER_PUSH, MAX_PUSH_BYTES, parseMutation, parsePushBody } from '../../src/sync/protocol'
 import { create, deletion, edit, exercises, expectWhollyInOrAfter, filled, leftBy, paradiddle, pull, push, versionIn } from '../../src/test/syncContract'
+import * as sync from '../sync'
 import { database } from '../test/database'
 import { type Browser, newAddress, server, signIn } from '../test/server'
 import { device } from '../test/syncServer'
@@ -240,6 +241,60 @@ test('S16: when a user’s row goes, every row the account has in the three sync
   expect(await rowsOf(account.account)).toEqual([0, 0, 0])
   expect(await rowsOf(another.account)).toEqual([1, 2, 3])
 })
+
+test.each([
+  ['in upper and lower case', 'Flam', 'flam'],
+  ['in how an accented letter is written, as one character or as two', 'caf\u00e9', 'cafe\u0301'],
+  ['in what follows a NUL character', 'flam\u0000a', 'flam\u0000b'],
+  ['in a space at the end', 'flam', 'flam '],
+])('S13: two ids that differ only %s are two records and two mutations to the database, as they are to the parser', async (_, one, other) => {
+  const account = await device(await signIn(server()))
+  const [first, second] = [one, other].map((id) => ({ ...create('exercise', id, paradiddle(id)), mutationId: id }))
+
+  const answers = await push(account, [first, second])
+
+  const version = versionIn(answers[0])
+  expect(answers).toEqual([
+    { status: 'ok', version },
+    { status: 'ok', version },
+  ])
+  const now = await pull(account)
+  expect(now.changed).toHaveLength(2)
+  expect(now.changed).toEqual(expect.arrayContaining([leftBy(first, version), leftBy(second, version)]))
+  // Each is its own mutation too: sent again, each is answered with its version, and nothing is written.
+  expect(await push(account, [second, first])).toEqual(answers)
+  expect((await pull(account, version)).changed).toEqual([])
+})
+
+/** A delete of a record the account never had: what a full account takes, and what leaves a note of this push. */
+const gone = () => ({ ...create('exercise', 'never-there', paradiddle()), doc: null })
+
+test.each([
+  ['with one mutation id, for two records of a kind', (deleted: { mutationId: string }) => ({ ...create('exercise', 'one-too-many', paradiddle()), mutationId: deleted.mutationId }), 'invalid'],
+  ['with one mutation id, for the records of two kinds that share an id', (deleted: { mutationId: string }) => ({ ...create('routine', 'never-there', paradiddle()), mutationId: deleted.mutationId }), 'invalid'],
+  ['with two mutation ids, for one record', () => create('exercise', 'never-there', paradiddle()), 'account-full'],
+])(
+  'S13: the note of one mutation never lets another mutation write: a delete and a create %s, should the two ever get past the parser, do not take a full account past its limit',
+  async (_, createAfter, reason) => {
+    const account = await device(await signIn(server()))
+    await filled(account, MAX_LIVE_RECORDS)
+    const filledAt = MAX_LIVE_RECORDS / MAX_MUTATIONS_PER_PUSH
+    const deleted = gone()
+    const made = createAfter(deleted)
+    expect(parsePushBody({ account: account.account, mutations: [deleted, made] })).toMatchObject({ ok: false })
+
+    // Past the parser: the function the route hands a push to, with each mutation parsed on its own.
+    const { answers } = await sync.push(database(), account.account, [parseMutation(deleted), parseMutation(made)], Date.now())
+
+    expect(answers).toEqual([
+      { status: 'ok', version: filledAt + 1 },
+      { status: 'rejected', reason },
+    ])
+    const now = await pull(account, filledAt)
+    expect(now.changed).toEqual([leftBy(deleted, filledAt + 1)])
+    expect(now.live).toHaveLength(MAX_LIVE_RECORDS)
+  },
+)
 
 // What the spec does not say, pinned as this server reads it.
 
