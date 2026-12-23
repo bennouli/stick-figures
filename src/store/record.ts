@@ -2,21 +2,27 @@
  * What a device holds for one record, and what the user's own actions make of it.
  *
  * Everything here is a pure function over `DeviceRecord`: it reads no clock, no storage and no network.
- * The device store carries these functions out on what IndexedDB holds (rule D11). A sync run adds its own
- * transitions here (send, answer, receive, discard); `save` and `remove` are the two a user causes.
+ * The device store carries these functions out on what IndexedDB holds (rule D11). `save` and `remove` are the
+ * two transitions a user causes. A sync run causes the others: `send`, `answer`, `receive` and `notInLive`.
+ * None of them makes a mutation id or an arrival number: both are handed in.
  */
 
 import {
   type AccountVersion,
+  type ChangedRecord,
   type Content,
+  contentSize,
   type Kind,
   KINDS,
+  MAX_CONTENT_BYTES,
   type Mutation,
   type Parsed,
   parseAccountVersion,
   parseMutation,
+  type PushAnswer,
   REJECT_REASONS,
   type RejectReason,
+  sameContent,
 } from '@/sync/protocol'
 
 /** Which record: its kind and its id. */
@@ -142,6 +148,166 @@ export function remove(held: DeviceRecord | undefined, now: number): DeviceRecor
 }
 
 const deleteFrom = (held: DeviceRecord, base: number | null, now: number) => (base === null ? undefined : unsent(held, null, now, base))
+
+// What a sync run makes of a record.
+
+/** A record as far as it does not depend on its state: which one it is, and its arrival. */
+type Named = RecordKey & { arrival: number }
+
+/** A record with a change of this device's. */
+type UnsentRecord = Named & Unsent
+
+/** A version of the account's that has content: one that is not deleted. */
+type Live = AccountVersion & { doc: Content }
+
+/** The account's version when it has content. Nothing: the account deleted the record, or has no trace of it. */
+const withContent = (account: AccountVersion | null): Live | undefined => (account !== null && account.doc !== null ? { ...account, doc: account.doc } : undefined)
+
+/** The record showing a version of the account's, with nothing of this device's waiting, under the arrival given. */
+const syncedAt = ({ kind, id }: RecordKey, { version, doc, savedAt }: Live, arrival: number): DeviceRecord => ({ kind, id, arrival, state: 'synced', doc, savedAt, base: version })
+
+/**
+ * The record with what it holds now as a change made from `base`, and with nothing on its way. Nothing is
+ * left of a delete of a record that the account does not have: there is nothing to send.
+ */
+const waiting = (held: UnsentRecord, base: number | null): DeviceRecord | undefined => (held.doc === null && base === null ? undefined : unsent(held, held.doc, held.savedAt, base))
+
+/** Whether the record was saved again, or deleted, after the mutation was made: it no longer holds what the mutation carries. */
+const changedSince = (held: UnsentRecord, sent: Mutation) => !sameContent(held.doc, sent.doc)
+
+/**
+ * The record when it is sent (rules Y4 and Y8). The mutation that goes out for it is the `sent` of what
+ * comes back; a record that comes back without one is not sent.
+ *
+ * - A record with no change of this device's has nothing to send.
+ * - A mutation that is on its way stays as it is, and goes out again.
+ * - A record that was rejected as too large or as invalid is not sent again until it is saved again, which
+ *   takes the refusal off it (`save`). One the account was too full for is sent again.
+ * - A content over the limit never goes out: the record is marked as too large here.
+ * - Otherwise the record gets its mutation, under `mutationId`, made from what it holds.
+ */
+export function send(held: DeviceRecord, mutationId: string): DeviceRecord {
+  if (held.state !== 'unsent' || held.sent) return held
+  if (held.rejected === 'too-large' || held.rejected === 'invalid') return held
+  if (held.doc !== null && contentSize(held.doc) > MAX_CONTENT_BYTES) return { ...held, rejected: 'too-large' }
+  const { kind, id, base, doc, savedAt } = held
+  return { ...held, sent: { mutationId, kind, id, base, doc, savedAt } }
+}
+
+/** What the answer to a mutation makes of its record. */
+export interface Answered {
+  /** The record from now on. undefined: nothing of it is left on the device. */
+  record: DeviceRecord | undefined
+  /** The delete of the record was dropped because the account has a newer edit. The user is told that it was kept (rule Y6). */
+  kept: boolean
+}
+
+const quietly = (record: DeviceRecord | undefined): Answered => ({ record, kept: false })
+
+/**
+ * The record once the account holds what its mutation asked for, as `account` (rule Y5). A record that was
+ * saved again or deleted in the meantime stays unsent, now made from that version: from nothing when the
+ * mutation was a delete, so that what was saved over it is a record the account never had. Otherwise it is
+ * synced at that version, or removed when the mutation was a delete. Its arrival stays.
+ */
+function reached(held: UnsentRecord, sent: Mutation, account: AccountVersion | null): DeviceRecord | undefined {
+  if (changedSince(held, sent)) return waiting(held, versionShown(account))
+  const live = withContent(account)
+  return live && syncedAt(held, live, held.arrival)
+}
+
+/**
+ * The record after the server refused its mutation (rule Y8): unsent, with nothing on its way, and saying
+ * why. A record that was saved again or deleted in the meantime does not say so: what it holds now was not
+ * refused.
+ */
+function refused(held: UnsentRecord, sent: Mutation, reason: RejectReason): DeviceRecord | undefined {
+  if (changedSince(held, sent)) return waiting(held, held.base)
+  const { sent: _answered, ...rest } = held
+  return { ...rest, rejected: reason }
+}
+
+/** The kinds whose conflict never makes a swap: the account's version wins (rule Y7). */
+const takesTheAccounts = (kind: Kind) => kind === 'settings' || kind === 'routine-prefs'
+
+/**
+ * The record after a conflict, read with what the device holds for it now (the table of rule Y6, and
+ * rule Y7). `arrival` is the number it gets when what it shows is replaced by the account's version.
+ */
+function conflicting(held: UnsentRecord, current: AccountVersion | null, arrival: number): Answered {
+  const live = withContent(current)
+  if (takesTheAccounts(held.kind)) return quietly(live && syncedAt(held, live, arrival))
+  if (held.doc === null) return { record: live && syncedAt(held, live, arrival), kept: live !== undefined }
+  if (live && sameContent(live.doc, held.doc)) return quietly(syncedAt(held, live, held.arrival))
+  const { kind, id, doc, savedAt } = held
+  return quietly({ kind, id, arrival, state: 'swapped', account: current, swap: { doc, savedAt } })
+}
+
+/**
+ * The record after the server answered the mutation `mutationId` (rules Y5 to Y8 and Y15). `arrival` is a
+ * new arrival number: the record has it afterwards when the answer replaced what it shows.
+ *
+ * - An answer for a mutation that is not the one on its way is dropped: the record stays as it is.
+ * - `ok`: the account holds what the mutation carried, at that version (`reached`).
+ * - `conflict` while the account holds the same content as the mutation carried is no conflict: the
+ *   mutation was applied and its answer was lost, so it counts as `ok` at the account's version. That holds
+ *   for every kind, and for a delete when the account has no content for the record.
+ * - Any other `conflict` is settled by `conflicting`.
+ * - `rejected`: see `refused`.
+ *
+ * Whatever the answer, the mutation is no longer on its way afterwards.
+ */
+export function answer(held: DeviceRecord | undefined, mutationId: string, given: PushAnswer, arrival: number): Answered {
+  if (held?.state !== 'unsent' || held.sent?.mutationId !== mutationId) return quietly(held)
+  const { sent } = held
+  if (given.status === 'rejected') return quietly(refused(held, sent, given.reason))
+  if (given.status === 'ok') return quietly(reached(held, sent, { version: given.version, doc: sent.doc, savedAt: sent.savedAt }))
+  const theSame = sameContent(given.current?.doc ?? null, sent.doc)
+  return theSame ? quietly(reached(held, sent, given.current)) : conflicting(held, given.current, arrival)
+}
+
+/** A swapped record after a version of the account's arrived that is above the one it has. */
+function receivedBySwapped(held: Named & Swapped, account: AccountVersion, arrival: number): DeviceRecord {
+  const live = withContent(account)
+  if (live && sameContent(live.doc, held.swap.doc)) return syncedAt(held, live, arrival)
+  return { ...held, arrival, account }
+}
+
+/** The version of the account's that the device has for a record with no change of its own. Below every version when it has none. */
+const versionHeld = (held: Named & (Synced | Swapped)) => (held.state === 'synced' ? held.base : (held.account?.version ?? -1))
+
+/**
+ * The record after a version of it arrived from the account (the table of rule Y9). `held` is what the
+ * device holds for it, if anything; `arrival` is a new arrival number, which the record has afterwards
+ * when it was added or when what it shows was replaced.
+ *
+ * - Nothing held: the record is added as synced. A deleted one is ignored.
+ * - Unsent: nothing happens. The next send decides.
+ * - A version that is not above the one the device has is ignored.
+ * - Synced: it is replaced by the account's version. A deleted one removes it.
+ * - Swapped: the account's side is replaced. If the account's content is now the same as the swap, the
+ *   swap ends and the record is synced.
+ */
+export function receive(held: DeviceRecord | undefined, { kind, id, ...account }: ChangedRecord, arrival: number): DeviceRecord | undefined {
+  const live = withContent(account)
+  if (!held) return live && syncedAt({ kind, id }, live, arrival)
+  if (held.state === 'unsent' || account.version <= versionHeld(held)) return held
+  if (held.state === 'swapped') return receivedBySwapped(held, account, arrival)
+  return live && syncedAt(held, live, arrival)
+}
+
+/**
+ * The record when the account no longer names it among its live ones (rule Y10): the account deleted it,
+ * and the mark is already cleaned up.
+ *
+ * - A synced record is removed.
+ * - A swapped record whose account's version is not a deleted one loses it, and stays as a swap with none.
+ * - Anything else stays as it is: for an unsent record the next send decides.
+ */
+export function notInLive(held: DeviceRecord): DeviceRecord | undefined {
+  if (held.state === 'synced') return undefined
+  return held.state === 'swapped' && versionShown(held.account) !== null ? { ...held, account: null } : held
+}
 
 // Reading a stored record. IndexedDB is outside: what comes out of it is read here once.
 
