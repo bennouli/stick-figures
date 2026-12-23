@@ -1,31 +1,38 @@
-import { AlphaTabApi, LayoutMode, type Settings } from '@coderline/alphatab'
-import type { Exercise } from '../exercise/model'
-import { toAlphaTex } from '../exercise/toAlphaTex'
+import { AlphaTabApi, LayoutMode } from '@coderline/alphatab'
 import { alphaTabSettings, SCORE_HIDDEN } from './alphaTabSettings'
-import { leastWidth } from './notationWidth'
+import { type BarWidths, leastWidth } from './notationWidth'
 
-// Measures notation by having alphaTab draw it where nobody sees it. Loaded with alphaTab, on demand.
+// Measures notation by having alphaTab lay it out where nobody sees it. Loaded with alphaTab, on demand.
 
-/** One line of a drawing: how far in from the host's edge the staff starts, and how wide each bar is, in px. */
-interface Line {
+/** A notation as alphaTab lays it out: how far in from the host's edge the staff starts, and its bars' natural widths, in px. */
+interface Layout {
   x: number
-  bars: number[]
+  bars: BarWidths[]
 }
 
 /**
- * How long a drawing may take, in ms, before it is given up on, as in a tab that cannot load its fonts or on
- * a slow first load. That says nothing about the notation, so it is not an answer but a failure to answer.
+ * How long laying a notation out may take, in ms, before it is given up on, as in a tab that cannot load its
+ * fonts or on a slow first load. That says nothing about the notation, so it is not an answer but a failure
+ * to answer.
  */
 const GIVE_UP_AFTER = 10_000
 
+/** The unseen host's width, in px: alphaTab lays nothing out in a host without a size. An endless line is as long as its bars, whatever it is. */
+const WIDE = 4000
+
 /**
- * Has alphaTab draw `tex` once, out of sight, and gives the lines it drew. `null` if alphaTab cannot draw
- * it. Rejects if the drawing was given up on.
- * `adjust` changes the settings a score is drawn with.
+ * Has alphaTab lay `tex` out, out of sight, and gives its bars' natural widths. `null` if alphaTab cannot
+ * draw it. Rejects if the layout was given up on.
+ *
+ * Every layout is one endless line, which alphaTab's horizontal layout neither stretches nor presses. The
+ * first holds the whole notation: its first bar has its clef and time signature, each other bar is as
+ * wide as it is inside a line after the bar before it. Then each bar after the first is laid out again as
+ * the first bar of a line, which is where it has a clef: how much wider that makes a bar depends on the
+ * bar and on the one before it, so it is found for each bar of the notation and not assumed.
  */
-function drawUnseen(tex: string, scale: number, adjust: (settings: Settings) => void): Promise<Line[] | null> {
+function layOutUnseen(tex: string, scale: number): Promise<Layout | null> {
   return new Promise((resolve, reject) => {
-    // alphaTab does not draw into a host without a size, so the host has one and its frame cuts it off.
+    // The host has a size and its frame cuts it off.
     const frame = document.createElement('div')
     frame.setAttribute('aria-hidden', 'true')
     frame.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none'
@@ -34,7 +41,10 @@ function drawUnseen(tex: string, scale: number, adjust: (settings: Settings) => 
     document.body.append(frame)
 
     const settings = alphaTabSettings(scale, SCORE_HIDDEN)
-    adjust(settings)
+    settings.display.layoutMode = LayoutMode.Horizontal
+    // Only the layout is wanted. alphaTab paints a part of a score once that part comes into view, and
+    // nothing in this frame does.
+    settings.core.enableLazyLoading = true
     const api = new AlphaTabApi(host, settings)
     let done = false
     const end = (settle: () => void) => {
@@ -45,84 +55,50 @@ function drawUnseen(tex: string, scale: number, adjust: (settings: Settings) => 
       frame.remove()
       settle()
     }
-    const finish = (lines: Line[] | null) => end(() => resolve(lines))
-    const givingUp = setTimeout(() => end(() => reject(new Error(`alphaTab did not draw within ${GIVE_UP_AFTER / 1000} s`))), GIVE_UP_AFTER)
+    const finish = (layout: Layout | null) => end(() => resolve(layout))
+    const givingUp = setTimeout(() => end(() => reject(new Error(`alphaTab did not lay the notation out within ${GIVE_UP_AFTER / 1000} s`))), GIVE_UP_AFTER)
     api.error.on(() => finish(null))
+
+    let x = 0
+    let inLine: number[] = []
+    const atLineStart: number[] = []
     api.postRenderFinished.on(() => {
-      const systems = api.renderer.boundsLookup?.staffSystems ?? []
-      finish(systems.map((system) => ({ x: system.realBounds.x, bars: system.bars.map((bar) => bar.realBounds.w) })))
+      const line = api.renderer.boundsLookup?.staffSystems[0]
+      const first = line?.bars[0]
+      if (!line || !first) return finish(null)
+      // Which layout this is, the line says itself: the one that begins with the first bar holds them all.
+      if (first.index === 0) {
+        x = line.realBounds.x
+        inLine = line.bars.map((bar) => bar.realBounds.w)
+      }
+      atLineStart[first.index] = first.realBounds.w
+      if (atLineStart.length === inLine.length) return finish({ x, bars: inLine.map((width, i) => ({ inLine: width, atLineStart: atLineStart[i] })) })
+      // The next bar alone, as the first of the line. The same instance lays it out: it has read the notation.
+      api.settings.display.startBar = atLineStart.length + 1
+      api.settings.display.barCount = 1
+      api.updateSettings()
+      api.render()
     })
-    const draw = () => {
+    const start = () => {
       try {
         if (!done) api.tex(tex)
       } catch {
         finish(null)
       }
     }
-    // As in Score: only once alphaTab has checked its fonts, or it draws again at every later font report.
-    if (api.uiFacade.canRender) draw()
-    else api.uiFacade.canRenderChanged.on(draw)
+    // As in Score: only once alphaTab has checked its fonts, or it lays out again at every later font report.
+    if (api.uiFacade.canRender) start()
+    else api.uiFacade.canRenderChanged.on(start)
   })
-}
-
-/** A host far wider than any bar: in it, a line that is not stretched has its bars at their natural widths. */
-const WIDE = 4000
-
-/**
- * The bars' natural widths: all on one endless line, which alphaTab's horizontal layout draws without
- * stretching or pressing anything. The first bar has its clef and time signature; each other bar is as
- * wide as it is inside a line after the bar before it.
- */
-const onOneLine = (tex: string, scale: number) =>
-  drawUnseen(tex, scale, (settings) => {
-    settings.display.layoutMode = LayoutMode.Horizontal
-  })
-
-/**
- * A bar that is repeated, as most exercises are. How much a bar grows at a line's start depends on the bar
- * and on the one before it: by 28 to 34 units of the scale for every one of 26 kinds of bar after every
- * other (checked in a browser against what alphaTab itself needed), and by the most for a bar that opens
- * a repeat after one that closes one. So this is the bar measured, and no bar is given too little.
- */
-const REPEATED: Exercise['measures'][number] = { repeatStart: true, repeatEnd: 2, voices: [[1, 2, 3, 4].map(() => ({ duration: 4, notes: [{ instrument: 'snare' }] }))] }
-const TWO_BARS = toAlphaTex({ id: '', title: '', tempo: { start: 60 }, timeSignature: { beats: 4, unit: 4 }, measures: [REPEATED, REPEATED] })
-
-/**
- * What a bar is wider by at most when it starts a line other than the first, at this scale: its clef.
- * Found once for each scale on two equal bars: the second inside a line, and at the start of a last
- * line, which alphaTab does not stretch.
- */
-const lineStarts = new Map<number, Promise<number | null>>()
-function lineStart(scale: number) {
-  if (!lineStarts.has(scale)) {
-    const inside = onOneLine(TWO_BARS, scale)
-    const atStart = drawUnseen(TWO_BARS, scale, (settings) => {
-      settings.display.barsPerRow = 1
-    })
-    const measured = Promise.all([inside, atStart]).then(([inside, atStart]) => {
-      const within = inside?.[0]?.bars[1]
-      const starting = atStart?.[1]?.bars[0]
-      return within === undefined || starting === undefined ? null : Math.max(0, starting - within)
-    })
-    lineStarts.set(scale, measured)
-    // Given up on: forgotten, so that the next notation that needs it has it measured again.
-    measured.catch(() => lineStarts.delete(scale))
-  }
-  return lineStarts.get(scale)!
 }
 
 /**
  * The least width, in px, of a host in which alphaTab draws `tex` at `scale` with no bar pressed together
- * and no line of one bar but the last. `null` if alphaTab cannot draw it. Rejects if a drawing was given
+ * and no line of one bar but the last. `null` if alphaTab cannot draw it. Rejects if the layout was given
  * up on: the notation can then be measured again.
- * It draws the notation once out of sight, and for the first notation of three bars or more at a scale,
- * two short ones besides.
+ * One unseen alphaTab instance lays the notation out, once for each of its bars, and paints nothing.
  */
 export async function measureNotation(tex: string, scale: number): Promise<number | null> {
-  const line = (await onOneLine(tex, scale))?.[0]
-  if (!line || line.bars.length === 0) return null
-  // The first two bars are always on the first line: only from the third on can a pair start a line.
-  const clef = line.bars.length > 2 ? await lineStart(scale) : 0
-  if (clef === null) return null
-  return leastWidth(line.bars, { lineStart: clef, sides: 2 * line.x, scale })
+  const layout = await layOutUnseen(tex, scale)
+  return layout && leastWidth(layout.bars, { sides: 2 * layout.x, scale })
 }

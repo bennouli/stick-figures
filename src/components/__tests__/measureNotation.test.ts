@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { measureNotation } from '../measureNotation'
-import { leastWidth } from '../notationWidth'
 
-// alphaTab is stood in for: a drawing finishes when the test says so, with the lines the test gives it.
+// alphaTab is stood in for by a layout that knows the notations a test names: how wide each of its bars is
+// inside a line and as the first bar of one. It lays out what its settings ask for at once, as alphaTab
+// does without its worker.
 
-interface Line {
+/** What the stand-in knows of a notation, in px: where the staff starts, and each bar's widths. */
+interface Notation {
   x: number
-  bars: number[]
+  inLine: number[]
+  atLineStart: number[]
 }
 
 const fake = vi.hoisted(() => {
@@ -14,39 +17,63 @@ const fake = vi.hoisted(() => {
     let handlers: (() => void)[] = []
     return { on: (handler: () => void) => void handlers.push(handler), trigger: () => handlers.forEach((handler) => handler()) }
   }
+  /** By notation. One that is not here is never laid out to the end, and `'broken'` is one alphaTab cannot draw. */
+  const notations = new Map<string, Notation | 'broken'>()
   const instances: AlphaTabApi[] = []
   class AlphaTabApi {
     asked: string[] = []
+    /** Every layout made: the number of the bar it began with, and how many bars it was to hold (all of them if not positive). */
+    layouts: { startBar: number; barCount: number }[] = []
+    /** Whether the host stood in the document, in a frame that nobody sees, when the notation was handed over. */
+    unseen = false
     destroyed = false
     error = emitter()
     postRenderFinished = emitter()
     uiFacade = { canRender: true, canRenderChanged: emitter() }
     renderer: { boundsLookup: unknown } = { boundsLookup: null }
     host: HTMLElement
-    settings: { display: { layoutMode?: string; barsPerRow?: number } }
+    settings: { core: { enableLazyLoading?: boolean }; display: { layoutMode?: string; startBar?: number; barCount?: number } }
+    /** The settings alphaTab lays out with: those it was made with, until it is told that they changed. */
+    private display: AlphaTabApi['settings']['display']
+    private notation: Notation | 'broken' | undefined
     constructor(host: HTMLElement, settings: AlphaTabApi['settings']) {
       this.host = host
       this.settings = settings
+      this.display = { ...settings.display }
       instances.push(this)
     }
     tex(text: string) {
       this.asked.push(text)
+      this.unseen = this.host.isConnected && this.host.closest('[aria-hidden="true"]') !== null
+      this.notation = notations.get(text)
+      this.render()
     }
-    /** The drawing finishes with these lines. */
-    drew(lines: { x: number; bars: number[] }[]) {
-      this.renderer.boundsLookup = { staffSystems: lines.map(({ x, bars }) => ({ realBounds: { x }, bars: bars.map((w) => ({ realBounds: { w } })) })) }
+    updateSettings() {
+      this.display = { ...this.settings.display }
+    }
+    render() {
+      const notation = this.notation
+      if (notation === undefined) return
+      if (notation === 'broken') return this.error.trigger()
+      const { startBar = 1, barCount = -1 } = this.display
+      this.layouts.push({ startBar, barCount })
+      // One endless line from that bar on: the bar it begins with is at a line's start, the others inside it.
+      const first = startBar - 1
+      const widths = notation.inLine.slice(first, barCount > 0 ? first + barCount : undefined).map((inLine, i) => (i === 0 ? notation.atLineStart[first] : inLine))
+      this.renderer.boundsLookup = { staffSystems: [{ realBounds: { x: notation.x }, bars: widths.map((w, i) => ({ index: first + i, realBounds: { w } })) }] }
       this.postRenderFinished.trigger()
     }
     destroy() {
       this.destroyed = true
     }
   }
-  return { instances, AlphaTabApi }
+  return { notations, instances, AlphaTabApi }
 })
 vi.mock('@coderline/alphatab', () => ({ AlphaTabApi: fake.AlphaTabApi, LayoutMode: { Horizontal: 'horizontal' } }))
-vi.mock('../alphaTabSettings', () => ({ alphaTabSettings: () => ({ display: {} }), SCORE_HIDDEN: [] }))
+vi.mock('../alphaTabSettings', () => ({ alphaTabSettings: () => ({ core: {}, display: {} }), SCORE_HIDDEN: [] }))
 
 beforeEach(() => {
+  fake.notations.clear()
   fake.instances.length = 0
   vi.useFakeTimers()
 })
@@ -54,57 +81,52 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-/** Lets what waits on a finished drawing go on. */
-const goOn = () => vi.advanceTimersByTimeAsync(0)
-/** The unseen frames alphaTab draws in that are still in the document. */
+/** The unseen frames alphaTab lays out in that are still in the document. */
 const frames = () => document.body.querySelectorAll('[aria-hidden="true"]').length
-/** A drawing of these lines by the instance that was made as the `n`th. */
-const draw = (n: number, lines: Line[]) => fake.instances[n].drew(lines)
 
-// The line start is measured once for each scale and then kept, so every test has a scale of its own.
 describe('measureNotation', () => {
-  it('draws the notation once on one endless line, out of sight, and gives what its bars need', async () => {
-    const measured = measureNotation('two bars', 1)
-    expect(fake.instances).toHaveLength(1)
-    expect(fake.instances[0].asked).toEqual(['two bars'])
-    expect(fake.instances[0].settings.display.layoutMode).toBe('horizontal')
-    expect(frames()).toBe(1)
+  it('lays the notation out on one endless line, out of sight, and then each bar after the first as the first of a line', async () => {
+    fake.notations.set('three bars', { x: 35, inLine: [200, 250, 240], atLineStart: [200, 282, 270] })
+    // The second bar at a line's start with the third beside it, 35 px on each side of the staff, and 1 px for alphaTab's rounding.
+    expect(await measureNotation('three bars', 1)).toBe(282 + 240 + 70 + 1)
 
-    draw(0, [{ x: 35, bars: [300, 250] }])
-    // Two bars are always on the first line: no line start is measured for them.
-    expect(await measured).toBe(leastWidth([300, 250], { lineStart: 0, sides: 70, scale: 1 }))
+    // One instance was given the notation once and laid it out three times.
     expect(fake.instances).toHaveLength(1)
-    expect(fake.instances[0].destroyed).toBe(true)
+    const [alphaTab] = fake.instances
+    expect(alphaTab.asked).toEqual(['three bars'])
+    expect(alphaTab.unseen).toBe(true)
+    expect(alphaTab.settings.display.layoutMode).toBe('horizontal')
+    expect(alphaTab.layouts).toEqual([
+      { startBar: 1, barCount: -1 },
+      { startBar: 2, barCount: 1 },
+      { startBar: 3, barCount: 1 },
+    ])
+    // Laid out only: alphaTab paints what comes into view, and nothing in the frame does.
+    expect(alphaTab.settings.core.enableLazyLoading).toBe(true)
+    expect(alphaTab.destroyed).toBe(true)
     expect(frames()).toBe(0)
   })
 
-  it('measures what a bar grows by at the start of a line once for each scale, for notation of three bars or more', async () => {
-    const first = measureNotation('three bars', 1.1)
-    draw(0, [{ x: 30, bars: [300, 250, 250] }])
-    await goOn()
-    // Two short drawings: the second bar inside a line, and at the start of a line.
-    expect(fake.instances).toHaveLength(3)
-    expect(fake.instances[2].settings.display.barsPerRow).toBe(1)
-    draw(1, [{ x: 30, bars: [200, 180] }])
-    draw(2, [{ x: 30, bars: [200] }, { x: 30, bars: [215] }])
-    expect(await first).toBe(leastWidth([300, 250, 250], { lineStart: 35, sides: 60, scale: 1.1 }))
+  it("gives a bar the room it needs at a line's start itself, however much more that is than for the other bars", async () => {
+    // The third bar is 80 px wider at a line's start, the others 35 px: as a bar of a kind nobody has looked at might be.
+    fake.notations.set('four bars', { x: 30, inLine: [300, 250, 250, 240], atLineStart: [300, 285, 330, 275] })
+    // 330 + 240 for the third and fourth bar. With 35 px for every bar it would be the first two: 300 + 250.
+    expect(await measureNotation('four bars', 1)).toBe(330 + 240 + 60 + 1)
+  })
 
-    const second = measureNotation('four bars', 1.1)
-    draw(3, [{ x: 30, bars: [300, 250, 250, 400] }])
-    expect(await second).toBe(leastWidth([300, 250, 250, 400], { lineStart: 35, sides: 60, scale: 1.1 }))
-    expect(fake.instances).toHaveLength(4)
-    expect(frames()).toBe(0)
+  it('is what the one bar needs for a notation of one bar', async () => {
+    fake.notations.set('one bar', { x: 35, inLine: [300], atLineStart: [300] })
+    expect(await measureNotation('one bar', 1.5)).toBe(Math.ceil(300 + 70 + 1.5))
   })
 
   it('has no width for notation that alphaTab cannot draw', async () => {
-    const measured = measureNotation('broken', 1.2)
-    fake.instances[0].error.trigger()
-    expect(await measured).toBeNull()
+    fake.notations.set('broken', 'broken')
+    expect(await measureNotation('broken', 1.2)).toBeNull()
     expect(fake.instances[0].destroyed).toBe(true)
     expect(frames()).toBe(0)
   })
 
-  it('gives up on a drawing that does not finish, which is no answer about the notation, and leaves nothing behind', async () => {
+  it('gives up on a layout that does not finish, which is no answer about the notation, and leaves nothing behind', async () => {
     const outcome = measureNotation('slow', 1.3).then(
       (width) => ({ width }),
       (error: unknown) => ({ error }),
@@ -113,24 +135,5 @@ describe('measureNotation', () => {
     expect(await outcome).toEqual({ error: expect.any(Error) })
     expect(fake.instances[0].destroyed).toBe(true)
     expect(frames()).toBe(0)
-  })
-
-  it('measures the start of a line again after giving up on it', async () => {
-    const slow = measureNotation('three bars', 1.4).then(
-      (width) => ({ width }),
-      (error: unknown) => ({ error }),
-    )
-    draw(0, [{ x: 30, bars: [300, 250, 250] }])
-    await vi.advanceTimersByTimeAsync(10_000)
-    expect(await slow).toEqual({ error: expect.any(Error) })
-    expect(frames()).toBe(0)
-
-    const later = measureNotation('three bars', 1.4)
-    draw(3, [{ x: 30, bars: [300, 250, 250] }])
-    await goOn()
-    expect(fake.instances).toHaveLength(6)
-    draw(4, [{ x: 30, bars: [200, 180] }])
-    draw(5, [{ x: 30, bars: [200] }, { x: 30, bars: [220] }])
-    expect(await later).toBe(leastWidth([300, 250, 250], { lineStart: 40, sides: 60, scale: 1.4 }))
   })
 })

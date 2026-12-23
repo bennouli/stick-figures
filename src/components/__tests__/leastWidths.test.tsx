@@ -89,7 +89,7 @@ describe('useLeastWidth', () => {
   it('has no least width while a measuring failed, as on a slow first load, and measures again the next time the notation is shown', async () => {
     const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const china = exercise('China', ['china', 'china'])
-    measuring.answer = () => Promise.reject(new Error('alphaTab did not draw within 10 s'))
+    measuring.answer = () => Promise.reject(new Error('alphaTab did not lay the notation out within 10 s'))
     const slow = renderHook(() => useLeastWidth([china], 1))
     await waitFor(() => expect(slow.result.current).toBeNull())
     expect(warned).toHaveBeenCalledOnce()

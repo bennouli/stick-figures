@@ -44,7 +44,7 @@ function measure(notation: Notation) {
   import('./measureNotation')
     .then(({ measureNotation }) => measureNotation(notation.tex, notation.scale))
     .catch((error: unknown) => {
-      // alphaTab did not load or did not finish drawing, as on a slow first load. Not something to remember
+      // alphaTab did not load or did not finish its layout, as on a slow first load. Not something to remember
       // about the notation: its score takes the room it is given for now, and the next time the notation is
       // shown it is measured again.
       console.warn('Notation could not be measured, so it is drawn in the room it is given.', error)
