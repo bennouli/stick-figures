@@ -253,6 +253,56 @@ describe('the device store', () => {
   })
 })
 
+describe('the names of what this version of the app cannot read', () => {
+  const unknown = (id: string) => ({ kind: 'exercise', id, arrival: 3, state: 'merging', theirs: own(id) })
+
+  it('E11: are known as soon as the store is loaded, and are none when everything can be read', async () => {
+    deviceStore().change(save('a'))
+    await startAgain()
+    expect([...deviceStore().unreadable()]).toEqual([])
+
+    await storeAsItIs(unknown('n'))
+    await startAgain()
+
+    expect([...deviceStore().unreadable()]).toEqual(['exercise/n'])
+  })
+
+  it('E11: are the same object until one is added or goes, and whoever listens is told then', async () => {
+    await storeAsItIs(unknown('n'))
+    await startAgain()
+    const told = vi.fn()
+    deviceStore().subscribe(told)
+    const before = deviceStore().unreadable()
+
+    deviceStore().change(save('a'))
+    await deviceStore().settled()
+    expect(deviceStore().unreadable()).toBe(before)
+    expect(told).toHaveBeenCalledTimes(1)
+
+    // A newer version of the app stores another one in the place of a record that could be read.
+    await storeAsItIs(unknown('m'))
+    document.dispatchEvent(new Event('visibilitychange'))
+    await deviceStore().settled()
+    expect([...deviceStore().unreadable()]).toEqual(['exercise/m', 'exercise/n'])
+    expect(told).toHaveBeenCalledTimes(2)
+
+    // As many as before, but not the same ones.
+    await deviceStore().carryOut(() => ({ clear: true, changes: [], answer: undefined }))
+    await storeAsItIs(unknown('m'))
+    await storeAsItIs(unknown('o'))
+    document.dispatchEvent(new Event('visibilitychange'))
+    await deviceStore().settled()
+    expect([...deviceStore().unreadable()]).toEqual(['exercise/m', 'exercise/o'])
+  })
+
+  it('A14: are none once an account’s data is removed: what could not be read goes with it', async () => {
+    await storeAsItIs(unknown('n'))
+    await startAgain()
+    await deviceStore().carryOut(() => ({ clear: true, changes: [], answer: undefined }))
+    expect([...deviceStore().unreadable()]).toEqual([])
+  })
+})
+
 describe('without a usable IndexedDB', () => {
   it.each<[string, () => void]>([
     ['the browser has none', () => vi.stubGlobal('indexedDB', undefined)],
@@ -366,7 +416,7 @@ describe('without a usable IndexedDB', () => {
     })
   })
 
-  it('D8: a change that cannot be written stays shown, and the store runs from memory from then on', async () => {
+  it('D8: a change that can never be written stays shown, and the store runs from memory from then on: nothing that came after it is stored before it', async () => {
     deviceStore().change(save('a'))
     await deviceStore().settled()
     const told = vi.fn()
@@ -380,15 +430,15 @@ describe('without a usable IndexedDB', () => {
     expect(told).toHaveBeenCalledTimes(3)
     deviceStore().change(save('d'))
     expect(titles()).toEqual(['a', 'b', 'c', 'd'])
-    // Nothing of the change that failed is stored.
-    expect((await inIndexedDB()).records).not.toContainEqual(expect.objectContaining({ id: 'b' }))
+    await deviceStore().settled()
+    expect((await inIndexedDB()).records.map((record) => (record as DeviceRecord).id)).toEqual(['a'])
   })
 
-  it('D8: a store that cannot be read again runs from memory with what it shows', async () => {
+  it('D8: a store that cannot be read again, also not over a new connection, runs from memory with what it shows', async () => {
     deviceStore().change(save('a'))
     await deviceStore().settled()
     const tab = await otherTab()
-    vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementationOnce(() => {
+    vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(() => {
       throw new DOMException('Gone', 'InvalidStateError')
     })
     document.dispatchEvent(new Event('visibilitychange'))

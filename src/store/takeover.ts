@@ -86,18 +86,29 @@ function oldKeys(): Old | undefined {
   }
 }
 
+/** Removes the old keys that still hold what was taken over. */
+function remove(old: Old) {
+  for (const key of OLD_KEYS) if (localStorage.getItem(key) === old[key]) localStorage.removeItem(key)
+}
+
 /**
  * Takes over what is under the old keys, and removes them once it is stored.
  *
  * The store has it before this gives back for the first time, so the first screen shows it (rule D2). The
  * keys are removed only after IndexedDB holds it (rule D7), and a key that was written again in the
- * meantime stays for the next start. A store that runs from memory removes nothing (rule D8).
+ * meantime stays for the next start. A store that runs from memory removes nothing (rule D8), until
+ * IndexedDB works again and everything that waited is stored. Were the keys left there then, the next start
+ * would bring back what the user has deleted since.
  */
 export async function moveOutOfLocalStorage(store: DeviceStore, now: number) {
   const old = oldKeys()
   if (!old) return
   store.change(takingOver(old, now))
   await store.settled()
-  if (store.mode() !== 'stored') return
-  for (const key of OLD_KEYS) if (localStorage.getItem(key) === old[key]) localStorage.removeItem(key)
+  if (store.mode() === 'stored') return remove(old)
+  const unsubscribe = store.subscribe(() => {
+    if (store.mode() !== 'stored') return
+    unsubscribe()
+    remove(old)
+  })
 }

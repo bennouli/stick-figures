@@ -66,20 +66,25 @@ const writingTo = (tab: DeviceStore, change: () => void) => {
 }
 
 /**
- * What another tab does: it changes what is stored, with the helpers above, and this tab hears of it.
- * Resolves once the app has read the change and drawn it.
+ * What another tab does once this tab has stored its changes: it changes what is stored, with the helpers
+ * above, and this tab hears of it. Resolves once the app has read the change and drawn it.
  */
 export const elsewhere = async (change: () => void) => {
+  await whenStored()
   const tab = await otherTab()
   writingTo(tab, change)
   await heardFrom(tab)
 }
 
 /**
- * What another tab does while this tab is asleep: it changes what is stored, with the helpers above, and
- * this tab does not hear of it. So this tab is behind, until it reads the store again or writes to it.
+ * What another tab does while this tab, which has stored its changes, is asleep: it changes what is stored,
+ * with the helpers above, and this tab does not hear of it. So this tab is behind, until it reads the store
+ * again or writes to it.
  */
-export const unheard = async (change: () => void) => void (await behindTab((tab) => writingTo(tab, change)))
+export const unheard = async (change: () => void) => {
+  await whenStored()
+  await behindTab((tab) => writingTo(tab, change))
+}
 
 /** Resolves once the app has stored every change made so far, and has drawn what IndexedDB holds then. */
 export const whenStored = () => act(() => deviceStore().settled())

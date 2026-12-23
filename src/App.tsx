@@ -1,5 +1,5 @@
 import { clsx } from 'clsx'
-import { type ComponentProps, lazy, type ReactNode, Suspense, useState } from 'react'
+import { type ComponentProps, lazy, type ReactNode, Suspense, useEffect, useState } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router'
 import { AccountLink } from './account/AccountLink'
 import { AccountPage } from './account/AccountPage'
@@ -24,6 +24,7 @@ import { Routines } from './routines/Routines'
 import { type RoutineStore, useRoutines } from './routines/store'
 import { useOpened } from './store/editing'
 import type { Swap } from './store/held'
+import { useStoreMode } from './store/useRecords'
 import { SwapQuestion } from './swap/SwapQuestion'
 import { useSwapEditing } from './swap/useSwapEditing'
 import type { SwapAnswer } from './swap/useSwapQuestion'
@@ -36,8 +37,23 @@ const TABS = { exercises: '/exercises', routines: CATALOG_PATH, metronome: '/met
 /** Sent along when the editor closes, so the Editor tab starts a new exercise next time. */
 const CLOSED_EDITOR = { closedEditor: true }
 
-/** The app shell. Needs a data router around it, since the editor blocks navigation while it has unsaved changes. */
+/** The app. Needs a data router around it, since the editor blocks navigation while it has unsaved changes. */
 export default function App() {
+  return useStoreMode() === 'emptied' ? <StartAnew /> : <Shell />
+}
+
+/**
+ * Another tab has removed an account's data from the device, and this one has forgotten what it held of it
+ * because it cannot read what is left (rule A14). Nothing is drawn, so nothing of it stays on the screen and
+ * no unsaved change holds the page back, and the app is loaded anew at the Exercises list.
+ */
+function StartAnew() {
+  useEffect(() => window.location.replace(TABS.exercises), [])
+  return null
+}
+
+/** The app shell: the header with its tabs, and what the address names below it. */
+function Shell() {
   const accountsGone = useAccountOnDevice()
   const exerciseStore = useExercises()
   const routineStore = useRoutines()
@@ -224,7 +240,7 @@ function EditorPage({ exerciseStore, routines }: { exerciseStore: ExerciseStore;
  * id belongs to something else (rule E11). This is the one place that makes an exercise for an address.
  */
 const opening = (exerciseStore: ExerciseStore, id: string, original: Exercise | undefined) =>
-  exerciseStore.find(id) ?? (exerciseStore.mayMake(id) ? (original ? copyExercise(original, id) : newSheetExercise(id)) : undefined)
+  exerciseStore.findToEdit(id) ?? (exerciseStore.mayMake(id) ? (original ? copyExercise(original, id) : newSheetExercise(id)) : undefined)
 
 /** What the address names as the exercise that a new one is a copy of: its id, and the exercise when it is there. */
 function useCopyOf(exerciseStore: ExerciseStore) {
@@ -233,13 +249,17 @@ function useCopyOf(exerciseStore: ExerciseStore) {
   return { copyOf, original: copyOf === undefined ? undefined : exerciseStore.find(copyOf) }
 }
 
+/** What a new exercise is a copy of when there is none to be edited under `id`: what the address asks for, or else the account's version of a swap whose other side cannot be read. */
+const copyInstead = (exerciseStore: ExerciseStore, id: string, copyOf: string | undefined) => copyOf ?? exerciseStore.find(id)?.id
+
 /** What a swapped exercise is called in the question about its swap: the title its entry in the list shows (rule W2). */
 const titleInList = ({ account, device }: Swap<StoredExercise>) => (account ?? device).content.exercise.title
 
 /**
  * Edits the saved exercise with this id. An id not saved yet is a new exercise, or a copy of `?copyOf`.
  * An id that belongs to something else gets neither: its address is replaced by that of a new exercise
- * with a fresh id, so that reload and Back do not return to it (rule E11).
+ * with a fresh id, so that reload and Back do not return to it (rule E11). When there is an exercise to be
+ * seen under the id, one with a swap that no question can be asked about, the new one is a copy of it.
  * Every saved exercise opens in the sheet editor, including ones the removed grid editor made: their
  * compiled exercise is complete, and saving replaces the grid source with the sheet's.
  *
@@ -258,7 +278,7 @@ function EditExercise({ id, exerciseStore, ...editor }: { id: string; exerciseSt
   // being edited keeps its editor and its id, and saving brings it back.
   const [answer, onAnswer] = useState<SwapAnswer>()
   const swap = useSwapEditing('exercise', id, { open: () => opening(exerciseStore, id, original), from: (stored) => stored.exercise, remember, answer, onAnswer })
-  if (swap.stage === 'nothing') return <NewExercise copyOf={copyOf} />
+  if (swap.stage === 'nothing') return <NewExercise copyOf={copyInstead(exerciseStore, id, copyOf)} />
   // As when the editor is closed: the Editor tab starts a new exercise next time.
   if (swap.stage === 'left') return <Navigate to={TABS.exercises} state={CLOSED_EDITOR} />
 

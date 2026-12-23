@@ -6,7 +6,7 @@ import type { RoutineItem } from '../routines/model'
 import type { RecordKey } from '../store/record'
 import { open, tap } from '../test/app'
 import { routine, stored } from '../test/routines'
-import { accountsVersion, asksAbout, asksAboutDeleted, choices, heldNow, MARK, noQuestion, question, SAVED, swapped, twoDevices, versions, written } from '../test/swaps'
+import { accountsVersion, asksAbout, asksAboutDeleted, changedElsewhere, choices, heldNow, MARK, noQuestion, question, SAVED, swapped, twoDevices, versions, written } from '../test/swaps'
 import { create } from '../test/sync.contract'
 
 // The swap question for an exercise (rules W4 to W11 and W15 to W17), with the real editor and a swap that
@@ -144,6 +144,28 @@ describe('opening a swapped exercise in the editor', () => {
     expect(await screen.findByRole('button', { name: 'Saved ✓' })).toBeTruthy()
     expect(held()).toBe(made)
     noQuestion()
+  })
+
+  it.each([
+    ['the account says that it deleted the exercise', 0, expect.objectContaining({ doc: null })],
+    ['the account has no trace of the exercise left', 31, null],
+  ])('Y17: saving the account’s version without changing it keeps the swap also when the exercise was deleted on another device meanwhile: %s', async (_, daysLater, account) => {
+    const devices = await fillSwapped()
+    open('/editor/own-1')
+    await tap('Open the account’s')
+    await screen.findByRole('button', { name: 'Save' })
+    await changedElsewhere(devices, FILL, null)
+    await devices.server.letDaysPass(daysLater)
+    await devices.run()
+    const alone = held()
+    expect(alone).toMatchObject({ state: 'swapped', account, swap: { doc: sheet('Edited here') } })
+
+    await tap('Save')
+
+    expect(held()).toBe(alone)
+    await tap('Close editor')
+    // What was set aside is still there to be opened.
+    expect(await screen.findByRole('button', { name: `Edited here ${MARK}` })).toBeTruthy()
   })
 
   it('W8: “Discard this device’s” ends the swap and opens the editor with the account’s version', async () => {

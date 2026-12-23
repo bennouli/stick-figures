@@ -3,11 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { deviceStore } from '../store/deviceStore'
 import { type AppsDevice, comesToTheFront, connectedNow, networkIsBack, online, saveOwn, signedInAs, visiting } from '../test/account'
 import { aMoment, notices, open, tap } from '../test/app'
+import { breakableConnection } from '../test/connection'
 import { resetEngine } from '../test/metronomeEngine'
 import { own, routine, store, storedOwn, storeOwn, whenStored } from '../test/routines'
 import { withSession } from '../test/sync'
 import { create, edit, pull, push } from '../test/sync.contract'
-import { heardFrom, otherTab } from '../test/tabs'
+import { heardFrom, inIndexedDB, otherTab } from '../test/tabs'
 
 // When the app syncs, and what follows from how a run ends, with the app's own requests to the stand-in
 // server. alphaTab does not run in jsdom, so the notation and the editor are left out, and the metronome's
@@ -55,6 +56,55 @@ describe('when a sync run starts', () => {
     happens()
 
     expect(await screen.findByText('From the other device')).toBeTruthy()
+  })
+
+  it('D8: once the changes that waited for IndexedDB are stored: they reach the account, and a reload shows them', async () => {
+    const connection = await breakableConnection()
+    const device = await signedInAs(ANNA)
+    const { reload } = open('/exercises')
+    await device.network.atRest()
+
+    // The browser has dropped the connection while the app was in the background, and IndexedDB is not back yet.
+    connection.drop()
+    connection.refuse()
+    comesToTheFront()
+    saveOwn('own-1', 'My fill')
+    saveOwn('own-1', 'My fill, edited')
+    await device.network.atRest()
+    expect(deviceStore().mode()).toBe('memory')
+    expect(await inTheAccount(device)).toEqual([])
+
+    connection.answer()
+    comesToTheFront()
+    await device.network.atRest()
+    expect(deviceStore().mode()).toBe('stored')
+    expect((await pull(device.elsewhere)).changed).toMatchObject([{ id: 'own-1', doc: { exercise: { title: 'My fill, edited' } } }])
+    await reload()
+
+    expect(await screen.findByText('My fill, edited')).toBeTruthy()
+  })
+
+  it('A14: signing out in a tab that runs from memory removes the account’s data once IndexedDB works again, also what waited', async () => {
+    const connection = await breakableConnection()
+    const device = await signedInAs(ANNA)
+    open('/account')
+    saveOwn('own-1', 'My fill')
+    await device.network.atRest()
+    connection.drop()
+    connection.refuse()
+    comesToTheFront()
+    saveOwn('own-2', 'Another fill')
+    await device.network.atRest()
+    expect(deviceStore().mode()).toBe('memory')
+
+    connection.answer()
+    await tap('Sign out')
+    await tap('Sign out anyway')
+    await device.network.atRest()
+
+    expect(connectedNow()).toBeUndefined()
+    expect(storedOwn()).toEqual([])
+    expect((await inIndexedDB()).records).toEqual([])
   })
 
   it('Y1: not when the app is hidden', async () => {

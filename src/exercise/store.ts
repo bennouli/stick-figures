@@ -2,9 +2,9 @@ import { useCallback, useMemo } from 'react'
 import { parseContent, type StoredExercise, type StoredRoutine } from '../store/content'
 import { deviceStore } from '../store/deviceStore'
 import { type Edited, saveEdited, UNOPENED } from '../store/editing'
-import { contentsOf, type Held, heldAt, type Listed, listedOf, removing, saving } from '../store/held'
+import { contentsOf, hasUnreadableSwap, type Held, heldAt, type Listed, listedOf, nameOf, removing, saving } from '../store/held'
 import { type RecordKey, shown } from '../store/record'
-import { useRecords } from '../store/useRecords'
+import { useRecords, useUnreadable } from '../store/useRecords'
 import { defaultExercises } from './defaults'
 
 export type { StoredExercise }
@@ -62,24 +62,28 @@ const namedByRoutineItem = (held: Held, id: string) =>
  *
  * It may not when the id belongs to something else, because saving the new exercise would take that over:
  * - an exercise whose delete is waiting to be sent, or any other record of an exercise that is held under
- *   the id, also one this version of the app cannot read;
+ *   the id, also one whose content this version of the app cannot read;
+ * - what is stored under the id and is no record this version of the app can read: `unreadable` names it.
+ *   A save under its id would not be stored (rule D10);
  * - an exercise that is not there while an item of a stored routine names it, in what the routine shows
  *   or in what a swapped routine has set aside: the item is hidden, and is shown again with whatever
  *   exercise gets the id (rule E5);
  * - an exercise that ships with the app.
  *
  * A swapped exercise is not asked about here: its address asks the question of rule W4, so for it the
- * answer is yes.
+ * answer is yes. It is no when this version of the app cannot read one of the two versions: then there is
+ * no question, and saving the new exercise would end the swap and take the place of both.
  */
-export function mayMakeExercise(held: Held, id: string) {
+export function mayMakeExercise(held: Held, id: string, unreadable: ReadonlySet<string>) {
   const record = heldAt(held, keyOf(id))
-  if (record?.state === 'swapped') return true
-  return !record && !shipsWithTheApp(id) && !namedByRoutineItem(held, id)
+  if (record?.state === 'swapped') return !hasUnreadableSwap(held, keyOf(id))
+  return !record && !unreadable.has(nameOf(keyOf(id))) && !shipsWithTheApp(id) && !namedByRoutineItem(held, id)
 }
 
 /** The exercises: those that ship with the app, and the user's own, which are kept in the device store. */
 export function useExercises() {
   const records = useRecords()
+  const unreadable = useUnreadable()
   /** The user's own exercises as the Exercises list has them: each entry says whether it carries the mark (rules W2 and W3). */
   const own = useMemo(() => listedExercises(records), [records])
   /** The user's own exercises that are there: the ones a picker offers and `find` finds (see `ownExercises`). */
@@ -98,10 +102,16 @@ export function useExercises() {
   /** Any exercise that is there, by id: built-in or own. */
   const find = (id: string) => [...defaultExercises, ...ownThere.map((o) => o.exercise)].find((e) => e.id === id)
 
-  /** Whether a new exercise may be made under this id: see `mayMakeExercise`. */
-  const mayMake = (id: string) => mayMakeExercise(records, id)
+  /**
+   * The exercise that the editor may open under this id, if there is one. One whose swap no question can be
+   * asked about is there and can be looked at, but saving it would end a swap the user knows nothing of.
+   */
+  const findToEdit = (id: string) => (hasUnreadableSwap(records, keyOf(id)) ? undefined : find(id))
 
-  return { builtIn: defaultExercises, own, ownThere, find, mayMake, save, remove }
+  /** Whether a new exercise may be made under this id: see `mayMakeExercise`. */
+  const mayMake = (id: string) => mayMakeExercise(records, id, unreadable)
+
+  return { builtIn: defaultExercises, own, ownThere, find, findToEdit, mayMake, save, remove }
 }
 
 export type ExerciseStore = ReturnType<typeof useExercises>

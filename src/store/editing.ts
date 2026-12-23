@@ -5,7 +5,7 @@
 
 import { useState } from 'react'
 import { deviceStore } from './deviceStore'
-import { heldAt, type Step } from './held'
+import { hasUnreadableSwap, heldAt, type Step } from './held'
 import type { Kind } from '../sync/protocol'
 import { type Opened, type RecordKey, seen } from './record'
 
@@ -37,13 +37,16 @@ export const openedNow = (key: RecordKey): Opened => seen(heldAt(deviceStore().r
  * what the editor remembers of the record `key` from then on. After each of its own saves it remembers
  * the record anew (rule Y12). A save that stored nothing is none of its own (rule Y17): what has arrived
  * since the editor opened is still something it has not seen, so it remembers what it remembered.
+ *
+ * So it does when the save has left a swap that no question can be asked about. The user does not know
+ * that the content was set aside, so the next save must not end that swap: it is set aside like this one.
  */
 export function saveEdited(key: RecordKey, opened: Opened, step: Step): Opened {
   const before = heldAt(deviceStore().records(), key)
   deviceStore().change(step)
   deviceStore().saved()
   const after = heldAt(deviceStore().records(), key)
-  return after === before ? opened : seen(after)
+  return after === before || hasUnreadableSwap(deviceStore().records(), key) ? opened : seen(after)
 }
 
 /**
