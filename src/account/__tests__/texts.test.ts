@@ -23,8 +23,9 @@ describe('the texts for what a request brought', () => {
     expect(notSignedOut('too-many')).toBe('Too many attempts. Try again later.')
   })
 
-  it('A14: a removal that could not be stored says so, and after signing out also that the user is signed out', () => {
+  it('A14: a removal that could not be stored says so, and when signing out also whether the user is signed out', () => {
     expect(notRemoved('not-removed')).toBe('Your exercises and routines could not be removed from this device. Open the app again and remove them here.')
+    expect(notSignedOut('not-stored')).toBe('You were not signed out: your exercises and routines could not be removed from this device. Open the app again and sign out then.')
     expect(notSignedOut('not-removed')).toBe('You are signed out, but your exercises and routines could not be removed from this device. Open the app again and remove them here.')
   })
 

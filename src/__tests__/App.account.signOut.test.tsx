@@ -434,7 +434,7 @@ describe('signing out while it is not known what came of a request to delete the
     ['its session holds', false, 'Signing in is not available at the moment.'],
   ])('A19: a device that cannot store that %s signs nothing out and says so', async (_, gone, text) => {
     const { network } = await asked({ gone })
-    storesNothing()
+    network.whileNextIsOnItsWay(storesNothing)
     await tap('Sign out')
 
     await waitFor(() => expect(said()).toBe(text))
@@ -559,6 +559,23 @@ describe('a removal that cannot be stored', () => {
     expect(await screen.findByText('Your session has ended. Everything on this device is still here.')).toBeTruthy()
     await tap('Remove from this device')
     await waitFor(() => expect(connectedNow()).toBeUndefined())
+    await whenStored()
+    await expectNothingLeft()
+  })
+
+  it('A14: a device that finds out before it asks signs nobody out: nothing reaches the server, the page says so, and signing out works once the app is opened again', async () => {
+    const { app, network } = await annasDevice()
+    storesNothing()
+    await tap('Sign out')
+
+    await waitFor(() => expect(said()).toBe('You were not signed out: your exercises and routines could not be removed from this device. Open the app again and sign out then.'))
+    expect(network.requests).toEqual([])
+    expect(await whoIsSignedIn()).toMatchObject({ user: { email: ANNA } })
+    expect((await reallyStored()).records).toHaveLength(3)
+
+    await app.reload()
+    await tap('Sign out')
+    expect(await screen.findByLabelText('Email address')).toBeTruthy()
     await whenStored()
     await expectNothingLeft()
   })

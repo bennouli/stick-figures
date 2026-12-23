@@ -8,7 +8,7 @@ import { own, routine, store, storedOwn, storeOwn, whenStored } from '../test/ro
 import { enterCode as enterElsewhere } from '../test/signIn.contract'
 import { standInServer } from '../test/standInServer'
 import { create, pull, push } from '../test/sync.contract'
-import { startAgain, storeAsItIs } from '../test/tabs'
+import { startAgain, storeAsItIs, storesNothing } from '../test/tabs'
 
 // Signing in on the account page, against the stand-in server. alphaTab does not run in jsdom, so the
 // notation and the editor are left out.
@@ -433,24 +433,28 @@ describe('a device that cannot take an account', () => {
     expect(network.requests).toEqual([])
   })
 
-  /** From now on the device stores nothing more, as when its disk is full. */
-  const noRoom = () =>
-    vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(() => {
-      throw new DOMException('No room', 'QuotaExceededError')
-    })
   /** The device names no account and yet holds a record of one, which no step of the app leaves. */
   const holdsWhatNoStepLeaves = async () => {
     await storeAsItIs({ kind: 'exercise', id: 'own-1', arrival: 1, state: 'synced', doc: own('own-1', 'My fill'), savedAt: 1, base: 3 })
     await startAgain()
   }
 
+  it('D8: on a device whose store fails at the code step the code is not sent, and the page says that signing in is not available', async () => {
+    const { network, code } = await atTheCodeStep()
+    storesNothing()
+    await enterCode(code)
+
+    expect(await screen.findByText(NOT_AVAILABLE)).toBeTruthy()
+    expect(network.requests).toEqual(['POST /api/auth/email-otp/send-verification-otp'])
+  })
+
   it.each([
-    ['whose store fails while the account is stored', () => {}, noRoom],
+    ['whose store fails while the account is stored', () => {}, storesNothing],
     ['that holds what no step leaves', holdsWhatNoStepLeaves, () => {}],
-  ])('A2: a device %s is not signed in: the new session is ended again, and the page says that signing in is not available', async (_, before, atTheCode) => {
+  ])('A2: a device %s is not signed in: the new session is ended again, and the page says that signing in is not available', async (_, before, meanwhile) => {
     await before()
-    const { code } = await atTheCodeStep()
-    atTheCode()
+    const { network, code } = await atTheCodeStep()
+    network.whileNextIsOnItsWay(meanwhile)
     await enterCode(code)
 
     expect(await screen.findByText(NOT_AVAILABLE)).toBeTruthy()
@@ -459,14 +463,16 @@ describe('a device that cannot take an account', () => {
   })
 
   it.each([
-    ['whose store fails while the account is stored', () => {}, noRoom],
+    ['whose store fails while the account is stored', () => {}, storesNothing],
     ['that holds what no step leaves', holdsWhatNoStepLeaves, () => {}],
-  ])('A2: when the new session cannot be ended again on a device %s, the page says so', async (_, before, atTheCode) => {
+  ])('A2: when the new session cannot be ended again on a device %s, the page says so', async (_, before, meanwhile) => {
     await before()
     const { network, code } = await atTheCodeStep()
-    atTheCode()
     // The code arrives, and nothing after it.
-    network.whileNextIsOnItsWay(() => network.cut())
+    network.whileNextIsOnItsWay(() => {
+      meanwhile()
+      network.cut()
+    })
     await enterCode(code)
 
     expect(await screen.findByText('Signing in is not available at the moment, and this browser could not be signed out again.')).toBeTruthy()

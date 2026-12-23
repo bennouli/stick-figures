@@ -1,24 +1,29 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { askedFor, rememberCodeStep } from '../account/codeStep'
 import { declining } from '../account/decision'
-import { connecting } from '../store/device'
+import { type Account, connecting, type Session } from '../store/device'
 import { deviceStore } from '../store/deviceStore'
 import { comesToTheFront, connectedNow, enterCode, field, networkIsBack, online, saveOwn, sendCode, signedInAs, signInOnThePage } from '../test/account'
 import { aMoment, notices, open, tap } from '../test/app'
+import { newerVersion } from '../test/connection'
 import { everythingStored, own, routine, store, stored, storedOwn, storeOwn, whenStored } from '../test/routines'
 import { sessionOf } from '../test/signIn.contract'
 import { standInServer } from '../test/standInServer'
 import { withSession } from '../test/sync'
 import { create, edit, pull, push } from '../test/sync.contract'
-import { behindTab, heardFrom, inIndexedDB, otherTab } from '../test/tabs'
+import { behindTab, heardFrom, inIndexedDB, otherTab, startAgain } from '../test/tabs'
 
 // The account page of a device that is signed in, or whose session has ended, against the stand-in server.
 // alphaTab does not run in jsdom, so the notation and the editor are left out.
 vi.mock('../components/LazyScore', () => ({ LazyScore: () => null }))
 vi.mock('../editor/SheetEditor', () => ({ default: () => null }))
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
 
 const ANNA = 'anna@example.com'
 const BEN = 'ben@example.com'
@@ -405,6 +410,47 @@ describe('signing in as another account while the device holds the data of the o
     await act(async () => void (await tab.carryOut(declining)))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(screen.getByText(ENDED)).toBeTruthy()
+  })
+})
+
+describe('the account page of a tab that is outdated, as a newer version of the app is open in another one', () => {
+  const RELOAD_HERE = 'A newer version of Stick Figures is open in another tab. Reload to use your account here.'
+  /** Everything on the page that can be pressed or filled in. */
+  const offered = () => [...screen.getByRole('main').querySelectorAll('button, input, a')].map(({ textContent }) => textContent)
+
+  it.each<[string, Session, (account: Account) => void]>([
+    ['is signed in', 'holds', () => {}],
+    ['is signed in, at the code that confirms deleting the account', 'holds', ({ id }) => rememberCodeStep(askedFor(ANNA, Date.now(), { account: id, told: 0 }))],
+    ['was signed in until the session ended', 'ended', () => {}],
+    ['has the question about another account open', { waiting: { id: 'ben', email: BEN } }, () => {}],
+  ])('A14: on a device that %s it offers nothing but to reload, as nothing that is done there could be stored', async (_, session, before) => {
+    const { network, account } = await signedInAs(ANNA)
+    await deviceStore().carryOut(withSession(session))
+    before(account)
+    open('/account')
+    await network.atRest()
+    network.requests.length = 0
+
+    await act(async () => void (await newerVersion()))
+
+    expect(await screen.findByText(RELOAD_HERE)).toBeTruthy()
+    await waitFor(() => expect(document.querySelector('[role$=dialog]')).toBeNull())
+    expect(offered()).toEqual(['Reload'])
+    expect(page()).not.toContain(ANNA)
+    expect(network.requests).toEqual([])
+  })
+
+  it('A14: it says so too in a tab that is outdated from its start, and its button reloads the page', async () => {
+    const reload = vi.fn()
+    vi.stubGlobal('location', { ...window.location, reload })
+    await newerVersion()
+    await startAgain()
+    open('/account')
+
+    expect(screen.getByText(RELOAD_HERE)).toBeTruthy()
+    expect(offered()).toEqual(['Reload'])
+    await userEvent.click(within(screen.getByRole('main')).getByRole('button', { name: 'Reload' }))
+    expect(reload).toHaveBeenCalledTimes(1)
   })
 })
 

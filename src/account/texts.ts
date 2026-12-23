@@ -40,6 +40,9 @@ export const WHY: Record<Why, string> = {
 /** What an account is for (rule P2). */
 export const WHAT_FOR = 'An account keeps your exercises and routines in sync between your devices. It is free and optional.'
 
+/** What the page says, in place of all it offers, in a tab that is outdated (rule D8). */
+export const RELOAD_FOR_ACCOUNT = 'A newer version of Stick Figures is open in another tab. Reload to use your account here.'
+
 /** Where the code went, on the step after asking for one (rule P3). `again`: another one had been sent before. */
 export const codeSentTo = (address: string, again: boolean) => `We sent a ${again ? 'new' : 'six-digit'} code to ${address}. It is valid for 5 minutes.`
 
@@ -57,12 +60,13 @@ export const notAnswered = (why: Unanswered | NotRemoved) => (why === 'more' || 
 export type NotSignedOut = Extract<LeftHere, { ok: false }>['why']
 /**
  * What the page says when signing out did not do all it was to do: the server did not end the session (rule
- * A12), the account's data was not removed (rule A14), or the account turned out to be deleted and the
- * device could not store that (rule A19).
+ * A12), the account's data could not be removed, which the device found out before the server was asked or
+ * after it (rule A14), or the account turned out to be deleted and the device could not store that (rule A19).
  */
 export const notSignedOut = (why: NotSignedOut) => {
   if (why === 'more') return undefined
   if (why === 'not-forgotten') return NOT_FORGOTTEN
+  if (why === 'not-stored') return 'You were not signed out: your exercises and routines could not be removed from this device. Open the app again and sign out then.'
   if (why === 'not-removed') return 'You are signed out, but your exercises and routines could not be removed from this device. Open the app again and remove them here.'
   return why === 'no-answer' ? SIGN_OUT_NEEDS_NETWORK : WHY[why]
 }
