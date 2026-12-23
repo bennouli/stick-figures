@@ -201,6 +201,18 @@ describe('the step after asking for a code', () => {
     expect(await screen.findByText(ANNA)).toBeTruthy()
   })
 
+  it('P3: after asking for a new code the field for it has the focus, also when none was sent', async () => {
+    const { network } = await atTheCodeStep()
+    await tap('Send a new code')
+    await screen.findByText(/We sent a new code/)
+    expect(document.activeElement).toBe(await field('Code'))
+
+    network.cut()
+    await tap('Send a new code')
+    await screen.findByText(NEEDS_NETWORK)
+    expect(document.activeElement).toBe(await field('Code'))
+  })
+
   it('P3: another address can be used: the page asks for one again, also after a reload', async () => {
     const { server, page } = await atTheCodeStep()
     await tap('Use a different address')

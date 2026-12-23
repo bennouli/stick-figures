@@ -7,7 +7,7 @@ import { WHY, type Why } from './texts'
 /** The refusals that are about what the user entered. Any other says nothing about it (rule P6). */
 const ABOUT_THE_FIELD: ReadonlySet<Why | undefined> = new Set<Why>(['invalid-address', 'wrong-code', 'void-code'])
 
-interface FormProps extends Pick<ComponentProps<typeof Input>, 'value' | 'type' | 'inputMode' | 'autoComplete' | 'autoFocus'> {
+interface FormProps extends Pick<ComponentProps<typeof Input>, 'value' | 'type' | 'inputMode' | 'autoComplete' | 'autoFocus' | 'ref'> {
   label: string
   onType: (text: string) => void
   /** Why the last request brought nothing, if it did. */
