@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Exercise } from '../exercise/model'
 import { open, tap } from '../test/app'
 import { engine, resetEngine } from '../test/metronomeEngine'
-import { everythingStored, own, routine, store, storeOwn } from '../test/routines'
+import { elsewhere, everythingStored, own, routine, store, stored, storeOwn } from '../test/routines'
 import { pageScroller } from '../test/zoom'
 
 // Practising a routine inside the app: its address, the history, the screen and the metronome.
@@ -272,6 +272,135 @@ describe('leaving practice', () => {
     await tap('Stop practising')
     await back()
     expect(path()).toBe('/routines/r1')
+  })
+})
+
+// Rule E12: a practice works from the routine and its exercises as they were when it started. What another
+// tab stores meanwhile, and later a sync run, shows when practice is left.
+describe('a change that arrives while a routine is practised', () => {
+  /** A routine of the user's own fill and a built-in exercise, practised from its read view. */
+  async function practisingFills() {
+    storeOwn(own('own-1', 'My fill', 92))
+    store(routine('r1', 'Fills', { id: 'i1', exerciseId: 'own-1', tempo: 92 }, { id: 'i2', exerciseId: 'shuffle', tempo: 70 }))
+    const page = open('/routines/r1')
+    await tap('Practise')
+    return page
+  }
+  /** The rows of the routine sheet in the read view. */
+  const sheetRows = () => within(screen.getByRole('article')).getAllByRole('listitem').map((row) => row.textContent)
+
+  it('E12: an edit of the routine neither moves nor ends the practice, and shows when practice is left', async () => {
+    store(warmUp())
+    const { path } = open('/routines/r1')
+    await tap('Practise')
+    await tap('Next')
+    await tap('5 BPM faster')
+    await tap('Click')
+    // Another tab renames the routine and takes its first two items out.
+    await elsewhere(() => store(routine('r1', 'Evening', { id: 'i3', exerciseId: 'paradiddle', tempo: 120 })))
+    expect(place()).toMatch(/^Warm-up\s*2 of 3$/)
+    expect(paper().textContent).toBe('2. 6/8 groove[notation: 6/8 groove at 77]')
+    expect(engine.running).toBe(true)
+    expect(engine.settings).toMatchObject({ bpm: 77, beats: 6 })
+    // The practice goes on through the routine as it was, at the tempos it had.
+    await tap('Next')
+    expect(paper().textContent).toBe('3. Single paradiddle[notation: Single paradiddle at 104]')
+    await tap('Previous exercise')
+    await tap('Previous exercise')
+    expect(paper().textContent).toBe('1. Single paradiddleSlow and even.[notation: Single paradiddle at 66]')
+    await tap('Stop practising')
+    expect(path()).toBe('/routines/r1')
+    expect(screen.getByRole('heading', { name: 'Evening' })).toBeTruthy()
+    expect(sheetRows()).toEqual(['1. Single paradiddle[notation: Single paradiddle at 120]'])
+    // The next practice is of the routine as it is now.
+    await tap('Practise')
+    expect(place()).toMatch(/^Evening\s*1 of 1$/)
+  })
+
+  it('E12: an edit of an exercise in it does not change what is practised, and shows when practice is left', async () => {
+    const { path } = await practisingFills()
+    await elsewhere(() => storeOwn(own('own-1', 'My fill, with flams', 100)))
+    expect(place()).toMatch(/^Fills\s*1 of 2$/)
+    expect(paper().textContent).toBe('1. My fill[notation: My fill at 92]')
+    await tap('Next')
+    await tap('Previous exercise')
+    expect(paper().textContent).toBe('1. My fill[notation: My fill at 92]')
+    await tap('Stop practising')
+    expect(path()).toBe('/routines/r1')
+    expect(sheetRows()[0]).toBe('1. My fill, with flams[notation: My fill, with flams at 92]')
+  })
+
+  it('E12: a delete of an exercise in it neither moves nor ends the practice: the item is hidden when practice is left', async () => {
+    const { path } = await practisingFills()
+    await tap('Click')
+    await elsewhere(() => storeOwn())
+    expect(place()).toMatch(/^Fills\s*1 of 2$/)
+    expect(paper().textContent).toBe('1. My fill[notation: My fill at 92]')
+    expect(engine.running).toBe(true)
+    await tap('Next')
+    expect(place()).toMatch(/2 of 2$/)
+    await tap('Previous exercise')
+    expect(paper().textContent).toBe('1. My fill[notation: My fill at 92]')
+    await tap('Stop practising')
+    expect(path()).toBe('/routines/r1')
+    expect(sheetRows()).toEqual(['1. Shuffle[notation: Shuffle at 70]'])
+  })
+
+  it('E12: a delete of every exercise in it does not end the practice either, though the routine could not be practised any more', async () => {
+    storeOwn(own('own-1', 'My fill', 92))
+    store(routine('r1', 'Fills', { id: 'i1', exerciseId: 'own-1', tempo: 92 }))
+    const { path } = open('/routines/r1/practise')
+    await elsewhere(() => storeOwn())
+    expect(path()).toBe('/routines/r1/practise')
+    expect(paper().textContent).toBe('1. My fill[notation: My fill at 92]')
+    expect(screen.queryByRole('navigation')).toBeNull()
+    await tap('Finish')
+    expect(path()).toBe('/routines/r1')
+    expect(button('Practise').disabled).toBe(true)
+  })
+
+  it('E12: a delete of the routine does not end the practice, which still takes the whole screen; leaving it leads to the catalog', async () => {
+    store(warmUp())
+    const { path } = open('/routines/r1')
+    await tap('Practise')
+    await tap('Next')
+    await tap('Click')
+    await elsewhere(() => store())
+    expect(path()).toBe('/routines/r1/practise')
+    expect(place()).toMatch(/^Warm-up\s*2 of 3$/)
+    expect(paper().textContent).toBe('2. 6/8 groove[notation: 6/8 groove at 72]')
+    expect(engine.running).toBe(true)
+    expect(screen.queryByRole('navigation')).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Impressum' })).toBeNull()
+    await tap('Next')
+    expect(place()).toMatch(/3 of 3$/)
+    await tap('Finish')
+    expect(path()).toBe('/routines')
+    expect(screen.getByRole('navigation')).toBeTruthy()
+    expect(engine.running).toBe(false)
+    expect(stored()).toEqual([])
+  })
+
+  it('E12: a practice opened by its address is left for the catalog too when its routine was deleted meanwhile', async () => {
+    store(warmUp())
+    const { path } = open('/routines/r1/practise')
+    await elsewhere(() => store())
+    expect(place()).toMatch(/^Warm-up\s*1 of 3$/)
+    await tap('Stop practising')
+    expect(path()).toBe('/routines')
+  })
+
+  it('E12: another routine that is practised next is taken as it is then', async () => {
+    store(warmUp(), routine('r2', 'Grooves', { id: 'i9', exerciseId: 'shuffle', tempo: 70 }))
+    const { path } = open('/routines/r1/practise')
+    await elsewhere(() => store(warmUp(), routine('r2', 'Grooves, slow', { id: 'i9', exerciseId: 'shuffle', tempo: 50 })))
+    await tap('Stop practising')
+    await tap('Back to Routines', 'link')
+    await tap(/^Grooves, slow/, 'link')
+    await tap('Practise')
+    expect(path()).toBe('/routines/r2/practise')
+    expect(place()).toMatch(/^Grooves, slow\s*1 of 1$/)
+    expect(paper().textContent).toBe('1. Shuffle[notation: Shuffle at 50]')
   })
 })
 

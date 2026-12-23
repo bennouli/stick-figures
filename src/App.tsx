@@ -14,7 +14,7 @@ import { Notices } from './notices/Notices'
 import { useDeleteExercise } from './routines/DeleteExerciseWarning'
 import { type Routine, routinesUsing } from './routines/model'
 import { CATALOG_PATH, ROUTINES_ROUTE } from './routines/paths'
-import { practisedAt } from './routines/practising'
+import { usePractisedAt } from './routines/practising'
 import { Routines } from './routines/Routines'
 import { type RoutineStore, useRoutines } from './routines/store'
 import { buttonBase, buttonVariant } from './ui/buttonStyles'
@@ -32,7 +32,8 @@ export default function App() {
   const routineStore = useRoutines()
   const { active, paths } = useTabs()
   // Practising takes the whole screen: the header, the analytics question and the footer are not shown around it.
-  const practising = !!practisedAt(useLocation().pathname, routineStore.find, exerciseStore.find)
+  const practised = usePractisedAt(useLocation().pathname, routineStore.find, exerciseStore.find)
+  const practising = !!practised
 
   return (
     <MetronomeProvider>
@@ -63,7 +64,7 @@ export default function App() {
         <main className="min-h-0 flex-1 overflow-auto">
           <Routes>
             <Route path="/exercises/:id?" element={<ExercisesPage exerciseStore={exerciseStore} routineStore={routineStore} />} />
-            <Route path={ROUTINES_ROUTE} element={<Routines routineStore={routineStore} exerciseStore={exerciseStore} />} />
+            <Route path={ROUTINES_ROUTE} element={<Routines routineStore={routineStore} exerciseStore={exerciseStore} practised={practised} />} />
             <Route path="/metronome" element={<Metronome />} />
             <Route path="/editor" element={<NewExercise />} />
             <Route path="/editor/:id" element={<EditorPage exerciseStore={exerciseStore} routines={routineStore.routines} />} />

@@ -12,11 +12,12 @@ import { usePractice } from './usePractice'
 import { fitWidthScale } from './zoom'
 
 interface Props {
+  /** The routine as it was when practice started, and what finds its exercises as they were then (rule E12). */
   routine: Routine
   find: FindExercise
   /** Practice is over: by Stop practising, or by Finish on the last item. */
   onLeave: () => void
-  /** Keep running was toggled. It is the routine's, and is stored at once. */
+  /** Keep running was toggled here. It is the routine's, and is stored at once. */
   onKeepRunning: (keepRunning: boolean) => void
 }
 
@@ -32,7 +33,7 @@ const PAPER_MIN_WIDTH = 640
  */
 export function Practise({ routine, find, onLeave, onKeepRunning }: Props) {
   const items = foundItems(routine, find)
-  const practice = usePractice(items, keepsRunning(routine))
+  const practice = usePractice(items, keepsRunning(routine), onKeepRunning)
   const { index, item, exercise } = practice
   // Closed on every entry into practice, at every width, and kept only as long as this practice lasts.
   const [listOpen, setListOpen] = useState(false)
@@ -73,7 +74,7 @@ export function Practise({ routine, find, onLeave, onKeepRunning }: Props) {
           <ArrowLeftIcon aria-hidden />
         </Button>
         <span className="hidden flex-1 @5xl:block" />
-        <PractiseMetronome tempo={practice.tempo} itemTempo={item.tempo} onTempo={practice.tryTempo} keepRunning={keepsRunning(routine)} onKeepRunning={onKeepRunning} />
+        <PractiseMetronome tempo={practice.tempo} itemTempo={item.tempo} onTempo={practice.tryTempo} keepRunning={practice.keepRunning} onKeepRunning={practice.setKeepRunning} />
         <div className="order-first flex min-h-5 min-w-0 basis-full justify-end @5xl:order-none @5xl:min-h-0 @5xl:flex-1 @5xl:basis-0">
           {/* With the sidebar open its rows say what comes next. */}
           {!listOpen && next && <UpNext number={index + 2} title={next.exercise.title} tempo={practice.tempoOf(next.item)} />}

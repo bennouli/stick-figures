@@ -251,14 +251,44 @@ describe('Keep running', () => {
     expect(engine.settings).toMatchObject({ bpm: 77, beats: 6 })
   })
 
-  it('follows another tab that toggles it', async () => {
+  // Before rule E12 a practice followed another tab that toggled Keep running. Like every change that
+  // arrives while practising, the toggle now shows when practice is left.
+  it('E12: is not toggled under a practice by another tab: that shows when practice is left', async () => {
     store(warmUp())
     open('/routines/r1/practise')
     await tap('Click')
     await fromAnotherTab({ ...warmUp(), keepRunning: false })
+    expect(isOn(keepRunning())).toBe(true)
+    await tap('Next')
+    expect(engine.running).toBe(true)
+    await tap('Stop practising')
+    await tap('Practise')
+    expect(isOn(keepRunning())).toBe(false)
+  })
+
+  it('E12: toggled while practising it takes effect at once and is saved, also for a routine that another tab has changed meanwhile', async () => {
+    store(warmUp())
+    open('/routines/r1/practise')
+    await tap('Click')
+    const renamed = { ...warmUp(), name: 'Evening' }
+    await fromAnotherTab(renamed)
+    await userEvent.click(keepRunning())
+    expect(isOn(keepRunning())).toBe(false)
+    expect(stored()).toEqual([{ ...renamed, keepRunning: false }])
+    await tap('Next')
+    expect(engine.running).toBe(false)
+  })
+
+  it('E12: toggled while practising a routine that another tab has deleted, it takes effect at once and is stored nowhere', async () => {
+    store(warmUp())
+    open('/routines/r1/practise')
+    await tap('Click')
+    await fromAnotherTab()
+    await userEvent.click(keepRunning())
     expect(isOn(keepRunning())).toBe(false)
     await tap('Next')
     expect(engine.running).toBe(false)
+    expect(everythingStored().records).toEqual([])
   })
 })
 
