@@ -26,6 +26,9 @@
       "migrations_dir": "migrations"
     }
   ],
+  // Sends the sign-in codes, through Cloudflare's Email Service. The sender's domain has to be set up for
+  // sending there; on a developer's machine the mail is only written to the terminal.
+  "send_email": [{ "name": "EMAIL" }],
   // Lets Cloudflare build a preview for every pull request. A preview takes none of the bindings above, it
   // has only what is listed here: one database of their own that all previews share, so that no preview
   // reads or writes production's rows. A binding that is missing here is missing in a preview.

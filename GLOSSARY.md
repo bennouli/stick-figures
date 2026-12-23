@@ -42,6 +42,7 @@ Terms used in the code and the specs. Code names in `backticks`.
 
 - **Account**: one person's identity on the server, which their exercises, routines and user settings belong to. It is optional: without one, everything stays on the device.
 - **Signed in**: said of a device, not of a person: the device is connected to an account, and to one account at a time. While it is, everything the user makes on it belongs to that account.
+- **Sign-in code** (`SignInCode`): six digits mailed to an email address; entering them signs the device in to that address's account. An address without an account gets one the first time. There is no password.
 - **Sync**: bringing a device and its account to the same exercises, routines and user settings. The device stays usable without a network; it syncs when it next can.
 - **User settings**: the settings that belong to the person and sync with the account: the editor's autofill and voice mode.
 - **Device settings**: the settings that belong to the device and never sync: whether the dock is shown, the metronome's settings and the analytics consent.
