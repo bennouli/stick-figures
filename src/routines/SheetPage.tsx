@@ -1,0 +1,51 @@
+import type { ReactNode } from 'react'
+import type { Exercise } from '../exercise/model'
+import { ItemScore } from './ItemScore'
+import type { RoutineItem } from './model'
+import { A4, SHEET_MARGIN, SHEET_SCALE, SHEET_WIDTH } from './sheetLayout'
+
+// What the routine sheet is made of. The paper while practising is made of the same, so that an item
+// looks there as it does on the sheet: the same paper, the same type, the same size of notation.
+
+/**
+ * The sheet's paper: `width` wide, from `useSheetLayout`, and at least one A4 page of that width high.
+ * Until the width is known it is a blank page of the least width: what is on it would be laid out again
+ * a moment later.
+ */
+export function SheetPage({ width, children }: { width: number | undefined; children: ReactNode }) {
+  const page = width ?? SHEET_WIDTH
+  return (
+    // Long words in a name or a note break rather than reach out of the sheet.
+    <article className="relative bg-paper py-8 wrap-anywhere text-paper-fg" style={{ width: page, minHeight: page * A4, paddingInline: SHEET_MARGIN }}>
+      <div className={width === undefined ? 'invisible' : undefined}>{children}</div>
+    </article>
+  )
+}
+
+interface ItemProps {
+  /** The item's place in the routine, counted from one. */
+  number: number
+  item: RoutineItem
+  exercise: Exercise
+  /** The tempo mark. */
+  tempo: number
+  /** The least width of the notation on this sheet, from `useSheetLayout`. */
+  leastWidth: number | null | undefined
+  /** Called each time the notation has been drawn and has its size. */
+  onDrawn?: () => void
+}
+
+/** One routine item on the sheet: its number and the exercise's name, its note beside them, then the notation. */
+export function SheetItem({ number, item, exercise, tempo, leastWidth, onDrawn }: ItemProps) {
+  return (
+    <>
+      <div className="px-2">
+        <h3 className="inline font-bold">
+          {number}. {exercise.title}
+        </h3>
+        {item.note && <span className="ml-3 text-sm text-paper-fg-muted italic">{item.note}</span>}
+      </div>
+      <ItemScore exercise={exercise} tempo={tempo} scale={SHEET_SCALE} leastWidth={leastWidth} onDrawn={onDrawn} />
+    </>
+  )
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fitScale, higherLevel, lowerLevel, percent, ZOOM_LEVELS } from '../zoom'
+import { fitScale, fitWidthScale, higherLevel, lowerLevel, percent, ZOOM_LEVELS } from '../zoom'
 
 /** The routine sheet's first page: 760 px wide, A4. */
 const page = { width: 760, height: (760 * 297) / 210 }
@@ -35,6 +35,34 @@ describe('fitScale', () => {
     expect(fitScale({ width: 0, height: 0 }, page)).toBe(1)
     expect(fitScale({ width: 772, height: 0 }, page)).toBe(1)
     expect(fitScale({ width: 0, height: 600 }, page)).toBe(1)
+  })
+})
+
+describe('fitWidthScale', () => {
+  it('makes the page as wide as the room, whatever the room\'s height', () => {
+    // 1132 / 760 = 1.4894…, and the page is then 1600 px high in a room of 660.
+    expect(fitWidthScale({ width: 1132, height: 660 }, page)).toBe(1.489)
+    expect(fitWidthScale({ width: 342, height: 528 }, page)).toBe(0.45)
+    expect(fitWidthScale({ width: 696, height: 0 }, page)).toBe(0.915)
+  })
+
+  it('is smaller for a page that is wider than the sheet\'s least width', () => {
+    expect(fitWidthScale({ width: 1132, height: 660 }, { width: 999, height: (999 * 297) / 210 })).toBe(1.133)
+  })
+
+  it('shows the page 1280 px wide at most, in a room wider than that', () => {
+    // 1280 / 760 = 1.6842…
+    expect(fitWidthScale({ width: 1280, height: 800 }, page)).toBe(1.684)
+    expect(fitWidthScale({ width: 1552, height: 840 }, page)).toBe(1.684)
+    expect(fitWidthScale({ width: 3000, height: 1600 }, page)).toBe(1.684)
+  })
+
+  it('never makes the page wider than the room', () => {
+    for (const width of [331, 663, 1001, 1279]) expect(page.width * fitWidthScale({ width, height: 500 }, page)).toBeLessThanOrEqual(width)
+  })
+
+  it('is full size while the room has no width yet', () => {
+    expect(fitWidthScale({ width: 0, height: 600 }, page)).toBe(1)
   })
 })
 

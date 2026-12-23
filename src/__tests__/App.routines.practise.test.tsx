@@ -4,6 +4,7 @@ import type { Exercise } from '../exercise/model'
 import { open, tap } from '../test/app'
 import { engine, resetEngine } from '../test/metronomeEngine'
 import { own, routine, store, storeOwn } from '../test/routines'
+import { pageScroller } from '../test/zoom'
 
 // Practising a routine inside the app: its address, the history, the screen and the metronome.
 // alphaTab does not run in jsdom, so the notation is a line that says what was asked for, with a drawing
@@ -124,25 +125,14 @@ describe('the practise screen', () => {
     expect(paper().textContent).toBe('3. Single paradiddle[notation: Single paradiddle at 104]')
   })
 
-  it('starts the title and the note where the staff lines start', () => {
-    // jsdom lays nothing out, so the places are given: the paper's text starts at 44, a staff line at 87.
-    const box = (left: number, width: number, height: number) => ({ left, width, height }) as DOMRect
-    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-      return this.tagName === 'rect' ? box(87, 591, 1.5) : box(44, 1076, 60)
-    })
-    store(warmUp())
-    open('/routines/r1/practise')
-    const indented = within(paper()).getByRole('heading').parentElement!
-    expect(indented.style.paddingLeft).toBe('43px')
-    expect(within(indented).getByText('Slow and even.')).toBeTruthy()
-  })
-
   it('shows each exercise from its top, also after a long one was scrolled', async () => {
     store(warmUp())
     open('/routines/r1/practise')
-    paper().scrollTop = 400
+    pageScroller().scrollTop = 400
+    pageScroller().scrollLeft = 30
     await tap('Next')
-    expect(paper().scrollTop).toBe(0)
+    expect(pageScroller().scrollTop).toBe(0)
+    expect(pageScroller().scrollLeft).toBe(0)
   })
 
   it('leaves out an item whose exercise is gone, and counts the others', async () => {

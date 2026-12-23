@@ -14,17 +14,18 @@ interface Props {
   /** The level the paper is at, where it is at one: the selector marks it. */
   level: ZoomLevel | undefined
   onLevel: (level: ZoomLevel) => void
-  /** For a paper that can follow its room: the selector then offers Fit to screen, marked while the paper is at no level. */
-  onFit?: () => void
+  /** The scale that follows the paper's room: what the selector calls it, such as "Fit to screen". It is marked while the paper is at no level. */
+  fitLabel: string
+  onFit: () => void
 }
 
 /**
  * The zoom control of a paper: −, the scale as a percentage, +. The steps go to the next level below and
- * above the scale shown, and the percentage opens the selector: every level, with the current choice
- * marked, and Fit to screen before them where the paper has it. The routine sheet and the paper while
- * practising both have this one.
+ * above the scale shown, and the percentage opens the selector: the scale that follows the room, then
+ * every level, with the current choice marked. The routine sheet and the paper while practising both
+ * have this one.
  */
-export function ZoomControl({ shown, level, onLevel, onFit }: Props) {
+export function ZoomControl({ shown, level, onLevel, fitLabel, onFit }: Props) {
   const lower = lowerLevel(shown)
   const higher = higherLevel(shown)
   return (
@@ -35,15 +36,11 @@ export function ZoomControl({ shown, level, onLevel, onFit }: Props) {
       <DropdownMenu>
         <DropdownMenuTrigger render={<Button variant="ghost" aria-label={`Zoom ${shown} %, change`} className="min-w-16 tabular-nums" />}>{shown}&nbsp;%</DropdownMenuTrigger>
         <DropdownMenuContent side="top" align="center" className="w-auto">
-          <DropdownMenuRadioGroup value={level ?? 'fit'} onValueChange={(chosen: ZoomLevel | 'fit') => (chosen === 'fit' ? onFit?.() : onLevel(chosen))}>
-            {onFit && (
-              <>
-                <DropdownMenuRadioItem value="fit" closeOnClick>
-                  Fit to screen
-                </DropdownMenuRadioItem>
-                <DropdownMenuSeparator />
-              </>
-            )}
+          <DropdownMenuRadioGroup value={level ?? 'fit'} onValueChange={(chosen: ZoomLevel | 'fit') => (chosen === 'fit' ? onFit() : onLevel(chosen))}>
+            <DropdownMenuRadioItem value="fit" closeOnClick>
+              {fitLabel}
+            </DropdownMenuRadioItem>
+            <DropdownMenuSeparator />
             {ZOOM_LEVELS.map((each) => (
               <DropdownMenuRadioItem key={each} value={each} closeOnClick className="tabular-nums">
                 {each}&nbsp;%

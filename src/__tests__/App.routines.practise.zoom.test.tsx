@@ -5,18 +5,13 @@ import type { Exercise } from '../exercise/model'
 import { open, tap } from '../test/app'
 import { resizeTo, watchSizes } from '../test/room'
 import { store, warmUpOfThree } from '../test/routines'
-import { keptClearOnTheRight, shownScale, texts, zoomControl, zoomIn, zoomOut } from '../test/zoom'
+import { drawnAt, keptClearOnTheRight, shownScale, texts, zoomControl, zoomIn, zoomOut } from '../test/zoom'
 
 // The zoom of the paper while practising, inside the app. alphaTab does not run in jsdom, so the notation
-// is a line that says what was asked for, with a drawing that has one staff line as alphaTab draws it.
+// is a line that says what was asked for.
 vi.mock('../components/LazyScore', () => ({
   LazyScore: ({ exercise, scale }: { exercise: Exercise; scale: number }) => (
-    <span>
-      {`[notation: ${exercise.title} at scale ${scale}]`}
-      <svg>
-        <rect />
-      </svg>
-    </span>
+    <span>{`[notation: ${exercise.title} at scale ${scale}]`}</span>
   ),
 }))
 vi.mock('../editor/SheetEditor', () => ({ default: () => null }))
@@ -42,21 +37,34 @@ const warmUp = () => {
 }
 
 const paper = () => screen.getByRole('article')
-/** The scale the paper's content is drawn at, and what is drawn at it. */
-const zoomed = () => paper().querySelector<HTMLElement>('[style*="zoom"]')!
 
 describe('the paper while practising', () => {
-  it('has the zoom control and starts at 100 %, with the notation at a scale of 1.5', async () => {
+  it('starts fitted to the width of its area, with the item drawn at the scale of the routine sheet', async () => {
     store(warmUp())
-    resizeTo(390, 500)
+    resizeTo(380, 500)
     open('/routines/r1/practise')
-    expect(shownScale()).toBe('100 %')
-    // The notation is not made smaller for a narrow paper: the paper scrolls.
-    expect(await within(paper()).findByText(/\[notation/)).toHaveProperty('textContent', '[notation: Single paradiddle at scale 1.5]')
+    // 380 / 760: the page is as wide as the area. That it is then 537 px high in 500 plays no part.
+    expect(shownScale()).toBe('50 %')
+    expect(drawnAt()).toBe('0.5')
+    expect(await within(paper()).findByText(/\[notation/)).toHaveProperty('textContent', '[notation: Single paradiddle at scale 1.2]')
+  })
+
+  it('follows the width of its area, and is never shown wider than 1280 px', () => {
+    store(warmUp())
+    resizeTo(1140, 600)
+    open('/routines/r1/practise')
+    expect(drawnAt()).toBe('1.5')
+    resizeTo(570, 900)
+    expect(drawnAt()).toBe('0.75')
+    // 1280 / 760, in an area of 2000 px.
+    resizeTo(2000, 1200)
+    expect(drawnAt()).toBe('1.684')
+    expect(shownScale()).toBe('168 %')
   })
 
   it('steps through the levels from 25 % to 200 % with − and +', async () => {
     store(warmUp())
+    // In a room without a size the page is at full size.
     open('/routines/r1/practise')
     for (const level of [125, 150, 175, 200]) {
       await userEvent.click(zoomIn())
@@ -70,28 +78,36 @@ describe('the paper while practising', () => {
     expect(zoomOut().disabled).toBe(true)
   })
 
-  it('offers the levels in its selector, with the current one marked, and no Fit to screen', async () => {
+  it('offers Fit to width and the levels in its selector, with the current one marked', async () => {
     store(warmUp())
+    resizeTo(380, 500)
     open('/routines/r1/practise')
-    await tap(/^Zoom 100 %, change$/)
+    await tap(/^Zoom 50 %, change$/)
     const menu = await screen.findByRole('menu')
-    expect(texts(within(menu).getAllByRole('menuitemradio'))).toEqual(['25 %', '50 %', '75 %', '100 %', '125 %', '150 %', '175 %', '200 %'])
-    expect(texts(within(menu).getAllByRole('menuitemradio', { checked: true }))).toEqual(['100 %'])
+    expect(texts(within(menu).getAllByRole('menuitemradio'))).toEqual(['Fit to width', '25 %', '50 %', '75 %', '100 %', '125 %', '150 %', '175 %', '200 %'])
+    // Fitted, not at the level it happens to equal.
+    expect(texts(within(menu).getAllByRole('menuitemradio', { checked: true }))).toEqual(['Fit to width'])
 
     await tap(/^150\s%$/, 'menuitemradio')
     expect(shownScale()).toBe('150 %')
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    // A level stays when the area changes; Fit to width follows it again.
+    resizeTo(570, 500)
+    expect(shownScale()).toBe('150 %')
+    await tap(/^Zoom 150 %, change$/)
+    await tap('Fit to width', 'menuitemradio')
+    expect(shownScale()).toBe('75 %')
   })
 
-  it('scales the title, the note and the notation together', async () => {
+  it('scales the page with all that is on it, and lays nothing out again', async () => {
     store(warmUp())
     open('/routines/r1/practise')
-    expect(zoomed().style.zoom).toBe('1')
-    expect(zoomed().textContent).toBe('1. Single paradiddleSlow and even.[notation: Single paradiddle at scale 1.5]')
+    expect(drawnAt()).toBe('1')
+    expect(paper().textContent).toBe('1. Single paradiddleSlow and even.[notation: Single paradiddle at scale 1.2]')
     await userEvent.click(zoomIn())
-    expect(zoomed().style.zoom).toBe('1.25')
-    // The notation is the same one, at its own scale: the paper is what is zoomed.
-    expect(zoomed().textContent).toBe('1. Single paradiddleSlow and even.[notation: Single paradiddle at scale 1.5]')
+    expect(drawnAt()).toBe('1.25')
+    // The notation is the same one, at its own scale: the page is what is zoomed.
+    expect(paper().textContent).toBe('1. Single paradiddleSlow and even.[notation: Single paradiddle at scale 1.2]')
   })
 
   it('is not part of the paper it lies over', () => {
@@ -100,39 +116,21 @@ describe('the paper while practising', () => {
     expect(paper().contains(zoomControl())).toBe(false)
   })
 
-  it('keeps its zoom from item to item, starts at 100 % again on every entry, and stores nothing', async () => {
+  it('keeps its zoom from item to item, starts fitted again on every entry, and stores nothing', async () => {
     store(warmUp())
+    resizeTo(380, 500)
     open('/routines/r1/practise')
     const before = { ...localStorage }
     await userEvent.click(zoomIn())
+    expect(shownScale()).toBe('75 %')
     await tap('Next')
-    expect(shownScale()).toBe('125 %')
+    expect(shownScale()).toBe('75 %')
     expect({ ...localStorage }).toEqual(before)
     expect({ ...sessionStorage }).toEqual({})
 
     await tap('Stop practising')
     await tap('Practise')
-    expect(shownScale()).toBe('100 %')
-  })
-
-  it('starts the title where the staff lines start at every zoom, where the browser measures in px of the screen', async () => {
-    // jsdom lays nothing out, so the places are given, in px of the screen: at 200 % the text starts at
-    // 44 and is 2000 px wide where its own width is 1000, and a staff line of 3 px starts at 130.
-    const box = (left: number, width: number, height: number) => ({ left, width, height }) as DOMRect
-    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-      const scale = parseFloat(zoomed().style.zoom)
-      return this.tagName === 'rect' ? box(44 + 43 * scale, 591 * scale, 1.5 * scale) : box(44, 1000 * scale, 60 * scale)
-    })
-    store(warmUp())
-    resizeTo(1000, 600)
-    open('/routines/r1/practise')
-    const indented = within(paper()).getByRole('heading').parentElement!
-    expect(indented.style.paddingLeft).toBe('43px')
-    for (const _ of [125, 150, 175, 200]) await userEvent.click(zoomIn())
-    expect(shownScale()).toBe('200 %')
-    expect(indented.style.paddingLeft).toBe('43px')
-    for (const _ of [175, 150, 125, 100, 75, 50, 25]) await userEvent.click(zoomOut())
-    expect(indented.style.paddingLeft).toBe('43px')
+    expect(shownScale()).toBe('50 %')
   })
 })
 

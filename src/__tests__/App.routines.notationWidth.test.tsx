@@ -160,23 +160,36 @@ describe('the exercises beside the sheet in edit state', () => {
 })
 
 describe('practising', () => {
-  it('hands the score of the item being practised its own least width at the scale of practising, 1.5', async () => {
+  it('draws the item being practised as the routine sheet does: at the sheet\'s scale, with the least width of the widest notation in the routine', async () => {
     store(wide())
     open('/routines/r2/practise')
-    expect(scores(await screen.findByRole('article'))).toEqual(['[Single paradiddle: scale 1.5, least width 600]'])
+    // 900 px for the drag at a scale of 1 is 1080 at the sheet's 1.2, for every item of the routine.
+    expect(scores(await screen.findByRole('article'))).toEqual(['[Single paradiddle: scale 1.2, least width 1080]'])
     await tap('Next')
-    expect(scores(screen.getByRole('article'))).toEqual(['[Single drag tap & buzz: scale 1.5, least width 1350]'])
+    expect(scores(screen.getByRole('article'))).toEqual(['[Single drag tap & buzz: scale 1.2, least width 1080]'])
   })
 
-  it('asks for no notation before its least width is known', async () => {
+  it('is on a page as wide as the routine\'s sheet and one A4 page of that width high, whichever item is on it', async () => {
+    store(wide())
+    open('/routines/r2/practise')
+    const paper = await screen.findByRole('article')
+    // 1080 px of notation, 8 px of the score's frame and 40 px of margin on each side.
+    expect(paper.style.width).toBe('1176px')
+    expect(parseFloat(paper.style.minHeight)).toBeCloseTo((1176 * 297) / 210)
+    await tap('Next')
+    expect(screen.getByRole('article').style.width).toBe('1176px')
+  })
+
+  it('asks for no notation before every least width in the routine is known, and then waits for none on moving to an item', async () => {
     widths.at1.paradiddle = undefined
     store(wide())
     open('/routines/r2/practise')
     const paper = await screen.findByRole('article')
     expect(within(paper).getByRole('heading', { name: '1. Single paradiddle' })).toBeTruthy()
     expect(scores(paper)).toEqual([])
+    // Also not for the item whose own notation is measured: the page's width is not known yet.
     await tap('Next')
-    expect(scores(screen.getByRole('article'))).toEqual(['[Single drag tap & buzz: scale 1.5, least width 1350]'])
+    expect(scores(screen.getByRole('article'))).toEqual([])
   })
 })
 

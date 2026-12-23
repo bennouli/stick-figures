@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { open, tap } from '../test/app'
 import { resizeTo, watchSizes } from '../test/room'
 import { store, warmUpOfTwo as warmUp } from '../test/routines'
-import { keptClearOnTheRight, shownScale, texts, zoomIn, zoomOut } from '../test/zoom'
+import { drawnAt, keptClearOnTheRight, shownScale, texts, zoomIn, zoomOut } from '../test/zoom'
 
 // The routine sheet's scale in the read view and in edit state, inside the app: Fit to screen, the zoom
 // control and its selector.
@@ -24,8 +24,6 @@ afterEach(() => {
 const choices = async () => texts(within(await screen.findByRole('menu')).getAllByRole('menuitemradio'))
 const marked = async () => texts(within(await screen.findByRole('menu')).getAllByRole('menuitemradio', { checked: true }))
 
-/** The scale the sheet is drawn at. */
-const drawnAt = () => screen.getByRole('article').parentElement!.style.zoom
 
 // One A4 page of the sheet is 760 × 1074.86 px at full size.
 /** A room in which the page fits at 87 %: the height decides, 936 / 1074.86. */

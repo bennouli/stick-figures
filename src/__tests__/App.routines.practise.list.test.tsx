@@ -72,31 +72,22 @@ describe('the sidebar while practising', () => {
     expect(place()).toMatch(/1 of 3$/)
   })
 
-  it('lists every item as its number and exercise name with its item tempo', async () => {
+  it('lists every item as its number and exercise name, without its tempo', async () => {
     store(warmUp())
     open('/routines/r1/practise')
     await tap('Show list')
-    expect(rows().map((row) => row.textContent)).toEqual(['1. Single paradiddle 66 BPM', '2. 6/8 groove 72 BPM', '3. Single paradiddle 104 BPM'])
+    expect(rows().map((row) => row.textContent)).toEqual(['1. Single paradiddle', '2. 6/8 groove', '3. Single paradiddle'])
   })
 
   it('marks only the item being practised', async () => {
     store(warmUp())
     open('/routines/r1/practise')
     await tap('Show list')
-    expect(current().map((row) => row.textContent)).toEqual(['1. Single paradiddle 66 BPM'])
+    expect(current().map((row) => row.textContent)).toEqual(['1. Single paradiddle'])
     expect(current()[0].getAttribute('aria-current')).toBe('step')
     await tap('Next')
     await tap('Next')
-    expect(current().map((row) => row.textContent)).toEqual(['3. Single paradiddle 104 BPM'])
-  })
-
-  it('shows each item at the tempo it is being practised at: a tempo tried for it stays in its row', async () => {
-    store(warmUp())
-    open('/routines/r1/practise')
-    await tap('Show list')
-    await tap('5 BPM faster')
-    await tap('Next')
-    expect(rows().map((row) => row.textContent)).toEqual(['1. Single paradiddle 71 BPM', '2. 6/8 groove 72 BPM', '3. Single paradiddle 104 BPM'])
+    expect(current().map((row) => row.textContent)).toEqual(['3. Single paradiddle'])
   })
 
   it.each([
@@ -114,7 +105,7 @@ describe('the sidebar while practising', () => {
     expect(paper().textContent).toBe('3. Single paradiddle[notation: Single paradiddle at 104]')
     expect(engine.settings).toMatchObject({ bpm: 104, beats: 4 })
     expect(placement()).toBe(where)
-    expect(current().map((row) => row.textContent)).toEqual(['3. Single paradiddle 104 BPM'])
+    expect(current().map((row) => row.textContent)).toEqual(['3. Single paradiddle'])
     expect(screen.getByRole('button', { name: 'Hide list' })).toBeTruthy()
 
     await tap(/^2\. 6\/8 groove/)
@@ -144,9 +135,9 @@ describe('the sidebar while practising', () => {
     open('/routines/r1/practise')
     await tap('Next')
     await tap('Show list')
-    expect(scrolled).toEqual(['2. 6/8 groove 72 BPM'])
+    expect(scrolled).toEqual(['2. 6/8 groove'])
     await tap('Next')
-    expect(scrolled).toEqual(['2. 6/8 groove 72 BPM', '3. Single paradiddle 104 BPM'])
+    expect(scrolled).toEqual(['2. 6/8 groove', '3. Single paradiddle'])
     await tap('Hide list')
     expect(sidebar()).toBeNull()
   })

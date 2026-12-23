@@ -1,6 +1,6 @@
-import { ItemScore } from './ItemScore'
 import { type FindExercise, foundItems, type Routine, routineName } from './model'
-import { A4, SHEET_MARGIN, SHEET_SCALE, SHEET_WIDTH, useSheetLayout } from './sheetLayout'
+import { SheetItem, SheetPage } from './SheetPage'
+import { useSheetLayout } from './sheetLayout'
 import { useItemsAbove } from './useItemsAbove'
 
 /**
@@ -21,27 +21,17 @@ export function RoutineSheet({ routine, find, cut }: { routine: Routine; find: F
     items.map(({ item }) => item.id),
     routine,
   )
-  const page = width ?? SHEET_WIDTH
   return (
-    // Long words in a name or a note break rather than reach out of the sheet.
-    <article className="relative bg-paper py-8 wrap-anywhere text-paper-fg" style={{ width: page, minHeight: page * A4, paddingInline: SHEET_MARGIN }}>
-      <div className={width === undefined ? 'invisible' : undefined}>
-        <h2 className="text-center text-3xl font-bold">{routineName(routine)}</h2>
-        {items.length === 0 && <p className="mt-24 text-center text-xl text-paper-fg-muted">Empty routine</p>}
-        <ol ref={above.list} className="mt-6 flex flex-col gap-5">
-          {items.slice(0, above.shown).map(({ item, exercise }, i) => (
-            <li key={item.id} className="py-1">
-              <p className="px-2">
-                <span className="font-bold">
-                  {i + 1}. {exercise.title}
-                </span>
-                {item.note && <span className="ml-3 text-sm text-paper-fg-muted italic">{item.note}</span>}
-              </p>
-              <ItemScore exercise={exercise} tempo={item.tempo} scale={SHEET_SCALE} leastWidth={leastWidth} onDrawn={cut === undefined ? undefined : () => above.onDrawn(item.id)} />
-            </li>
-          ))}
-        </ol>
-      </div>
-    </article>
+    <SheetPage width={width}>
+      <h2 className="text-center text-3xl font-bold">{routineName(routine)}</h2>
+      {items.length === 0 && <p className="mt-24 text-center text-xl text-paper-fg-muted">Empty routine</p>}
+      <ol ref={above.list} className="mt-6 flex flex-col gap-5">
+        {items.slice(0, above.shown).map(({ item, exercise }, i) => (
+          <li key={item.id} className="py-1">
+            <SheetItem number={i + 1} item={item} exercise={exercise} tempo={item.tempo} leastWidth={leastWidth} onDrawn={cut === undefined ? undefined : () => above.onDrawn(item.id)} />
+          </li>
+        ))}
+      </ol>
+    </SheetPage>
   )
 }
