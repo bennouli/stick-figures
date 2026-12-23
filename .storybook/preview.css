@@ -1,0 +1,5 @@
+/* The app turns text selection off on body. Docs pages need it, to copy code; the story decorator turns it off again. */
+body {
+  user-select: auto;
+  -webkit-user-select: auto;
+}
