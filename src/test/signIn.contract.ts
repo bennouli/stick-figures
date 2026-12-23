@@ -40,6 +40,7 @@ export const ROUTES = {
   askForCode: '/api/auth/email-otp/send-verification-otp',
   enterCode: '/api/auth/sign-in/email-otp',
   signOut: '/api/auth/sign-out',
+  deleteAccount: '/api/auth/delete-user',
   session: '/api/auth/get-session',
   sync: '/api/sync',
 }
@@ -53,6 +54,8 @@ export const askForCode = (browser: Browser, email: unknown) => browser.post(ROU
 /** What it does next: it enters the code. */
 export const enterCode = (browser: Browser, email: string, code: string) => browser.post(ROUTES.enterCode, { email, otp: code })
 export const signOut = (browser: Browser) => browser.post(ROUTES.signOut, {})
+/** Asks for the account that the browser is signed in to to be deleted. */
+export const deleteAccount = (browser: Browser) => browser.post(ROUTES.deleteAccount, {})
 /** Who the server says is signed in on a browser: the account's id and address, or null. It fails if the server does not say. */
 export async function sessionOf(browser: Browser): Promise<{ id: string; email: string } | null> {
   const { status, body } = await browser.get(ROUTES.session)
@@ -82,6 +85,8 @@ export async function signedIn(server: SignInServer, email: string = newAddress(
 const WRONG_CODE = { status: 400, body: { code: 'INVALID_OTP' } }
 const VOID_CODE = { status: 403, body: { code: 'TOO_MANY_ATTEMPTS' } }
 const EXPIRED_CODE = { status: 400, body: { code: 'OTP_EXPIRED' } }
+const OLD_SESSION = { status: 400, body: { code: 'SESSION_EXPIRED' } }
+const NO_SESSION = { status: 401, body: { code: 'UNAUTHORIZED' } }
 const OK = { status: 200, body: { success: true } }
 
 /** The answer over a limit: 429, and a body that names neither a `code` of the library nor an `error` of the Worker. */
@@ -314,6 +319,96 @@ export function signInContract(connect: () => SignInServer | Promise<SignInServe
     })
   })
 
+  describe('deleting the account', () => {
+    const HOUR = 60
+
+    it('A15: is answered 200 with success, and every session of the account is over, on every device: the session route says null, and a sync request is answered 401 not-signed-in', async () => {
+      const server = await connect()
+      const [phone, other] = [await signedIn(server), await signedIn(server)]
+      const tablet = await signedIn(server, phone.email)
+
+      expect(await deleteAccount(phone.browser)).toEqual({ status: 200, body: { success: true, message: 'User deleted' } })
+
+      for (const { browser, account } of [phone, tablet]) {
+        expect(await sessionOf(browser)).toBeNull()
+        expect(await pullOf(browser, account.id)).toEqual({ status: 401, body: { error: 'not-signed-in' } })
+      }
+      expect(await sessionOf(other.browser)).toEqual(other.account)
+      expect((await pullOf(other.browser, other.account.id)).status).toBe(200)
+    })
+
+    it('S16: the address starts over at once: a code sent before is good for nothing, new ones are sent however many it had, and it signs in as another account that holds nothing', async () => {
+      const server = await connect()
+      const { browser, account, email } = await signedIn(server)
+      for (let asked = 0; asked < 4; asked++) await askForCode(server.browser(), email)
+      expectTooMany(await askForCode(server.browser(), email))
+      const unused = await server.codeFor(email)
+
+      await deleteAccount(browser)
+
+      expect(await enterCode(server.browser(), email, unused)).toMatchObject(WRONG_CODE)
+      const again = await signedIn(server, email)
+      expect(again.account.id).not.toBe(account.id)
+      expect(await pullOf(again.browser, again.account.id)).toEqual({ status: 200, body: { cursor: 0, changed: [], live: [], more: false } })
+    })
+
+    it('S16: accounts that are made after one was deleted are other accounts than those that are there', async () => {
+      const server = await connect()
+      const [gone, stays] = [await signedIn(server), await signedIn(server)]
+      await deleteAccount(gone.browser)
+
+      const made = [await signedIn(server), await signedIn(server, gone.email)]
+
+      expect(new Set([gone, stays, ...made].map(({ account }) => account.id)).size).toBe(4)
+    })
+
+    it('A16: 24 hours after signing in is answered 400 with the code SESSION_EXPIRED, however lately the session was used, and the account stays', async () => {
+      const server = await connect()
+      const { browser, account } = await signedIn(server)
+      await server.letMinutesPass(23 * HOUR)
+      expect((await pullOf(browser, account.id)).status).toBe(200)
+      await server.letMinutesPass(HOUR)
+
+      expect(await deleteAccount(browser)).toMatchObject(OLD_SESSION)
+
+      expect(await sessionOf(browser)).toEqual(account)
+      expect((await pullOf(browser, account.id)).status).toBe(200)
+    })
+
+    it('A16: in the 24 hours after signing in it goes through, and after them once a new code to the same address was entered, which is the same account', async () => {
+      const server = await connect()
+      const [early, late] = [await signedIn(server), await signedIn(server)]
+      await server.letMinutesPass(24 * HOUR - 1)
+      expect(await deleteAccount(early.browser)).toMatchObject(OK)
+      await server.letMinutesPass(1)
+      expect(await deleteAccount(late.browser)).toMatchObject(OLD_SESSION)
+
+      await askForCode(late.browser, late.email)
+      expect(await enterCode(late.browser, late.email, await server.codeFor(late.email))).toMatchObject({ status: 200, body: { user: late.account } })
+      expect(await deleteAccount(late.browser)).toMatchObject(OK)
+
+      expect(await sessionOf(late.browser)).toBeNull()
+    })
+
+    it('A18: without a session is answered 401 with the code UNAUTHORIZED: for a browser that never signed in, one that signed out, and one whose account is gone already', async () => {
+      const server = await connect()
+      const [out, gone] = [await signedIn(server), await signedIn(server)]
+      await signOut(out.browser)
+      await deleteAccount(gone.browser)
+
+      for (const browser of [server.browser(), out.browser, gone.browser]) expect(await deleteAccount(browser)).toMatchObject(NO_SESSION)
+    })
+
+    it('A15: a request without a body is answered 400 with the code VALIDATION_ERROR, with a session and without one, and the account stays', async () => {
+      const server = await connect()
+      const { browser, account } = await signedIn(server)
+
+      for (const asking of [browser, server.browser()]) expect(await asking.post(ROUTES.deleteAccount)).toMatchObject({ status: 400, body: { code: 'VALIDATION_ERROR' } })
+
+      expect(await sessionOf(browser)).toEqual(account)
+    })
+  })
+
   describe('a server whose sign-in is not set up', () => {
     it('S3: answers 503 auth-not-configured to every request of the account page and to sync', async () => {
       const browser = (await notSetUp()).browser()
@@ -322,6 +417,7 @@ export function signInContract(connect: () => SignInServer | Promise<SignInServe
       expect(await askForCode(browser, newAddress())).toEqual(unavailable)
       expect(await enterCode(browser, newAddress(), '123456')).toEqual(unavailable)
       expect(await signOut(browser)).toEqual(unavailable)
+      expect(await deleteAccount(browser)).toEqual(unavailable)
       expect(await browser.get(ROUTES.session)).toEqual(unavailable)
       expect(await pullOf(browser, 'whoever')).toEqual(unavailable)
     })

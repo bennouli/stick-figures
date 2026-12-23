@@ -1,16 +1,19 @@
 import { CODE_VALID_FOR, WRONG_TRIES } from '../account/codeStep'
 import type { Answer } from './signIn.contract'
 
-// Sign-in on the stand-in server: asking for a code, entering it, the session and signing out, in memory.
-// It is a model of the rules A1 to A4, A6 and A20 as the Worker answers them with Better Auth in it, and
-// it passes the contract suite that the Worker passes (`signIn.contract.ts`). How long a code is good for
-// and how often it may be guessed are the app's own numbers: the suite holds them to the Worker's, too.
+// Sign-in on the stand-in server: asking for a code, entering it, the session, signing out and deleting the
+// account, in memory. It is a model of the rules A1 to A4, A6, A16, A20 and S16 as the Worker answers them
+// with Better Auth in it, and it passes the contract suite that the Worker passes (`signIn.contract.ts`).
+// How long a code is good for and how often it may be guessed are the app's own numbers: the suite holds
+// them to the Worker's, too.
 
 const MINUTE = 60 * 1000
 /** One network address may ask this often, and enter a code this often, until ten minutes have passed without a request that was allowed (rule A4). */
 const PER_NETWORK_ADDRESS = { max: 5, window: 10 * MINUTE }
 /** One email address is sent this many codes in an hour (rule A4). */
 const PER_EMAIL_ADDRESS = { max: 5, window: 60 * MINUTE }
+/** Deleting the account needs a session that began less than this long ago (rule A16). */
+const FRESH_FOR = 24 * 60 * MINUTE
 
 /** An account as sign-in knows it. */
 export interface User {
@@ -25,6 +28,12 @@ interface Code {
   wrong: number
 }
 
+/** Whose a session is, and when it began. */
+interface Session {
+  user: User
+  began: number
+}
+
 /** How often a network address has made one kind of request, and when it was last allowed to. */
 interface Counted {
   count: number
@@ -37,18 +46,21 @@ const MALFORMED = refusal(400, 'VALIDATION_ERROR')
 const WRONG_CODE = refusal(400, 'INVALID_OTP')
 const EXPIRED_CODE = refusal(400, 'OTP_EXPIRED')
 const VOID_CODE = refusal(403, 'TOO_MANY_ATTEMPTS')
+const NO_SESSION = refusal(401, 'UNAUTHORIZED')
+const OLD_SESSION = refusal(400, 'SESSION_EXPIRED')
 /** The answer over a limit names no code. */
 const TOO_MANY: Answer = { status: 429, body: { message: 'Too many requests. Please try again later.' } }
 const DONE: Answer = { status: 200, body: { success: true } }
+const DELETED: Answer = { status: 200, body: { success: true, message: 'User deleted' } }
 
 const isEmail = (text: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text)
 const fieldsOf = (body: unknown): Record<string, unknown> => (typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {})
 
 /**
- * Sign-in in memory. `now` is the server's clock, and `newUser` makes the account of an address that
- * signs in for the first time.
+ * Sign-in in memory. `now` is the server's clock, `newUser` makes the account of an address that signs in
+ * for the first time, and `removeUser` removes what the rest of the server holds of an account.
  */
-export function standInSignIn(now: () => number, newUser: (email: string) => User) {
+export function standInSignIn(now: () => number, newUser: (email: string) => User, removeUser: (user: User) => void) {
   /** By address in lower case: upper and lower case make no difference (rule A4). */
   const users = new Map<string, User>()
   const codes = new Map<string, Code>()
@@ -56,8 +68,8 @@ export function standInSignIn(now: () => number, newUser: (email: string) => Use
   const sent = new Map<string, number[]>()
   /** By network address and kind of request. */
   const counted = new Map<string, Counted>()
-  /** By token: whose session it is. */
-  const sessions = new Map<string, User>()
+  /** By token. */
+  const sessions = new Map<string, Session>()
   let tokens = 0
   let made = 0
 
@@ -87,6 +99,21 @@ export function standInSignIn(now: () => number, newUser: (email: string) => Use
     const user = users.get(email) ?? newUser(email)
     users.set(email, user)
     return user
+  }
+
+  /** Begins a session of an account, and gives its token. */
+  function begun(user: User): string {
+    const token = `session-${++tokens}`
+    sessions.set(token, { user, began: now() })
+    return token
+  }
+
+  /** The session of a token. None: there is no such session, or no longer. */
+  const sessionOf = (token: string | undefined) => (token === undefined ? undefined : sessions.get(token))
+
+  /** Ends every session of an account. */
+  function endSessionsOf(account: string) {
+    for (const [token, { user }] of sessions) if (user.id === account) sessions.delete(token)
   }
 
   /** What a code is answered with when it is entered as `entered`. */
@@ -131,8 +158,7 @@ export function standInSignIn(now: () => number, newUser: (email: string) => Use
       const answer = judged(email.toLowerCase(), otp)
       if (answer !== 'right') return answer
       const user = userOf(email.toLowerCase())
-      const session = `session-${++tokens}`
-      sessions.set(session, user)
+      const session = begun(user)
       return { status: 200, body: { token: session, user }, session }
     },
     /** `POST /api/auth/sign-out`: ends the session of that token, if there is one. */
@@ -140,24 +166,33 @@ export function standInSignIn(now: () => number, newUser: (email: string) => Use
       if (session !== undefined) sessions.delete(session)
       return DONE
     },
+    /**
+     * `POST /api/auth/delete-user`: deletes the account of that token's session, with its sessions and all
+     * that is kept of its address (rule S16). The body is looked at first, and then the session.
+     */
+    deleteAccount(token: string | undefined, body: unknown): Answer {
+      if (body === undefined) return MALFORMED
+      const session = sessionOf(token)
+      if (!session) return NO_SESSION
+      if (now() - session.began >= FRESH_FOR) return OLD_SESSION
+      const { user } = session
+      endSessionsOf(user.id)
+      for (const kept of [users, codes, sent]) kept.delete(user.email)
+      removeUser(user)
+      return DELETED
+    },
     /** `GET /api/auth/get-session`: whose session a token is, as the route says it, or null. */
     session: (session: string | undefined): Answer => {
-      const user = session === undefined ? undefined : sessions.get(session)
+      const user = sessionOf(session)?.user
       return { status: 200, body: user ? { session: { token: session, userId: user.id }, user } : null }
     },
     /** Whose session a token is. Nobody's: there is no such session, or no longer. */
-    signedIn: (session: string | undefined): User | undefined => (session === undefined ? undefined : sessions.get(session)),
+    signedIn: (session: string | undefined): User | undefined => sessionOf(session)?.user,
     /** The code that an address was last sent and that is still to be entered. */
     codeFor: (email: string): string | undefined => codes.get(email.toLowerCase())?.code,
     /** Begins a session for the account of an address without a code, and gives its token: for a device that a test starts signed in. */
-    begin(email: string): string {
-      const session = `session-${++tokens}`
-      sessions.set(session, userOf(email.toLowerCase()))
-      return session
-    },
+    begin: (email: string): string => begun(userOf(email.toLowerCase())),
     /** Ends every session of an account, as when they have run out or the account was deleted elsewhere (rule A8). */
-    endSessionsOf(account: string) {
-      for (const [token, user] of sessions) if (user.id === account) sessions.delete(token)
-    },
+    endSessionsOf,
   }
 }
