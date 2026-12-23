@@ -90,6 +90,16 @@ export const MAX_LIVE_RECORDS = 2000
 export const MAX_MUTATIONS_PER_PUSH = 50
 /** How long the id of a record or of a mutation may be, in characters as a string's `length` counts them. */
 export const MAX_ID_LENGTH = 128
+/**
+ * The largest body a push may have, in bytes: as many contents of the largest size as a push may hold, and
+ * 128 KB for everything around them. No push that parses is larger when it is written as `JSON.stringify`
+ * writes it, so a device never meets this limit, and the server need not read a body that is over it.
+ *
+ * What is around a content takes at most 1,651 bytes a mutation, 82,550 for fifty: two ids of 128 characters
+ * at up to six bytes each (a control character or half a pair is written as `\u0000`), and 115 bytes of
+ * names, the longest kind and the longest numbers. That is why 64 KB would be too little.
+ */
+export const MAX_PUSH_BYTES = MAX_MUTATIONS_PER_PUSH * MAX_CONTENT_BYTES + 128 * 1024
 
 /**
  * How large a content is: the UTF-8 bytes of its JSON, the text the server stores for it. The server and

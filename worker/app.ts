@@ -1,6 +1,7 @@
 import { type Context, Hono } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 import { createMiddleware } from 'hono/factory'
-import { parsePullQuery, parsePushBody } from '../src/sync/protocol'
+import { MAX_PUSH_BYTES, parsePullQuery, parsePushBody } from '../src/sync/protocol'
 import { type Accounts, createAccounts } from './auth'
 import { errorAnswer } from './errors'
 import { ownPagesOnly } from './origin'
@@ -57,7 +58,10 @@ export function createApp(env: Cloudflare.Env): Hono {
   app.get('/api/me', signedIn(accounts), (c) => c.json(c.var.user))
   // Sync (rules S6 to S18). Every request names the account its device is connected to. A device that has
   // been signed in to another account since is told so, and nothing is done for it (rule S18).
-  app.post('/api/sync', signedIn(accounts), async (c) => {
+  // A push is read only for someone who is signed in, and only as far as the largest push goes: a body that
+  // says it is larger is not read at all, one that does not say is given up when it runs over (rule S13).
+  const noLargerThanAPush = bodyLimit({ maxSize: MAX_PUSH_BYTES, onError: () => errorAnswer('bad-request') })
+  app.post('/api/sync', signedIn(accounts), noLargerThanAPush, async (c) => {
     // A body that is no JSON is read as nothing, which is no push either.
     const body = parsePushBody(await c.req.json<unknown>().catch(() => undefined))
     if (!body.ok) return errorAnswer('bad-request')

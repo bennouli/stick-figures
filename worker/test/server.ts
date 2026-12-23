@@ -78,12 +78,23 @@ function browser(app: Hono, origin: string) {
     return sendText(method, path, JSON.stringify(body), page)
   }
 
-  /** The same with the body as the text it is sent as, which need not be JSON. */
-  async function sendText(method: string, path: string, body: string | undefined, page: string | null) {
+  /**
+   * The same with the body as it is sent, which need not be JSON. `bytes` is how long the request says its
+   * body is. A browser says so for a text, truthfully. A body that is made while it is sent comes without:
+   * no browser sends the app's requests so, a program can, and a program can also say what it likes.
+   */
+  async function sendText(
+    method: string,
+    path: string,
+    body: string | ReadableStream<Uint8Array> | undefined,
+    page: string | null,
+    bytes = typeof body === 'string' ? new TextEncoder().encode(body).length : undefined,
+  ) {
     const headers = new Headers({ host: new URL(origin).host, 'cf-connecting-ip': address })
     if (cookies.size > 0) headers.set('cookie', [...cookies.values()].map((cookie) => cookie.split(';')[0]).join('; '))
     if (page !== null) headers.set('origin', page)
     if (body !== undefined) headers.set('content-type', 'application/json')
+    if (bytes !== undefined) headers.set('content-length', String(bytes))
 
     const response = await app.fetch(new Request(origin + path, { method, headers, body }))
 
@@ -109,6 +120,8 @@ function browser(app: Hono, origin: string) {
     postFrom: (page: string | null, path: string, body?: unknown) => send('POST', path, body, page),
     /** A post whose body is this text as it stands, said to be JSON whether it is or not. */
     postText: (path: string, text: string) => sendText('POST', path, text, origin),
+    /** A post whose body is made while it is sent. `bytes` is how long the request says it will be, if it says. */
+    postStream: (path: string, body: ReadableStream<Uint8Array>, bytes?: number) => sendText('POST', path, body, origin, bytes),
     /** A request that only reads, made by a page of another site. */
     readFrom: (page: string, method: 'GET' | 'HEAD' | 'OPTIONS', path: string) => send(method, path, undefined, page),
     /** The session cookie as the server set it, with its attributes, or undefined while signed out. */

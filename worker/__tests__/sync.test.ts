@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { MAX_LIVE_RECORDS } from '../../src/sync/protocol'
+import { MAX_LIVE_RECORDS, MAX_PUSH_BYTES } from '../../src/sync/protocol'
 import { create, deletion, edit, exercises, filled, leftBy, paradiddle, pull, push, versionIn } from '../../src/test/syncContract'
 import { type Browser, newAddress, server, signIn } from '../test/server'
 import { device } from '../test/syncServer'
@@ -74,6 +74,77 @@ test('S7: a mutation whose id was applied to another record is rejected as inval
 
   expect(answers).toEqual([{ status: 'rejected', reason: 'invalid' }])
   expect((await pull(account)).changed).toEqual([leftBy(made, version)])
+})
+
+/** A push of one exercise as the text of its body, with spaces after it until the body has so many bytes. */
+const pushOfBytes = (account: string, bytes: number) => JSON.stringify(pushOfOne(account)).padEnd(bytes, ' ')
+
+/** What a push of one exercise leaves in an account that was empty. */
+const ONE_EXERCISE = { cursor: 1, changed: [expect.objectContaining({ id: 'paradiddle', version: 1 })], live: [['exercise', 'paradiddle']] }
+
+test('S13: a push whose body is as large as a push may be is read and applied', async () => {
+  const browser = await signIn(server())
+  const account = await device(browser)
+
+  const answer = await browser.postText('/api/sync', pushOfBytes(account.account, MAX_PUSH_BYTES))
+
+  expect(answer.status).toBe(200)
+  expect(await pull(account)).toEqual(ONE_EXERCISE)
+})
+
+test('S13: a push whose body is one byte larger than a push may be is answered 400 bad-request, and its mutations are not applied', async () => {
+  const browser = await signIn(server())
+  const account = await device(browser)
+
+  const answer = await browser.postText('/api/sync', pushOfBytes(account.account, MAX_PUSH_BYTES + 1))
+
+  expect(answer.status).toBe(400)
+  expect(await answer.json()).toEqual({ error: 'bad-request' })
+  expect(await pull(account)).toEqual(NOTHING)
+})
+
+test('S13: a push that does not say how large its body is and runs over is answered 400 bad-request, and its mutations are not applied', async () => {
+  const browser = await signIn(server())
+  const account = await device(browser)
+  const body = pushOfBytes(account.account, MAX_PUSH_BYTES + 1)
+
+  const answer = await browser.postStream('/api/sync', new Blob([body.slice(0, 1000), body.slice(1000)]).stream())
+
+  expect(answer.status).toBe(400)
+  expect(await answer.json()).toEqual({ error: 'bad-request' })
+  expect(await pull(account)).toEqual(NOTHING)
+})
+
+test('S13: a push that does not say how large its body is and stays within the limit is read and applied', async () => {
+  const browser = await signIn(server())
+  const account = await device(browser)
+  const body = pushOfBytes(account.account, MAX_PUSH_BYTES)
+
+  const answer = await browser.postStream('/api/sync', new Blob([body.slice(0, 1000), body.slice(1000)]).stream())
+
+  expect(answer.status).toBe(200)
+  expect(await pull(account)).toEqual(ONE_EXERCISE)
+})
+
+test.each([
+  ['larger than a push may be is refused before any of it is read', MAX_PUSH_BYTES + 1, 0],
+  ['as large as a push may be is read', MAX_PUSH_BYTES, 1],
+])('S13: a push that says its body is %s', async (_, bytes, reads) => {
+  const browser = await signIn(server())
+  let read = 0
+  // Hands out nothing until it is asked, and counts how often it is asked. Asked once, it ends.
+  const body = new ReadableStream<Uint8Array>({ pull: (stream) => void ((read += 1), stream.close()) }, { highWaterMark: 0 })
+
+  const answer = await browser.postStream('/api/sync', body, bytes)
+
+  expect(answer.status).toBe(400)
+  expect(read).toBe(reads)
+})
+
+test('S6: a push that is too large and comes without a session is answered 401: nobody who is not signed in has a body read', async () => {
+  const answer = await server().browser().postText('/api/sync', pushOfBytes('whoever', MAX_PUSH_BYTES + 1))
+
+  expect(answer.status).toBe(401)
 })
 
 /** Two devices that are signed in to one account. */

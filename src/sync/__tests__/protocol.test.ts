@@ -7,6 +7,7 @@ import {
   MAX_ID_LENGTH,
   MAX_LIVE_RECORDS,
   MAX_MUTATIONS_PER_PUSH,
+  MAX_PUSH_BYTES,
   parseAccountVersion,
   parseMutation,
   parsePullAnswer,
@@ -42,6 +43,34 @@ describe('the limits', () => {
     expect(MAX_LIVE_RECORDS).toBe(2000)
     expect(MAX_MUTATIONS_PER_PUSH).toBe(50)
     expect(MAX_ID_LENGTH).toBe(128)
+  })
+
+  it('S13: the body of a push may have fifty contents of the largest size and 128 KB more', () => {
+    expect(MAX_PUSH_BYTES).toBe(50 * 262_144 + 128 * 1024)
+  })
+
+  it('S13: the largest push that parses is within that, and what it has beyond its contents is more than 64 KB', () => {
+    // Everything as long as it gets: an id of 128 characters that JSON writes as six bytes each, the longest
+    // kind, the largest whole number, the longest number there is, a content of exactly 256 KB.
+    const longest = (n: number) => '\u0000'.repeat(MAX_ID_LENGTH - 1) + String.fromCharCode(0xd800 + n)
+    const largest = {
+      account: 'a'.repeat(32),
+      mutations: Array.from({ length: MAX_MUTATIONS_PER_PUSH }, (_, n) => ({
+        mutationId: longest(n),
+        kind: 'routine-prefs',
+        id: longest(n),
+        base: Number.MAX_SAFE_INTEGER,
+        doc: 'x'.repeat(MAX_CONTENT_BYTES - 2),
+        savedAt: -Number.MAX_VALUE,
+      })),
+    }
+    const read = parsePushBody(JSON.parse(JSON.stringify(largest)))
+    expect(read.ok && read.value.mutations.every((mutation) => mutation.ok && contentSize(mutation.value.doc ?? '') === MAX_CONTENT_BYTES)).toBe(true)
+
+    const bytes = new TextEncoder().encode(JSON.stringify(largest)).length
+
+    expect(bytes).toBeLessThanOrEqual(MAX_PUSH_BYTES)
+    expect(bytes - MAX_MUTATIONS_PER_PUSH * MAX_CONTENT_BYTES).toBeGreaterThan(64 * 1024)
   })
 })
 
