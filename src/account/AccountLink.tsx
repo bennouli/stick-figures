@@ -1,3 +1,4 @@
+import { clsx } from 'clsx'
 import { CircleUserRoundIcon } from 'lucide-react'
 import { Link, useLocation } from 'react-router'
 import { ACCOUNT_PATH } from './paths'
@@ -11,7 +12,7 @@ export function AccountLink() {
       aria-label="Account"
       title="Account"
       aria-current={current ? 'page' : undefined}
-      className="flex min-h-11 min-w-11 items-center justify-center text-fg-muted transition-colors hover:text-fg aria-[current=page]:text-fg"
+      className={clsx('flex min-h-11 min-w-11 items-center justify-center transition-colors hover:text-fg', current ? 'text-fg' : 'text-fg-muted')}
     >
       <CircleUserRoundIcon className="size-7" aria-hidden />
     </Link>
