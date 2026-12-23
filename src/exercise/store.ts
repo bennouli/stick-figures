@@ -2,7 +2,7 @@ import { useCallback, useMemo } from 'react'
 import { parseContent, type StoredExercise, type StoredRoutine } from '../store/content'
 import { deviceStore } from '../store/deviceStore'
 import { type Edited, saveEdited, UNOPENED } from '../store/editing'
-import { contentsOf, hasUnreadableSwap, type Held, heldAt, type Listed, listedOf, nameOf, removing, saving } from '../store/held'
+import { contentsOf, hasUnreadableSwap, type Held, heldAt, type Listed, listedOf, nameOf, removing, saving, toEdit } from '../store/held'
 import { type RecordKey, shown } from '../store/record'
 import { useRecords, useUnreadable } from '../store/useRecords'
 import { defaultExercises } from './defaults'
@@ -102,11 +102,8 @@ export function useExercises() {
   /** Any exercise that is there, by id: built-in or own. */
   const find = (id: string) => [...defaultExercises, ...ownThere.map((o) => o.exercise)].find((e) => e.id === id)
 
-  /**
-   * The exercise that the editor may open under this id, if there is one. One whose swap no question can be
-   * asked about is there and can be looked at, but saving it would end a swap the user knows nothing of.
-   */
-  const findToEdit = (id: string) => (hasUnreadableSwap(records, keyOf(id)) ? undefined : find(id))
+  /** The exercise that the editor may open under this id, if there is one: see `toEdit`. */
+  const findToEdit = (id: string) => toEdit(records, keyOf(id), find(id))
 
   /** Whether a new exercise may be made under this id: see `mayMakeExercise`. */
   const mayMake = (id: string) => mayMakeExercise(records, id, unreadable)

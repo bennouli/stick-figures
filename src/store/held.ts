@@ -169,7 +169,14 @@ export function swapAt<K extends Kind>(held: Held, kind: K, id: string): Swap<Co
 /**
  * Whether the record `key` has a swap that no question can be asked about, because this version of the app
  * cannot read one of its two versions (rules W4 and W13). The user knows nothing of such a swap, so
- * saving an exercise must not end it: the editor does not open on it (rule E11), and one that is open
- * already does not take it for seen (rule Y12).
+ * saving must not end it: no editor and no edit state opens on it (`toEdit`), and one that is open already
+ * does not take it for seen (rule Y12).
  */
 export const hasUnreadableSwap = (held: Held, { kind, id }: RecordKey) => heldAt(held, { kind, id })?.state === 'swapped' && swapAt(held, kind, id) === undefined
+
+/**
+ * What may be edited of `found`, which is what the record `key` shows. Nothing when the record has a swap
+ * that no question can be asked about: its content can be looked at, and a copy of it can be edited, but a
+ * save under its id would end a swap the user knows nothing of (rules E11 and W13).
+ */
+export const toEdit = <T>(held: Held, key: RecordKey, found: T | undefined) => (hasUnreadableSwap(held, key) ? undefined : found)

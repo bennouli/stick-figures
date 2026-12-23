@@ -3,7 +3,7 @@ import { hasExercise } from '../exercise/store'
 import type { RoutinePrefs, StoredRoutine } from '../store/content'
 import { deviceStore } from '../store/deviceStore'
 import { type Edited, saveEdited, UNOPENED } from '../store/editing'
-import { contentAt, type Held, type Listed, listedOf, removing, saving, setting, type Step, together } from '../store/held'
+import { contentAt, type Held, type Listed, listedOf, removing, saving, setting, type Step, toEdit, together } from '../store/held'
 import type { RecordKey } from '../store/record'
 import { useRecords } from '../store/useRecords'
 import type { Routine } from './model'
@@ -108,7 +108,10 @@ export function useRoutines() {
 
   const find = (id: string) => routines.find((r) => r.id === id)
 
-  return { routines, listed, find, save, setKeepRunning, remove }
+  /** The routine whose edit state may open under this id, if there is one: see `toEdit`. */
+  const findToEdit = (id: string) => toEdit(records, keyOf(id), find(id))
+
+  return { routines, listed, find, findToEdit, save, setKeepRunning, remove }
 }
 
 export type RoutineStore = ReturnType<typeof useRoutines>

@@ -1,9 +1,10 @@
 import { act, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { newSheetExercise } from '../editor/sheet'
 import type { DeviceRecord, RecordKey } from '../store/record'
 import { open, tap } from '../test/app'
-import { storedOwn, whenStored } from '../test/routines'
+import { routine, stored, storedOwn, whenStored } from '../test/routines'
 import { standInServer } from '../test/standInServer'
 import { asksAbout, heldNow, noQuestion, question } from '../test/swaps'
 import { signedIn } from '../test/sync'
@@ -87,6 +88,79 @@ describe('the address of a swapped exercise of which this version of the app can
       [path(), 'Theirs (copy)'],
     ])
     expect(await fillInIndexedDB()).toEqual(swapped)
+  })
+})
+
+describe('a swapped routine of which this version of the app cannot read the version that is set aside', () => {
+  const FRESH_ROUTINE = /^\/routines\/routine-\w{12,14}\/edit$/
+  const theirs = routine('r1', 'Theirs', { id: 'i1', exerciseId: 'shuffle', tempo: 60 })
+  /** The same routine as a newer version of the app stores it, with an item this one does not know. */
+  const swapped: DeviceRecord = {
+    kind: 'routine',
+    id: 'r1',
+    arrival: 4,
+    state: 'swapped',
+    account: { version: 3, doc: theirs, savedAt: 1 },
+    swap: { doc: { id: 'r1', name: 'Mine', items: [{ pause: 30 }] }, savedAt: 2 },
+  }
+  const inIt = () => heldNow({ kind: 'routine', id: 'r1' })
+  const name = () => screen.findByRole<HTMLInputElement>('textbox', { name: 'Routine name' })
+
+  beforeEach(async () => {
+    await storeAsItIs(swapped)
+    await startAgain()
+  })
+
+  it.each([
+    ['Edit on its read view', '/routines/r1', () => tap('Edit')],
+    ['the address of its edit state', '/routines/r1/edit', async () => {}],
+  ])('W13: %s opens a copy of the account’s version under a fresh id without a question, and saving it leaves both versions as they are', async (_, from, enter) => {
+    const { path, goTo } = open(from, { strict: true })
+    await enter()
+
+    expect((await name()).value).toBe('Theirs (copy)')
+    noQuestion()
+    expect(path()).toMatch(FRESH_ROUTINE)
+    const [, , fresh] = path().split('/')
+    await userEvent.type(await name(), ' 2')
+    await tap('Save')
+
+    expect(path()).toBe(`/routines/${fresh}`)
+    expect(await screen.findByRole('heading', { name: 'Theirs (copy) 2' })).toBeTruthy()
+    await whenStored()
+    expect(stored()).toEqual([theirs, { ...theirs, id: fresh, name: 'Theirs (copy) 2' }])
+    expect(inIt()).toEqual(swapped)
+
+    await goTo('/routines/r1')
+    expect(await screen.findByRole('heading', { name: 'Theirs' })).toBeTruthy()
+  })
+
+  it('W13: cancelling the copy stores nothing and goes back to the read view it was made from', async () => {
+    const { path } = open('/routines/r1')
+    await tap('Edit')
+    await name()
+
+    await tap('Cancel')
+
+    expect(path()).toBe('/routines/r1')
+    expect(await screen.findByRole('heading', { name: 'Theirs' })).toBeTruthy()
+    expect((await inIndexedDB()).records).toEqual([swapped])
+  })
+
+  it('E11: Back from the copy does not lead to the address it took the place of, and the copy that was never saved is gone after a reload', async () => {
+    const { path, back, forward, reload } = open('/routines/r1')
+    await tap('Edit')
+    await name()
+    const copy = path()
+
+    await back()
+    expect(path()).toBe('/routines/r1')
+    await forward()
+    expect(path()).toBe(copy)
+    expect((await name()).value).toBe('Theirs (copy)')
+
+    await reload()
+    expect(path()).toBe('/routines')
   })
 })
 
