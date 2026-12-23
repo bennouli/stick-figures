@@ -1,6 +1,7 @@
-import type { BetterAuthOptions } from 'better-auth'
+import { BASE_ERROR_CODES, type BetterAuthOptions } from 'better-auth'
 import { APIError, createAuthMiddleware } from 'better-auth/api'
 import { emailOTP } from 'better-auth/plugins'
+import * as z from 'zod'
 // With its extension: scripts/auth-schema.ts loads this file in Node, which wants one.
 import { CODE_LIMITS } from './codeLimits.ts'
 
@@ -94,10 +95,13 @@ export function authOptions(setup: AuthSetup) {
       // written, which replaces the one that was sent before and forgets that code's wrong guesses.
       // - A code is for signing in (rule A20). The plugin makes one for other purposes too and keeps it
       //   under the address, for whoever asks, so a request that does not say `sign-in` is refused here.
+      // - A code goes to an address. The plugin looks at that too, but only after this, when what was asked
+      //   for has been counted in the database.
       // - The limit per email address, which Better Auth does not have.
       before: createAuthMiddleware(async (ctx) => {
         const asked = codeAskedFor(ctx.path, ctx.body)
         if (asked === 'not-to-sign-in') throw notForSigningIn()
+        if (asked === 'to-no-address') throw APIError.from('BAD_REQUEST', BASE_ERROR_CODES.INVALID_EMAIL)
         if (asked !== undefined && !(await setup.mayBeSentACode(asked.email))) throw tooManyRequests()
       }),
     },
@@ -148,17 +152,25 @@ async function keyedHash(secret: string, code: string): Promise<string> {
 }
 
 /**
+ * An email address, as Better Auth's plugin takes a text for one: with the same function of the same package.
+ * The plugin has no limit on the length. The longest address that mail can be sent to has 254 characters.
+ */
+const EMAIL_ADDRESS = z.email().max(254)
+
+/**
  * What a request asks of the route that sends codes, read once, before Better Auth has looked at it:
  *
  * - a sign-in code for an address;
  * - `not-to-sign-in`: a code for another purpose, for none that it names, or nothing that can be read;
+ * - `to-no-address`: a sign-in code for a text that is no address, or is too long to be one;
  * - undefined: nothing this server decides. The request is to another route, or it asks for a sign-in code
  *   and names no address as text, which Better Auth refuses as malformed.
  */
 function codeAskedFor(path: string | undefined, body: { email?: unknown; type?: unknown } | undefined) {
   if (path !== '/email-otp/send-verification-otp') return undefined
   if (body?.type !== 'sign-in') return 'not-to-sign-in'
-  return typeof body.email === 'string' ? { email: body.email } : undefined
+  if (typeof body.email !== 'string') return undefined
+  return EMAIL_ADDRESS.safeParse(body.email).success ? { email: body.email } : 'to-no-address'
 }
 
 /**

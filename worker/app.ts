@@ -1,7 +1,8 @@
 import { type Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { createMiddleware } from 'hono/factory'
-import { MAX_PUSH_BYTES, parsePullQuery, parsePushBody } from '../src/sync/protocol'
+import { type ErrorCode, MAX_PUSH_BYTES, parsePullQuery, parsePushBody } from '../src/sync/protocol'
+import { MAX_ACCOUNT_REQUEST_BYTES } from './accountRoutes'
 import { type Accounts, createAccounts } from './auth'
 import { errorAnswer } from './errors'
 import { ownPagesOnly } from './origin'
@@ -53,6 +54,12 @@ function signedIn(accounts: Accounts | null) {
 }
 
 /**
+ * Refuses a request whose body is larger than `bytes`, before anything has looked at it: a body that says it
+ * is larger is not read at all, one that does not say is given up when it runs over.
+ */
+const noLargerThan = (bytes: number, refusal: ErrorCode) => bodyLimit({ maxSize: bytes, onError: () => errorAnswer(refusal) })
+
+/**
  * The server: everything under /api/. Any other path is one of the app's static files.
  *
  * Built from the Worker's bindings, so that the app keeps working whatever is missing among them: without a
@@ -67,17 +74,15 @@ export function createApp(env: Cloudflare.Env): Hono {
   app.get('/api/health', (c) => c.json({ ok: true }))
   // Better Auth's own routes: asking for a sign-in code, entering it, the session, signing out. Some of its
   // failures it answers itself, in its own words. To whoever asked they are an error inside the Worker too.
-  app.all('/api/auth/*', async (c) => {
+  app.all('/api/auth/*', noLargerThan(MAX_ACCOUNT_REQUEST_BYTES, 'too-large'), async (c) => {
     if (!accounts) return errorAnswer('auth-not-configured')
     const answer = await accounts.auth.handler(c.req.raw)
     return answer.status < 500 ? answer : serverError(c, `Better Auth answered ${answer.status}`)
   })
   // Sync (rules S6 to S18). Every request names the account its device is connected to. A device that has
   // been signed in to another account since is told so, and nothing is done for it (rule S18).
-  // A push is read only for someone who is signed in, and only as far as the largest push goes: a body that
-  // says it is larger is not read at all, one that does not say is given up when it runs over (rule S13).
-  const noLargerThanAPush = bodyLimit({ maxSize: MAX_PUSH_BYTES, onError: () => errorAnswer('bad-request') })
-  app.post('/api/sync', signedIn(accounts), noLargerThanAPush, async (c) => {
+  // A push is read only for someone who is signed in, and only as far as the largest push goes (rule S13).
+  app.post('/api/sync', signedIn(accounts), noLargerThan(MAX_PUSH_BYTES, 'bad-request'), async (c) => {
     // A body that is no JSON is read as nothing, which is no push either.
     const body = parsePushBody(await c.req.json<unknown>().catch(() => undefined))
     if (!body.ok) return errorAnswer('bad-request')

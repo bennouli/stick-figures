@@ -187,6 +187,7 @@ export const ERROR_STATUS = {
   'bad-origin': 403,
   'not-found': 404,
   'wrong-account': 409,
+  'too-large': 413,
   'server-error': 500,
   'auth-not-configured': 503,
 } as const
