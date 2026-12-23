@@ -3,7 +3,8 @@ import type { Exercise } from '../exercise/model'
 import { toAlphaTex } from '../exercise/toAlphaTex'
 
 // The least widths of notations, each measured once and then known for as long as the app runs.
-// alphaTab does the measuring, so it is loaded only when a width is first asked for.
+// alphaTab does the measuring, so it is loaded only when a width is first asked for. It does it on the
+// main thread, so the notations are measured one after the other, each in a turn of its own.
 
 /** A notation at a scale. */
 interface Notation {
@@ -16,8 +17,12 @@ interface Notation {
  * failed for now. By notation and scale.
  */
 const known = new Map<string, number | null>()
-/** What is being measured or was measured already. */
+/** What waits to be measured, is being measured or was measured already. */
 const asked = new Set<string>()
+/** What waits to be measured, in the order it was asked for. */
+const waiting: Notation[] = []
+/** Whether the notations that wait are being worked through. */
+let measuring = false
 const listeners = new Set<() => void>()
 
 const id = ({ tex, scale }: Notation) => `${scale}\n${tex}`
@@ -41,20 +46,43 @@ function measure(notation: Notation) {
   const key = id(notation)
   if (asked.has(key)) return
   asked.add(key)
-  import('./measureNotation')
-    .then(({ measureNotation }) => measureNotation(notation.tex, notation.scale))
-    .catch((error: unknown) => {
+  waiting.push(notation)
+  if (!measuring) void measureWaiting()
+}
+
+/** The least widths of these notations, as far as they are known now. Tells every paper that waits for one. */
+function learn(notations: readonly Notation[], width: (notation: Notation) => number | null) {
+  for (const notation of notations) known.set(id(notation), width(notation))
+  for (const changed of listeners) changed()
+}
+
+/**
+ * Measures the notations that wait, one after the other. A thumbnail that comes into view asks for every
+ * notation of its routine at once, and a catalog for those of every routine in view: measured in one go,
+ * dozens of own exercises held the main thread for half a second on a slow device. So each is measured
+ * in a turn of its own, and the page can answer a tap or draw in between.
+ */
+async function measureWaiting() {
+  measuring = true
+  while (waiting.length > 0) {
+    const notation = waiting.shift()!
+    try {
+      const { measureNotation } = await import('./measureNotation')
+      const width = await measureNotation(notation.tex, notation.scale)
+      learn([notation], () => width)
+    } catch (error) {
       // alphaTab did not load or did not finish its layout, as on a slow first load. Not something to remember
       // about the notation: its score takes the room it is given for now, and the next time the notation is
-      // shown it is measured again.
+      // shown it is measured again. What kept alphaTab from this one keeps it from those that wait as well,
+      // so they are given up on with it and none waits out a time of its own.
       console.warn('Notation could not be measured, so it is drawn in the room it is given.', error)
-      asked.delete(key)
-      return null
-    })
-    .then((width) => {
-      known.set(key, width)
-      for (const changed of listeners) changed()
-    })
+      const givenUp = [notation, ...waiting.splice(0)]
+      for (const each of givenUp) asked.delete(id(each))
+      learn(givenUp, () => null)
+    }
+    await new Promise((nextTurn) => setTimeout(nextTurn))
+  }
+  measuring = false
 }
 
 function subscribe(changed: () => void) {

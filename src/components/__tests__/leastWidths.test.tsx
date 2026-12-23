@@ -102,6 +102,49 @@ describe('useLeastWidth', () => {
     warned.mockRestore()
   })
 
+  it('measures one notation after the other, each in a turn of its own, though a paper asks for all of its notations at once', async () => {
+    const answers: ((width: number) => void)[] = []
+    measuring.answer = () => new Promise((resolve) => answers.push(resolve))
+    const { result } = renderHook(() => useLeastWidth([exercise('Bell', ['rideBell', 'kick']), exercise('Bells', ['rideBell', 'rideBell', 'kick']), exercise('One bell', ['rideBell'])], 1))
+    // Only the first is being measured.
+    await waitFor(() => expect(measuring.asked).toHaveLength(1))
+    await act(async () => {
+      answers[0](200)
+      // What only waits for that answer goes on here: the next measuring does not, it waits for its turn.
+      for (let i = 0; i < 20; i++) await Promise.resolve()
+      expect(measuring.asked).toHaveLength(1)
+    })
+    await waitFor(() => expect(measuring.asked).toHaveLength(2))
+    await act(async () => answers[1](300))
+    await waitFor(() => expect(measuring.asked).toHaveLength(3))
+    expect(result.current).toBeUndefined()
+    await act(async () => answers[2](100))
+    expect(result.current).toBe(300)
+    // In the order they stand on the paper.
+    expect(measuring.asked.map(({ tex }) => (tex.match(/hit|bell/g) ?? []).length)).toEqual([2, 3, 1])
+  })
+
+  it('gives up on the notations that wait when one measuring is given up on, and measures each again the next time it is shown', async () => {
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const splashes = [exercise('Splashes', ['splash', 'splash']), exercise('More splashes', ['splash', 'splash', 'splash'])]
+    let giveUp = () => {}
+    measuring.answer = () => new Promise((_, reject) => (giveUp = () => reject(new Error('alphaTab did not lay the notation out within 10 s'))))
+    const slow = renderHook(() => useLeastWidth(splashes, 1))
+    await waitFor(() => expect(measuring.asked).toHaveLength(1))
+    await act(async () => giveUp())
+    // What kept alphaTab from the first keeps it from the second: that one does not wait ten seconds of its own.
+    expect(slow.result.current).toBeNull()
+    expect(measuring.asked).toHaveLength(1)
+    expect(warned).toHaveBeenCalledOnce()
+    slow.unmount()
+
+    measuring.answer = undefined
+    const later = renderHook(() => useLeastWidth(splashes, 1))
+    await waitFor(() => expect(later.result.current).toBe(300))
+    expect(measuring.asked).toHaveLength(3)
+    warned.mockRestore()
+  })
+
   it('has no least width where there is no notation, and measures nothing', () => {
     const { result } = renderHook(() => useLeastWidth([], 1))
     expect(result.current).toBeNull()
