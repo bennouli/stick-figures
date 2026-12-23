@@ -8,13 +8,13 @@
  */
 
 import { toast } from 'sonner'
-import type { Connected, DeviceStep } from '../store/device'
+import { type Connected, connection, type DeviceStep } from '../store/device'
 import { deviceStore } from '../store/deviceStore'
 import type { RecordKey } from '../store/record'
 import type { Outcome } from '../sync/run'
 import { requestSync } from '../sync/sync'
 import { askedFor, type CodeStep, type Deleting } from './codeStep'
-import { askingToDelete, declining, hearing, lettingBe, type Removal, removingData, type Said, signingOut, takingOver } from './decision'
+import { askingToDelete, declining, type Heard, hearing, lettingBe, type Removal, removingData, type Said, signingOut, takingOver } from './decision'
 import { accountRoutes, type Asked, type Deleted, type Entered, type SignedOut, type Unanswered } from './server'
 import { addedTo, nameAt } from './status'
 import { addedNotice, keptNotice, SESSION_ENDED_NOTICE } from './texts'
@@ -37,15 +37,25 @@ const carried = <T>(step: DeviceStep<T>): Promise<T | undefined> =>
 let leaving: Promise<unknown> = Promise.resolve()
 
 /**
- * What the server says about the session, in answer to a run that it refused. The user is told once that
- * the session has ended (rule A8): the step that learns it says so, and every later one finds it known.
- * That is so too when another account is signed in instead: the device's own session is over, and what
- * the other account waits for is asked on the account page (rule A10).
+ * What the server says about the session when the user did not just sign in: the device makes of it what
+ * `decision.ts` says, which this gives back. Nothing comes back when it could not be stored.
+ *
+ * The user is told once that the session has ended (rule A8): the step that learns it says so, and every later
+ * one finds it known. That is so too when another account is signed in instead: the device's own session is
+ * over, and what the other account waits for is asked on the account page (rule A10). An account that the
+ * device was connected to instead of its own syncs for the first time (rule A18).
  */
-async function refused(said: Said, about: string | undefined) {
-  await leaving
+async function hear(said: Said, about: string | undefined): Promise<Heard | undefined> {
   const heard = await carried(hearing(said, about))
   if (heard?.did === 'end' || heard?.did === 'ask') toast.warning(SESSION_ENDED_NOTICE)
+  if (heard?.did === 'connect') void firstSync(heard.made)
+  return heard
+}
+
+/** What the server says about the session, in answer to a run that it refused. */
+async function refused(said: Said, about: string | undefined) {
+  await leaving
+  await hear(said, about)
 }
 
 /**
@@ -150,16 +160,48 @@ const cameOf = (did: Removal | 'not-removed'): RemovedHere => (did === 'more' ||
 export const removeFromDevice = async (told: number): Promise<RemovedHere> => cameOf(await removed(removingData(told)))
 
 /**
+ * How signing out went. `not-forgotten`: the account had been deleted, and the device could not store that. It
+ * learns it again with its next sync run (rule A19).
+ */
+export type LeftHere = SignedOut | RemovedHere | { ok: false; why: 'not-forgotten' }
+
+/**
+ * Finds out what became of an account that the user has asked to be deleted, when the answer was lost and the
+ * user signs out (rule A19). If the account is gone, the device holds the last copy of what was in it, and the
+ * dialog had promised that it stays: it is not to be removed. The server would not say so by itself, as it
+ * signs out a browser that has no session, too.
+ *
+ * Nothing comes back when signing out goes on: the device had not asked, or its session holds. Otherwise
+ * signing out is over with this. What the device has asked is read from the store: another tab can have asked.
+ */
+async function foundOut(): Promise<LeftHere | undefined> {
+  const connected = (await carried(connection)) ?? deviceStore().connected()
+  if (connected?.session !== 'asked') return undefined
+  const said = await accountRoutes().session()
+  const heard = await hear(said, connected.account)
+  if (!heard) return { ok: false, why: said === 'no-session' ? 'not-forgotten' : 'not-available' }
+  if (heard.did === 'miss' || heard.did === 'resume') return undefined
+  return heard.did === 'nothing' ? { ok: false, why: 'no-answer' } : { ok: true }
+}
+
+async function signedOut(told: number): Promise<LeftHere> {
+  const found = await foundOut()
+  if (found) return found
+  const answer = await accountRoutes().signOut()
+  return answer.ok ? cameOf(await removed(signingOut(told))) : answer
+}
+
+/**
  * Signs out (rules A12 to A14): the server ends the session, and then the account's data is removed from
  * the device. If the server does not say that it ended the session, nothing is removed. `told` is how many
  * changes the user was told are lost. If there are more when the server has answered, nothing is removed
  * either: the session has ended, which the account page says. A device that cannot store the removal finds the
  * session ended with its first sync run once the app is opened again (rule A8).
+ *
+ * A device that waits for the answer to a request to delete the account finds out first what became of it.
  */
-export function signOut(told: number): Promise<SignedOut | RemovedHere> {
-  const over = accountRoutes()
-    .signOut()
-    .then(async (answer) => (answer.ok ? cameOf(await removed(signingOut(told))) : answer))
+export function signOut(told: number): Promise<LeftHere> {
+  const over = signedOut(told)
   leaving = over
   return over
 }

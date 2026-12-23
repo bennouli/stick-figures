@@ -6,8 +6,8 @@
  */
 
 import type { RejectReason } from '../sync/protocol'
-import type { RemovedHere, SignedIn } from './account'
-import type { Asked, Unanswered } from './server'
+import type { LeftHere, RemovedHere, SignedIn } from './account'
+import type { Asked } from './server'
 
 /** `3 changes`, `1 change`. */
 const counted = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`
@@ -48,12 +48,16 @@ export const SIGN_OUT_NEEDS_NETWORK = 'Signing out needs a network connection.'
 export type NotRemoved = Extract<RemovedHere, { ok: false }>['why']
 /** What the page says when the account's data was not removed (rules A14 and P5). Nothing, when more would have been lost than the user was told: that is asked again. */
 export const notRemoved = (why: NotRemoved) => (why === 'more' ? undefined : 'Your exercises and routines could not be removed from this device. Open the app again and remove them here.')
+/** Why signing out did not do all it was to do. */
+export type NotSignedOut = Extract<LeftHere, { ok: false }>['why']
 /**
  * What the page says when signing out did not do all it was to do: the server did not end the session (rules
- * A12 and A10), or the account's data was not removed (rule A14).
+ * A12 and A10), the account's data was not removed (rule A14), or the account turned out to be deleted and the
+ * device could not store that (rule A19).
  */
-export const notSignedOut = (why: Unanswered | NotRemoved) => {
+export const notSignedOut = (why: NotSignedOut) => {
   if (why === 'more') return undefined
+  if (why === 'not-forgotten') return NOT_FORGOTTEN
   if (why === 'not-removed') return 'You are signed out, but your exercises and routines could not be removed from this device. Open the app again and remove them here.'
   return why === 'no-answer' ? SIGN_OUT_NEEDS_NETWORK : WHY[why]
 }

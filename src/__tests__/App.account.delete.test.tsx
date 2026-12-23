@@ -12,7 +12,7 @@ import { own, routine, stored, storedOwn } from '../test/routines'
 import { deleteAccount as deleteFrom } from '../test/signIn.contract'
 import { withSession } from '../test/sync'
 import { create, edit, pull, push, type SignedInDevice } from '../test/sync.contract'
-import { behindTab, heardFrom, inIndexedDB, otherTab } from '../test/tabs'
+import { behindTab, heardFrom, inIndexedDB, otherTab, storesNothing } from '../test/tabs'
 
 // Deleting the account, on the device where the user does it and on the others. alphaTab does not run in
 // jsdom: the notation is left out, the editor is one that always has unsaved changes, and the metronome's
@@ -56,11 +56,6 @@ async function confirmWith(code: string) {
 const said = () => screen.queryByRole('alert')?.textContent ?? null
 const whoIsSignedIn = async () => (await fetch('/api/auth/get-session')).json()
 const titles = () => storedOwn().map(({ exercise }) => exercise.title)
-/** From now on nothing can be stored in this browser. */
-const storesNothing = () =>
-  vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(() => {
-    throw new DOMException('No room', 'QuotaExceededError')
-  })
 /** Another device changes the exercise, and the app's saves it from what it had: it becomes a swap. */
 async function makeSwap(elsewhere: SignedInDevice, network: Network, id = 'own-0') {
   await push(elsewhere, [edit('exercise', id, (await pull(elsewhere)).cursor, own(id, 'Edited elsewhere'))])
@@ -238,7 +233,7 @@ describe('deleting the account', () => {
 
   it('A17: a device that cannot store that the account is gone says so, and forgets it when the app is opened again', async () => {
     const { app, network } = await annasDevice()
-    network.whileNextIsOnItsWay(() => void storesNothing())
+    network.whileNextIsOnItsWay(storesNothing)
     await confirmDeleting()
 
     await waitFor(() => expect(said()).toBe('Your account was deleted, but this device could not store that. Open the app again.'))
@@ -466,7 +461,7 @@ describe('deleting the account when the session has ended and the device does no
 
   it('A19: a device that cannot store it says so nonetheless', async () => {
     const { network } = await sessionOver()
-    network.whileNextIsOnItsWay(() => void storesNothing())
+    network.whileNextIsOnItsWay(storesNothing)
     await confirmDeleting()
 
     await waitFor(() => expect(said()).toBe(SESSION_WAS_OVER))

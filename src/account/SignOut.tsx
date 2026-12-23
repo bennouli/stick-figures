@@ -1,8 +1,7 @@
 import { FieldError } from '@/components/ui/field'
 import { signOut } from './account'
 import { LosingButton } from './LosingButton'
-import type { Unanswered } from './server'
-import { type NotRemoved, notSignedOut, SIGN_OUT_NEEDS_NETWORK, signOutWarning } from './texts'
+import { type NotSignedOut, notSignedOut, SIGN_OUT_NEEDS_NETWORK, signOutWarning } from './texts'
 import { useOnline } from './useOnline'
 import { useRequest } from './useRequest'
 
@@ -12,7 +11,7 @@ import { useRequest } from './useRequest'
  */
 export function SignOut({ neverSent }: { neverSent: number }) {
   const online = useOnline()
-  const { busy, why, made } = useRequest<Unanswered | NotRemoved>()
+  const { busy, why, made } = useRequest<NotSignedOut>()
   return (
     <div className="flex flex-col gap-2">
       <LosingButton neverSent={neverSent} warning={signOutWarning} anyway="Sign out anyway" disabled={busy || !online} onPress={(told) => made(signOut(told))}>

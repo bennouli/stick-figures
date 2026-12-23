@@ -6,13 +6,14 @@ import { takingOver } from '../account/decision'
 import { connecting, type DeviceStep, removingAccountData } from '../store/device'
 import { type DeviceStore, deviceStore } from '../store/deviceStore'
 import { changingUserSetting, userSettings } from '../store/userSettings'
-import { browserIs, connectedNow, type Network, networkIsBack, saveOwn, signedInAs, signInOnThePage } from '../test/account'
+import { browserIs, connectedNow, type Network, networkIsBack, online, saveOwn, signedInAs, signInOnThePage } from '../test/account'
 import { aMoment, notices, open, tap } from '../test/app'
 import { engine, resetEngine } from '../test/metronomeEngine'
 import { own, routine, store, stored, storedOwn, whenStored } from '../test/routines'
+import { deleteAccount as deleteFrom } from '../test/signIn.contract'
 import { withSession } from '../test/sync'
 import { create, edit, pull, push } from '../test/sync.contract'
-import { behindTab, heardFrom, inIndexedDB, otherTab } from '../test/tabs'
+import { behindTab, heardFrom, inIndexedDB, otherTab, storesNothing } from '../test/tabs'
 
 // Signing out and removing an account's data from the device, and what the other open tabs do then. alphaTab
 // does not run in jsdom: the notation is left out, the editor is one that always has unsaved changes, and
@@ -299,6 +300,130 @@ describe('signing out', () => {
   })
 })
 
+describe('signing out while it is not known what came of a request to delete the account', () => {
+  /** Anna's device, which has asked for her account to be deleted and got no answer. `gone`: the server did as it was asked. */
+  async function asked({ gone, unsent }: { gone: boolean; unsent?: number }) {
+    const device = await annasDevice({ unsent })
+    await act(() => deviceStore().carryOut(withSession('asked')))
+    if (gone) await deleteFrom(device.server.signedIn(ANNA).browser)
+    device.network.mend()
+    return device
+  }
+  const shownNow = () => storedOwn().map(({ exercise }) => exercise.title)
+
+  it('A19: the account is gone: the device forgets it and keeps everything, and nothing is signed out', async () => {
+    const { network } = await asked({ gone: true })
+    await tap('Sign out')
+
+    expect(await screen.findByText(/An account keeps/)).toBeTruthy()
+    await network.atRest()
+    expect(network.requests).toEqual(['GET /api/auth/get-session'])
+    expect(connectedNow()).toBeUndefined()
+    expect(shownNow()).toEqual(['My fill'])
+    expect(stored().map(({ name }) => name)).toEqual(['Warm-up'])
+    expect(userSettings(deviceStore().records())).toEqual({ autofill: false, voices: 'separate' })
+    expect([...(await inIndexedDB()).meta.keys()]).toEqual(['arrival'])
+  })
+
+  it('A19: the account is gone, and the user was warned of a change that was never sent: it stays, too', async () => {
+    await asked({ gone: true, unsent: 1 })
+    await tap('Sign out')
+    await answer('Sign out anyway')
+
+    expect(await screen.findByText(/An account keeps/)).toBeTruthy()
+    expect(shownNow()).toEqual(['My fill', 'Never sent 1'])
+  })
+
+  it('A19: the request never arrived: signing out goes on as always', async () => {
+    const { network } = await asked({ gone: false })
+    await tap('Sign out')
+
+    expect(await screen.findByText(/An account keeps/)).toBeTruthy()
+    await network.atRest()
+    await expectNothingLeft()
+    expect(network.requests).toEqual(['GET /api/auth/get-session', 'POST /api/auth/sign-out'])
+  })
+
+  it('A19: another tab learns that the request never arrived while this one asks: signing out goes on', async () => {
+    const { network } = await asked({ gone: false })
+    network.whileNextIsOnItsWay(() => deviceStore().carryOut(withSession('missed')))
+    await tap('Sign out')
+
+    expect(await screen.findByText(/An account keeps/)).toBeTruthy()
+    await network.atRest()
+    await expectNothingLeft()
+  })
+
+  it('A19: without an answer nothing is signed out and nothing removed, and the page says what it says without a network', async () => {
+    const { network } = await asked({ gone: true })
+    network.cut()
+    const before = await inIndexedDB()
+    await tap('Sign out')
+
+    await waitFor(() => expect(said()).toBe(NEEDS_NETWORK))
+    await network.atRest()
+    expect(network.requests).toEqual(['GET /api/auth/get-session'])
+    expect(await inIndexedDB()).toEqual(before)
+    expect(connectedNow()).toMatchObject({ session: 'asked' })
+
+    network.mend()
+    await tap('Sign out')
+    expect(await screen.findByText(/An account keeps/)).toBeTruthy()
+    expect(shownNow()).toEqual(['My fill'])
+  })
+
+  it('A10: another account is signed in: its question is asked, and nothing is signed out', async () => {
+    const { server } = await asked({ gone: true })
+    const network = online(server.signedIn('ben@example.com').browser)
+    await tap('Sign out')
+
+    expect((await screen.findByRole('dialog')).textContent).toContain('Signing in as ben@example.com removes them from this device.')
+    await network.atRest()
+    expect(network.requests).toEqual(['GET /api/auth/get-session'])
+    expect(shownNow()).toEqual(['My fill'])
+    expect(await whoIsSignedIn()).toMatchObject({ user: { email: 'ben@example.com' } })
+  })
+
+  it('A18: the address is signed in to its next account: what the device holds is added to that one, and nothing is signed out', async () => {
+    const { server, account } = await asked({ gone: true })
+    const network = online(server.signedIn(ANNA).browser)
+    await tap('Sign out')
+
+    expect(await screen.findByText('1 exercise and 1 routine added to your account')).toBeTruthy()
+    await network.atRest()
+    expect(network.requests).not.toContain('POST /api/auth/sign-out')
+    expect(connectedNow()).toMatchObject({ email: ANNA, session: 'holds' })
+    expect(connectedNow()?.account).not.toBe(account.id)
+    expect(shownNow()).toEqual(['My fill'])
+  })
+
+  it('A19: a tab that has not heard that another one asked finds it out nonetheless', async () => {
+    const { server, network } = await annasDevice()
+    const tab = await behindTab((other) => void other.carryOut(withSession('asked')))
+    await deleteFrom(server.signedIn(ANNA).browser)
+    expect(connectedNow()).toMatchObject({ session: 'holds' })
+    await tap('Sign out')
+    await heardFrom(tab)
+
+    expect(await screen.findByText(/An account keeps/)).toBeTruthy()
+    expect(network.requests).toEqual(['GET /api/auth/get-session'])
+    expect(shownNow()).toEqual(['My fill'])
+  })
+
+  it.each([
+    ['the account is gone', true, 'Your account was deleted, but this device could not store that. Open the app again.'],
+    ['its session holds', false, 'Signing in is not available at the moment.'],
+  ])('A19: a device that cannot store that %s signs nothing out and says so', async (_, gone, text) => {
+    const { network } = await asked({ gone })
+    storesNothing()
+    await tap('Sign out')
+
+    await waitFor(() => expect(said()).toBe(text))
+    expect(network.requests).toEqual(['GET /api/auth/get-session'])
+    expect(shownNow()).toEqual(['My fill'])
+  })
+})
+
 describe('removing the account’s data from a device whose session has ended', () => {
   const ended = async (unsent = 0) => {
     const device = await annasDevice({ unsent })
@@ -396,11 +521,6 @@ describe('a change that this tab has not heard of when the data is about to be r
 
 describe('a removal that cannot be stored', () => {
   const NOT_REMOVED = 'Your exercises and routines could not be removed from this device. Open the app again and remove them here.'
-  /** From now on nothing can be stored in this browser. */
-  const storesNothing = () =>
-    void vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(() => {
-      throw new DOMException('No room', 'QuotaExceededError')
-    })
   /** What IndexedDB holds, read past what `storesNothing` does. */
   const reallyStored = () => {
     vi.restoreAllMocks()

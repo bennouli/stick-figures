@@ -28,6 +28,10 @@ describe('the texts for what a request brought', () => {
     expect(notSignedOut('not-removed')).toBe('You are signed out, but your exercises and routines could not be removed from this device. Open the app again and remove them here.')
   })
 
+  it('A19: an account that turned out to be deleted when signing out, which could not be stored, says so', () => {
+    expect(notSignedOut('not-forgotten')).toBe('Your account was deleted, but this device could not store that. Open the app again.')
+  })
+
   it('A13: that more would be lost has no text of its own: the user is asked again, or the page says that the session has ended', () => {
     expect([notRemoved('more'), notSignedOut('more')]).toEqual([undefined, undefined])
   })
