@@ -220,7 +220,8 @@ describe('edit state', () => {
     expect(path()).toBe('/routines/r1/edit')
     await tap('Discard')
     expect(path()).toBe('/routines/r1')
-    expect(screen.getByRole('heading', { name: 'Warm-up' })).toBeTruthy()
+    // The sheet is drawn a moment after the address changes: wait for it, as a user would.
+    await screen.findByRole('heading', { name: 'Warm-up' })
   })
 
   it("a reload or closing the tab gets the browser's own warning only with unsaved changes", async () => {
