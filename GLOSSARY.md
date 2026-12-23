@@ -46,6 +46,16 @@ Terms used in the code and the specs. Code names in `backticks`.
 - **Signed in**: said of a device, not of a person: the device is connected to an account, and to one account at a time. While it is, everything the user makes on it belongs to that account.
 - **Sign-in code** (`SignInCode`): six digits mailed to an email address; entering them signs the device in to that address's account. An address without an account gets one the first time. There is no password.
 - **Sync**: bringing a device and its account to the same exercises, routines and user settings. The device stays usable without a network; it syncs when it next can.
+- **Connected** (to an account): said of a device: everything it holds belongs to that one account, and it syncs with it. A device stays connected when its session ends, until the user signs in again or the account's data is removed from it. A device that is connected to no account holds only what was made on it without one.
+- **Removing an account's data** (from a device): every exercise and routine and the user settings go from the device, and it is connected to no account afterwards. The account keeps what reached it. It is what signing out does, and the only way for a device to be connected to another account.
+- **Sync run** (short: **run**): one round of sync. The device sends its unsent changes, then receives what changed in the account. One runs at a time for a device, across all its tabs.
+- **Mutation** (`Mutation`): one unsent change as it is sent to the account: a save or a delete of one record, made from a version of the account's. It has an id of its own, so the account applies it once however often it is sent.
+- **On its way**: said of a mutation that was sent and, as far as the device knows, not answered. A lost answer leaves it so, and the next run sends it again.
+- **Pull cursor**: how far a device has received what its account holds. A run receives what changed since then; a device without one receives everything.
+- **Arrival**: a number a record gets on the device whenever the account replaces what the device shows of it. An editor compares it to tell whether the record has changed since the editor opened it.
+- **Opened** (`Opened`): what an editor or an edit state remembers of the record it edits: the record as it was when it opened, and after each of its own saves the record anew. A save onto a record that has arrived since is a conflict.
+- **Dropped delete**: a delete that the account did not take because it holds a newer edit of the record. The record is kept on the device, and the user is told.
+- **Stand-in server**: the sync server in memory that the app's tests sync with. It answers every scenario of the contract suite as the real server does.
 - **User settings**: the settings that belong to the person and sync with the account: the editor's autofill and voice mode.
 - **Device settings**: the settings that belong to the device and never sync: whether the dock is shown, the metronome's settings and the analytics consent.
 - **Device store** (`DeviceStore`): the device's own copy of every exercise and routine, the user settings and each routine's Keep running, kept in the browser's IndexedDB. Everything the app shows of them comes from it.
