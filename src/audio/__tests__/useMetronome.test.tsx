@@ -81,6 +81,10 @@ describe('starting the metronome', () => {
     expect([m.current.running, clicks, ticker, locks]).toEqual([true, 1, 'start', 1])
     act(() => m.current.stop())
     expect([m.current.running, ticker, locks]).toEqual([false, 'stop', 0])
+    // The next start does the same again.
+    await act(async () => m.current.toggle())
+    await grantLock()
+    expect([m.current.running, clicks, ticker, locks]).toEqual([true, 2, 'start', 1])
   })
 
   it('stopped while the sound is still being opened, as by leaving practice right after Click, it never clicks', async () => {
