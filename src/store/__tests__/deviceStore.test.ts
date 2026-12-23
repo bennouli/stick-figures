@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { inIndexedDB, otherTab, startAgain, storeAsItIs } from '../../test/tabs'
 import { ARRIVAL } from '../database'
+import type { DeviceStep } from '../device'
 import { createDeviceStore, deviceStore } from '../deviceStore'
 import { contentsOf, heldAt, saving, removing, type Step } from '../held'
 import type { DeviceRecord, RecordKey } from '../record'
@@ -387,6 +388,104 @@ describe('without a usable IndexedDB', () => {
     expect(deviceStore().mode()).toBe('memory')
     expect(titles()).toEqual(['a'])
     expect(tab.mode()).toBe('stored')
+  })
+})
+
+describe('a step on everything the device holds', () => {
+  /** A step as a sync run makes it: it adds a record under a new arrival number, raises the counter, and gives the number back. */
+  const arriving =
+    (id: string): DeviceStep<number> =>
+    ({ remembered }) => {
+      const arrival = remembered.arrival + 1
+      return { changes: [[exercise(id), { ...unsent(exercise(id), own(id)), arrival }]], remembered: { ...remembered, arrival }, answer: arrival }
+    }
+
+  it('D11: is carried out on what IndexedDB holds, in one transaction with what it remembers, and gives back its answer once that is stored', async () => {
+    expect(await deviceStore().carryOut(arriving('a'))).toBe(1)
+
+    const stored = await inIndexedDB()
+    expect(stored.records).toEqual([{ ...unsent(exercise('a'), own('a')), arrival: 1 }])
+    expect(stored.meta.get(ARRIVAL)).toBe(1)
+    expect(titles()).toEqual(['a'])
+  })
+
+  it('D11: is made to what IndexedDB holds at that moment, not to what the tab remembers', async () => {
+    const tab = await otherTab()
+    // Both at once: neither tab has heard of the other's step when it asks for its own.
+    const numbers = await Promise.all([deviceStore().carryOut(arriving('a')), tab.carryOut(arriving('b'))])
+
+    expect(numbers.toSorted()).toEqual([1, 2])
+    expect((await inIndexedDB()).meta.get(ARRIVAL)).toBe(2)
+  })
+
+  it('D4: another open tab shows what the step changed, and the store is settled only once it is stored', async () => {
+    const tab = await otherTab()
+    void deviceStore().carryOut(arriving('a'))
+    expect(titles()).toEqual([])
+
+    await deviceStore().settled()
+    expect(titles()).toEqual(['a'])
+    await tab.settled()
+    expect(titles(tab)).toEqual(['a'])
+  })
+
+  it('D4: a step that changes nothing tells no other tab', async () => {
+    const tab = await otherTab()
+    const reads = vi.spyOn(IDBDatabase.prototype, 'transaction')
+
+    expect(await deviceStore().carryOut(({ remembered }) => ({ changes: [], answer: remembered.arrival }))).toBe(0)
+    await tab.settled()
+
+    // The one transaction is the step's own: nobody read the store again because of it.
+    expect(reads).toHaveBeenCalledTimes(1)
+  })
+
+  it('D3: keeps showing a change of the user’s that is still being stored when the step is', async () => {
+    deviceStore().change(save('mine'))
+    await deviceStore().carryOut(arriving('theirs'))
+    expect(titles()).toEqual(['mine', 'theirs'])
+  })
+
+  it('D10: writes nothing in the place of what this version of the app cannot read', async () => {
+    await storeAsItIs({ kind: 'exercise', id: 'a', arrival: 4, state: 'from-a-newer-version' })
+    await startAgain()
+
+    await deviceStore().carryOut(arriving('a'))
+
+    expect((await inIndexedDB()).records).toEqual([{ kind: 'exercise', id: 'a', arrival: 4, state: 'from-a-newer-version' }])
+  })
+
+  it('D10: is told the names of what this version of the app cannot read', async () => {
+    await storeAsItIs({ kind: 'exercise', id: 'a', arrival: 4, state: 'from-a-newer-version' })
+    await startAgain()
+
+    expect(await deviceStore().carryOut(({ unreadable }) => ({ changes: [], answer: [...unreadable] }))).toEqual(['exercise/a'])
+  })
+
+  it('D8: fails in a store that runs from memory, and before the store is loaded: there is nothing it could be stored in', async () => {
+    const starting = createDeviceStore()
+    await expect(starting.carryOut(arriving('a'))).rejects.toThrow('no IndexedDB')
+
+    vi.stubGlobal('indexedDB', undefined)
+    await starting.load()
+    expect(starting.mode()).toBe('memory')
+    await expect(starting.carryOut(arriving('a'))).rejects.toThrow('no IndexedDB')
+    expect(titles(starting)).toEqual([])
+  })
+
+  it('D8: a step that cannot be stored fails, stores nothing of itself, and the store runs from memory from then on', async () => {
+    // IndexedDB cannot store a function.
+    const failing = deviceStore().carryOut(({ remembered }) => ({
+      changes: [[exercise('b'), unsent(exercise('b'), { ...own('b'), play: () => {} })]],
+      remembered: { ...remembered, arrival: 9 },
+      answer: undefined,
+    }))
+
+    await expect(failing).rejects.toThrow()
+    await deviceStore().settled()
+    expect(deviceStore().mode()).toBe('memory')
+    const stored = await inIndexedDB()
+    expect([stored.records, stored.meta.get(ARRIVAL)]).toEqual([[], 0])
   })
 })
 

@@ -2,8 +2,8 @@
  * The device's IndexedDB database: one database with two object stores (rule D1).
  *
  * - `records` holds a `DeviceRecord` each, keyed by its kind and its id.
- * - `meta` holds what the device remembers beside its records, each under a name. This build keeps one
- *   thing there: `arrival`, the counter that records get their arrival numbers from.
+ * - `meta` holds what the device remembers beside its records, each under a name: `arrival`, the counter
+ *   that records get their arrival numbers from, and what `device.ts` keeps there for sync.
  *
  * Nothing here knows what a record means. It hands over what is stored as it is stored, and writes what
  * it is told to, in one transaction.
@@ -26,8 +26,13 @@ export interface Stored {
   meta: ReadonlyMap<string, unknown>
 }
 
-/** What a transaction is to write: for each key the record to hold from now on, or undefined for none. */
-export type Writes = Array<[key: RecordKey, record: DeviceRecord | undefined]>
+/** What a transaction is to write. */
+export interface Writes {
+  /** For each key the record to hold from now on, or undefined for none. */
+  records: Array<[key: RecordKey, record: DeviceRecord | undefined]>
+  /** For each name what `meta` is to hold under it from now on, or undefined for nothing. */
+  meta: Array<[name: string, value: unknown]>
+}
 
 export interface Database {
   /** Everything that is stored at this moment. */
@@ -53,9 +58,14 @@ function everything(transaction: IDBTransaction, then: (stored: Stored) => void)
 
 function write(transaction: IDBTransaction, writes: Writes) {
   const records = transaction.objectStore(RECORDS)
-  for (const [key, record] of writes) {
+  for (const [key, record] of writes.records) {
     if (record) records.put(record)
     else records.delete(keyOf(key))
+  }
+  const meta = transaction.objectStore(META)
+  for (const [name, value] of writes.meta) {
+    if (value === undefined) meta.delete(name)
+    else meta.put(value, name)
   }
 }
 

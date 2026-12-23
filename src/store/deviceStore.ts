@@ -10,6 +10,7 @@
  */
 
 import { type Database, OPEN_LIMIT, openDatabase, type Stored } from './database'
+import { type DeviceStep, onRecords, readRemembered, rememberedWrites } from './device'
 import { applied, type Held, nameOf, type Step } from './held'
 import { type DeviceRecord, fieldsOf, parseDeviceRecord } from './record'
 
@@ -31,6 +32,13 @@ export interface DeviceStore {
   mode(): Mode
   /** Makes a change: at once to what is shown, and then to what IndexedDB holds. */
   change(step: Step): void
+  /**
+   * Carries a step out on everything IndexedDB holds at that moment, in one transaction, and gives back
+   * what the step gives back once all of it is stored. Nothing of it is shown before that. It fails when
+   * there is no IndexedDB behind the store, or when the step cannot be stored: a store that runs from
+   * memory takes no such step.
+   */
+  carryOut<T>(step: DeviceStep<T>): Promise<T>
   /** Says that the user has saved something of their own. After the first time the browser is asked to keep the data (rule D9). */
   saved(): void
   /** Settles when nothing is being written or read any more: every change made so far is stored, or the store runs from memory. */
@@ -60,14 +68,21 @@ function readRecords(stored: Stored): Read {
 }
 
 /**
- * Carries a step out on what IndexedDB holds. What this version of the app cannot read stays stored as it
- * is, also when the step would write in its place (rule D10).
+ * Carries a step out on what IndexedDB holds: the one way anything gets written. What this version of the
+ * app cannot read stays stored as it is, also when the step would write in its place (rule D10). Gives the
+ * records as they are held afterwards, whether anything was written, and what the step gives back.
  */
-const carriedOut = (step: Step) => (stored: Stored) => {
-  const { held, unreadable } = readRecords(stored)
-  const writes = step(held).filter(([key]) => !unreadable.has(nameOf(key)))
-  return { writes, answer: applied(held, writes) }
-}
+const carriedOut =
+  <T>(step: DeviceStep<T>) =>
+  (stored: Stored) => {
+    const { held, unreadable } = readRecords(stored)
+    const remembered = readRemembered(stored.meta)
+    const done = step({ held, remembered, unreadable })
+    const records = done.changes.filter(([key]) => !unreadable.has(nameOf(key)))
+    const meta = rememberedWrites(remembered, done.remembered ?? remembered)
+    const after = applied(held, records)
+    return { writes: { records, meta }, answer: { held: after, wrote: after !== held || meta.length > 0, answer: done.answer } }
+  }
 
 const texts = new WeakMap<DeviceRecord, string>()
 /** A record as text, made once for each record. */
@@ -246,18 +261,34 @@ export function createDeviceStore(openLimit: number = OPEN_LIMIT): DeviceStore {
     }
   }
 
+  /**
+   * Carries a step out on what `into` holds. Once it is stored, the store shows what IndexedDB holds then,
+   * `confirmed` being the step of this tab's that is part of it, and the other tabs are told. A store whose
+   * step cannot be stored runs from memory from then on.
+   */
+  function carried<T>(into: Database, step: DeviceStep<T>, confirmed?: { step: Step }): Promise<T> {
+    const stored = into.transact(carriedOut(step)).then(({ held, wrote, answer }) => {
+      takeOver(into, held, confirmed)
+      if (wrote || confirmed) tabs.tell()
+      return answer
+    })
+    work.during(stored.then(() => {}, runFromMemory))
+    return stored
+  }
+
   function change(step: Step) {
     const made = shown.make(step)
     const into = database
     if (!into) return shown.rest(shown.mode())
-    const stored = (held: Held) => {
-      takeOver(into, held, made)
-      tabs.tell()
-    }
-    work.during(into.transact(carriedOut(step)).then(stored, runFromMemory))
+    // Whether it could be stored shows in the store's mode: whoever made the change does not wait for it.
+    void carried(into, onRecords(step), made).catch(() => {})
   }
 
-  return { load, subscribe: shown.subscribe, records: shown.records, mode: shown.mode, change, saved: createKeeper(), settled: work.settled, close }
+  function carryOut<T>(step: DeviceStep<T>): Promise<T> {
+    return database ? carried(database, step) : Promise.reject(new Error('The device store has no IndexedDB behind it'))
+  }
+
+  return { load, subscribe: shown.subscribe, records: shown.records, mode: shown.mode, change, carryOut, saved: createKeeper(), settled: work.settled, close }
 }
 
 let app = createDeviceStore()
