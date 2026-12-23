@@ -64,7 +64,7 @@ Builds on two earlier notes, which are not repeated here: `docs/research/sign-in
 
 ### 1.4 "Production mode" is not detected on Workers
 
-This is the finding most likely to surprise at implementation time. No documentation page states it; it follows from source and experiment.
+This is the finding most likely to surprise at implementation time. No documentation page states it (the docs folder was searched for `NODE_ENV`); it follows from source and a local experiment.
 
 - Better Auth decides "production" from `NODE_ENV`, read at run time through its own wrapper over `globalThis.process.env`: `nodeENV = env.NODE_ENV ?? ""`, and production means `nodeENV === "production"` **(source)** [SRC-ENV].
 - Cloudflare: "`process.env.NODE_ENV` is statically replaced at build time and is not a runtime value." [CF-PROC] Wrangler replaces the literal text `process.env.NODE_ENV` with `"production"` for `wrangler deploy` [CF-BUNDLE]. Better Auth's read is not that literal text, so the replacement does not reach it: in the bundle that `wrangler deploy --dry-run` produced, the line was still `nodeENV = env.NODE_ENV ?? ""` **(experiment)**.
@@ -118,7 +118,7 @@ All closed. They show where the 1.7 line broke on D1 and when it was fixed.
 | #11483 | 2026-09-30 | 2026-10-10 | D1 queries were serialised "behind a mutex shared across" requests; fixed by pull request #11490 [GH-11483] |
 | #11651 | 2026-10-08 | 2026-11-11 | "Runtime schema check can hang every auth request in a Cloudflare Workers isolate when the first request is cancelled" [GH-11651] |
 | #12053 | 2026-10-26 | 2026-12-10 | a query went over D1's limit of 100 bound parameters (organization plugin); related fix #13298 merged 2026-12-11 [GH-12053] |
-| #8860 | 2026-03-31 | 2026-04-01 | "email/password sign-up exceeds CPU time limit on Cloudflare Workers" (pure-JS scrypt, version 1.4.18) [GH-8860] |
+| #8860 | 2026-03-31 | 2026-04-01 | "email/password sign-up exceeds CPU time limit on Cloudflare Workers" (pure-JS scrypt, version 1.4.18); fixed by #8685, see 4.5 [GH-8860] |
 
 - Two fixes merged on 2026-11-11: "start a module-scope auth instance cleanly on Cloudflare Workers" (#12448) and "keep verification consumes from hanging on Cloudflare Workers" (#12451) [GH-12448] [GH-12451].
 - One D1 issue is open: #11207, about the SSO plugin [GH-11207].
@@ -126,7 +126,7 @@ All closed. They show where the 1.7 line broke on D1 and when it was fixed.
 
 ### 1.8 The configuration that ran
 
-Every option below is documented (labels on the right). Together they ran in the local Workers runtime on local D1 **(experiment)**.
+Every option below is documented (labels on the right). Together they ran in the local Workers runtime on local D1 **(experiment)**. The two files are reduced from the experiment's, where the options sat in a shared function together with the other plugins.
 
 ```ts
 // src/auth.ts
@@ -293,7 +293,7 @@ All of them need the Worker, D1 and `BETTER_AUTH_SECRET`. "Email is a key part o
 ### 4.5 Email and password
 
 - `emailAndPassword: { enabled: true }` [BA-EP]. Password length 8 to 128 by default **(source)** [SRC-CTX].
-- Hashing is scrypt and is the CPU-heavy part on Workers (earlier note; issue #8860).
+- Hashing is scrypt [BA-EP]. **Changed since the earlier note:** the pure-JavaScript scrypt behind issue #8860 is no longer what a Worker gets. The fix (#8685) was merged on 2026-04-01 [GH-8860]. `@better-auth/utils` 0.5.3 has a `workerd` export condition that selects its `node:crypto` implementation of the password module, with the same parameters (N 16384, r 16, p 1) [NPM-UTILS] [SRC-PW]; the experiment's Worker bundle contained that file and not the pure-JavaScript one **(experiment)**. The CPU time it takes on Cloudflare was not measured.
 - Without mail there is no password reset: "To allow users to reset a password first you need to provide `sendResetPassword` function" [BA-EP].
 - Sign-up reveals registered addresses by default: "With the default configuration, the endpoint still returns a `422` error for existing emails." [BA-EP]
 
@@ -401,6 +401,7 @@ In the client store, `200 null` gives `data: null, error: null`; a 401 gives `da
   | each email-code path, such as `/email-otp/send-verification-otp` and `/sign-in/email-otp` | 3 per 60 s |
   | `/sign-in/magic-link`, `/magic-link/verify` | 5 per 60 s |
 
+- Where a core rule and a plugin's rule both match a path, as for `/sign-in/email-otp`, the plugin's rule is used; an entry in `rateLimit.customRules` overrides both **(source)** [SRC-RL].
 - Storage: "By default, rate limit data is stored in memory, which may not be suitable for many use cases, particularly in serverless environments." Alternatives: `storage: "database"` (table `rateLimit`), `"secondary-storage"`, or `customStorage` with a `consume` function of our own [BA-RL].
 - With `storage: "database"` on local D1 **(experiment)**: rows had keys of the form `<address>|<path>`; the fourth request for a code in 60 seconds from one address got `429` with `X-Retry-After: 60`; requests without `cf-connecting-ip` shared the key `no-trusted-ip|<path>`.
 - Each limited request then costs D1 reads and writes **(inference)**.
@@ -409,7 +410,7 @@ In the client store, `200 null` gives `data: null, error: null`; a 401 gives `da
 
 ## 8. CPU cost of a code-based sign-in
 
-- **No published measurement was found** for Better Auth's email-code or magic-link sign-in on Workers: not in its documentation, not in its issue tracker (issue titles searched for "CPU", "workers", "workerd"). The one CPU report is about password hashing [GH-8860].
+- **No published measurement was found** for Better Auth's email-code or magic-link sign-in on Workers: not in its documentation, not in its issue tracker (issue titles searched for "CPU", "workers", "workerd"). The one CPU report is about password hashing with the old pure-JavaScript scrypt [GH-8860].
 - Cloudflare's general figures: "The average Worker uses approximately 2.2 ms per request. Heavier workloads that handle authentication, server-side rendering, or parse large payloads typically use 10-20 ms." The limit per request is 10 ms on Workers Free and 30 seconds by default on Workers Paid; waiting for the database does not count [CF-LIMITS].
 - A code-based sign-in hashes no password; the cookie is signed with an HMAC **(source)** [SRC-COOKIES].
 - Local elapsed time, warm, 30 rounds, including the local D1 queries **(experiment)**: request a code, median 2 ms (max 8); sign in with the code, median 3 ms (max 6); `get-session`, median 1 ms (max 7). This is elapsed time on a development machine, not CPU time on Cloudflare.
@@ -425,7 +426,7 @@ In the client store, `200 null` gives `data: null, error: null`; a 401 gives `da
 ### 9.2 Tests inside the Workers runtime with local D1
 
 - Tests run in the Workers runtime; D1 is "Simulated locally" [CF-VITEST].
-- Configuration as run **(experiment)**, built from the documented pieces `cloudflareTest()`, `readD1Migrations()` and `applyD1Migrations()` [CF-VITEST] [CF-VCONF] [CF-VAPI]:
+- Configuration as run, minus type casts and one line that passed extra test variables **(experiment)**, built from the documented pieces `cloudflareTest()`, `readD1Migrations()` and `applyD1Migrations()` [CF-VITEST] [CF-VCONF] [CF-VAPI]:
 
   ```ts
   // vitest.config.ts
@@ -499,24 +500,6 @@ A throwaway project outside this repository. None of its code is on this branch.
 - **Production-mode check**: `wrangler deploy --dry-run --outdir out`, then that output run unbundled through `createTestHarness`.
 - **Client**: a Node script that imports `createAuthClient` from `better-auth/react`, with small stand-ins for `window`, `document` and `navigator.onLine`, and a replaced `fetch` that rejects, or answers a session, `null`, 401 or 500. The state was read from the store behind `useSession`. No browser and no React render were involved.
 
-## Not verified
-
-- **Anything on a deployed Worker.** All runs were local. That production mode is not detected on Cloudflare's network (1.4) rests on Cloudflare's documentation, Better Auth's source and the local run of the production bundle.
-- **CPU time on Cloudflare** for any sign-in call, the deployed start-up time, and whether a code-based sign-in fits the 10 ms of Workers Free.
-- **iPad, installed web app** (section 5): where a mail link to the app's own origin opens; whether a full-page redirect to Google and back stays in the app and keeps its cookies; whether Google allows sign-in from a Home Screen web app; that passkeys work there; whether a code from Mail is offered by the keyboard there. No device was used.
-- **Passkeys end to end**: only the options endpoints were called; no real passkey response was checked in a Worker.
-- **Google end to end**: only the first step. Google's consent-screen and verification requirements were not researched.
-- **`hydrateSession` fed from an app-side copy**: not a documented use; tried on the store only, not in a React render.
-- **The client in a real browser offline**: the experiment used stand-ins for `window` and `fetch`.
-- **Drizzle on D1**: only the schema file was generated.
-- Documented but not run: `advanced.database.joins` on D1, the cookie cache, `baseURL` with `allowedHosts` for preview host names, `advanced.backgroundTasks` with `waitUntil`, `getAuthHeaders` of the test plugin.
-- Cloudflare's rate limiting binding inside Better Auth: no source shows it; not run.
-- What a failure between the writes of a code-based sign-in leaves behind on D1 (1.6).
-- How many D1 queries the start-up schema check and each sign-in call issue.
-- Sending mail: no provider was tried.
-- A `POST` through Wrangler's test harness with a matching `Origin` was refused as "Invalid origin" in the experiment; the cause was not found. The same requests passed in the Vitest runs.
-- The documentation website itself was not read; the URLs in the sources list are the pages the repository's `.mdx` files are published as.
-
 ## Sources
 
 Better Auth documentation (read as `docs/content/docs/**.mdx` at tag `v1.7.31`):
@@ -561,6 +544,7 @@ Better Auth source at tag `v1.7.31` (prefix `https://github.com/better-auth/bett
 | SRC-ENVTEST | `packages/core/src/env/env-impl.test.ts` |
 | SRC-CTX | `packages/better-auth/src/context/create-context.ts` |
 | SRC-COOKIES | `packages/better-auth/src/cookies/index.ts` |
+| SRC-PW | `packages/better-auth/src/crypto/password.ts` |
 | SRC-SESSION | `packages/better-auth/src/api/routes/session.ts` |
 | SRC-SIGNOUT | `packages/better-auth/src/api/routes/sign-out.ts` |
 | SRC-INTERNAL | `packages/better-auth/src/db/internal-adapter.ts` |
@@ -593,11 +577,12 @@ GitHub, npm, Hono:
 | GH-12448 | https://github.com/better-auth/better-auth/pull/12448 |
 | GH-12451 | https://github.com/better-auth/better-auth/pull/12451 |
 | GH-11207 | https://github.com/better-auth/better-auth/issues/11207 |
-| GH-8860 | https://github.com/better-auth/better-auth/issues/8860 |
+| GH-8860 | https://github.com/better-auth/better-auth/issues/8860 and https://github.com/better-auth/better-auth/pull/8685 |
 | GH-6759 | https://github.com/better-auth/better-auth/issues/6759 |
 | NPM-BA | https://registry.npmjs.org/better-auth |
 | NPM-PK | https://registry.npmjs.org/@better-auth/passkey |
 | NPM-AUTH | https://registry.npmjs.org/auth |
+| NPM-UTILS | https://registry.npmjs.org/@better-auth/utils (version 0.5.3: `exports` in `package.json`, and `dist/password.node.mjs`) |
 | NPM-VP | https://registry.npmjs.org/@cloudflare/vitest-plugin |
 | NPM-POOL | https://registry.npmjs.org/@cloudflare/vitest-pool-workers |
 | HONO-EX | https://hono.dev/examples/better-auth-on-cloudflare (history: https://github.com/honojs/website/commits/main/examples/better-auth-on-cloudflare.md) |
@@ -643,3 +628,21 @@ Apple, WebKit, W3C, Google (section 5):
 | WK-SP693 | https://github.com/WebKit/standards-positions/issues/693 |
 | G-POLICY | https://developers.google.com/identity/protocols/oauth2/policies |
 | G-WEBSERVER | https://developers.google.com/identity/protocols/oauth2/web-server |
+
+## Not verified
+
+- **Anything on a deployed Worker.** All runs were local. That production mode is not detected on Cloudflare's network (1.4) rests on Cloudflare's documentation, Better Auth's source and the local run of the production bundle.
+- **CPU time on Cloudflare** for any sign-in call, including password hashing with the `node:crypto` scrypt; the deployed start-up time; whether a code-based sign-in fits the 10 ms of Workers Free.
+- **iPad, installed web app** (section 5): where a mail link to the app's own origin opens; whether a full-page redirect to Google and back stays in the app and keeps its cookies; whether Google allows sign-in from a Home Screen web app; that passkeys work there; whether a code from Mail is offered by the keyboard there. No device was used.
+- **Passkeys end to end**: only the options endpoints were called; no real passkey response was checked in a Worker.
+- **Google end to end**: only the first step. Google's consent-screen and verification requirements were not researched.
+- **`hydrateSession` fed from an app-side copy**: not a documented use; tried on the store only, not in a React render.
+- **The client in a real browser offline**: the experiment used stand-ins for `window` and `fetch`.
+- **Drizzle on D1**: only the schema file was generated.
+- Documented but not run: `advanced.database.joins` on D1, the cookie cache, `baseURL` with `allowedHosts` for preview host names, `advanced.backgroundTasks` with `waitUntil`, `getAuthHeaders` of the test plugin.
+- Cloudflare's rate limiting binding inside Better Auth: no source shows it; not run.
+- What a failure between the writes of a code-based sign-in leaves behind on D1 (1.6).
+- How many D1 queries the start-up schema check and each sign-in call issue.
+- Sending mail: no provider was tried.
+- A `POST` through Wrangler's test harness with a matching `Origin` was refused as "Invalid origin" in the experiment; the cause was not found. The same requests passed in the Vitest runs.
+- The documentation website itself was not read; the URLs in the sources list are the pages the repository's `.mdx` files are published as.
