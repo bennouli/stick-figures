@@ -44,14 +44,14 @@ const whoIsSignedIn = async () => (await fetch('/api/auth/get-session')).json()
  * The app on Anna's device: an exercise and a routine that are synced, the editor's settings changed, and so
  * many changes that were never sent, for which the network is cut. The app is at `at`.
  */
-async function annasDevice({ unsent = 0, at = '/account' }: { unsent?: number; at?: string } = {}) {
+async function annasDevice({ unsent = 0, at = '/account', strict }: { unsent?: number; at?: string; strict?: boolean } = {}) {
   const device = await signedInAs(ANNA)
   await push(device.elsewhere, [
     create('exercise', 'own-0', own('own-0', 'My fill')),
     create('routine', 'r1', routine('r1', 'Warm-up', { id: 'i1', exerciseId: 'own-0', tempo: 60 }, { id: 'i2', exerciseId: 'shuffle', tempo: 70 })),
     create('settings', 'user', { autofill: false, voices: 'separate' }),
   ])
-  const app = open('/account')
+  const app = open('/account', { strict })
   await device.network.atRest()
   if (unsent > 0) device.network.cut()
   for (let made = 1; made <= unsent; made++) saveOwn(`own-${made}`, `Never sent ${made}`)
@@ -295,13 +295,17 @@ describe('the other open tabs when an account’s data goes from the device', ()
     expect(storedOwn()).toEqual([])
   })
 
-  it('A14: an edit state with unsaved changes is closed without a question and without saving', async () => {
-    const { app } = await annasDevice({ at: '/routines/r1/edit' })
+  it.each([
+    ['', false],
+    [', in strict mode', true],
+  ])('A14: an edit state with unsaved changes is closed without a question and without saving%s', async (_, strict) => {
+    const { app } = await annasDevice({ at: '/routines/r1/edit', strict })
     await userEvent.type(await screen.findByRole('textbox', { name: 'Routine name' }), ', changed')
 
     await elsewhereInTheBrowser(removingAccountData)
 
-    await waitFor(() => expect(app.path()).toBe('/exercises'))
+    expect(await screen.findByText('Shuffle')).toBeTruthy()
+    expect(app.path()).toBe('/exercises')
     expect(screen.queryByRole('alertdialog')).toBeNull()
     expect(stored()).toEqual([])
     expect((await inIndexedDB()).records).toEqual([])

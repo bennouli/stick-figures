@@ -37,7 +37,7 @@ export default function App() {
   const accountsGone = useAccountOnDevice()
   const exerciseStore = useExercises()
   const routineStore = useRoutines()
-  const { active, paths } = useTabs(accountsGone)
+  const { active, paths } = useTabs(accountsGone.times)
   // Practising takes the whole screen: the header, the analytics question and the footer are not shown around it.
   const practised = usePractisedAt(useLocation().pathname, routineStore.find, exerciseStore.find)
   const practising = !!practised
@@ -70,17 +70,19 @@ export default function App() {
           </header>
         )}
         <main className="min-h-0 flex-1 overflow-auto">
-          <Routes key={accountsGone}>
-            <Route path="/exercises/:id?" element={<ExercisesPage exerciseStore={exerciseStore} routineStore={routineStore} />} />
-            <Route path={ROUTINES_ROUTE} element={<Routines routineStore={routineStore} exerciseStore={exerciseStore} practised={practised} />} />
-            <Route path="/metronome" element={<Metronome />} />
-            <Route path="/editor" element={<NewExercise />} />
-            <Route path="/editor/:id" element={<EditorPage exerciseStore={exerciseStore} routines={routineStore.routines} />} />
-            <Route path={ACCOUNT_PATH} element={<AccountPage />} />
-            <Route path="/impressum" element={<Impressum />} />
-            <Route path="/privacy" element={<Privacy />} />
-            <Route path="*" element={<Navigate to="/exercises" replace />} />
-          </Routes>
+          {!accountsGone.leaving && (
+            <Routes>
+              <Route path="/exercises/:id?" element={<ExercisesPage exerciseStore={exerciseStore} routineStore={routineStore} />} />
+              <Route path={ROUTINES_ROUTE} element={<Routines routineStore={routineStore} exerciseStore={exerciseStore} practised={practised} />} />
+              <Route path="/metronome" element={<Metronome />} />
+              <Route path="/editor" element={<NewExercise />} />
+              <Route path="/editor/:id" element={<EditorPage exerciseStore={exerciseStore} routines={routineStore.routines} />} />
+              <Route path={ACCOUNT_PATH} element={<AccountPage />} />
+              <Route path="/impressum" element={<Impressum />} />
+              <Route path="/privacy" element={<Privacy />} />
+              <Route path="*" element={<Navigate to="/exercises" replace />} />
+            </Routes>
+          )}
         </main>
         <AnalyticsConsent hidden={practising} />
         <Notices />
