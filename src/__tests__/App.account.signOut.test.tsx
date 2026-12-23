@@ -66,7 +66,7 @@ async function annasDevice({ unsent = 0, at = '/account', strict }: { unsent?: n
 async function expectNothingLeft() {
   const { records, meta } = await inIndexedDB()
   expect(records).toEqual([])
-  expect([...meta.keys()]).toEqual(['arrival', 'removals'])
+  expect([...meta.keys()]).toEqual(['arrival'])
   expect(connectedNow()).toBeUndefined()
   expect(userSettings(deviceStore().records())).toEqual({ autofill: true, voices: 'single' })
 }
@@ -350,6 +350,18 @@ describe('the other open tabs when an account’s data goes from the device', ()
     await waitFor(() => expect(app.path()).toBe('/exercises'))
     expect(connectedNow()).toMatchObject({ email: 'ben@example.com' })
     expect(storedOwn()).toEqual([])
+  })
+
+  it('A14: a tab that was asleep goes back, too, when something new was made on the device meanwhile', async () => {
+    const { app } = await annasDevice({ at: '/editor/own-0' })
+    await screen.findByText('The editor, with unsaved changes')
+    const tab = await otherTab()
+    await tab.carryOut(removingAccountData)
+    saveOwn('own-9', 'Made since', tab)
+    await heardFrom(tab)
+
+    await waitFor(() => expect(app.path()).toBe('/exercises'))
+    expect(await screen.findByText('Made since')).toBeTruthy()
   })
 
   it('A14: a tab that has signed out itself follows another tab the next time', async () => {

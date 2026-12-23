@@ -98,11 +98,12 @@ describe('the open tabs when the device forgets a deleted account', () => {
     expect(app.path()).toBe('/routines/r1')
   })
 
-  it('A17: a tab on a device that holds nothing of its own stays where it is, too', async () => {
+  it('A17: a tab on a device that holds no exercise or routine of its own stays where it is, too', async () => {
     await signedInAs(ANNA)
     const app = open('/editor')
     await screen.findByText('The editor, with unsaved changes')
 
+    await elsewhereInTheBrowser(withSession('asked'))
     await elsewhereInTheBrowser(forgettingAccount)
 
     expect(app.path()).toMatch(/^\/editor\//)

@@ -31,8 +31,6 @@ export const CURSOR = 'cursor'
 export const SESSION = 'session'
 export const WAITING = 'waiting'
 export const WAITING_EMAIL = 'waiting-email'
-/** The name under which `meta` counts how often everything was removed from the device. It belongs to no account. */
-export const REMOVALS = 'removals'
 
 /** An account as the server names it: its id, and the email address it belongs to. */
 export interface Account {
@@ -147,16 +145,6 @@ const asStored = ({ arrival, connected }: Remembered): Array<[name: string, valu
  */
 export function rememberedWrites(stored: ReadonlyMap<string, unknown>, after: Remembered): Array<[name: string, value: unknown]> {
   return asStored(after).filter(([name, value]) => stored.get(name) !== value)
-}
-
-/**
- * How often everything was removed from the device with a step that clears it. It only goes up, and stays when
- * an account goes: a tab that finds it higher than it last saw knows that what it shows is gone, however
- * much has happened meanwhile. Nothing is stored for 0.
- */
-export function removalsIn(meta: ReadonlyMap<string, unknown>): number {
-  const removals = meta.get(REMOVALS)
-  return isCount(removals) ? removals : 0
 }
 
 /** Everything a device holds, as IndexedDB holds it at one moment. */

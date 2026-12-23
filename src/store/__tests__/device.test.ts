@@ -13,7 +13,6 @@ import {
   EMAIL,
   forgettingAccount,
   onRecords,
-  REMOVALS,
   readRemembered,
   rememberedWrites,
   removingAccountData,
@@ -360,7 +359,7 @@ describe('removing an account’s data from the device', () => {
 
     await deviceStore().carryOut(removingAccountData)
 
-    expect(await inIndexedDB()).toEqual({ records: [], meta: new Map([[ARRIVAL, 7], [REMOVALS, 1]]) })
+    expect(await inIndexedDB()).toEqual({ records: [], meta: new Map([[ARRIVAL, 7]]) })
     expect(deviceStore().records().size).toBe(0)
     expect(await deviceStore().carryOut(connection)).toBeUndefined()
   })
@@ -408,38 +407,6 @@ describe('removing an account’s data from the device', () => {
     expect(removingAccountData(device(connected, neverSent))).toEqual({ clear: true, changes: [], remembered: { arrival: 7 }, answer: undefined })
     for (const [, record] of fromAnAccount) expect(removingAccountData(device({ arrival: 7 }, record))).toEqual({ clear: true, changes: [], remembered: { arrival: 7 }, answer: undefined })
     expect(removingAccountData(device({ arrival: 7 }, neverSent))).toEqual({ changes: [], answer: undefined })
-  })
-})
-
-describe('how often everything was removed from the device', () => {
-  /** What the app's tab and another one say, once both have caught up. */
-  const counts = async (tab: Awaited<ReturnType<typeof otherTab>>) => {
-    await tab.settled()
-    await deviceStore().settled()
-    return [deviceStore().removals(), tab.removals()]
-  }
-
-  it('A14: is one more after each time an account’s data was removed, in every tab, and is still known after a restart', async () => {
-    await deviceStore().carryOut(connecting(ANNA))
-    const tab = await otherTab()
-    expect(await counts(tab)).toEqual([0, 0])
-
-    await tab.carryOut(removingAccountData)
-    expect(await counts(tab)).toEqual([1, 1])
-
-    await deviceStore().carryOut(connecting(BEN))
-    await deviceStore().carryOut(removingAccountData)
-    expect(await counts(tab)).toEqual([2, 2])
-    await startAgain()
-    expect(deviceStore().removals()).toBe(2)
-  })
-
-  it('A17: is not changed by an account that is connected, forgotten, or not there to be removed', async () => {
-    const tab = await otherTab()
-    await deviceStore().carryOut(connecting(ANNA))
-    for (const step of [forgettingAccount, removingAccountData]) await deviceStore().carryOut(step)
-    expect(await counts(tab)).toEqual([0, 0])
-    expect([...(await inIndexedDB()).meta.keys()]).toEqual([ARRIVAL])
   })
 })
 
