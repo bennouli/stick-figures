@@ -12,6 +12,8 @@ const MINUTE = 60 * 1000
 const PER_NETWORK_ADDRESS = { max: 5, window: 10 * MINUTE }
 /** One email address is sent this many codes in an hour (rule A4). */
 const PER_EMAIL_ADDRESS = { max: 5, window: 60 * MINUTE }
+/** An address has at most this many characters: no mail can be sent to a longer one (rule A20). */
+const LONGEST_ADDRESS = 254
 /** Deleting the account needs a session that began less than this long ago (rule A16). */
 const FRESH_FOR = 24 * 60 * MINUTE
 
@@ -53,7 +55,7 @@ const TOO_MANY: Answer = { status: 429, body: { message: 'Too many requests. Ple
 const DONE: Answer = { status: 200, body: { success: true } }
 const DELETED: Answer = { status: 200, body: { success: true, message: 'User deleted' } }
 
-const isEmail = (text: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text)
+const isEmail = (text: string) => text.length <= LONGEST_ADDRESS && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text)
 const fieldsOf = (body: unknown): Record<string, unknown> => (typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {})
 
 /**
@@ -142,8 +144,9 @@ export function standInSignIn(now: () => number, newUser: (email: string) => Use
       if (!allowed(networkAddress, 'ask')) return TOO_MANY
       const { email, type } = fieldsOf(body)
       if (type !== 'sign-in' || typeof email !== 'string') return MALFORMED
-      if (!mayBeSent(email.toLowerCase())) return TOO_MANY
+      // Before a code is noted: what is no address is sent none, so it has no share that could be used up.
       if (!isEmail(email)) return INVALID_EMAIL
+      if (!mayBeSent(email.toLowerCase())) return TOO_MANY
       codes.set(email.toLowerCase(), { code: newCode(), sentAt: now(), wrong: 0 })
       return DONE
     },
