@@ -1,4 +1,15 @@
-import { type Mutation, type Parsed, parsePullAnswer, parsePushAnswers, type PullAnswer, type PushAnswers } from '../src/sync/protocol'
+import {
+  contentSize,
+  MAX_CONTENT_BYTES,
+  MAX_LIVE_RECORDS,
+  type Mutation,
+  type Parsed,
+  parsePullAnswer,
+  parsePushAnswers,
+  type PullAnswer,
+  type PushAnswers,
+  type RejectReason,
+} from '../src/sync/protocol'
 
 /** A content as the table keeps it: its JSON, which nothing here looks into (rule S17). No text: deleted. */
 const contentOf = (doc: unknown): unknown => (typeof doc === 'string' ? JSON.parse(doc) : null)
@@ -26,21 +37,30 @@ const AS_THE_ACCOUNT_HAS_IT = `
 const MADE_FROM_THE_ACCOUNTS_VERSION = 'CASE WHEN ?5 IS NULL THEN r.doc IS NULL ELSE r.version IS ?5 END'
 
 /**
- * What is to happen to a mutation, by the rules S7 to S10 in their order. A mutation id that was applied
- * to another record is no mutation sent again: no device makes one, and it is rejected as invalid.
+ * Whether applying a mutation would take the account past the records it may hold (rule S13). It would
+ * when it gives content to a record that has none, whether the record is new or comes back from its mark,
+ * and the account is at the limit. Marks are not counted.
+ */
+const WOULD_FILL_THE_ACCOUNT = '?6 AND r.doc IS NULL AND (SELECT count(*) FROM record WHERE user_id = ?1 AND deleted_at IS NULL) >= ?7'
+
+/**
+ * What is to happen to a mutation, by the rules S7 to S10 in their order, and then the limit of rule S13.
+ * A mutation id that was applied to another record is no mutation sent again: no device makes one, and it is
+ * rejected as invalid.
  */
 const VERDICT = `
   CASE
     WHEN a.kind = ?3 AND a.id = ?4 THEN 'ok'
     WHEN a.version IS NOT NULL THEN 'invalid'
     WHEN NOT ${MADE_FROM_THE_ACCOUNTS_VERSION} THEN 'conflict'
+    WHEN ${WOULD_FILL_THE_ACCOUNT} THEN 'account-full'
     ELSE 'apply'
   END`
 
 /** Notes that a mutation is applied by this push, at this push's version, if it is to be applied. */
 const LOG = `
   INSERT INTO applied_mutation (user_id, mutation_id, kind, id, version, applied_at)
-  SELECT ?1, ?2, ?3, ?4, ${VERSION}, ?6 ${AS_THE_ACCOUNT_HAS_IT} WHERE ${VERDICT} = 'apply'`
+  SELECT ?1, ?2, ?3, ?4, ${VERSION}, ?8 ${AS_THE_ACCOUNT_HAS_IT} WHERE ${VERDICT} = 'apply'`
 
 /**
  * Writes the record of a mutation that this push has noted as applied, and of no other: the note has to
@@ -63,7 +83,9 @@ const READ = `
 
 /** The statements that judge one mutation, apply it if it is to be applied, and read its answer. */
 function judged(database: D1Database, user: string, { mutationId, kind, id, base, doc, savedAt }: Mutation, now: number): D1PreparedStatement[] {
-  const mutation = [user, mutationId, kind, id, base]
+  // In the order the verdict numbers them: whose, which mutation, which record, made from what, whether it
+  // gives the record content, and how many records with content an account may hold.
+  const mutation = [user, mutationId, kind, id, base, doc === null ? 0 : 1, MAX_LIVE_RECORDS]
   return [
     database.prepare(LOG).bind(...mutation, now),
     database.prepare(WRITE).bind(user, mutationId, kind, id, doc === null ? null : JSON.stringify(doc), savedAt, doc === null ? now : null),
@@ -82,18 +104,34 @@ function answerTo({ verdict, applied, version, doc, savedAt }: Record<string, un
 }
 
 /**
+ * Why a mutation is rejected whatever the account holds (rule S13): it did not parse, or its content is too
+ * large. Any other mutation is handed back, to be judged by the tables.
+ */
+function rejectedUnseen(mutation: Parsed<Mutation>): RejectReason | Mutation {
+  if (!mutation.ok) return 'invalid'
+  const { doc } = mutation.value
+  return doc !== null && contentSize(doc) > MAX_CONTENT_BYTES ? 'too-large' : mutation.value
+}
+
+/**
  * Applies a push at the server's time `now`, and gives each mutation its answer, in the order sent.
  *
  * The whole push is one batch, which D1 runs in order as one transaction: no other push can come between
- * a mutation being judged and its record being written.
+ * a mutation being judged and its record being written. A mutation that is rejected unseen takes no part
+ * in it, so it cannot touch the others.
  */
 export async function push(database: D1Database, user: string, mutations: Array<Parsed<Mutation>>, now: number): Promise<PushAnswers> {
-  const sent = mutations.flatMap((mutation) => (mutation.ok ? [mutation.value] : []))
+  const sent = mutations.map(rejectedUnseen)
   const results = await database.batch<Record<string, unknown>>([
     database.prepare(RAISE).bind(user),
-    ...sent.flatMap((mutation) => judged(database, user, mutation, now)),
+    ...sent.flatMap((mutation) => (typeof mutation === 'string' ? [] : judged(database, user, mutation, now))),
   ])
-  const answers = parsePushAnswers({ answers: results.flatMap((result) => result.results).map(answerTo) }, mutations.length)
+  // Only the statements that read a verdict give rows: one each, in the order of their mutations.
+  const verdicts = results.flatMap((result) => result.results)
+  const answers = parsePushAnswers(
+    { answers: sent.map((mutation) => (typeof mutation === 'string' ? { status: 'rejected', reason: mutation } : answerTo(verdicts.shift() ?? {}))) },
+    mutations.length,
+  )
   if (!answers.ok) throw new Error('The tables gave what no push can be answered with')
   return answers.value
 }

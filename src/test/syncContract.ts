@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import type { Content, ErrorCode, Kind, Mutation, PullAnswer, PullQuery, PushAnswer, PushAnswers } from '../sync/protocol'
+import {
+  type Content,
+  contentSize,
+  type ErrorCode,
+  type Kind,
+  MAX_CONTENT_BYTES,
+  MAX_ID_LENGTH,
+  MAX_LIVE_RECORDS,
+  MAX_MUTATIONS_PER_PUSH,
+  type Mutation,
+  type PullAnswer,
+  type PullQuery,
+  type PushAnswer,
+  type PushAnswers,
+} from '../sync/protocol'
 
 /**
  * What a sync server has to do, whoever plays it: the Worker, or the stand-in that the app's tests sync
@@ -30,6 +44,9 @@ export interface SyncServer {
   letDaysPass(days: number): Promise<void>
 }
 
+// What follows up to `syncContract` is how the suite speaks as a device. It is exported for the tests of one
+// server that go beyond the contract.
+
 let made = 0
 
 /** A mutation as a device makes it: with an id of its own, and saved at a time of its own. */
@@ -39,29 +56,29 @@ function mutation(change: Pick<Mutation, 'kind' | 'id' | 'base' | 'doc'>): Mutat
 }
 
 /** A save of a record that the account never had, as far as the device knows. */
-const create = (kind: Kind, id: string, doc: Content) => mutation({ kind, id, base: null, doc })
+export const create = (kind: Kind, id: string, doc: Content) => mutation({ kind, id, base: null, doc })
 
 /** A save of a record, made from the version the device has of it. */
-const edit = (kind: Kind, id: string, base: number, doc: Content) => mutation({ kind, id, base, doc })
+export const edit = (kind: Kind, id: string, base: number, doc: Content) => mutation({ kind, id, base, doc })
 
 /** A delete of a record, made from the version the device has of it. */
-const deletion = (kind: Kind, id: string, base: number) => mutation({ kind, id, base, doc: null })
+export const deletion = (kind: Kind, id: string, base: number) => mutation({ kind, id, base, doc: null })
 
 /** A content that no other record of the suite has. */
-const paradiddle = (title = 'Paradiddle'): Content => ({ exercise: { title, tempo: { start: 80 + made } } })
+export const paradiddle = (title = 'Paradiddle'): Content => ({ exercise: { title, tempo: { start: 80 + made } } })
 
 /** The record that a mutation leaves in the account when it is applied at a version. */
-const leftBy = ({ kind, id, doc, savedAt }: Mutation, version: number) => ({ kind, id, version, doc, savedAt })
+export const leftBy = ({ kind, id, doc, savedAt }: Mutation, version: number) => ({ kind, id, version, doc, savedAt })
 
 /** A push as the account's own device sends it, and its answers. It fails the test if the server refuses. */
-async function push(device: SignedInDevice, mutations: unknown[]): Promise<PushAnswer[]> {
+export async function push(device: SignedInDevice, mutations: unknown[]): Promise<PushAnswer[]> {
   const answered = await device.push({ account: device.account, mutations })
   if (!answered.ok) throw new Error(`The push was answered ${answered.error}`)
   return answered.value.answers
 }
 
 /** The version that a mutation produced. It fails the test if the mutation was not answered `ok`. */
-function versionIn(answer: PushAnswer): number {
+export function versionIn(answer: PushAnswer): number {
   if (answer.status !== 'ok') throw new Error(`The mutation was answered ${JSON.stringify(answer)}`)
   return answer.version
 }
@@ -85,11 +102,40 @@ function theOneApplied(sent: Mutation[], answers: PushAnswer[]) {
   return applied[0]
 }
 
-/** A pull as the account's own device sends it, and its answer. It fails the test if the server refuses. */
-async function pull(device: SignedInDevice, since?: number): Promise<PullAnswer> {
+const byName = ([kind, id]: [Kind, string], [otherKind, otherId]: [Kind, string]) => `${kind} ${id}`.localeCompare(`${otherKind} ${otherId}`)
+
+/**
+ * A pull as the account's own device sends it, and its answer. It fails the test if the server refuses.
+ * The records and the names come sorted by kind and id: the contract leaves their order to the server.
+ */
+export async function pull(device: SignedInDevice, since?: number): Promise<PullAnswer> {
   const answered = await device.pull({ account: device.account, since })
   if (!answered.ok) throw new Error(`The pull was answered ${answered.error}`)
-  return answered.value
+  const { cursor, changed, live } = answered.value
+  return { cursor, changed: changed.toSorted((one, other) => byName([one.kind, one.id], [other.kind, other.id])), live: live.toSorted(byName) }
+}
+
+/** A content that is exactly so many bytes large: a text of one character, which may take more than a byte. */
+function contentOf(bytes: number, character: string): string {
+  const [quotes, bytesEach] = [2, contentSize(character) - 2]
+  return character.repeat((bytes - quotes) / bytesEach)
+}
+
+/** The ids of so many exercises, each a different one. */
+export const exercises = (count: number, from = 0) => Array.from({ length: count }, (_, at) => `exercise-${String(from + at).padStart(4, '0')}`)
+
+/**
+ * Fills the account with so many exercises, as many a push as a push may hold. Gives the mutation that made
+ * each and the version it produced, by the exercise's id.
+ */
+export async function filled(device: SignedInDevice, count: number) {
+  const held = new Map<string, { made: Mutation; version: number }>()
+  for (let from = 0; from < count; from += MAX_MUTATIONS_PER_PUSH) {
+    const creates = exercises(Math.min(MAX_MUTATIONS_PER_PUSH, count - from), from).map((id) => create('exercise', id, { exercise: { title: id } }))
+    const answers = await push(device, creates)
+    creates.forEach((made, at) => held.set(made.id, { made, version: versionIn(answers[at]) }))
+  }
+  return held
 }
 
 /** Registers the suite's tests against a server. `connect` is asked once for each test. */
@@ -141,7 +187,7 @@ export function syncContract(connect: () => SyncServer | Promise<SyncServer>): v
       ])
       const second = versionIn(answers[1])
       expect(second).toBeGreaterThan(first)
-      expect((await pull(device)).changed).toEqual([leftBy(made, first), leftBy(flam, second)])
+      expect((await pull(device)).changed).toEqual([leftBy(flam, second), leftBy(made, first)])
     })
 
     it('S7: a mutation that is sent twice at once is applied once, and both are answered with its one version', async () => {
@@ -293,6 +339,112 @@ export function syncContract(connect: () => SyncServer | Promise<SyncServer>): v
 
       const applied = theOneApplied([mine, theirs], answers)
       expect((await pull(device)).changed).toEqual([applied])
+    })
+
+    it.each([
+      ['of an unknown kind', { kind: 'recording' }],
+      ['whose id is longer than 128 characters', { id: 'x'.repeat(MAX_ID_LENGTH + 1) }],
+      ['whose id is empty', { id: '' }],
+      ['whose base is no whole number', { base: 1.5 }],
+      ['with neither content nor null in its place', { doc: undefined }],
+    ])('S13: a mutation %s is rejected as invalid, and the others of its push are applied', async (_, wrong) => {
+      const device = await (await connect()).signInToNewAccount()
+      const [first, last] = [create('exercise', 'paradiddle', paradiddle()), create('exercise', 'flam', paradiddle('Flam'))]
+
+      const answers = await push(device, [first, { ...create('exercise', 'drag', paradiddle('Drag')), ...wrong }, last])
+
+      const version = versionIn(answers[0])
+      expect(answers).toEqual([{ status: 'ok', version }, { status: 'rejected', reason: 'invalid' }, { status: 'ok', version }])
+      expect((await pull(device)).changed).toEqual([leftBy(last, version), leftBy(first, version)])
+    })
+
+    it.each([
+      ['in characters of one byte', 'x'],
+      ['in characters of two bytes', 'é'],
+    ])('S13: a content of 256 KB %s is taken, and one of a byte more is rejected as too-large while the others of its push are applied', async (_, character) => {
+      const device = await (await connect()).signInToNewAccount()
+      const [largest, larger] = [contentOf(MAX_CONTENT_BYTES, character), `${contentOf(MAX_CONTENT_BYTES, character)}x`]
+      expect([largest, larger].map(contentSize)).toEqual([MAX_CONTENT_BYTES, MAX_CONTENT_BYTES + 1])
+      const [fits, tooLarge, small] = [create('exercise', 'fits', largest), create('exercise', 'too-large', larger), create('exercise', 'small', paradiddle())]
+
+      const answers = await push(device, [tooLarge, fits, small])
+
+      const version = versionIn(answers[1])
+      expect(answers).toEqual([{ status: 'rejected', reason: 'too-large' }, { status: 'ok', version }, { status: 'ok', version }])
+      expect((await pull(device)).changed).toEqual([leftBy(fits, version), leftBy(small, version)])
+    })
+
+    it('S13: the record that would be the account’s 2,001st is rejected as account-full, and the others of its push are applied', async () => {
+      const device = await (await connect()).signInToNewAccount()
+      const held = await filled(device, MAX_LIVE_RECORDS)
+      const [first, second] = exercises(2).map((id) => ({ id, base: held.get(id)?.version ?? Number.NaN }))
+      const saved = edit('exercise', first.id, first.base, paradiddle('Saved again'))
+      const gone = deletion('exercise', second.id, second.base)
+
+      const answers = await push(device, [saved, create('exercise', 'one-too-many', paradiddle()), gone])
+
+      const version = versionIn(answers[0])
+      expect(answers).toEqual([{ status: 'ok', version }, { status: 'rejected', reason: 'account-full' }, { status: 'ok', version }])
+      const now = await pull(device, version - 1)
+      expect(now.changed).toEqual([leftBy(saved, version), leftBy(gone, version)])
+      expect(now.live).toHaveLength(MAX_LIVE_RECORDS - 1)
+      expect(now.live).not.toContainEqual(['exercise', 'one-too-many'])
+    })
+
+    it('S13: a deleted record is not counted among the 2,000, and one that is brought back is', async () => {
+      const device = await (await connect()).signInToNewAccount()
+      const held = await filled(device, MAX_LIVE_RECORDS)
+      const [deleted] = exercises(1)
+      await push(device, [deletion('exercise', deleted, held.get(deleted)?.version ?? Number.NaN)])
+
+      const answers = await push(device, [create('exercise', 'in-its-place', paradiddle()), create('exercise', deleted, paradiddle('Back again'))])
+
+      expect(answers).toEqual([
+        { status: 'ok', version: expect.any(Number) },
+        { status: 'rejected', reason: 'account-full' },
+      ])
+      const { live } = await pull(device, versionIn(answers[0]))
+      expect(live).toHaveLength(MAX_LIVE_RECORDS)
+      expect(live).not.toContainEqual(['exercise', deleted])
+    })
+
+    it('S7: a create that is sent again to an account that is full by now is still answered with the version it produced', async () => {
+      const device = await (await connect()).signInToNewAccount()
+      const held = await filled(device, MAX_LIVE_RECORDS)
+      const [{ made, version }] = [...held.values()]
+
+      expect(await push(device, [made])).toEqual([{ status: 'ok', version }])
+    })
+
+    it('S13: of two creates that are sent at once to an account with room for one, one is applied and the other is rejected as account-full', async () => {
+      const device = await (await connect()).signInToNewAccount()
+      await filled(device, MAX_LIVE_RECORDS - 1)
+
+      const answers = (await Promise.all(['mine', 'theirs'].map((id) => push(device, [create('exercise', id, paradiddle(id))])))).flat()
+
+      expect(answers.map((answer) => (answer.status === 'rejected' ? answer.reason : answer.status)).toSorted()).toEqual(['account-full', 'ok'])
+      expect((await pull(device, 0)).live).toHaveLength(MAX_LIVE_RECORDS)
+    })
+
+    it('S13: a push of 50 mutations is applied', async () => {
+      const device = await (await connect()).signInToNewAccount()
+
+      const held = await filled(device, MAX_MUTATIONS_PER_PUSH)
+
+      expect((await pull(device)).live).toEqual(exercises(MAX_MUTATIONS_PER_PUSH).map((id) => ['exercise', id]))
+      expect(new Set([...held.values()].map(({ version }) => version)).size).toBe(1)
+    })
+
+    it.each<[string, () => unknown[]]>([
+      ['more than 50 mutations', () => exercises(MAX_MUTATIONS_PER_PUSH + 1).map((id) => create('exercise', id, paradiddle(id)))],
+      ['two mutations for one record', () => [create('exercise', 'flam', paradiddle('Flam')), create('exercise', 'paradiddle', paradiddle('Mine')), create('exercise', 'paradiddle', paradiddle('Theirs'))]],
+      ['two mutations with one mutation id', () => exercises(3).map((id) => ({ ...create('exercise', id, paradiddle(id)), mutationId: id === 'exercise-0001' ? 'mutation-of-its-own' : 'one-mutation-id' }))],
+    ])('S13: a push that holds %s is answered bad-request, and none of it is applied', async (_, mutations) => {
+      const device = await (await connect()).signInToNewAccount()
+
+      expect(await device.push({ account: device.account, mutations: mutations() })).toEqual({ ok: false, error: 'bad-request' })
+
+      expect(await pull(device)).toEqual({ cursor: 0, changed: [], live: [] })
     })
 
     it('S6: two accounts that use one id for a record, and one id for a mutation, each have their own', async () => {

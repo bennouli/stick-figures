@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
-import type { SignedInDevice } from '../../src/test/syncContract'
+import { MAX_LIVE_RECORDS } from '../../src/sync/protocol'
+import { create, deletion, edit, exercises, filled, leftBy, paradiddle, pull, push, versionIn } from '../../src/test/syncContract'
 import { type Browser, newAddress, server, signIn } from '../test/server'
 import { device } from '../test/syncServer'
 
@@ -10,17 +11,7 @@ import { device } from '../test/syncServer'
 const PULL = '/api/sync?account=whoever'
 
 /** A push of one exercise that the account does not have, as a browser signed in to `account` sends it. */
-const pushOfOne = (account: string) => ({
-  account,
-  mutations: [{ mutationId: 'm-1', kind: 'exercise', id: 'paradiddle', base: null, doc: { exercise: { title: 'Paradiddle' } }, savedAt: 1_800_000_000_000 }],
-})
-
-/** Everything the account holds, as a complete pull returns it. */
-async function held(by: SignedInDevice) {
-  const answered = await by.pull({ account: by.account })
-  if (!answered.ok) throw new Error(`The pull was answered ${answered.error}`)
-  return answered.value
-}
+const pushOfOne = (account: string) => ({ account, mutations: [create('exercise', 'paradiddle', paradiddle())] })
 
 const NOTHING = { cursor: 0, changed: [], live: [] }
 
@@ -42,7 +33,7 @@ test('S5: a push from another site’s page is refused with 403 bad-origin, and 
 
   expect(answer.status).toBe(403)
   expect(await answer.json()).toEqual({ error: 'bad-origin' })
-  expect(await held(account)).toEqual(NOTHING)
+  expect(await pull(account)).toEqual(NOTHING)
 })
 
 test.each([
@@ -76,38 +67,82 @@ test.each([
 
 test('S7: a mutation whose id was applied to another record is rejected as invalid, and that record stays as it is', async () => {
   const account = await device(await signIn(server()))
-  const first = pushOfOne(account.account)
-  await account.push(first)
+  const made = create('exercise', 'paradiddle', paradiddle())
+  const [version] = (await push(account, [made])).map(versionIn)
 
-  const again = { ...first.mutations[0], id: 'flam', doc: { exercise: { title: 'Flam' } } }
-  const answered = await account.push({ account: account.account, mutations: [again] })
+  const answers = await push(account, [{ ...create('exercise', 'flam', paradiddle('Flam')), mutationId: made.mutationId }])
 
-  expect(answered).toEqual({ ok: true, value: { answers: [{ status: 'rejected', reason: 'invalid' }] } })
-  expect((await held(account)).changed).toEqual([{ kind: 'exercise', id: 'paradiddle', version: 1, doc: first.mutations[0].doc, savedAt: first.mutations[0].savedAt }])
+  expect(answers).toEqual([{ status: 'rejected', reason: 'invalid' }])
+  expect((await pull(account)).changed).toEqual([leftBy(made, version)])
 })
 
-test('S12: two devices push a save of one record made from the same version, really at once, 50 times over: each time one is applied', async () => {
+/** Two devices that are signed in to one account. */
+async function twoDevices() {
   const on = server()
   const email = newAddress()
-  const [tablet, laptop] = [await device(await signIn(on, email)), await device(await signIn(on, email))]
+  return [await device(await signIn(on, email)), await device(await signIn(on, email))] as const
+}
+
+test('S12: two devices push a save of one record made from the same version, really at once, 50 times over: each time one is applied', async () => {
+  const [tablet, laptop] = await twoDevices()
   let base: number | null = null
 
   for (let round = 0; round < 50; round++) {
-    const save = (title: string) => ({ mutationId: `${title}-${round}`, kind: 'exercise', id: 'paradiddle', base, doc: { exercise: { title, round } }, savedAt: round })
-    const [mine, theirs] = [save('Mine'), save('Theirs')]
+    const [mine, theirs] = ['Mine', 'Theirs'].map((title) => ({ ...create('exercise', 'paradiddle', paradiddle(title)), base }))
 
-    const [first, second] = await Promise.all([
-      tablet.push({ account: tablet.account, mutations: [mine] }),
-      laptop.push({ account: laptop.account, mutations: [theirs] }),
-    ])
+    const answers = (await Promise.all([push(tablet, [mine]), push(laptop, [theirs])])).flat()
 
-    const answers = [first, second].flatMap((answered) => (answered.ok ? answered.value.answers : []))
-    const applied = [mine, theirs].flatMap(({ doc, savedAt }, at) => (answers[at]?.status === 'ok' ? [{ version: answers[at].version, doc, savedAt }] : []))
+    const applied = [mine, theirs].flatMap((sent, at) => (answers[at].status === 'ok' ? [leftBy(sent, answers[at].version)] : []))
     expect(applied, `round ${round}`).toHaveLength(1)
-    expect(answers.filter((answer) => answer.status !== 'ok'), `round ${round}`).toEqual([{ status: 'conflict', current: applied[0] }])
-    expect(applied[0].version).toBeGreaterThan(base ?? 0)
-    base = applied[0].version
+    const [{ version, doc, savedAt }] = applied
+    expect(answers.filter((answer) => answer.status !== 'ok'), `round ${round}`).toEqual([{ status: 'conflict', current: { version, doc, savedAt } }])
+    expect(version).toBeGreaterThan(base ?? 0)
+    expect((await pull(tablet)).changed).toEqual(applied)
+    base = version
   }
+})
 
-  expect((await held(tablet)).changed).toEqual([expect.objectContaining({ kind: 'exercise', id: 'paradiddle', version: base })])
+test('S13: two devices create a record each, really at once, in an account with room for one, 20 times over: each time one is rejected as account-full', async () => {
+  const [tablet, laptop] = await twoDevices()
+  await filled(tablet, MAX_LIVE_RECORDS - 1)
+
+  for (let round = 0; round < 20; round++) {
+    const [mine, theirs] = [create('exercise', `mine-${round}`, paradiddle('Mine')), create('exercise', `theirs-${round}`, paradiddle('Theirs'))]
+
+    const answers = (await Promise.all([push(tablet, [mine]), push(laptop, [theirs])])).flat()
+
+    const applied = [mine, theirs].flatMap((sent, at) => (answers[at].status === 'ok' ? [{ sent, version: answers[at].version }] : []))
+    expect(applied, `round ${round}`).toHaveLength(1)
+    expect(answers.filter((answer) => answer.status !== 'ok'), `round ${round}`).toEqual([{ status: 'rejected', reason: 'account-full' }])
+    expect((await pull(tablet, applied[0].version)).live, `round ${round}`).toHaveLength(MAX_LIVE_RECORDS)
+    // Makes room for the next round: the mark it leaves is not counted.
+    await push(tablet, [deletion('exercise', applied[0].sent.id, applied[0].version)])
+  }
+})
+
+// What the spec does not say, pinned as this server reads it.
+
+test('S8: a delete without a base for a record the account never had is answered ok and leaves a deleted record', async () => {
+  const account = await device(await signIn(server()))
+  const gone = { ...create('exercise', 'never-there', paradiddle()), doc: null }
+
+  const [version] = (await push(account, [gone])).map(versionIn)
+
+  expect(await pull(account)).toEqual({ cursor: version, changed: [leftBy(gone, version)], live: [] })
+})
+
+test('S9: a save made from the version of a deleted record brings the record back, and S13: not into an account that is full', async () => {
+  const account = await device(await signIn(server()))
+  const held = await filled(account, MAX_LIVE_RECORDS)
+  const [first, second] = exercises(2).map((id) => ({ id, version: held.get(id)?.version ?? Number.NaN }))
+  const marks = (await push(account, [deletion('exercise', first.id, first.version), deletion('exercise', second.id, second.version)])).map(versionIn)
+  const back = edit('exercise', first.id, marks[0], paradiddle('Back again'))
+
+  const answers = await push(account, [back, create('exercise', 'in-its-place', paradiddle()), edit('exercise', second.id, marks[1], paradiddle('Too late'))])
+
+  const version = versionIn(answers[0])
+  expect(answers).toEqual([{ status: 'ok', version }, { status: 'ok', version }, { status: 'rejected', reason: 'account-full' }])
+  const now = await pull(account, version - 1)
+  expect(now.changed).toContainEqual(leftBy(back, version))
+  expect(now.live).toHaveLength(MAX_LIVE_RECORDS)
 })
