@@ -29,9 +29,10 @@ export async function noteCodeRequest(database: D1Database, address: string, now
 }
 
 /**
- * Forgets every code that an email address was sent (rule S16). For when the address's account is deleted:
- * the table knows addresses, not accounts, so its rows do not go with the user's row by themselves.
+ * The statement that forgets every code an email address was sent (rule S16). For when the address's account
+ * is deleted: the table knows addresses, not accounts, so its rows do not go with the user's row by
+ * themselves. A statement and not the deed, so that it is one step with the deleting (worker/deleteAccount.ts).
  */
-export async function forgetCodeRequests(database: D1Database, address: string): Promise<void> {
-  await database.prepare('DELETE FROM codeRequest WHERE email = ?1').bind(address.toLowerCase()).run()
+export function forgettingCodeRequests(database: D1Database, address: string): D1PreparedStatement {
+  return database.prepare('DELETE FROM codeRequest WHERE email = ?1').bind(address.toLowerCase())
 }

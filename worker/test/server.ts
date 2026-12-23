@@ -113,6 +113,8 @@ function browser(app: Hono, origin: string) {
     askForCode: (email: unknown) => send('POST', '/api/auth/email-otp/send-verification-otp', { email, type: 'sign-in' }),
     /** What it does next: enters the code, which signs this browser in if the code is the right one. */
     enterCode: (email: string, code: string) => send('POST', '/api/auth/sign-in/email-otp', { email, otp: code }),
+    /** What the account page does to delete the account this browser is signed in to (rule A16). */
+    deleteAccount: () => send('POST', '/api/auth/delete-user', {}),
     /**
      * A post that a page of another site makes. The browser sends its cookies for the server along. With null
      * for the page, a post that names no origin: no browser makes one, a program does.

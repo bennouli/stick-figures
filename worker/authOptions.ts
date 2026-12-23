@@ -17,6 +17,8 @@ export interface AuthSetup {
   sendSignInCode(mail: SignInCode): Promise<void>
   /** Counts a code that an address is about to be sent, or says no: the address has had its share. */
   mayBeSentACode(email: string): Promise<boolean>
+  /** Deletes an account and everything the server holds of it, in one step. */
+  deleteAccount(account: { id: string; email: string }): Promise<void>
   /** Keeps the Worker alive for work that goes on after the response has left. */
   inBackground(work: Promise<unknown>): void
 }
@@ -49,6 +51,16 @@ export function authOptions(setup: AuthSetup) {
     baseURL: setup.hosts,
     // Signed in for 90 days after the last use: a session used after a day or more is extended.
     session: { expiresIn: 90 * DAY, updateAge: DAY },
+    user: {
+      deleteUser: {
+        enabled: true,
+        // Better Auth deletes a user in three statements (its sessions, its sign-in rows, the user), which D1
+        // does not let it make one step, and it knows nothing of the codes an address was sent. So the
+        // account is deleted here, in one step, just before Better Auth's own delete. That then finds nothing
+        // left to remove, and ends the browser's cookie.
+        beforeDelete: (user) => setup.deleteAccount(user),
+      },
+    },
     // On by hand, for the same NODE_ENV reason. In the database, because a Worker's memory is neither
     // shared between its instances nor kept.
     rateLimit: { enabled: true, storage: 'database' },

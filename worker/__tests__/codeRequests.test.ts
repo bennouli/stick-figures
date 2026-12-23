@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { forgetCodeRequests } from '../codeRequests'
+import { forgettingCodeRequests } from '../codeRequests'
 import { database } from '../test/database'
 import { type Browser, newAddress, type Server, server, signIn } from '../test/server'
 
@@ -270,11 +270,11 @@ test('S16: forgetting the codes an address was sent leaves no record of them, ho
   await ask(on, another, 5)
   const sentTo = (address: string) => database().prepare('SELECT count(*) AS codes FROM codeRequest WHERE email = ?1').bind(address).first<number>('codes')
 
-  await forgetCodeRequests(database(), email.toUpperCase())
+  await forgettingCodeRequests(database(), email.toUpperCase()).run()
 
   expect([await sentTo(email), await sentTo(another)]).toEqual([0, 5])
   // Asked again there is nothing left to forget, and that is no failure.
-  await forgetCodeRequests(database(), email)
+  await forgettingCodeRequests(database(), email).run()
   expect([await sentTo(email), await sentTo(another)]).toEqual([0, 5])
   expect(await ask(on, another, 1)).toEqual([429])
   expect(await ask(on, email, 1)).toEqual([200])

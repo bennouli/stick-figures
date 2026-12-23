@@ -22,6 +22,7 @@ export const auth = betterAuth(
     hosts: { allowedHosts: ['localhost'], protocol: 'http' },
     sendSignInCode: async () => {},
     mayBeSentACode: async () => true,
+    deleteAccount: async () => {},
     inBackground: () => {},
   }),
 )

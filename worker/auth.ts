@@ -2,6 +2,7 @@ import { betterAuth } from 'better-auth'
 import { waitUntil } from 'cloudflare:workers'
 import { authOptions } from './authOptions'
 import { noteCodeRequest } from './codeRequests'
+import { deleteAccount } from './deleteAccount'
 import { type CodeDelivery, sendSignInCode } from './mail'
 import type { Surroundings } from './surroundings'
 
@@ -37,6 +38,7 @@ export function createAccounts(env: Cloudflare.Env, where: Surroundings) {
       hosts: where.hosts,
       sendSignInCode: (mail) => sendSignInCode(codes, mail),
       mayBeSentACode: (email) => noteCodeRequest(database, email, Date.now()),
+      deleteAccount: (account) => deleteAccount(database, account),
       inBackground: waitUntil,
     }),
   )
