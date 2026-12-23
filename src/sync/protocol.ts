@@ -184,20 +184,25 @@ export interface ReceivedPush {
 /**
  * Reads the body of a push (rule S13). It fails as a whole, which the server answers with `bad-request`,
  * when the body is no object, names no account, has no list of mutations or one of more than
- * `MAX_MUTATIONS_PER_PUSH`, or holds two mutations for one record.
+ * `MAX_MUTATIONS_PER_PUSH`, or holds two mutations for one record or two with one mutation id.
  */
 export function parsePushBody(body: unknown): Parsed<ReceivedPush> {
   const { account, mutations } = fieldsOf(body)
   if (!isAccount(account) || !Array.isArray(mutations) || mutations.length > MAX_MUTATIONS_PER_PUSH) return failed
   const read = mutations.map((mutation) => parseMutation(mutation))
-  return twoForOneRecord(read) ? failed : parsed({ account, mutations: read })
+  return twoShareAName(read) ? failed : parsed({ account, mutations: read })
 }
 
-/** Whether two of the mutations are for one record. One that did not parse is for none. */
-function twoForOneRecord(mutations: Array<Parsed<Mutation>>): boolean {
-  const records = mutations.flatMap((mutation) => (mutation.ok ? [JSON.stringify([mutation.value.kind, mutation.value.id])] : []))
-  return new Set(records).size < records.length
+/**
+ * Whether two of the mutations are for one record, or carry one mutation id. One that did not parse is
+ * for no record and has no id: it is answered on its own.
+ */
+function twoShareAName(mutations: Array<Parsed<Mutation>>): boolean {
+  const read = mutations.flatMap((mutation) => (mutation.ok ? [mutation.value] : []))
+  return hasOneTwice(read.map(({ kind, id }) => JSON.stringify([kind, id]))) || hasOneTwice(read.map(({ mutationId }) => mutationId))
 }
+
+const hasOneTwice = (names: string[]): boolean => new Set(names).size < names.length
 
 /** A whole number as a query carries it: text of the digits 0 to 9 and nothing else. */
 const isDigits = (value: unknown): value is string => typeof value === 'string' && /^[0-9]+$/.test(value)

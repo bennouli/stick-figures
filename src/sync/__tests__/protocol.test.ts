@@ -283,6 +283,16 @@ describe('parsePushBody', () => {
     const unreadable = mutation({ mutationId: 'm-2', base: 'three' })
     expect(parsePushBody(push({ mutations: [mutation(), unreadable, unreadable] }))).toEqual(good({ account: 'account-1', mutations: [good(mutation()), failed, failed] }))
   })
+
+  it('S13: a push with two mutations with one mutation id is a bad request', () => {
+    const [first, second, third] = mutations(3)
+    expect(parsePushBody(push({ mutations: [first, second, { ...third, mutationId: first.mutationId }] }))).toEqual(failed)
+  })
+
+  it('S13: a mutation that does not parse is not a second one with its mutation id', () => {
+    const unreadable = mutation({ id: 'flam', base: 'three' })
+    expect(parsePushBody(push({ mutations: [mutation(), unreadable] }))).toEqual(good({ account: 'account-1', mutations: [good(mutation()), failed] }))
+  })
 })
 
 describe('parsePullQuery', () => {
