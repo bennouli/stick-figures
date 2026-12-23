@@ -17,6 +17,8 @@ export function open(url: string) {
   const path = () => page.router.state.location.pathname
   return {
     path,
+    /** The user goes to another address of the app. */
+    goTo: (to: string) => act(() => page.router.navigate(to)),
     back: () => act(() => page.router.navigate(-1)),
     /** The page is loaded again: the app starts anew from what is stored. Resolves once it is drawn. */
     reload: async () => {

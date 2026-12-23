@@ -34,10 +34,10 @@ const CLOSED_EDITOR = { closedEditor: true }
 
 /** The app shell. Needs a data router around it, since the editor blocks navigation while it has unsaved changes. */
 export default function App() {
-  useAccountOnDevice()
+  const accountsGone = useAccountOnDevice()
   const exerciseStore = useExercises()
   const routineStore = useRoutines()
-  const { active, paths } = useTabs()
+  const { active, paths } = useTabs(accountsGone)
   // Practising takes the whole screen: the header, the analytics question and the footer are not shown around it.
   const practised = usePractisedAt(useLocation().pathname, routineStore.find, exerciseStore.find)
   const practising = !!practised
@@ -70,7 +70,7 @@ export default function App() {
           </header>
         )}
         <main className="min-h-0 flex-1 overflow-auto">
-          <Routes>
+          <Routes key={accountsGone}>
             <Route path="/exercises/:id?" element={<ExercisesPage exerciseStore={exerciseStore} routineStore={routineStore} />} />
             <Route path={ROUTINES_ROUTE} element={<Routines routineStore={routineStore} exerciseStore={exerciseStore} practised={practised} />} />
             <Route path="/metronome" element={<Metronome />} />
@@ -90,17 +90,23 @@ export default function App() {
   )
 }
 
-/** The tab for the current address, and the address each tab last showed, so a tab returns to it. */
-function useTabs() {
+/**
+ * The tab for the current address, and the address each tab last showed, so a tab returns to it. They are
+ * forgotten when an account's data has gone from the device, which `accountsGone` counts: what they led to
+ * is gone, too.
+ */
+function useTabs(accountsGone: number) {
   const { pathname, search, state } = useLocation()
   // Only the close itself counts, not coming back to the page it led to.
   const closed = useNavigationType() === 'PUSH' && state?.closedEditor
   const path = pathname + search
   const active = pathname.split('/')[1]
-  const [last, setLast] = useState({ path: '', paths: TABS })
-  if (path !== last.path) {
+  const [last, setLast] = useState({ path: '', paths: TABS, accountsGone })
+  if (accountsGone !== last.accountsGone) {
+    setLast({ path, paths: TABS, accountsGone })
+  } else if (path !== last.path) {
     const paths = closed ? { ...last.paths, editor: TABS.editor } : last.paths
-    setLast({ path, paths: active in TABS ? { ...paths, [active]: path } : paths })
+    setLast({ path, paths: active in TABS ? { ...paths, [active]: path } : paths, accountsGone })
   }
   return { active, paths: last.paths }
 }

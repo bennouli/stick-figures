@@ -117,6 +117,14 @@ export async function signedInAs(email: string, server: StandInServer = standInS
 /** The account the device is connected to and what it knows of its session, as the app's store shows it. */
 export const connectedNow = (): Connected | undefined => deviceStore().connected()
 
+/**
+ * What the browser says of its network, and that it has changed. A test that says that there is none gives
+ * the browser back with `vi.restoreAllMocks`.
+ */
+export function browserIs(state: 'online' | 'offline') {
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(state === 'online')
+  fireEvent(window, new Event(state))
+}
 /** The app comes to the front again, as when the user switches back to it. */
 export const comesToTheFront = () => void fireEvent(document, new Event('visibilitychange'))
 /** The browser says that the network is back. */

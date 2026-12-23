@@ -1,0 +1,360 @@
+import { act, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { takingOver } from '../account/decision'
+import { useConfirmLeave } from '../lib/useConfirmLeave'
+import { connecting, type DeviceStep, removingAccountData } from '../store/device'
+import { deviceStore } from '../store/deviceStore'
+import { changingUserSetting, userSettings } from '../store/userSettings'
+import { browserIs, connectedNow, type Network, networkIsBack, saveOwn, signedInAs } from '../test/account'
+import { aMoment, notices, open, tap } from '../test/app'
+import { engine, resetEngine } from '../test/metronomeEngine'
+import { own, routine, store, stored, storedOwn, whenStored } from '../test/routines'
+import { withSession } from '../test/sync'
+import { create, edit, pull, push } from '../test/sync.contract'
+import { heardFrom, inIndexedDB, otherTab } from '../test/tabs'
+
+// Signing out and removing an account's data from the device, and what the other open tabs do then. alphaTab
+// does not run in jsdom: the notation is left out, the editor is one that always has unsaved changes, and
+// the metronome's engine makes no sound.
+vi.mock('../components/LazyScore', () => ({ LazyScore: () => null }))
+vi.mock('../editor/SheetEditor', () => ({ default: EditorWithChanges }))
+vi.mock('../audio/metronome', async (original) => ({
+  ...(await original<typeof import('../audio/metronome')>()),
+  Metronome: (await import('../test/metronomeEngine')).SilentEngine,
+}))
+
+function EditorWithChanges() {
+  const leaving = useConfirmLeave(true)
+  return <p>{leaving.asking ? 'Leave without saving?' : 'The editor, with unsaved changes'}</p>
+}
+
+beforeEach(resetEngine)
+afterEach(() => vi.restoreAllMocks())
+
+const ANNA = 'anna@example.com'
+const NEEDS_NETWORK = 'Signing out needs a network connection.'
+const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name })
+const warning = () => screen.findByRole('alertdialog')
+const answer = async (name: string) => userEvent.click(within(await warning()).getByRole('button', { name }))
+const said = () => screen.queryByRole('alert')?.textContent ?? null
+const whoIsSignedIn = async () => (await fetch('/api/auth/get-session')).json()
+
+/**
+ * The app on Anna's device: an exercise and a routine that are synced, the editor's settings changed, and so
+ * many changes that were never sent, for which the network is cut. The app is at `at`.
+ */
+async function annasDevice({ unsent = 0, at = '/account' }: { unsent?: number; at?: string } = {}) {
+  const device = await signedInAs(ANNA)
+  await push(device.elsewhere, [
+    create('exercise', 'own-0', own('own-0', 'My fill')),
+    create('routine', 'r1', routine('r1', 'Warm-up', { id: 'i1', exerciseId: 'own-0', tempo: 60 }, { id: 'i2', exerciseId: 'shuffle', tempo: 70 })),
+    create('settings', 'user', { autofill: false, voices: 'separate' }),
+  ])
+  const app = open('/account')
+  await device.network.atRest()
+  if (unsent > 0) device.network.cut()
+  for (let made = 1; made <= unsent; made++) saveOwn(`own-${made}`, `Never sent ${made}`)
+  await device.network.atRest()
+  if (at !== '/account') await app.goTo(at)
+  device.network.requests.length = 0
+  return { ...device, app }
+}
+
+/** Nothing of the account is left on the device. */
+async function expectNothingLeft() {
+  const { records, meta } = await inIndexedDB()
+  expect(records).toEqual([])
+  expect([...meta.keys()]).toEqual(['arrival'])
+  expect(connectedNow()).toBeUndefined()
+  expect(userSettings(deviceStore().records())).toEqual({ autofill: true, voices: 'single' })
+}
+
+describe('signing out', () => {
+  it('A14: ends the session and removes everything of the account from the device: the page asks to sign in again', async () => {
+    const { network, elsewhere } = await annasDevice()
+    expect(userSettings(deviceStore().records())).toEqual({ autofill: false, voices: 'separate' })
+    await tap('Sign out')
+
+    expect(await screen.findByLabelText('Email address')).toBeTruthy()
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    await network.atRest()
+    await expectNothingLeft()
+    expect(network.requests).toEqual(['POST /api/auth/sign-out'])
+    expect(await whoIsSignedIn()).toBeNull()
+    // The account keeps what reached it.
+    expect((await pull(elsewhere)).live).toHaveLength(3)
+  })
+
+  it('A14: the exercises that ship with the app remain, and so do the device settings', async () => {
+    localStorage.setItem('stick-figures.metronome', JSON.stringify({ bpm: 123 }))
+    localStorage.setItem('stick-figures.analytics-consent', 'denied')
+    await annasDevice()
+    const before = { ...localStorage }
+    await tap('Sign out')
+    await screen.findByLabelText('Email address')
+
+    expect({ ...localStorage }).toEqual(before)
+    await tap('Exercises', 'link')
+    expect(await screen.findByText('Shuffle')).toBeTruthy()
+    expect(screen.queryByText('My fill')).toBeNull()
+  })
+
+  it('A14: the header’s tabs forget the addresses of what is gone', async () => {
+    const { app } = await annasDevice({ at: '/routines/r1' })
+    await app.goTo('/exercises/own-0')
+    await tap('Account', 'link')
+    await tap('Sign out')
+    await screen.findByLabelText('Email address')
+    expect(app.path()).toBe('/account')
+
+    await tap('Routines', 'link')
+    expect(app.path()).toBe('/routines')
+    await tap('Exercises', 'link')
+    expect(app.path()).toBe('/exercises')
+  })
+
+  it('A12: without a network the button is disabled and a line says why, until the network is back', async () => {
+    await annasDevice()
+    expect(screen.queryByText(NEEDS_NETWORK)).toBeNull()
+
+    browserIs('offline')
+    expect(button('Sign out').disabled).toBe(true)
+    expect(screen.getByText(NEEDS_NETWORK)).toBeTruthy()
+
+    browserIs('online')
+    expect(button('Sign out').disabled).toBe(false)
+    expect(screen.queryByText(NEEDS_NETWORK)).toBeNull()
+  })
+
+  it.each<[string, (network: Network) => void, string]>([
+    ['gets no answer', (network) => network.cut(), NEEDS_NETWORK],
+    ['is refused, as sign-in is not set up', (network) => network.answerWith(503, { error: 'auth-not-configured' }), 'Signing in is not available at the moment.'],
+  ])('A12: when the request %s, nothing is removed and the page says why', async (_, breaks, text) => {
+    const { network } = await annasDevice()
+    const before = await inIndexedDB()
+    breaks(network)
+    await tap('Sign out')
+
+    await waitFor(() => expect(said()).toBe(text))
+    await network.atRest()
+    expect(await inIndexedDB()).toEqual(before)
+    expect(screen.getByText(ANNA)).toBeTruthy()
+
+    network.mend()
+    await tap('Sign out')
+    expect(await screen.findByLabelText('Email address')).toBeTruthy()
+  })
+
+  it('A13: with changes that were never sent it warns first and says how many there are: Cancel changes nothing', async () => {
+    const { network } = await annasDevice({ unsent: 3 })
+    const before = await inIndexedDB()
+    await tap('Sign out')
+    expect((await warning()).textContent).toContain('3 changes on this device were never sent to your account. If you sign out now, they are lost.')
+
+    await answer('Cancel')
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(network.requests).toEqual([])
+    expect(await inIndexedDB()).toEqual(before)
+    expect(screen.getByText(ANNA)).toBeTruthy()
+  })
+
+  it('A13: “Sign out anyway” signs out, and the changes are gone', async () => {
+    const { network } = await annasDevice({ unsent: 3 })
+    await tap('Sign out')
+    network.mend()
+    await answer('Sign out anyway')
+
+    expect(await screen.findByLabelText('Email address')).toBeTruthy()
+    await network.atRest()
+    await expectNothingLeft()
+  })
+
+  it('A13: the number counts unsent changes and swaps together, and neither the settings nor Keep running', async () => {
+    const { network, elsewhere } = await annasDevice()
+    const { cursor } = await pull(elsewhere)
+    await push(elsewhere, [edit('exercise', 'own-0', cursor, own('own-0', 'Edited elsewhere'))])
+    act(() => saveOwn('own-0', 'Edited here'))
+    await screen.findByText(/has a version on this device/)
+    await network.atRest()
+    network.cut()
+    act(() => {
+      saveOwn('own-1', 'Never sent')
+      deviceStore().change(changingUserSetting('autofill', true, 2000))
+    })
+    await screen.findByText('1 change not sent yet')
+
+    await tap('Sign out')
+    expect((await warning()).textContent).toContain('2 changes on this device were never sent')
+  })
+
+  it('A13: the warning closes by itself when the changes are sent after all: nothing would be lost any more', async () => {
+    const { network } = await annasDevice({ unsent: 1 })
+    await tap('Sign out')
+    await warning()
+    network.mend()
+    networkIsBack()
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(await screen.findByText('All synced')).toBeTruthy()
+    expect(connectedNow()).toMatchObject({ email: ANNA })
+  })
+
+  it('A8: a run that finds no session because the user is signing out says nothing of an ended session', async () => {
+    const { network } = await annasDevice()
+    network.whileNextIsOnItsWay(async () => {
+      networkIsBack()
+      await new Promise((resolve) => void setTimeout(resolve, 50))
+    })
+    await tap('Sign out')
+
+    expect(await screen.findByLabelText('Email address')).toBeTruthy()
+    await network.atRest()
+    await aMoment()
+    expect(network.requests).toEqual(['POST /api/auth/sign-out', 'GET /api/sync'])
+    expect(notices()).toEqual([])
+    await expectNothingLeft()
+  })
+
+  it('A14: a tab whose user has left the account page meanwhile goes back to the Exercises list like any other', async () => {
+    const { network, app } = await annasDevice()
+    let goOn = () => {}
+    network.whileNextIsOnItsWay(() => new Promise<void>((resolve) => void (goOn = resolve)))
+    await tap('Sign out')
+    await app.goTo('/editor/own-0')
+    await screen.findByText('The editor, with unsaved changes')
+
+    goOn()
+
+    expect(await screen.findByText('Shuffle')).toBeTruthy()
+    expect(app.path()).toBe('/exercises')
+    expect(screen.queryByText(/The editor|Leave without saving/)).toBeNull()
+  })
+})
+
+describe('removing the account’s data from a device whose session has ended', () => {
+  const ended = async (unsent = 0) => {
+    const device = await annasDevice({ unsent })
+    await act(() => deviceStore().carryOut(withSession('ended')))
+    // It asks the server for nothing, so it needs none.
+    device.network.cut()
+    browserIs('offline')
+    return device
+  }
+
+  it('P5: does to the device what signing out does, without asking the server', async () => {
+    const { network } = await ended()
+    await tap('Remove from this device')
+
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Remove from this device' })).toBeNull())
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(screen.getByText(/An account keeps/)).toBeTruthy()
+    await network.atRest()
+    await expectNothingLeft()
+    expect(network.requests).toEqual([])
+  })
+
+  it('P5: warns first of changes that were never sent, like signing out', async () => {
+    await ended(3)
+    const before = await inIndexedDB()
+    await tap('Remove from this device')
+    expect((await warning()).textContent).toContain('3 changes on this device were never sent to your account. If you remove them now, they are lost.')
+    await answer('Cancel')
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(await inIndexedDB()).toEqual(before)
+
+    await tap('Remove from this device')
+    await answer('Remove anyway')
+    await waitFor(() => expect(connectedNow()).toBeUndefined())
+    await whenStored()
+    await expectNothingLeft()
+  })
+})
+
+describe('the other open tabs when an account’s data goes from the device', () => {
+  /** Another tab of the browser carries out what `step` says, and this tab hears of it. */
+  const elsewhereInTheBrowser = async (step: DeviceStep<unknown>) => {
+    const tab = await otherTab()
+    await tab.carryOut(step)
+    await heardFrom(tab)
+  }
+
+  it.each([
+    ['the editor', '/editor/own-0', () => screen.findByText('The editor, with unsaved changes')],
+    ['a routine’s read view', '/routines/r1', () => screen.findByRole('button', { name: 'Practise' })],
+    ['the metronome', '/metronome', () => screen.findByRole('link', { name: 'Metronome', current: 'page' })],
+    ['the account page', '/account', () => screen.findByText(ANNA)],
+  ])('A14: a tab that shows %s goes back to the Exercises list', async (_, at, shown) => {
+    const { app } = await annasDevice({ at })
+    await shown()
+
+    await elsewhereInTheBrowser(removingAccountData)
+
+    await waitFor(() => expect(app.path()).toBe('/exercises'))
+    expect(await screen.findByText('Shuffle')).toBeTruthy()
+    expect(screen.queryByText(/My fill|Leave without saving|The editor/)).toBeNull()
+    expect(storedOwn()).toEqual([])
+  })
+
+  it('A14: an edit state with unsaved changes is closed without a question and without saving', async () => {
+    const { app } = await annasDevice({ at: '/routines/r1/edit' })
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Routine name' }), ', changed')
+
+    await elsewhereInTheBrowser(removingAccountData)
+
+    await waitFor(() => expect(app.path()).toBe('/exercises'))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(stored()).toEqual([])
+    expect((await inIndexedDB()).records).toEqual([])
+  })
+
+  it('A14: a practice is ended, and its metronome is silent', async () => {
+    const { app } = await annasDevice({ at: '/routines/r1/practise' })
+    await tap('Click')
+    expect(engine.running).toBe(true)
+
+    await elsewhereInTheBrowser(removingAccountData)
+
+    expect(await screen.findByText('Shuffle')).toBeTruthy()
+    expect(app.path()).toBe('/exercises')
+    expect(engine.running).toBe(false)
+    expect(screen.getByRole('link', { name: 'Account' })).toBeTruthy()
+  })
+
+  it('A14: the same happens when the question of another account is confirmed in another tab', async () => {
+    const { app } = await annasDevice({ at: '/routines/r1/edit' })
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Routine name' }), ', changed')
+    await act(() => deviceStore().carryOut(withSession({ waiting: { id: 'ben', email: 'ben@example.com' } })))
+    expect(app.path()).toBe('/routines/r1/edit')
+
+    await elsewhereInTheBrowser(takingOver)
+
+    await waitFor(() => expect(app.path()).toBe('/exercises'))
+    expect(connectedNow()).toMatchObject({ email: 'ben@example.com' })
+    expect(storedOwn()).toEqual([])
+  })
+
+  it('A14: a tab that has signed out itself follows another tab the next time', async () => {
+    const { app, server } = await annasDevice()
+    await tap('Sign out')
+    await screen.findByLabelText('Email address')
+    await act(() => deviceStore().carryOut(connecting(server.signedIn(ANNA).account)))
+    expect(app.path()).toBe('/account')
+
+    await elsewhereInTheBrowser(removingAccountData)
+
+    await waitFor(() => expect(app.path()).toBe('/exercises'))
+  })
+
+  it('A14: signing in, and a session that ends, move no tab: nothing has gone from the device', async () => {
+    store(routine('r1', 'Warm-up'))
+    const app = open('/routines/r1/edit')
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Routine name' }), ', changed')
+
+    await elsewhereInTheBrowser(connecting({ id: 'anna', email: ANNA }))
+    await elsewhereInTheBrowser(withSession('ended'))
+    await aMoment()
+
+    expect(app.path()).toBe('/routines/r1/edit')
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Routine name' }).value).toBe('Warm-up, changed')
+  })
+})

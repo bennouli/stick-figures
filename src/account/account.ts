@@ -8,7 +8,7 @@
  */
 
 import { toast } from 'sonner'
-import type { DeviceStep } from '../store/device'
+import { type DeviceStep, removingAccountData } from '../store/device'
 import { deviceStore } from '../store/deviceStore'
 import type { RecordKey } from '../store/record'
 import type { Outcome } from '../sync/run'
@@ -28,12 +28,20 @@ const carried = <T>(step: DeviceStep<T>): Promise<T | undefined> =>
     .catch(() => undefined)
 
 /**
+ * The sign-out that this tab has asked for last, settled once it is over. Between the server ending the
+ * session and the device forgetting the account, a run finds no session. That is no ending to tell the user
+ * of, so what the server says of the session waits for the sign-out.
+ */
+let leaving: Promise<unknown> = Promise.resolve()
+
+/**
  * What the server says about the session, in answer to a run that it refused. The user is told once that
  * the session has ended (rule A8): the step that learns it says so, and every later one finds it known.
  * That is so too when another account is signed in instead: the device's own session is over, and what
  * the other account waits for is asked on the account page (rule A10).
  */
 async function refused(said: Parameters<typeof hearing>[0], about: string | undefined) {
+  await leaving
   const heard = await carried(hearing(said, about))
   if (heard?.did === 'end' || heard?.did === 'ask') toast.warning(SESSION_ENDED_NOTICE)
 }
@@ -100,12 +108,42 @@ export async function signIn(email: string, code: string): Promise<SignedIn> {
   return entered
 }
 
+let removals = 0
+
+/** How often this tab itself has removed an account's data from the device. Any other tab has to follow when that happens (rule A14). */
+export const removalsHere = () => removals
+
+/** Carries out a step that removes an account's data from the device. */
+function removed<T>(step: DeviceStep<T>): Promise<T | undefined> {
+  // Counted before the store shows it: whoever looks then has to know whose doing it was.
+  removals += 1
+  return carried(step)
+}
+
+/** Removes the account's data from the device without asking the server (rule P5). */
+export const removeFromDevice = (): Promise<void> => removed(removingAccountData)
+
+/**
+ * Signs out (rules A12 and A14): the server ends the session, and then the account's data is removed from
+ * the device. If the server does not say that it ended the session, nothing is removed.
+ */
+export function signOut(): Promise<SignedOut> {
+  const over = accountRoutes()
+    .signOut()
+    .then(async (answer) => {
+      if (answer.ok) await removeFromDevice()
+      return answer
+    })
+  leaving = over
+  return over
+}
+
 /**
  * The user lets the account that waits take the device over (rule A10): the earlier account's data goes, and
  * the device, which holds nothing then, syncs as after a first sign-in.
  */
 export async function takeOver(): Promise<void> {
-  if (await carried(takingOver)) void sync()
+  if (await removed(takingOver)) void sync()
 }
 
 /**
