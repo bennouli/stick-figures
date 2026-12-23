@@ -2,7 +2,7 @@ import { cn } from 'cn'
 import { PlusIcon } from 'lucide-react'
 import { Link } from 'react-router'
 import { Button, buttonVariants } from '@/components/ui/button'
-import { type FindExercise, itemCountText, type Routine, routineName } from './model'
+import { type FindExercise, foundItems, itemCountText, type Routine, routineName } from './model'
 import { routinePath } from './paths'
 import { A4 } from './sheetLayout'
 import { RoutineSheetThumbnail } from './RoutineSheetThumbnail'
@@ -26,7 +26,7 @@ export function Catalog({ routines, find, onCreate }: { routines: Routine[]; fin
           <Link to={routinePath(routine.id)} className={tile}>
             <RoutineSheetThumbnail routine={routine} find={find} width={PAGE} />
             <span className="max-w-48 truncate font-semibold">{routineName(routine)}</span>
-            <span className="-mt-2 text-sm font-normal text-fg-muted">{itemCountText(routine.items.length)}</span>
+            <span className="-mt-2 text-sm font-normal text-fg-muted">{itemCountText(foundItems(routine, find).length)}</span>
           </Link>
         </li>
       ))}

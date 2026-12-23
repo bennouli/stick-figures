@@ -59,8 +59,8 @@ export function EditRoutine({ initial, exerciseStore, isNew, onSave, onDelete, o
   // Open on every entry into edit state, and kept only as long as this edit state lasts.
   const [listOpen, setListOpen] = useState(true)
   const listId = useId()
-  // The items that have a row. One whose exercise went while the routine is being edited has none; it is
-  // left in the copy, since only the storage can tell that it is lost, and is not stored again on Save.
+  // The items that have a row. One whose exercise is not there has none. It is left in the copy: it is
+  // back if its exercise is while the routine is being edited, and Save drops it if not (rule E4).
   const items = foundItems(draft, exerciseStore.find)
 
   return (

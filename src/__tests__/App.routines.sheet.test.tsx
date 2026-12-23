@@ -208,7 +208,7 @@ describe('an exercise that routines use', () => {
     expect(sheetRows()).toEqual(['1. My fill, with flams[notation: My fill, with flams at 66]'])
   })
 
-  it('an item whose exercise cannot be found is not drawn, and the rest is numbered without it', () => {
+  it('E2: an item whose exercise cannot be found is not drawn on the sheet and has no row in the edit state, and the rest is numbered without it', () => {
     store(routine('r1', 'Warm-up', { id: 'i1', exerciseId: 'gone', tempo: 66 }, { id: 'i2', exerciseId: 'shuffle', tempo: 90 }))
     open('/routines/r1/edit')
     expect(sheetRows()).toEqual(['1. Shuffle[notation: Shuffle at 90]'])

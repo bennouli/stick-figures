@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { moveItem, removeItem, type Routine, routinesUsing, setItemNote, setItemTempo, withoutMissingItems } from '../model'
+import type { Exercise } from '../../exercise/model'
+import { canPractise, foundItems, moveItem, removeItem, type Routine, routinesUsing, setItemNote, setItemTempo } from '../model'
 
 const routine = (id: string, ...exerciseIds: string[]): Routine => ({
   id,
@@ -83,23 +84,24 @@ describe('setItemNote', () => {
   })
 })
 
-describe('withoutMissingItems', () => {
-  const has = (id: string) => id !== 'gone'
+// Before rule E2 `withoutMissingItems` took the items whose exercise was not there out of the routines,
+// which were then stored without them. Its tests pinned that. Such an item is only left out of what is
+// shown now, and that is `foundItems`.
+describe('foundItems', () => {
+  const exercise = (id: string): Exercise => ({ id, title: id, tempo: { start: 80 }, timeSignature: { beats: 4, unit: 4 }, measures: [] })
+  const find = (id: string) => (id === 'gone' ? undefined : exercise(id))
 
-  it('takes out every item whose exercise is not there, and keeps the rest in order', () => {
-    const [a, b] = withoutMissingItems([routine('a', 'gone', 'shuffle', 'gone', 'paradiddle'), routine('b', 'shuffle')], has)
-    expect(a.items.map((item) => item.id)).toEqual(['a-1', 'a-3'])
-    expect(a).toMatchObject({ id: 'a', name: 'a' })
-    expect(b).toEqual(routine('b', 'shuffle'))
+  it('E2: leaves out every item whose exercise is not found, and keeps the rest in order, each with its exercise', () => {
+    const found = foundItems(routine('a', 'gone', 'shuffle', 'gone', 'paradiddle'), find)
+    expect(found.map(({ item, exercise }) => [item.id, exercise.id])).toEqual([
+      ['a-1', 'shuffle'],
+      ['a-3', 'paradiddle'],
+    ])
   })
 
-  it('keeps a routine that loses its last item, with what else it holds', () => {
-    const only: Routine = { ...routine('a', 'gone'), keepRunning: false }
-    expect(withoutMissingItems([only], has)).toEqual([{ id: 'a', name: 'a', items: [], keepRunning: false }])
-  })
-
-  it('gives back the same list when nothing is missing, so that nothing changes', () => {
-    const routines = [routine('a', 'shuffle'), routine('b')]
-    expect(withoutMissingItems(routines, has)).toBe(routines)
+  it('E2: a routine whose items are all hidden has nothing to practise, like an empty one', () => {
+    expect(canPractise(routine('a', 'gone', 'gone'), find)).toBe(false)
+    expect(canPractise(routine('a'), find)).toBe(false)
+    expect(canPractise(routine('a', 'gone', 'shuffle'), find)).toBe(true)
   })
 })

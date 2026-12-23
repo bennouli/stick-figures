@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import { hasExercise } from '../exercise/store'
 import type { RoutinePrefs, StoredRoutine } from '../store/content'
 import { deviceStore } from '../store/deviceStore'
 import { contentAt, contentsOf, type Held, removing, setting, type Step, together } from '../store/held'
 import type { RecordKey } from '../store/record'
 import { useRecords } from '../store/useRecords'
-import { type Routine, withoutMissingItems } from './model'
+import type { Routine } from './model'
 
 const keyOf = (id: string): RecordKey => ({ kind: 'routine', id })
 /** Where a routine's Keep running is: in a record of its own, beside the routine (rule E6). */
@@ -34,11 +34,19 @@ function routineWith(routine: StoredRoutine, prefs: RoutinePrefs | undefined): R
 export const routinesOf = (held: Held): Routine[] => storedRoutines(held).map((routine) => routineWith(routine, contentAt(held, 'routine-prefs', routine.id)))
 
 /**
- * The user saves a routine: a new one is stored, one that is there is replaced. Only the routine itself is
- * stored, never its Keep running, which stays as it is: the routine handed in may be older than the last
- * toggle.
+ * The user saves a routine from its edit state: a new one is stored, one that is there is replaced.
+ *
+ * It is stored with the items whose exercise is there at that moment, as the records the step is made to
+ * have it. This is the only place an item goes because its exercise is missing (rule E4): everywhere else
+ * such an item is hidden and stays (rule E2). An exercise this version of the app cannot read is there.
+ *
+ * Only the routine itself is stored, never its Keep running, which stays as it is: the routine handed in
+ * may be older than the last toggle.
  */
-export const savingRoutine = ({ id, name, items }: Routine, now: number): Step => setting(keyOf(id), { id, name, items }, now)
+export const savingRoutine =
+  ({ id, name, items }: Routine, now: number): Step =>
+  (held) =>
+    setting(keyOf(id), { id, name, items: items.filter((item) => hasExercise(held, item.exerciseId)) }, now)(held)
 
 /**
  * The user toggles a routine's Keep running. It is stored at once and on its own, and never makes the
@@ -53,41 +61,16 @@ export const settingKeepRunning =
 export const removingRoutine = (id: string, now: number): Step => together(removing(keyOf(id), now), removing(prefsKeyOf(id), now))
 
 /**
- * Every stored routine loses the items whose exercise is not there, as `has` tells of the records the
- * step is made to. Nothing else changes: no routine goes, also not one left empty. Such an item is dropped
- * without a word: nothing tells the user, and nothing is logged or sent.
- */
-const withoutItems =
-  (has: (held: Held) => (exerciseId: string) => boolean, now: number): Step =>
-  (held) => {
-    const stored = storedRoutines(held)
-    return withoutMissingItems(stored, has(held)).flatMap((routine, i) => (routine === stored[i] ? [] : setting(keyOf(routine.id), routine, now)(held)))
-  }
-
-/** Takes the exercise out of every routine: each of its items goes, the routines stay. */
-export const removingExercise = (exerciseId: string, now: number): Step => withoutItems(() => (id) => id !== exerciseId, now)
-
-/** Drops every item whose exercise cannot be found. */
-export const droppingMissingItems = (now: number): Step => withoutItems((held) => (id) => hasExercise(held, id), now)
-
-/**
  * The user's routines, kept in the device store like their exercises. None ship with the app.
- * Use it once, in the app shell: it is what drops the items whose exercise is gone.
+ *
+ * A routine is handed out with every item it is stored with, also those whose exercise is not there: what
+ * shows a routine leaves them out (`foundItems`), and only `save` drops them.
  */
 export function useRoutines() {
   const records = useRecords()
   const routines = useMemo(() => routinesOf(records), [records])
 
-  // An item whose exercise cannot be found is dropped from its stored routine: when the app starts, after
-  // a Save that still carried one, and whenever the records change, in this tab or in another. It is
-  // looked for after the change is shown, so an exercise saved in the same go as its item is there by then.
-  // What is dropped is decided once more where it is written, on the records as IndexedDB holds them (rule
-  // D11): a tab that is behind drops nothing that only it is missing.
-  useEffect(() => {
-    const dropping = droppingMissingItems(Date.now())
-    if (dropping(records).length > 0) deviceStore().change(dropping)
-  }, [records])
-
+  /** Stores a routine from its edit state, without the items whose exercise is not there at that moment (rule E4). */
   const save = useCallback((routine: Routine) => {
     deviceStore().change(savingRoutine(routine, Date.now()))
     deviceStore().saved()
@@ -98,11 +81,9 @@ export function useRoutines() {
 
   const remove = useCallback((id: string) => deviceStore().change(removingRoutine(id, Date.now())), [])
 
-  const removeExercise = useCallback((exerciseId: string) => deviceStore().change(removingExercise(exerciseId, Date.now())), [])
-
   const find = (id: string) => routines.find((r) => r.id === id)
 
-  return { routines, find, save, setKeepRunning, remove, removeExercise }
+  return { routines, find, save, setKeepRunning, remove }
 }
 
 export type RoutineStore = ReturnType<typeof useRoutines>

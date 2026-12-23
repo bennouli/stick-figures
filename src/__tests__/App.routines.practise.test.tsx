@@ -60,7 +60,7 @@ describe('the read view', () => {
     expect(button('Practise').disabled).toBe(true)
   })
 
-  it('cannot start practising a routine whose exercises are all gone', () => {
+  it('E2: cannot start practising a routine whose exercises are all gone', () => {
     store(routine('r1', 'Warm-up', { id: 'i1', exerciseId: 'own-gone', tempo: 80 }))
     open('/routines/r1')
     expect(button('Practise').disabled).toBe(true)
@@ -128,7 +128,7 @@ describe('the practise screen', () => {
     expect(pageScroller().scrollLeft).toBe(0)
   })
 
-  it('leaves out an item whose exercise is gone, and counts the others', async () => {
+  it('E2: leaves out an item whose exercise is gone, and counts the others', async () => {
     storeOwn(own('own-1', 'My fill'))
     store(routine('r1', 'Fills', { id: 'i1', exerciseId: 'own-gone', tempo: 60 }, { id: 'i2', exerciseId: 'own-1', tempo: 92 }, { id: 'i3', exerciseId: 'shuffle', tempo: 70 }))
     open('/routines/r1/practise')

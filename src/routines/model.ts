@@ -59,6 +59,9 @@ export interface FoundItem {
 /**
  * A routine's items in order, each with its exercise. An item whose exercise cannot be found is left
  * out, so the numbering runs over the items that are shown.
+ *
+ * This is the one way such an item is hidden: wherever a routine is shown, practised or counted, it goes
+ * through here, and the routine keeps the item (rule E2). So the item is back when its exercise is (rule E5).
  */
 export const foundItems = (routine: Routine, find: FindExercise): FoundItem[] =>
   routine.items.flatMap((item) => {
@@ -102,17 +105,6 @@ export const moveItem = (routine: Routine, itemId: string, ontoItemId: string): 
 
 /** Whether there is anything to practise: a routine with no item that can be shown cannot be practised. */
 export const canPractise = (routine: Routine, find: FindExercise) => foundItems(routine, find).length > 0
-
-/**
- * Every routine without the items whose exercise is not there, as `has` tells. Nothing else changes: no
- * routine goes, also not one left empty. A list that loses no item is given back as it is.
- */
-export const withoutMissingItems = (routines: Routine[], has: (exerciseId: string) => boolean): Routine[] => {
-  const missing = (item: RoutineItem) => !has(item.exerciseId)
-  return routines.some((routine) => routine.items.some(missing))
-    ? routines.map((routine) => (routine.items.some(missing) ? { ...routine, items: routine.items.filter((item) => !missing(item)) } : routine))
-    : routines
-}
 
 /** Whether a running click carries on through a move. A routine that says nothing about it keeps it running. */
 export const keepsRunning = (routine: Routine) => routine.keepRunning ?? true

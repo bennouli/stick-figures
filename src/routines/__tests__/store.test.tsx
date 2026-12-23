@@ -5,7 +5,7 @@ import { deviceStore } from '../../store/deviceStore'
 import { contentAt, heldAt } from '../../store/held'
 import { elsewhere, own, routine as named, store, stored, storedOwn, storeOwn, unheard, whenStored } from '../../test/routines'
 import { inIndexedDB, startAgain, storeAsItIs } from '../../test/tabs'
-import type { Routine } from '../model'
+import { foundItems, type Routine } from '../model'
 import { type RoutineStore, useRoutines } from '../store'
 
 // What the stores do with a routine depends on its id and on the exercises its items point at, so that is
@@ -15,6 +15,15 @@ const routine = (id: string, ...exerciseIds: string[]): Routine =>
 
 /** Both stores in one component, in the order the app shell calls them. */
 const stores = () => renderHook(() => ({ exercises: useExercises(), routines: useRoutines() })).result
+
+/** The ids of a routine's items that are shown: those whose exercise is found. */
+const shownItems = (app: ReturnType<typeof stores>, routineId: string) => {
+  const found = app.current.routines.find(routineId)
+  return found ? foundItems(found, app.current.exercises.find).map(({ item }) => item.id) : undefined
+}
+
+/** The record of a routine as the app's store holds it. The same object for as long as nothing wrote to it. */
+const recordOf = (routineId: string) => heldAt(deviceStore().records(), { kind: 'routine', id: routineId })
 
 /** The records of a kind as IndexedDB holds them, each as its id and what it shows. */
 const inIndexedDBOf = async (kind: string) =>
@@ -45,39 +54,101 @@ describe('the exercises and the routines, kept in the device store', () => {
     expect(again.current.routines.routines).toEqual([routine('r1', 'own-1', 'shuffle')])
   })
 
-  it('keep an item that is saved in the same go as its exercise: the item is looked at once both are in the store', async () => {
+  // Before rule E2 an item whose exercise was not in the store was dropped from its routine, which was
+  // written back without it. Now it is only hidden, and nothing is written because of it.
+  it('E2: keep an item whose exercise is not in the store: it is hidden, and its routine is not written', async () => {
+    store(routine('r1', 'own-1', 'shuffle'))
+    const before = recordOf('r1')
     const app = stores()
-    act(() => {
-      app.current.routines.save(routine('r1', 'own-1', 'shuffle'))
-      app.current.exercises.save(own('own-1', 'Own'))
-    })
+    expect(app.current.exercises.own).toEqual([])
     expect(app.current.routines.routines).toEqual([routine('r1', 'own-1', 'shuffle')])
+    expect(shownItems(app, 'r1')).toEqual(['r1-1'])
     await whenStored()
-    expect(stored()).toEqual([routine('r1', 'own-1', 'shuffle')])
+    expect(recordOf('r1')).toBe(before)
     expect(await inIndexedDBOf('routine')).toEqual([['r1', routine('r1', 'own-1', 'shuffle')]])
   })
 
-  it('drop an item whose exercise is not in the store, and write its routine back without it', async () => {
-    store(routine('r1', 'own-1', 'shuffle'))
+  it('E3: delete only the exercise when an exercise is deleted: no routine is written, and its items are hidden', async () => {
+    storeOwn(own('own-1', 'Own'))
+    store(routine('r1', 'own-1', 'shuffle'), routine('r2', 'own-1'))
+    const before = [recordOf('r1'), recordOf('r2')]
     const app = stores()
-    const without = { id: 'r1', name: 'r1', items: [{ id: 'r1-1', exerciseId: 'shuffle', tempo: 60 }] }
+    act(() => app.current.exercises.remove('own-1'))
     expect(app.current.exercises.own).toEqual([])
-    expect(app.current.routines.routines).toEqual([without])
+    expect([shownItems(app, 'r1'), shownItems(app, 'r2')]).toEqual([['r1-1'], []])
     await whenStored()
-    expect(await inIndexedDBOf('routine')).toEqual([['r1', without]])
+    expect(recordOf('r1')).toBe(before[0])
+    expect(recordOf('r2')).toBe(before[1])
+    expect(await inIndexedDBOf('routine')).toEqual([
+      ['r1', routine('r1', 'own-1', 'shuffle')],
+      ['r2', routine('r2', 'own-1')],
+    ])
   })
 
-  it('D10: do not show an exercise this version of the app cannot read, and keep the items that point at it', async () => {
-    const newer = { exercise: { id: 'own-1', title: 'From a newer version', bars: [] } }
-    await storeAsItIs({ kind: 'exercise', id: 'own-1', arrival: 0, state: 'unsent', doc: newer, savedAt: 1, base: null })
-    await storeAsItIs({ kind: 'routine', id: 'r1', arrival: 0, state: 'unsent', doc: routine('r1', 'own-1', 'shuffle'), savedAt: 1, base: null })
-    await startAgain()
+  // Before rule E4 a Save stored the routine as it was handed in, and the items whose exercise was missing
+  // were dropped by a second write, after the change was shown: an item saved in the same go as its
+  // exercise was kept whichever came first. Now the one write of the Save decides.
+  it('E4: store the items of a saved routine whose exercise is there at that moment, and drop the others in the same write', async () => {
+    storeOwn(own('own-1', 'Own'))
     const app = stores()
-    expect(app.current.exercises.own).toEqual([])
-    expect(app.current.exercises.find('own-1')).toBeUndefined()
-    expect(app.current.routines.routines).toEqual([routine('r1', 'own-1', 'shuffle')])
+    act(() => {
+      app.current.routines.save(routine('r1', 'own-1', 'own-2', 'shuffle', 'gone'))
+      // Saved a moment too late for its item.
+      app.current.exercises.save(own('own-2', 'Later'))
+    })
+    const kept = {
+      id: 'r1',
+      name: 'r1',
+      items: [
+        { id: 'r1-0', exerciseId: 'own-1', tempo: 60 },
+        { id: 'r1-2', exerciseId: 'shuffle', tempo: 60 },
+      ],
+    }
+    expect(app.current.routines.routines).toEqual([kept])
     await whenStored()
-    expect(await inIndexedDBOf('exercise')).toEqual([['own-1', newer]])
+    expect(stored()).toEqual([kept])
+    expect(await inIndexedDBOf('routine')).toEqual([['r1', kept]])
+  })
+
+  it('E5: have the items of an exercise that comes back, in every routine that was not saved since', async () => {
+    storeOwn(own('own-1', 'Own'))
+    store(routine('r1', 'own-1', 'shuffle'), routine('r2', 'own-1', 'shuffle'))
+    const app = stores()
+    act(() => app.current.exercises.remove('own-1'))
+    expect([shownItems(app, 'r1'), shownItems(app, 'r2')]).toEqual([['r1-1'], ['r2-1']])
+    // The second routine is saved while the exercise is away.
+    act(() => app.current.routines.save(app.current.routines.routines[1]))
+    // The exercise is put back under its id, as a sync run will when the account's version returns.
+    await elsewhere(() => storeOwn(own('own-1', 'Own')))
+    expect([shownItems(app, 'r1'), shownItems(app, 'r2')]).toEqual([['r1-0', 'r1-1'], ['r2-1']])
+    expect(stored()).toEqual([routine('r1', 'own-1', 'shuffle'), { id: 'r2', name: 'r2', items: [{ id: 'r2-1', exerciseId: 'shuffle', tempo: 60 }] }])
+  })
+
+  describe('with an exercise this version of the app cannot read', () => {
+    const newer = { exercise: { id: 'own-1', title: 'From a newer version', bars: [] } }
+    const withNewer = async () => {
+      await storeAsItIs({ kind: 'exercise', id: 'own-1', arrival: 0, state: 'unsent', doc: newer, savedAt: 1, base: null })
+      await storeAsItIs({ kind: 'routine', id: 'r1', arrival: 0, state: 'unsent', doc: routine('r1', 'own-1', 'shuffle'), savedAt: 1, base: null })
+      await startAgain()
+      return stores()
+    }
+
+    it('D10: do not show it, and keep the items that point at it', async () => {
+      const app = await withNewer()
+      expect(app.current.exercises.own).toEqual([])
+      expect(app.current.exercises.find('own-1')).toBeUndefined()
+      expect(app.current.routines.routines).toEqual([routine('r1', 'own-1', 'shuffle')])
+      await whenStored()
+      expect(await inIndexedDBOf('exercise')).toEqual([['own-1', newer]])
+    })
+
+    it('E4: keep the items that point at it when their routine is saved: the exercise is there, only not shown', async () => {
+      const app = await withNewer()
+      expect(shownItems(app, 'r1')).toEqual(['r1-1'])
+      act(() => app.current.routines.save({ ...routine('r1', 'own-1', 'shuffle'), name: 'Renamed' }))
+      await whenStored()
+      expect(await inIndexedDBOf('routine')).toEqual([['r1', { ...routine('r1', 'own-1', 'shuffle'), name: 'Renamed' }]])
+    })
   })
 
   it('show no record whose content names another id than the one it is stored under', () => {
@@ -141,7 +212,6 @@ describe('the exercises and the routines, kept in the device store', () => {
     const app = stores()
     act(() => {
       app.current.routines.setKeepRunning('r1', false)
-      app.current.routines.removeExercise('shuffle')
       app.current.exercises.remove('own-1')
       app.current.routines.remove('r1')
     })
@@ -239,11 +309,6 @@ describe('a change to the routines, made while another tab has stored routines t
     ['saving a new routine', (routines) => routines.save(routine('r3')), [routine('r1', 'shuffle'), routine('r2', 'shuffle', 'paradiddle'), routine('r3')]],
     ['saving a stored routine', (routines) => routines.save(routine('r1', 'paradiddle')), [routine('r1', 'paradiddle'), routine('r2', 'shuffle', 'paradiddle')]],
     ['deleting a routine', (routines) => routines.remove('r1'), [routine('r2', 'shuffle', 'paradiddle')]],
-    [
-      'taking an exercise out of every routine',
-      (routines) => routines.removeExercise('shuffle'),
-      [routine('r1'), { id: 'r2', name: 'r2', items: [{ id: 'r2-1', exerciseId: 'paradiddle', tempo: 60 }] }],
-    ],
   ])('D11: is made to the routines as IndexedDB holds them at that moment: %s', async (_, change, after) => {
     const app = await behindAnotherTab()
     act(() => change(app.current.routines))
@@ -269,22 +334,32 @@ describe('a change to the routines, made while another tab has stored routines t
   it('D11: keeps an exercise and a routine with an item of it that are saved in one go, and what the other tab stored', async () => {
     const app = await behindAnotherTab()
     act(() => {
-      app.current.routines.save(routine('r3', 'own-1'))
       app.current.exercises.save(own('own-1', 'Own'))
+      app.current.routines.save(routine('r3', 'own-1'))
     })
     await whenStored()
     expect(stored()).toEqual([routine('r1', 'shuffle'), routine('r2', 'shuffle', 'paradiddle'), routine('r3', 'own-1')])
     expect(storedOwn()).toEqual([own('own-1', 'Own')])
   })
 
-  it('D11: drops no item that only this tab is missing the exercise of', async () => {
-    store(routine('r1', 'own-1', 'shuffle'))
-    // Another tab stores the exercise before this tab looks, and this tab has not heard of it.
-    await unheard(() => storeOwn(own('own-1', 'Own')))
+  // Before rule E4 this pinned that the drop of missing items, which followed every change, dropped no
+  // item that only this tab was missing the exercise of. The drop is the Save's own now, and is decided the
+  // same way: where it is written.
+  it('E4: a Save drops the items whose exercise is not there as IndexedDB holds the records, not as this tab last saw them', async () => {
+    storeOwn(own('own-1', 'Here, deleted elsewhere'))
     const app = stores()
+    // Another tab deletes one exercise and stores another, and this tab has not heard of either.
+    await unheard(() => storeOwn(own('own-2', 'Stored elsewhere')))
+    act(() => app.current.routines.save(routine('r1', 'own-1', 'own-2', 'shuffle')))
+    // At once this tab stores what it knows of.
+    expect(app.current.routines.routines[0].items.map((item) => item.exerciseId)).toEqual(['own-1', 'shuffle'])
     await whenStored()
-    expect(app.current.routines.routines).toEqual([routine('r1', 'own-1', 'shuffle')])
-    expect(app.current.exercises.own).toEqual([own('own-1', 'Own')])
-    expect(await inIndexedDBOf('routine')).toEqual([['r1', routine('r1', 'own-1', 'shuffle')]])
+    const kept = [
+      { id: 'r1-1', exerciseId: 'own-2', tempo: 60 },
+      { id: 'r1-2', exerciseId: 'shuffle', tempo: 60 },
+    ]
+    expect(app.current.routines.routines).toEqual([{ id: 'r1', name: 'r1', items: kept }])
+    expect(app.current.exercises.own).toEqual([own('own-2', 'Stored elsewhere')])
+    expect(await inIndexedDBOf('routine')).toEqual([['r1', { id: 'r1', name: 'r1', items: kept }]])
   })
 })

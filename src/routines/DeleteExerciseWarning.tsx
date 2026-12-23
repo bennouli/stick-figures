@@ -23,7 +23,8 @@ interface Asked {
 
 /**
  * Deleting one of the user's exercises. One that no routine uses goes at once. One that routines use goes
- * only after `warning`, which lists them, and takes its items in those routines with it.
+ * only after `warning`, which lists them. Only the exercise is deleted: the routines are not written, and
+ * its items in them are hidden from then on (rule E3).
  */
 export function useDeleteExercise(exerciseStore: ExerciseStore, routineStore: RoutineStore) {
   // Kept after the answer, so the texts stay while the dialog closes.
@@ -38,10 +39,8 @@ export function useDeleteExercise(exerciseStore: ExerciseStore, routineStore: Ro
     setOpen(true)
   }
 
-  /** Both in one go, so the exercises are written first and the routines right after them. */
   const confirm = (id: string) => {
     exerciseStore.remove(id)
-    routineStore.removeExercise(id)
     setOpen(false)
   }
 
