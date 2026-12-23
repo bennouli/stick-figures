@@ -23,9 +23,9 @@ export const FIT_WIDTH_MAX = 1280
  * wider than that. The page's height plays no part: a page higher than the room is scrolled.
  * Cut to a thousandth and at full size in a room without a size, as `fitScale` is.
  */
-export function fitWidthScale(room: Size, page: Size): number {
+export function fitWidthScale(room: Size, pageWidth: number): number {
   if (room.width <= 0) return 1
-  return Math.floor((Math.min(room.width, FIT_WIDTH_MAX) / page.width) * 1000) / 1000
+  return Math.floor((Math.min(room.width, FIT_WIDTH_MAX) / pageWidth) * 1000) / 1000
 }
 
 /** The scales − and + move between and the selector offers, in percent. 100 is the sheet at its own size. */

@@ -169,13 +169,14 @@ describe('practising', () => {
     expect(scores(screen.getByRole('article'))).toEqual(['[Single drag tap & buzz: scale 1.2, least width 1080]'])
   })
 
-  it('is on a page as wide as the routine\'s sheet and one A4 page of that width high, whichever item is on it', async () => {
+  it('is on paper as wide as the routine\'s sheet, whichever item is on it, and not A4 in shape', async () => {
     store(wide())
     open('/routines/r2/practise')
     const paper = await screen.findByRole('article')
     // 1080 px of notation, 8 px of the score's frame and 40 px of margin on each side.
     expect(paper.style.width).toBe('1176px')
-    expect(parseFloat(paper.style.minHeight)).toBeCloseTo((1176 * 297) / 210)
+    // No room is laid out here, so the paper is as high as what is on it: no A4 page of 1663 px.
+    expect(paper.style.minHeight).toBe('0px')
     await tap('Next')
     expect(screen.getByRole('article').style.width).toBe('1176px')
   })

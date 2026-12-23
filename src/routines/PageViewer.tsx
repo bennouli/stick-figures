@@ -6,20 +6,23 @@ import { OverCorner, ROOM_FOR_ZOOM_CONTROL, ScrollbarProbe, ZoomControl } from '
 /** What the scale follows: the room, or one of the fixed levels. */
 type Zoom = 'fit' | ZoomLevel
 
+/** The area's room as the page sees it: in the page's own px, so both change with the scale. */
+export interface PageRoom {
+  /** The area's height. A page at least this high fills the area from top to bottom. */
+  height: number
+  /** How much to keep free below what is on the page, so that the zoom control never stays over its last line. */
+  below: number
+}
+
 interface Props {
-  /** One page at full size: what the fit fits into the room. */
-  page: Size
   /** The scale at which the page fits the room, in this paper's sense of fitting. */
-  fit: (room: Size, page: Size) => number
+  fit: (room: Size) => number
   /** What the selector calls that scale. */
   fitLabel: string
   /** What the page shows. When it changes, the page is shown from its top left corner again. */
   showing?: string
-  /**
-   * The page at full size. It is told how much room to keep below what is on it, in its own px, so that
-   * the zoom control never stays over its last line: more the further it is zoomed out.
-   */
-  children: (roomBelow: number) => ReactNode
+  /** The page at full size, given the room it is shown in. */
+  children: (room: PageRoom) => ReactNode
 }
 
 /**
@@ -35,12 +38,12 @@ interface Props {
  *
  * It fills its parent, a flex container with a height.
  */
-export function PageViewer({ page, fit, fitLabel, showing, children }: Props) {
+export function PageViewer({ fit, fitLabel, showing, children }: Props) {
   const area = useRef<HTMLDivElement>(null)
   const scrollbars = useRef<HTMLDivElement>(null)
   const { room, scrollbar } = useRoom(area, scrollbars)
   const [zoom, setZoom] = useState<Zoom>('fit')
-  const scale = zoom === 'fit' ? fit(room, page) : zoom / 100
+  const scale = zoom === 'fit' ? fit(room) : zoom / 100
   const [scroller, keepInView] = usePlace(showing)
   const change = (next: Zoom) => {
     // Only before a change that draws the page again: the place noted is put back by that drawing.
@@ -56,7 +59,8 @@ export function PageViewer({ page, fit, fitLabel, showing, children }: Props) {
         {/* Auto margins centre the page while it is smaller than the area and let go once it is larger. */}
         <div className="m-auto shrink-0 overflow-hidden rounded-lg">
           {/* zoom, unlike a transform, also scales the room the page takes, so the area can scroll. */}
-          <div style={{ zoom: scale }}>{children(ROOM_FOR_ZOOM_CONTROL / scale)}</div>
+          {/* The height is cut to a whole px, so that scaled it is never a hair more than the area's. */}
+          <div style={{ zoom: scale }}>{children({ height: Math.floor(room.height / scale), below: ROOM_FOR_ZOOM_CONTROL / scale })}</div>
         </div>
       </div>
       <OverCorner scrollbar={scrollbar}>
