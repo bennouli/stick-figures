@@ -1,6 +1,7 @@
 import { betterAuth } from 'better-auth'
 import { waitUntil } from 'cloudflare:workers'
 import { authOptions, type ServedHosts } from './authOptions'
+import { noteCodeRequest } from './codeRequests'
 import { sendSignInCode } from './mail'
 
 export type Auth = NonNullable<ReturnType<typeof createAuth>>
@@ -27,13 +28,15 @@ function servedHosts(env: Cloudflare.Env): ServedHosts {
  * secret that is printed in its documentation, and keep users in memory.
  */
 export function createAuth(env: Cloudflare.Env) {
-  if (!env.BETTER_AUTH_SECRET || !env.DB) return null
+  const { BETTER_AUTH_SECRET: secret, DB: database } = env
+  if (!secret || !database) return null
   return betterAuth(
     authOptions({
-      secret: env.BETTER_AUTH_SECRET,
-      database: env.DB,
+      secret,
+      database,
       hosts: servedHosts(env),
       sendSignInCode: (mail) => sendSignInCode(env, mail),
+      mayBeSentACode: (email) => noteCodeRequest(database, email, Date.now()),
       inBackground: waitUntil,
     }),
   )

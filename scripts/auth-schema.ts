@@ -21,6 +21,7 @@ export const auth = betterAuth(
     secret: 'only-for-writing-migrations',
     hosts: { allowedHosts: ['localhost'], protocol: 'http' },
     sendSignInCode: async () => {},
+    mayBeSentACode: async () => true,
     inBackground: () => {},
   }),
 )

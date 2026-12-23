@@ -2,7 +2,6 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { type Browser, newAddress, PRODUCTION, server, signIn } from '../test/server'
 
 const SEND_CODE = '/api/auth/email-otp/send-verification-otp'
-const ENTER_CODE = '/api/auth/sign-in/email-otp'
 
 const WORKERS_DEV = 'https://stick-figures.bennouli-cloudflare.workers.dev'
 const PREVIEW = 'https://accounts-sync-stick-figures.bennouli-cloudflare.workers.dev'
@@ -23,12 +22,12 @@ describe('signing in with a code sent by mail', () => {
     const on = server()
     const browser = on.browser()
 
-    const asked = await browser.post(SEND_CODE, { email, type: 'sign-in' })
+    const asked = await browser.askForCode(email)
     expect(asked.status).toBe(200)
     const code = await on.codeFor(email)
     expect(code).toMatch(/^\d{6}$/)
 
-    const entered = await browser.post(ENTER_CODE, { email, otp: code })
+    const entered = await browser.enterCode(email, code)
     expect(entered.status).toBe(200)
 
     const me = await browser.get('/api/me')
@@ -40,10 +39,10 @@ describe('signing in with a code sent by mail', () => {
     const email = newAddress()
     const on = server()
     const browser = on.browser()
-    await browser.post(SEND_CODE, { email, type: 'sign-in' })
+    await browser.askForCode(email)
     const wrong = (await on.codeFor(email)) === '000000' ? '000001' : '000000'
 
-    const entered = await browser.post(ENTER_CODE, { email, otp: wrong })
+    const entered = await browser.enterCode(email, wrong)
 
     expect(entered.status).toBe(400)
     expect(await entered.json()).toMatchObject({ code: 'INVALID_OTP' })
@@ -56,7 +55,7 @@ describe('signing in with a code sent by mail', () => {
       send: () => new Promise((sent) => (deliver = () => sent({ messageId: 'late' }))),
     }
 
-    const asked = await server({ EMAIL }).browser().post(SEND_CODE, { email: newAddress(), type: 'sign-in' })
+    const asked = await server({ EMAIL }).browser().askForCode(newAddress())
 
     expect(asked.status).toBe(200)
     deliver()
@@ -110,17 +109,6 @@ describe('signing in with a code sent by mail', () => {
     })
   })
 
-  test('a fourth request for a code within a minute from one client address is refused, another address is not', async () => {
-    const on = server()
-    const browser = on.browser()
-    const ask = (from = browser) => from.post(SEND_CODE, { email: newAddress(), type: 'sign-in' })
-
-    const answers = [await ask(), await ask(), await ask(), await ask()]
-
-    expect(answers.map((answer) => answer.status)).toEqual([200, 200, 200, 429])
-    expect((await ask(on.browser())).status).toBe(200)
-  })
-
   test('signing out ends the session', async () => {
     const browser = await signIn(server())
 
@@ -155,13 +143,13 @@ describe('the hosts the server answers on', () => {
   })
 
   test('told which hosts are local, it answers on those alone', async () => {
-    const asked = await server(LOCAL).browser().post(SEND_CODE, { email: newAddress(), type: 'sign-in' })
+    const asked = await server(LOCAL).browser().askForCode(newAddress())
 
     expect(asked.ok).toBe(false)
   })
 
   test('it does not answer on a local host unless told so', async () => {
-    const asked = await server().browser(DEV_SERVER).post(SEND_CODE, { email: newAddress(), type: 'sign-in' })
+    const asked = await server().browser(DEV_SERVER).askForCode(newAddress())
 
     expect(asked.ok).toBe(false)
   })

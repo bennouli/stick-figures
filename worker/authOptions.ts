@@ -1,5 +1,8 @@
 import type { BetterAuthOptions } from 'better-auth'
+import { APIError, createAuthMiddleware } from 'better-auth/api'
 import { emailOTP } from 'better-auth/plugins'
+// With its extension: scripts/auth-schema.ts loads this file in Node, which wants one.
+import { CODE_LIMITS } from './codeLimits.ts'
 
 /**
  * What differs between the places these options are used: the Worker on Cloudflare, the dev server, a test,
@@ -12,6 +15,8 @@ export interface AuthSetup {
   hosts: ServedHosts
   /** Gets a sign-in code to its address. */
   sendSignInCode(mail: SignInCode): Promise<void>
+  /** Counts a code that an address is about to be sent, or says no: the address has had its share. */
+  mayBeSentACode(email: string): Promise<boolean>
   /** Keeps the Worker alive for work that goes on after the response has left. */
   inBackground(work: Promise<unknown>): void
 }
@@ -47,6 +52,15 @@ export function authOptions(setup: AuthSetup) {
     // On by hand, for the same NODE_ENV reason. In the database, because a Worker's memory is neither
     // shared between its instances nor kept.
     rateLimit: { enabled: true, storage: 'database' },
+    hooks: {
+      // The limit per email address. Better Auth has none, and this is where it has to be: after Better
+      // Auth's own limit per network address, and before it makes a new code, which replaces the one that was
+      // sent before and forgets that code's wrong guesses.
+      before: createAuthMiddleware(async (ctx) => {
+        const email = addressToSendACodeTo(ctx.path, ctx.body)
+        if (email !== undefined && !(await setup.mayBeSentACode(email))) throw tooManyRequests()
+      }),
+    },
     advanced: {
       // Where Cloudflare puts the client's address; the limits above are counted per address.
       ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] },
@@ -57,6 +71,10 @@ export function authOptions(setup: AuthSetup) {
     plugins: [
       emailOTP({
         otpLength: 6,
+        allowedAttempts: CODE_LIMITS.wrongGuesses,
+        // Per network address. The plugin applies it to each of its paths on its own, so entering codes is
+        // limited by the same numbers as asking for them.
+        rateLimit: CODE_LIMITS.perNetworkAddress,
         // The plugin also hands out codes to verify an address or to reset a password, to whoever asks.
         // Signing in is the only use of a code here, so a code for anything else is never sent.
         sendVerificationOTP: async ({ email, otp, type }) => {
@@ -65,4 +83,18 @@ export function authOptions(setup: AuthSetup) {
       }),
     ],
   } satisfies BetterAuthOptions
+}
+
+/**
+ * The address that a request asks a sign-in code for. Undefined for every other request, also for one that
+ * is malformed: this server mails no code for those, and Better Auth answers them.
+ */
+function addressToSendACodeTo(path: string | undefined, body: { email?: unknown; type?: unknown } | undefined) {
+  if (path !== '/email-otp/send-verification-otp' || body?.type !== 'sign-in') return undefined
+  return typeof body.email === 'string' ? body.email : undefined
+}
+
+/** The answer Better Auth's own limit gives, so that a browser has one answer to read for every limit. */
+function tooManyRequests(): APIError {
+  return new APIError('TOO_MANY_REQUESTS', { message: 'Too many requests. Please try again later.' })
 }

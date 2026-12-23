@@ -1,0 +1,238 @@
+import { env } from 'cloudflare:workers'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { type Browser, newAddress, type Server, server, signIn } from '../test/server'
+
+const SEND_CODE = '/api/auth/email-otp/send-verification-otp'
+
+const MINUTE = 60 * 1000
+const HOUR = 60 * MINUTE
+const DAY = 24 * HOUR
+
+const start = new Date('2027-03-01T08:00:00Z').getTime()
+
+// The clock stands still unless a test moves it, so "within an hour" is the test's to say.
+beforeEach(() => void vi.useFakeTimers({ toFake: ['Date'], now: start }))
+afterEach(() => void vi.useRealTimers())
+
+/** Asks for a code for one address, each time from a network address of its own. Gives the answers' statuses. */
+async function ask(on: Server, email: string, times: number): Promise<number[]> {
+  const statuses: number[] = []
+  for (let asked = 0; asked < times; asked++) statuses.push((await on.browser().askForCode(email)).status)
+  return statuses
+}
+
+const through = (times: number): number[] => Array<number>(times).fill(200)
+
+/**
+ * How many mails an address has had. Mail leaves after the response, so this first signs someone else in:
+ * by the time that code has arrived, every mail asked for before it has left as well.
+ */
+async function mailsTo(on: Server, email: string): Promise<number> {
+  await signIn(on)
+  return on.mailbox.filter((mail) => mail.to === email).length
+}
+
+const wrongFor = (code: string): string => (code === '000000' ? '000001' : '000000')
+
+async function guess(browser: Browser, email: string, code: string): Promise<unknown> {
+  const entered = await browser.enterCode(email, code)
+  return { status: entered.status, ...(await entered.json<{ code?: string }>()) }
+}
+
+test.each([
+  ['that has no account', false],
+  ['that has an account', true],
+])(
+  'A4: the sixth code within an hour for an address %s is refused and not mailed, whatever network address asks',
+  async (_, hasAccount) => {
+    const on = server()
+    const email = newAddress()
+    // Signing in took a first code.
+    if (hasAccount) await signIn(on, email)
+
+    expect(await ask(on, email, hasAccount ? 4 : 5)).toEqual(through(hasAccount ? 4 : 5))
+    expect(await ask(on, email, 1)).toEqual([429])
+
+    expect(await mailsTo(on, email)).toBe(5)
+  },
+)
+
+test('A4: another address still gets its codes', async () => {
+  const on = server()
+  await ask(on, newAddress(), 6)
+
+  expect(await ask(on, newAddress(), 1)).toEqual([200])
+})
+
+test('A4: a refused request leaves the code that was sent before valid', async () => {
+  const on = server()
+  const email = newAddress()
+  await ask(on, email, 5)
+  const code = await on.codeFor(email)
+
+  expect(await ask(on, email, 1)).toEqual([429])
+
+  const browser = on.browser()
+  expect(await guess(browser, email, code)).toMatchObject({ status: 200 })
+  expect(await (await browser.get('/api/me')).json()).toMatchObject({ email })
+})
+
+test('A4: a refused request does not give back the wrong guesses already used', async () => {
+  const on = server()
+  const email = newAddress()
+  await ask(on, email, 5)
+  const code = await on.codeFor(email)
+  const browser = on.browser()
+  await guess(browser, email, wrongFor(code))
+  await guess(browser, email, wrongFor(code))
+
+  expect(await ask(on, email, 1)).toEqual([429])
+
+  expect(await guess(browser, email, wrongFor(code))).toMatchObject({ status: 400, code: 'INVALID_OTP' })
+  expect(await guess(browser, email, code)).toMatchObject({ status: 403, code: 'TOO_MANY_ATTEMPTS' })
+})
+
+test('A4: an hour after its fifth code an address is sent one again, not sooner', async () => {
+  const on = server()
+  const email = newAddress()
+  await ask(on, email, 5)
+
+  vi.setSystemTime(start + 59 * MINUTE)
+  expect(await ask(on, email, 1)).toEqual([429])
+
+  vi.setSystemTime(start + HOUR + 1)
+  expect(await ask(on, email, 1)).toEqual([200])
+})
+
+test('A4: the twenty-first code within a day is refused, and a day after the first there is one again', async () => {
+  const on = server()
+  const email = newAddress()
+  for (const hours of [0, 1, 2, 3]) {
+    vi.setSystemTime(start + hours * (HOUR + 1))
+    expect(await ask(on, email, 5)).toEqual(through(5))
+  }
+
+  vi.setSystemTime(start + 5 * HOUR)
+  expect(await ask(on, email, 1)).toEqual([429])
+  vi.setSystemTime(start + 23 * HOUR)
+  expect(await ask(on, email, 1)).toEqual([429])
+
+  vi.setSystemTime(start + DAY + 1)
+  expect(await ask(on, email, 1)).toEqual([200])
+})
+
+test('A4: upper and lower case in an address make no difference', async () => {
+  const on = server()
+  const email = newAddress()
+  const shouted = email.toUpperCase()
+
+  expect([...(await ask(on, email, 3)), ...(await ask(on, shouted, 2))]).toEqual(through(5))
+
+  expect([...(await ask(on, shouted, 1)), ...(await ask(on, email, 1))]).toEqual([429, 429])
+})
+
+test.each<[string, (browser: Browser, email: string) => Promise<Response>]>([
+  ['an address with a space before it', (browser, email) => browser.askForCode(` ${email}`)],
+  ['an address that is no text', (browser) => browser.askForCode(42)],
+  ['nothing in it', (browser) => browser.post(SEND_CODE)],
+])('A4: a request with %s is refused as malformed and uses up no code', async (_, askBadly) => {
+  const on = server()
+  const email = newAddress()
+
+  for (let asked = 0; asked < 5; asked++) expect((await askBadly(on.browser(), email)).status).toBe(400)
+
+  expect(await ask(on, email, 5)).toEqual(through(5))
+})
+
+test('A4: a code asked for another purpose uses up none of the codes for signing in', async () => {
+  const on = server()
+  const email = newAddress()
+  await signIn(on, email)
+  for (let asked = 0; asked < 5; asked++) await on.browser().post(SEND_CODE, { email, type: 'email-verification' })
+
+  expect(await ask(on, email, 4)).toEqual(through(4))
+})
+
+test('A4: six requests at once for one address get five codes between them', async () => {
+  const on = server()
+  const email = newAddress()
+
+  const answers = await Promise.all(Array.from({ length: 6 }, () => on.browser().askForCode(email)))
+
+  expect(answers.map((answer) => answer.status).sort()).toEqual([...through(5), 429])
+  expect(await mailsTo(on, email)).toBe(5)
+})
+
+test('A4: asking again forgets what the address was sent more than a day ago', async () => {
+  const on = server()
+  const email = newAddress()
+  await ask(on, email, 2)
+
+  vi.setSystemTime(start + DAY + HOUR)
+  await ask(on, email, 1)
+
+  const kept = await env.DB?.prepare('SELECT count(*) AS requests FROM codeRequest WHERE email = ?').bind(email).first()
+  expect(kept).toEqual({ requests: 1 })
+})
+
+test('A4: a code is void after 3 wrong guesses', async () => {
+  const on = server()
+  const email = newAddress()
+  const browser = on.browser()
+  await browser.askForCode(email)
+  const code = await on.codeFor(email)
+
+  for (let guessed = 0; guessed < 3; guessed++) {
+    expect(await guess(browser, email, wrongFor(code))).toMatchObject({ status: 400, code: 'INVALID_OTP' })
+  }
+
+  expect(await guess(browser, email, code)).toMatchObject({ status: 403, code: 'TOO_MANY_ATTEMPTS' })
+  expect((await browser.get('/api/me')).status).toBe(401)
+})
+
+test('A4: after 2 wrong guesses the right code still signs in', async () => {
+  const on = server()
+  const email = newAddress()
+  const browser = on.browser()
+  await browser.askForCode(email)
+  const code = await on.codeFor(email)
+  await guess(browser, email, wrongFor(code))
+  await guess(browser, email, wrongFor(code))
+
+  expect(await guess(browser, email, code)).toMatchObject({ status: 200 })
+})
+
+test('A4: the sixth request for a code within 10 minutes from one network address is refused', async () => {
+  const on = server()
+  const browser = on.browser()
+  const askFrom = async (from: Browser) => (await from.askForCode(newAddress())).status
+
+  const answers = [
+    await askFrom(browser),
+    await askFrom(browser),
+    await askFrom(browser),
+    await askFrom(browser),
+    await askFrom(browser),
+    await askFrom(browser),
+  ]
+
+  expect(answers).toEqual([...through(5), 429])
+  expect(await askFrom(on.browser())).toBe(200)
+
+  vi.setSystemTime(start + 9 * MINUTE)
+  expect(await askFrom(browser)).toBe(429)
+  vi.setSystemTime(start + 10 * MINUTE)
+  expect(await askFrom(browser)).toBe(200)
+})
+
+test('A4: a request that its network address is refused for uses up none of the email address’s codes', async () => {
+  const on = server()
+  const email = newAddress()
+  const busy = on.browser()
+  for (let asked = 0; asked < 5; asked++) await busy.askForCode(newAddress())
+  await ask(on, email, 4)
+
+  expect((await busy.askForCode(email)).status).toBe(429)
+
+  expect(await ask(on, email, 2)).toEqual([200, 429])
+})
