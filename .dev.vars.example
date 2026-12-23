@@ -6,7 +6,12 @@
 BETTER_AUTH_SECRET=only-for-development-on-this-machine-0123456789
 
 # Says that this Worker runs on a developer's machine, and names the hosts you open the dev server on,
-# separated by commas; * stands for any run of characters. With this set, the server answers on these hosts
-# alone, over plain http, and mails nothing: it writes each sign-in code to the terminal. Add your machine's
-# address in the network (such as 192.168.1.20:*) to sign in from a tablet.
+# separated by commas. With this set, the server answers on these hosts alone, over plain http, and mails
+# nothing: it writes each sign-in code to the terminal. Add your machine's address in the network (such as
+# 192.168.1.20:*) to sign in from a tablet.
+#
+# Every host has to be one that only your machine or your network has: localhost, a name under it (*.localhost
+# for all of them), 127.x.x.x, [::1], 10.x.x.x, 172.16.x.x to 172.31.x.x or 192.168.x.x, written out in full,
+# then nothing, a port, or :* for any port. With any other host in the list the whole list is ignored, and
+# the server behaves as a deployed one: no code on the terminal.
 AUTH_LOCAL_HOSTS=localhost:*,127.0.0.1:*

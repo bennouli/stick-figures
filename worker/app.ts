@@ -1,6 +1,7 @@
 import { type Context, Hono } from 'hono'
 import { createMiddleware } from 'hono/factory'
 import { type Auth, createAuth } from './auth'
+import { surroundings } from './surroundings'
 
 /** Who a request comes from, once `signedIn` has let it through. */
 interface SignedIn {
@@ -28,7 +29,7 @@ function signedIn(auth: Auth | null) {
  * secret or a database only the account routes say no.
  */
 export function createApp(env: Cloudflare.Env): Hono {
-  const auth = createAuth(env)
+  const auth = createAuth(env, surroundings(env))
   const app = new Hono()
 
   app.get('/api/health', (c) => c.json({ ok: true }))

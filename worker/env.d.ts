@@ -13,9 +13,10 @@ declare namespace Cloudflare {
      */
     BETTER_AUTH_SECRET?: string
     /**
-     * Only in .dev.vars, never on Cloudflare: its presence says that the Worker runs on a developer's
-     * machine. The hosts the dev server is opened on, separated by commas (`*` for any run of characters).
-     * With it the server answers on these alone, over plain http, and writes sign-in codes to the terminal.
+     * Only in .dev.vars: says that the Worker runs on a developer's machine. The hosts the dev server is
+     * opened on, separated by commas, each a loopback or private-network host. With it the server answers on
+     * these alone, over plain http, and writes sign-in codes to the terminal. With any other host in it, it
+     * counts for nothing (worker/surroundings.ts).
      */
     AUTH_LOCAL_HOSTS?: string
   }

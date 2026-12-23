@@ -31,8 +31,8 @@ npm run dev
 ```
 
 On your machine no mail is sent: the server writes each code to the terminal (`Sign-in code for …`). That is
-what `AUTH_LOCAL_HOSTS` in `.dev.vars` switches on. A deployed Worker never writes a code or an address to its
-log.
+what `AUTH_LOCAL_HOSTS` in `.dev.vars` switches on, and only while every host it names is a loopback or
+private-network one. A deployed Worker never writes a code or an address to its log.
 
 - **Tests.** `npm test` runs the app's tests in jsdom and the Worker's (`worker/**/__tests__/`) inside the
   Workers runtime, each test file on an empty local database with the migrations applied.
