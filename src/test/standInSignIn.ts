@@ -1,4 +1,5 @@
 import { CODE_VALID_FOR, WRONG_TRIES } from '../account/codeStep'
+import { fieldsOf } from '../sync/protocol'
 import type { Answer } from './signIn.contract'
 
 // Sign-in on the stand-in server: asking for a code, entering it, the session, signing out and deleting the
@@ -56,7 +57,6 @@ const DONE: Answer = { status: 200, body: { success: true } }
 const DELETED: Answer = { status: 200, body: { success: true, message: 'User deleted' } }
 
 const isEmail = (text: string) => text.length <= LONGEST_ADDRESS && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text)
-const fieldsOf = (body: unknown): Record<string, unknown> => (typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {})
 
 /**
  * Sign-in in memory. `now` is the server's clock, `newUser` makes the account of an address that signs in

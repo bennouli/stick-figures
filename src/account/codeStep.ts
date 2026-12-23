@@ -11,7 +11,7 @@
  * trace of an account.
  */
 
-import { fieldsOf } from '../store/record'
+import { fieldsOf, isCount, isNonEmptyText } from '../sync/protocol'
 import type { SignedIn } from './account'
 
 /** A code is void this long after it was sent (rule A3). The server counts the same: the stand-in server of the tests takes the number from here, and one suite holds it to the Worker. */
@@ -44,15 +44,11 @@ export interface CodeStep {
   deleting?: Deleting
 }
 
-const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
-
-const isText = (value: unknown): value is string => typeof value === 'string' && value !== ''
-
 /** What a stored step says of the account it is to delete. null: something that this app does not write. */
 function deletingAt(stored: unknown): Deleting | undefined | null {
   if (stored === undefined) return undefined
   const { account, told } = fieldsOf(stored)
-  return isText(account) && isCount(told) ? { account, told } : null
+  return isNonEmptyText(account) && isCount(told) ? { account, told } : null
 }
 
 /** What is stored, when it is a step as this app writes it. It is outside data, read here once. */
@@ -60,7 +56,7 @@ function parsed(stored: string | null): CodeStep | undefined {
   try {
     const { email, askedAt, wrong, ...more } = fieldsOf(JSON.parse(stored ?? 'null'))
     const deleting = deletingAt(more.deleting)
-    if (deleting === null || !isText(email) || !isCount(askedAt) || !isCount(wrong)) return undefined
+    if (deleting === null || !isNonEmptyText(email) || !isCount(askedAt) || !isCount(wrong)) return undefined
     return { email, askedAt, wrong, ...(deleting && { deleting }) }
   } catch {
     return undefined

@@ -5,10 +5,10 @@
  * start because a tab that still runs the old version of the app can write the old keys again.
  */
 
-import type { Content } from '../sync/protocol'
+import { type Content, fieldsOf, isNonEmptyText } from '../sync/protocol'
 import type { DeviceStore } from './deviceStore'
 import { type Change, type Held, heldAt, type Step, together } from './held'
-import { fieldsOf, type RecordKey, save } from './record'
+import { type RecordKey, save } from './record'
 import { USER_SETTINGS } from './userSettings'
 
 const EXERCISES = 'stick-figures.exercises'
@@ -30,8 +30,6 @@ function entriesOf(text: string | null): unknown[] {
   }
 }
 
-const isId = (value: unknown): value is string => typeof value === 'string' && value !== ''
-
 /** A record made as one the account never had, for each of `made` whose key the store does not know yet. */
 const unlessKnown = (held: Held, now: number, made: Array<[RecordKey, Content]>): Change[] =>
   made.filter(([key]) => !heldAt(held, key)).map(([key, doc]) => [key, save(undefined, key, doc, null, now)])
@@ -41,7 +39,7 @@ const carryingExercise =
   (entry: unknown, now: number): Step =>
   (held) => {
     const id = fieldsOf(fieldsOf(entry).exercise).id
-    return isId(id) ? unlessKnown(held, now, [[{ kind: 'exercise', id }, fieldsOf(entry)]]) : []
+    return isNonEmptyText(id) ? unlessKnown(held, now, [[{ kind: 'exercise', id }, fieldsOf(entry)]]) : []
   }
 
 /**
@@ -53,7 +51,7 @@ const carryingRoutine =
   (held) => {
     const { keepRunning, ...routine } = fieldsOf(entry)
     const { id } = routine
-    if (!isId(id) || heldAt(held, { kind: 'routine', id })) return []
+    if (!isNonEmptyText(id) || heldAt(held, { kind: 'routine', id })) return []
     const prefs: Array<[RecordKey, Content]> = typeof keepRunning === 'boolean' ? [[{ kind: 'routine-prefs', id }, { keepRunning }]] : []
     return unlessKnown(held, now, [[{ kind: 'routine', id }, routine], ...prefs])
   }

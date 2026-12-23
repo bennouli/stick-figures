@@ -10,7 +10,7 @@
 import type { VoiceMode } from '../editor/voices'
 import { type Beat, type Exercise, type Instrument, KIT, type Measure, type Note, type TimeSignature, type Tuplet } from '../exercise/model'
 import type { Routine, RoutineItem } from '../routines/model'
-import type { Kind, Parsed } from '../sync/protocol'
+import { failed, isNonEmptyText, isObject, type Kind, parsed, type Parsed } from '../sync/protocol'
 
 /** One of the user's own exercises, as it is stored. */
 export interface StoredExercise {
@@ -43,10 +43,7 @@ export interface Contents {
 
 type Guard<T> = (value: unknown) => value is T
 
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
-
 const isText: Guard<string> = (value) => typeof value === 'string'
-const isId: Guard<string> = (value): value is string => isText(value) && value !== ''
 const isNumber: Guard<number> = (value): value is number => typeof value === 'number' && Number.isFinite(value)
 const isYesOrNo: Guard<boolean> = (value) => typeof value === 'boolean'
 const isAnything: Guard<unknown> = (_value): _value is unknown => true
@@ -112,7 +109,7 @@ const isMeasure = shape<Measure>({
 })
 
 const isExercise = shape<Exercise>({
-  id: isId,
+  id: isNonEmptyText,
   title: isText,
   description: optional(isText),
   tempo: shape<Exercise['tempo']>({ start: isNumber, target: optional(isNumber) }),
@@ -129,7 +126,7 @@ const isStoredExercise = shape<StoredExercise>({
 })
 
 const isStoredRoutine = shape<StoredRoutine>({
-  id: isId,
+  id: isNonEmptyText,
   name: isText,
   items: listOf(shape<RoutineItem>({ id: isText, exerciseId: isText, tempo: isNumber, note: optional(isText) })),
 })
@@ -138,12 +135,10 @@ const isUserSettings = shape<UserSettings>({ autofill: isYesOrNo, voices: oneOf(
 
 const isRoutinePrefs = shape<RoutinePrefs>({ keepRunning: isYesOrNo })
 
-const failed: Parsed<never> = Object.freeze({ ok: false })
-
 const parserOf =
   <T>(is: Guard<T>) =>
   (doc: unknown): Parsed<T> =>
-    is(doc) ? { ok: true, value: doc } : failed
+    is(doc) ? parsed(doc) : failed
 
 /** The parser of each kind. There is one for every kind: a kind without one does not compile. */
 export const parseContent: { [K in Kind]: (doc: unknown) => Parsed<Contents[K]> } = {

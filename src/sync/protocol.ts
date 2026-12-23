@@ -199,14 +199,17 @@ export type ErrorCode = keyof typeof ERROR_STATUS
  */
 export type Parsed<T> = { ok: true; value: T } | { ok: false }
 
-/** One object for every failure, so it is frozen: what one caller did to it, the next one would get. */
-const failed: Parsed<never> = Object.freeze({ ok: false })
-const parsed = <T>(value: T): Parsed<T> => ({ ok: true, value })
+// The parts a parser is made of. The ones that are exported also serve the parsers of what the app reads from
+// elsewhere: from IndexedDB, from localStorage and from the account routes.
 
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
+/** One object for every failure, so it is frozen: what one caller did to it, the next one would get. */
+export const failed: Parsed<never> = Object.freeze({ ok: false })
+export const parsed = <T>(value: T): Parsed<T> => ({ ok: true, value })
+
+export const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 
 /** The fields of what came from outside. What is no object has none, so every check of a field fails. */
-const fieldsOf = (value: unknown): Record<string, unknown> => (isObject(value) ? value : {})
+export const fieldsOf = (value: unknown): Record<string, unknown> => (isObject(value) ? value : {})
 
 const isErrorCode = (code: unknown): code is ErrorCode => typeof code === 'string' && Object.hasOwn(ERROR_STATUS, code)
 
@@ -220,7 +223,7 @@ export function parseErrorAnswer(body: unknown, status: number): Parsed<ErrorCod
   return isErrorCode(error) && ERROR_STATUS[error] === status ? parsed(error) : failed
 }
 
-const isKind = (value: unknown): value is Kind => KINDS.some((kind) => kind === value)
+export const isKind = (value: unknown): value is Kind => KINDS.some((kind) => kind === value)
 
 /**
  * Whether a text is well-formed Unicode: it holds no half of a character that takes two halves (a surrogate)
@@ -231,24 +234,27 @@ const isKind = (value: unknown): value is Kind => KINDS.some((kind) => kind === 
  */
 const isWellFormed = (text: string): boolean => !/\p{Surrogate}/u.test(text)
 
-/** The id of a record or of a mutation: well-formed text that is not empty and within the limit. */
-const isId = (value: unknown): value is string => typeof value === 'string' && value !== '' && value.length <= MAX_ID_LENGTH && isWellFormed(value)
+/** A text that says something: what every id and every address is at least. */
+export const isNonEmptyText = (value: unknown): value is string => typeof value === 'string' && value !== ''
+
+/** The id of a record or of a mutation as it may travel: well-formed text that is not empty and within the limit. */
+const isId = (value: unknown): value is string => isNonEmptyText(value) && value.length <= MAX_ID_LENGTH && isWellFormed(value)
 
 /**
  * The id of an account: well-formed text that is not empty. Whether it is the right one is the server's to
  * say (rule S18).
  */
-const isAccount = (value: unknown): value is string => typeof value === 'string' && value !== '' && isWellFormed(value)
+const isAccount = (value: unknown): value is string => isNonEmptyText(value) && isWellFormed(value)
 
-/** A version, a cursor or a `since`: a whole number of at least 0, small enough to be told from its neighbours. */
-const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+/** A version, a cursor, a counter or a `since`: a whole number of at least 0, small enough to be told from its neighbours. */
+export const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 
-const isBase = (value: unknown): value is number | null => value === null || isCount(value)
+export const isBase = (value: unknown): value is number | null => value === null || isCount(value)
 
 /** A content or null. A field that was left out is neither. */
-const isDoc = (value: unknown): value is Content | null => value !== undefined
+export const isDoc = (value: unknown): value is Content | null => value !== undefined
 
-const isSavedAt = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
+export const isSavedAt = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
 
 /**
  * Reads one mutation: from a push, or from where a device stored it. Its `doc` is taken as it is.
@@ -311,7 +317,7 @@ export function parsePullQuery(query: unknown): Parsed<PullQuery> {
   return isCount(count) ? parsed({ account, since: count }) : failed
 }
 
-const isRejectReason = (value: unknown): value is RejectReason => REJECT_REASONS.some((reason) => reason === value)
+export const isRejectReason = (value: unknown): value is RejectReason => REJECT_REASONS.some((reason) => reason === value)
 
 /** Reads every item of a list. It fails when the value is no list or when one item does not parse. */
 function parseList<T>(value: unknown, parseItem: (item: unknown) => Parsed<T>): Parsed<T[]> {

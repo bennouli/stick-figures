@@ -17,6 +17,7 @@
  * one that no account ever had.
  */
 
+import { isCount, isNonEmptyText } from '../sync/protocol'
 import { ARRIVAL } from './database'
 import type { Change, Held, Step } from './held'
 import { forget, ofNoAccount } from './record'
@@ -84,14 +85,8 @@ export interface Remembered {
   connected?: Connected
 }
 
-/** A whole number of at least 0: what a counter and a cursor are. */
-const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
-
-/** A text that says something: what an id and an address are. */
-const isText = (value: unknown): value is string => typeof value === 'string' && value !== ''
-
 /** The account that `meta` names under an id and an address, when it names both. */
-const accountAt = (id: unknown, email: unknown): Account | undefined => (isText(id) && isText(email) ? { id, email } : undefined)
+const accountAt = (id: unknown, email: unknown): Account | undefined => (isNonEmptyText(id) && isNonEmptyText(email) ? { id, email } : undefined)
 
 /**
  * What `meta` says of the session. Anything this version does not write says nothing, and then the session

@@ -3,8 +3,9 @@ import { parseContent, type StoredExercise, type StoredRoutine } from '../store/
 import { deviceStore } from '../store/deviceStore'
 import { type Edited, saveEdited, savingEdited, UNOPENED } from '../store/editing'
 import { contentsOf, hasUnreadableSwap, type Held, heldAt, type Listed, listedOf, nameOf, removing, saving, takesNoSave, toEdit } from '../store/held'
-import { fieldsOf, type RecordKey, shown } from '../store/record'
+import { type RecordKey, shown } from '../store/record'
 import { useRecords, useUnreadable } from '../store/useRecords'
+import { fieldsOf } from '../sync/protocol'
 import { defaultExercises } from './defaults'
 
 export type { StoredExercise }

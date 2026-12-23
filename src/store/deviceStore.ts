@@ -12,10 +12,11 @@
  * and this tab's changes wait, in their order. They are stored as soon as the database works again (rule D8).
  */
 
+import { fieldsOf } from '../sync/protocol'
 import { type Database, OPEN_LIMIT, openDatabase, type Stored, type Writes } from './database'
 import { type Connected, type DeviceStep, onRecords, readRemembered, REMOVALS, rememberedWrites, removalsIn } from './device'
 import { applied, type Held, nameOf, type Step } from './held'
-import { type DeviceRecord, fieldsOf, parseDeviceRecord } from './record'
+import { type DeviceRecord, parseDeviceRecord } from './record'
 import { createWork, type Job } from './work'
 
 /**
