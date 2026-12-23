@@ -13,6 +13,7 @@
 - A test file lives in a `__tests__/` directory beside the module it tests: `src/routines/store.ts` is tested by `src/routines/__tests__/store.test.tsx`.
 - Helpers that several test files share live in `src/test/`.
 - `npm test` runs two Vitest projects. `app` is everything outside `worker/`, in jsdom. `worker` is `worker/**/__tests__/`, inside the Workers runtime (`vitest.worker.config.ts`), where there is no DOM. One alone: `npx vitest run --project worker`.
+- The Worker's shared test helpers live in `worker/test/`. A Worker test talks to the server through `server()` and its `browser()` from `worker/test/server.ts`, and gets a signed-in user from `signIn()` there. Each test file starts on an empty database with the migrations applied; within a file the rows stay, so a test takes a fresh address from `newAddress()`.
 
 ## Tickets
 

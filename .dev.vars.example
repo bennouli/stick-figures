@@ -1,0 +1,11 @@
+# What the server needs on your machine. Copy this file to .dev.vars, which git ignores; `npm run dev` reads
+# it. Neither value is for Cloudflare: there the secret is a long random one (`openssl rand -base64 32`), set
+# with `npx wrangler secret put BETTER_AUTH_SECRET`, and AUTH_LOCAL_HOSTS is not set at all.
+
+# Signs the session cookies. Without it every account route answers 503 "auth-not-configured".
+BETTER_AUTH_SECRET=only-for-development-on-this-machine-0123456789
+
+# The hosts you open the dev server on, separated by commas; * stands for any run of characters. With this
+# set, the server answers on these hosts alone, over plain http. Add your machine's address in the network
+# (such as 192.168.1.20:*) to sign in from a tablet.
+AUTH_LOCAL_HOSTS=localhost:*,127.0.0.1:*

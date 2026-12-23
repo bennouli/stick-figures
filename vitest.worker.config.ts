@@ -9,6 +9,10 @@ export default defineConfig(async () => ({
       wrangler: { configPath: './wrangler.jsonc' },
       miniflare: {
         bindings: {
+          // The tests run as the Worker runs on Cloudflare. The plugin also reads .dev.vars, which a checkout
+          // may or may not have, so both of that file's values are set here, where they win.
+          BETTER_AUTH_SECRET: 'a-secret-for-the-tests-only-0123456789',
+          AUTH_LOCAL_HOSTS: '',
           // D1 starts empty in every test file; worker/test/applyMigrations.ts applies these.
           TEST_MIGRATIONS: await readD1Migrations('./migrations'),
         },

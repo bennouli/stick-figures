@@ -17,6 +17,31 @@ npm run build
 Microphone access and service workers need a secure context, so test on the tablet against
 `localhost`, a Cloudflare preview deploy, or `vite --host` with HTTPS.
 
+## Server
+
+The Worker in `worker/` answers `/api/`: a health check, sign-in with a six-digit code sent by mail
+([Better Auth](https://www.better-auth.com), users in Cloudflare D1), and `/api/me`. `npm run dev` runs it
+beside the app, in Cloudflare's local runtime. Accounts are optional: without a secret or a database the
+account routes answer 503 `auth-not-configured`, and the app works as before.
+
+```sh
+cp .dev.vars.example .dev.vars                            # the secret and the hosts of your machine
+npx wrangler d1 migrations apply stick-figures --local    # the tables, in the local database under .wrangler/
+npm run dev
+```
+
+On your machine no mail is sent: the dev server prints each mail's subject, which carries the code.
+
+- **Tests.** `npm test` runs the app's tests in jsdom and the Worker's (`worker/**/__tests__/`) inside the
+  Workers runtime, each test file on an empty local database with the migrations applied.
+- **A new table.** `npx wrangler d1 migrations create stick-figures <what it does>` writes the next numbered
+  file into `migrations/`; fill in the SQL. Nothing applies migrations on deploy: `npx wrangler d1 migrations
+  apply stick-figures --remote` does.
+- **A change to sign-in** (`worker/authOptions.ts`) that needs other tables or columns: Better Auth writes
+  the migration. The command is at the top of `scripts/auth-schema.ts`.
+- `wrangler dev` alone does not work on `wrangler.jsonc`, which leaves the static files' directory to the
+  Vite plugin. `npm run build && npx vite preview` runs the built Worker.
+
 ## UI components
 
 Controls come from [shadcn/ui](https://ui.shadcn.com) (Base UI, style `base-nova`) and live in `src/components/ui`.
@@ -53,7 +78,8 @@ shows a fallback with the test id `story-loading`; a screenshot taken while it i
 ## Deploy
 
 Cloudflare builds and deploys every push to `main`, and gives each pull request a preview address. The hosting config is
-`wrangler.jsonc`; `npm run deploy` deploys by hand.
+`wrangler.jsonc`; `npm run deploy` deploys by hand. The build writes the app to `dist/client` and the Worker to
+`dist/stick_figures`, with the config that `wrangler deploy` then uses.
 
 Analytics needs the build variable `VITE_CF_ANALYTICS_TOKEN` (the site token from Cloudflare Web Analytics), set in the Worker's
 build settings. Without it the app loads no analytics script.
