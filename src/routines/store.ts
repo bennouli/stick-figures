@@ -43,19 +43,18 @@ export const routinesOf = (held: Held): Routine[] => storedRoutines(held).map((r
  * have it. This is the only place an item goes because its exercise is missing (rule E4): everywhere else
  * such an item is hidden and stays (rule E2). An exercise this version of the app cannot read is there.
  *
- * A Save from an edit state without unsaved changes stores nothing for a routine that is there (rule Y17),
- * unless an item goes with it: dropping it is what a Save does, whatever else it stores.
+ * A Save from an edit state without unsaved changes stores nothing for a routine that is there, so it
+ * drops no item either (rule Y17 before rule E4). A routine can reach a device before its exercises do:
+ * a Save that changed nothing must not take their items out for good and send that to the account as an
+ * edit. Hidden items are no unsaved change: edit state says what one is, as for its warning on leaving.
  *
  * Only the routine itself is stored, never its Keep running, which stays as it is: the routine handed in
  * may be older than the last toggle.
  */
 export const savingRoutine =
   ({ id, name, items }: Routine, { opened, changed }: Edited, now: number): Step =>
-  (held) => {
-    const there = items.filter((item) => hasExercise(held, item.exerciseId))
-    // An item that goes is a change that the Save makes itself, also when edit state has none.
-    return saving(keyOf(id), { id, name, items: there }, opened, now, changed || there.length < items.length)(held)
-  }
+  (held) =>
+    saving(keyOf(id), { id, name, items: items.filter((item) => hasExercise(held, item.exerciseId)) }, opened, now, changed)(held)
 
 /**
  * The user toggles a routine's Keep running. It is stored at once and on its own, and never makes the
@@ -73,7 +72,7 @@ export const removingRoutine = (id: string, now: number): Step => together(remov
  * The user's routines, kept in the device store like their exercises. None ship with the app.
  *
  * A routine is handed out with every item it is stored with, also those whose exercise is not there: what
- * shows a routine leaves them out (`foundItems`), and only `save` drops them.
+ * shows a routine leaves them out (`foundItems`), and only a `save` that stores drops them.
  */
 export function useRoutines() {
   const records = useRecords()
@@ -81,7 +80,8 @@ export function useRoutines() {
 
   /**
    * Stores a routine from its edit state, without the items whose exercise is not there at that moment
-   * (rule E4). `edited` is what the edit state says with the save: see `savingRoutine`.
+   * (rule E4). `edited` is what the edit state says with the save: without unsaved changes nothing is
+   * stored and no item goes (rule Y17). See `savingRoutine`.
    */
   const save = useCallback((routine: Routine, edited: Edited = UNOPENED) => saveEdited(keyOf(routine.id), edited.opened, savingRoutine(routine, edited, Date.now())), [])
 

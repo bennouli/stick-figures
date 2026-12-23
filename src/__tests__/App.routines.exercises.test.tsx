@@ -1,4 +1,5 @@
 import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RoutineItem } from '../routines/model'
 import { aMoment, notices, open, tap } from '../test/app'
@@ -129,6 +130,8 @@ describe('deleting an exercise', () => {
 })
 
 const tile = (name: RegExp) => screen.getByRole('link', { name })
+/** The rows of the routine sheet in the read view. */
+const sheetRows = () => within(screen.getByRole('article')).getAllByRole('listitem').map((row) => row.textContent)
 
 describe('an item whose exercise cannot be found', () => {
   // Before rule E2 such an item was dropped from its stored routine when the app started.
@@ -203,16 +206,39 @@ describe('an item whose exercise cannot be found', () => {
     expect(stored()).toEqual(routines)
   })
 
-  it('E4: is not stored again by a Save from an edit state: the routine is stored with the items whose exercise is there at that moment', async () => {
+  // Before rule Y17 this pinned that any Save from an edit state stored the routine without the item. A
+  // Save without a change stores nothing now, so it drops nothing; a Save of a change is the test below.
+  it('Y17: is not dropped by a Save from an edit state without a change: nothing is stored, and the item is back when its exercise is', async () => {
+    storeOwn(own('own-1', 'My fill'))
+    store(routine('r1', 'Warm-up', item('i1', 'own-1'), item('i2', 'shuffle')))
+    open('/routines/r1/edit')
+    // Another tab deletes the exercise. The routine is not touched by that: it still has the item.
+    await elsewhere(() => storeOwn())
+    const before = routineRecords()
+    await tap('Save')
+    // The record is the one it was, with the time it was last written, and the routine still holds the item.
+    expect(routineRecords()).toEqual(before)
+    expect(stored()).toEqual([routine('r1', 'Warm-up', item('i1', 'own-1'), item('i2', 'shuffle'))])
+    // Save leaves edit state for the read view all the same, where the item is hidden.
+    expect(sheetRows()).toEqual(['1. Shuffle[notation: Shuffle at 60]'])
+    await elsewhere(() => storeOwn(own('own-1', 'My fill')))
+    expect(sheetRows()).toEqual(['1. My fill[notation: My fill at 60]', '2. Shuffle[notation: Shuffle at 60]'])
+  })
+
+  it('E4: is not stored again by a Save of a change from an edit state: the routine is stored with the items whose exercise is there at that moment', async () => {
     storeOwn(own('own-1', 'My fill'))
     store(routine('r1', 'Warm-up', item('i1', 'own-1'), item('i2', 'shuffle')))
     open('/routines/r1/edit')
     // Another tab deletes the exercise. The routine is not touched by that: it still has the item.
     await elsewhere(() => storeOwn())
     expect(stored()).toEqual([routine('r1', 'Warm-up', item('i1', 'own-1'), item('i2', 'shuffle'))])
+    await userEvent.type(screen.getByRole('textbox', { name: 'Routine name' }), ', renamed')
     await tap('Save')
-    expect(stored()).toEqual([routine('r1', 'Warm-up', item('i2', 'shuffle'))])
-    expect(screen.getByRole('article').textContent).toContain('1. Shuffle[notation: Shuffle at 60]')
+    expect(stored()).toEqual([routine('r1', 'Warm-up, renamed', item('i2', 'shuffle'))])
+    expect(sheetRows()).toEqual(['1. Shuffle[notation: Shuffle at 60]'])
+    // What a Save stored without the item stays without it.
+    await elsewhere(() => storeOwn(own('own-1', 'My fill')))
+    expect(sheetRows()).toEqual(['1. Shuffle[notation: Shuffle at 60]'])
   })
 
   it('E5: is shown again when its exercise comes back, in every routine that was not saved since', async () => {
@@ -221,15 +247,16 @@ describe('an item whose exercise cannot be found', () => {
     open('/routines')
     await elsewhere(() => storeOwn())
     expect(tile(/^Warm-up\s*1 exercise$/)).toBeTruthy()
-    // The second routine is saved from its edit state while the exercise is away.
+    // The second routine is saved from its edit state, with a change, while the exercise is away.
     await tap(/^Fills/, 'link')
     await tap('Edit')
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Routine name' }), ', renamed')
     await tap('Save')
     await tap('Back to Routines', 'link')
     // The exercise comes back under its id, as it will when a sync run brings the account's version.
     await elsewhere(() => storeOwn(own('own-1', 'My fill')))
     expect(tile(/^Warm-up\s*2 exercises$/).textContent).toContain('1. My fill[notation: My fill at 60]2. Shuffle[notation: Shuffle at 60]')
-    expect(tile(/^Fills\s*1 exercise$/).textContent).toContain('1. Shuffle[notation: Shuffle at 60]')
+    expect(tile(/^Fills, renamed\s*1 exercise$/).textContent).toContain('1. Shuffle[notation: Shuffle at 60]')
   })
 })
 

@@ -397,17 +397,33 @@ describe('a Save from an edit state that has no unsaved changes', () => {
     expect(recordOf('r1')).toBe(before)
   })
 
-  it('E4: still drops the items whose exercise is not there: that is what a Save does, whatever else it stores', async () => {
+  /** A stored routine with an item whose exercise has been deleted since. */
+  function withAnItemWhoseExerciseIsGone() {
     const app = stores()
     act(() => {
       app.current.exercises.save(own('own-1', 'Own'))
       app.current.routines.save(routine('r1', 'own-1', 'shuffle'))
     })
     act(() => app.current.exercises.remove('own-1'))
+    return app
+  }
+
+  it('Y17: drops no item whose exercise is not there: nothing is stored, so the routine holds what it held', async () => {
+    const app = withAnItemWhoseExerciseIsGone()
+    const before = recordOf('r1')
 
     act(() => void app.current.routines.save(routine('r1', 'own-1', 'shuffle'), unchanged))
 
-    expect(app.current.routines.routines).toEqual([{ id: 'r1', name: 'r1', items: [{ id: 'r1-1', exerciseId: 'shuffle', tempo: 60 }] }])
+    expect(recordOf('r1')).toBe(before)
+    expect(stored()).toEqual([routine('r1', 'own-1', 'shuffle')])
+  })
+
+  it('E4: the same Save with a change stores the items whose exercise is there at that moment, and no others', async () => {
+    const app = withAnItemWhoseExerciseIsGone()
+
+    act(() => void app.current.routines.save({ ...routine('r1', 'own-1', 'shuffle'), name: 'Renamed' }, { ...unchanged, changed: true }))
+
+    expect(stored()).toEqual([{ id: 'r1', name: 'Renamed', items: [{ id: 'r1-1', exerciseId: 'shuffle', tempo: 60 }] }])
   })
 
   it('Y17: stores a routine that is not there yet', async () => {

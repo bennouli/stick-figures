@@ -9,7 +9,7 @@ import { open, tap } from '../test/app'
 import { engine, resetEngine } from '../test/metronomeEngine'
 import { own, routine, stored } from '../test/routines'
 import { newAccount, signedIn } from '../test/sync'
-import { create, edit, push } from '../test/sync.contract'
+import { create, edit, pull, push } from '../test/sync.contract'
 
 // What the app shows when a sync run changes what the device holds, with a real run against the stand-in
 // server. alphaTab does not run in jsdom, so the notation is a line that says which exercise was asked
@@ -64,9 +64,10 @@ describe('an exercise that a sync run brings back', () => {
     const itsVersion = versionOf(FILL)
     await act(async () => deviceStore().change(removing(FILL, 2000)))
     expect(tile(/^Warm-up\s*1 exercise$/)).toBeTruthy()
-    // The second routine is saved from its edit state while the exercise is away.
+    // The second routine is saved from its edit state, with a change, while the exercise is away.
     await tap(/^Fills/, 'link')
     await tap('Edit')
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Routine name' }), ', renamed')
     await tap('Save')
     await tap('Back to Routines', 'link')
     // It was edited on another device meanwhile, so the account keeps it and the delete is dropped.
@@ -75,11 +76,41 @@ describe('an exercise that a sync run brings back', () => {
     expect(await run()).toEqual({ ended: 'synced', kept: [FILL] })
 
     expect(tile(/^Warm-up\s*2 exercises$/).textContent).toContain('1. My fill, with flams[notation: My fill, with flams at 60]2. Shuffle[notation: Shuffle at 60]')
-    expect(tile(/^Fills\s*1 exercise$/).textContent).toContain('1. Shuffle[notation: Shuffle at 60]')
+    expect(tile(/^Fills, renamed\s*1 exercise$/).textContent).toContain('1. Shuffle[notation: Shuffle at 60]')
     expect(stored().map(({ id, items }) => [id, items.map(({ id }) => id)])).toEqual([
       ['r1', ['i1', 'i2']],
       ['r2', ['i4']],
     ])
+  })
+
+  it('Y17: is back in a routine whose edit state was saved without a change meanwhile: that Save stored nothing, made no version, and dropped no item', async () => {
+    const WARM_UP: RecordKey = { kind: 'routine', id: 'r1' }
+    const { account, run, versionOf } = await signedInWith(
+      create('exercise', 'own-1', own('own-1', 'My fill')),
+      create('routine', 'r1', routine('r1', 'Warm-up', item('i1', 'own-1'), item('i2', 'shuffle'))),
+    )
+    const [itsVersion, theRoutinesVersion] = [versionOf(FILL), versionOf(WARM_UP)]
+    // The user deletes the exercise on this device, so the routine has an item whose exercise is not there.
+    await act(async () => deviceStore().change(removing(FILL, 2000)))
+    const { path } = open('/routines/r1/edit')
+    await screen.findByRole('textbox', { name: 'Routine name' })
+    const before = heldAt(deviceStore().records(), WARM_UP)
+
+    await tap('Save')
+
+    // Nothing is stored: the routine is no unsent change, and it still holds the item.
+    expect(path()).toBe('/routines/r1')
+    expect(heldAt(deviceStore().records(), WARM_UP)).toBe(before)
+    expect(before).toMatchObject({ state: 'synced', doc: { items: [{ id: 'i1' }, { id: 'i2' }] } })
+    expect(sheetRows()).toEqual(['1. Shuffle[notation: Shuffle at 60]'])
+    // The exercise was edited on another device meanwhile, so the delete is dropped and the exercise comes back.
+    await push(account, [edit('exercise', 'own-1', itsVersion, own('own-1', 'My fill, with flams'))])
+    expect(await run()).toEqual({ ended: 'synced', kept: [FILL] })
+
+    expect(sheetRows()).toEqual(['1. My fill, with flams[notation: My fill, with flams at 60]', '2. Shuffle[notation: Shuffle at 60]'])
+    // No version of the routine was made: the account has the one it had.
+    const routines = (await pull(account)).changed.filter(({ kind }) => kind === 'routine')
+    expect(routines).toMatchObject([{ id: 'r1', version: theRoutinesVersion, doc: { items: [{ id: 'i1' }, { id: 'i2' }] } }])
   })
 })
 

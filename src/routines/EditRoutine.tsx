@@ -62,7 +62,8 @@ export function EditRoutine({ initial, exerciseStore, isNew, onSave, onDelete, o
   const [listOpen, setListOpen] = useState(true)
   const listId = useId()
   // The items that have a row. One whose exercise is not there has none. It is left in the copy: it is
-  // back if its exercise is while the routine is being edited, and Save drops it if not (rule E4).
+  // back if its exercise is while the routine is being edited, and a Save of a change drops it if not
+  // (rule E4). On its own it is no unsaved change, and a Save without one stores nothing (rule Y17).
   const items = foundItems(draft, exerciseStore.find)
 
   return (
