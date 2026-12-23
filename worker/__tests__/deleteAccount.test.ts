@@ -7,6 +7,9 @@ import { device } from '../test/syncServer'
 import { terminal } from '../test/terminal'
 
 // Deleting an account, as a browser asks for it: through Better Auth's own route (rules S16, A16 and A18).
+// Rules A10 and A19 are the device's: what it makes of these answers. Their tests are the app's. Here two
+// tests pin the answers those rules lean on, under the server's rules: a delete that comes late is answered
+// like any request without a session (A18), and the address of a deleted account starts over (S16).
 
 /** The request, as worker/test/server.ts sends it for `deleteAccount()`: a POST of an empty JSON object to this path. */
 const DELETE = '/api/auth/delete-user'
@@ -128,7 +131,7 @@ test('S16: the account is gone before Better Auth removes anything itself: when 
   expect(await browser.account()).toBeNull()
 })
 
-test('A19: a delete that arrives after the account is gone is answered 401, as it is for a browser that never signed in', async () => {
+test('A18: a delete that arrives after the account is gone is answered 401, as it is for a browser that never signed in', async () => {
   const on = server()
   const email = newAddress()
   // Two devices of one account. To the server, the second one's request is what a request is that is sent
@@ -157,7 +160,7 @@ test('A18: another device of the account finds no session at its next request: i
   expect(await laptop.account()).toBeNull()
 })
 
-test('A10: an address whose account was deleted signs in again at once, as a different account with nothing stored', async () => {
+test('S16: an address whose account was deleted signs in again at once, as a different account with nothing stored', async () => {
   const on = server()
   const { browser, account } = await accountWithRecords(on)
   // The address has had every code it may be sent in an hour (rule A4): one to sign in, and four more.
