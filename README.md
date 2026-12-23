@@ -46,9 +46,11 @@ private-network one. A deployed Worker never writes a code or an address to its 
 - **The sync run on the device** is in `src/sync/`: `requestSync()` (`sync.ts`) asks for a run, one at a
   time for the device under a Web Lock; `run.ts` carries requests between the device store and the server;
   `steps.ts` says what each answer makes of what the device holds, each step in one IndexedDB transaction.
-  Nothing calls `requestSync()` yet. The app's tests sync with a server in memory
-  (`src/test/standInServer.ts`), which passes the same contract suite as the Worker and sits behind a line
-  that a test can cut (`unreliable`).
+  The app asks through `sync()` in `src/account/account.ts`, which also follows up how the run ended: when
+  the app opens, comes to the front or gets its network back, and after every save and delete. The app's
+  tests sync with a server in memory (`src/test/standInServer.ts`), which passes the same contract suites as
+  the Worker. A test of the sync run puts a line in front of it that it can cut (`unreliable`), a test
+  through the screen puts the app onto it with `src/test/account.ts`.
 - **The daily cleanup** (`worker/cleanup.ts`) removes what the server no longer needs: the marks of records
   deleted more than 30 days ago, and what sign-in leaves behind. A cron trigger in `wrangler.jsonc` runs it
   on the live Worker at 03:23 UTC. A preview and your machine have no cron trigger. On your machine, run it

@@ -1,6 +1,7 @@
 import { clsx } from 'clsx'
 import { type ComponentProps, lazy, Suspense, useState } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router'
+import { useAccountOnDevice } from './account/useAccountOnDevice'
 import { MetronomeProvider, useMetronomeContext } from './audio/MetronomeContext'
 import { Exercises } from './components/Exercises'
 import { Impressum, Privacy } from './components/Legal'
@@ -30,6 +31,7 @@ const CLOSED_EDITOR = { closedEditor: true }
 
 /** The app shell. Needs a data router around it, since the editor blocks navigation while it has unsaved changes. */
 export default function App() {
+  useAccountOnDevice()
   const exerciseStore = useExercises()
   const routineStore = useRoutines()
   const { active, paths } = useTabs()
