@@ -1,8 +1,9 @@
 import { ArrowLeftIcon, ArrowRightIcon, XIcon } from 'lucide-react'
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { type RefObject, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { ItemScore } from './ItemScore'
 import { type FindExercise, type FoundItem, foundItems, keepsRunning, type Routine, routineName } from './model'
+import { notationScale } from './notationScale'
 import { PractiseList } from './PractiseList'
 import { PractiseMetronome } from './PractiseMetronome'
 import { SidebarLayout, SidebarToggle } from './Sidebar'
@@ -38,12 +39,13 @@ export function Practise({ routine, find, onLeave, onKeepRunning }: Props) {
   const next = items.at(index + 1)
   return (
     <div className="flex h-full flex-col gap-4 page-pad page-pt">
-      <header className="flex shrink-0 flex-wrap items-center gap-2">
+      {/* On a phone the two buttons leave the name no room beside them, so it has a row of its own below. */}
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-2">
         <Button variant="secondary" onClick={onLeave}>
           <XIcon aria-hidden />
           Stop practising
         </Button>
-        <h1 className="min-w-0 flex-1 truncate px-2 text-xl font-bold">
+        <h1 className="order-last min-w-0 basis-full truncate text-xl font-bold sm:order-none sm:flex-1 sm:basis-0 sm:px-2">
           {routineName(routine)}
           <span className="ml-3 font-normal text-fg-muted">
             {index + 1} of {practice.count}
@@ -62,6 +64,8 @@ export function Practise({ routine, find, onLeave, onKeepRunning }: Props) {
         before the metronome and one after it, and the line has the second. Where it is not, the place is
         a line of its own above the row's right end. Wide enough is 64rem (@5xl): the buttons and the
         metronome take about 730 px of it, which leaves the line some 150 px, two short lines.
+        Below 48rem (@3xl), a phone or a narrow window, the metronome does not fit between Previous and
+        Next: it goes above them in rows of its own, and the line sits right above Next.
       */}
       <div className="@container flex shrink-0 flex-wrap items-center justify-between gap-3">
         <Button variant="secondary" size="icon" aria-label="Previous exercise" disabled={practice.isFirst} onClick={() => practice.go(index - 1)}>
@@ -113,6 +117,7 @@ function Paper({ number, item, exercise, tempo }: FoundItem & { number: number; 
   const paper = useRef<HTMLElement>(null)
   const text = useRef<HTMLDivElement>(null)
   const inset = useStaffInset(paper, text)
+  const scale = notationScale(useInsideWidth(paper))
   // Each item is shown from its top, wherever the one before it was scrolled to.
   useLayoutEffect(() => {
     paper.current!.scrollTop = 0
@@ -125,7 +130,27 @@ function Paper({ number, item, exercise, tempo }: FoundItem & { number: number; 
         </h2>
         {item.note && <p className="mt-1 text-lg text-paper-fg-muted italic">{item.note}</p>}
       </div>
-      <ItemScore exercise={exercise} tempo={tempo} scale={1.5} />
+      <ItemScore exercise={exercise} tempo={tempo} scale={scale} />
     </article>
   )
+}
+
+/**
+ * How wide the inside of `box` is, in px, and 0 until it is measured: its width without its paddings.
+ * A scrollbar does not count, so that a scale chosen from this width cannot bring one and lose it in turns.
+ */
+function useInsideWidth(box: RefObject<HTMLElement | null>) {
+  const [width, setWidth] = useState(0)
+  useLayoutEffect(() => {
+    const el = box.current!
+    const measure = () => {
+      const style = getComputedStyle(el)
+      setWidth(Math.max(0, el.offsetWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0)))
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [box])
+  return width
 }

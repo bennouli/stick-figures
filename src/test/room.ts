@@ -35,6 +35,7 @@ export function watchSizes() {
   watchers.clear()
   vi.stubGlobal('ResizeObserver', WatchedSize)
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => room.width)
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(() => room.width)
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => room.height)
 }
 
