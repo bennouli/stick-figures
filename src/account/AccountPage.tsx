@@ -1,5 +1,5 @@
-import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field'
+import { ReloadButton } from '../components/ReloadButton'
 import { type Connected, holds } from '../store/device'
 import { useConnected, useRecords, useStoreMode } from '../store/useRecords'
 import { DeleteAccount } from './DeleteAccount'
@@ -64,9 +64,7 @@ function Outdated() {
   return (
     <>
       <p>{RELOAD_FOR_ACCOUNT}</p>
-      <Button size="touch" className="self-start" onClick={() => window.location.reload()}>
-        Reload
-      </Button>
+      <ReloadButton className="self-start" />
     </>
   )
 }

@@ -16,6 +16,7 @@ import type { OnSave } from './editor/useSheetEditor'
 import type { Exercise } from './exercise/model'
 import { type ExerciseStore, type StoredExercise, useExercises } from './exercise/store'
 import { Notices } from './notices/Notices'
+import { OutdatedBar } from './notices/OutdatedBar'
 import { useDeleteExercise } from './routines/DeleteExerciseWarning'
 import { type Routine, routinesUsing } from './routines/model'
 import { CATALOG_PATH, ROUTINES_ROUTE } from './routines/paths'
@@ -61,10 +62,12 @@ function Shell() {
   // Practising takes the whole screen: the header, the analytics question and the footer are not shown around it.
   const practised = usePractisedAt(useLocation().pathname, routineStore.find, exerciseStore.find)
   const practising = !!practised
+  const outdated = useStoreMode() === 'outdated'
 
   return (
     <MetronomeProvider>
       <div className="flex h-full flex-col">
+        {outdated && <OutdatedBar />}
         {!practising && (
           <header className="flex flex-wrap items-center gap-4 page-px page-pt pb-4">
             <h1 className="text-xl font-bold">Stick Figures</h1>
