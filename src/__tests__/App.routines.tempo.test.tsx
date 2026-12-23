@@ -2,8 +2,9 @@ import { act, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Routine } from '../routines/model'
-import { open, tap } from '../test/app'
-import { engine, resetEngine } from '../test/metronomeEngine'
+import { button, open, tap } from '../test/app'
+import { engine, METRONOME, resetEngine } from '../test/metronomeEngine'
+import { paper, place } from '../test/routineScreens'
 import { ROUTINES, routine, store, stored, warmUpOfThree as warmUp } from '../test/routines'
 
 // The tempo and Keep running while practising, inside the app. The notation is a line that says what was
@@ -16,8 +17,6 @@ vi.mock('../audio/metronome', async (original) => ({
   Metronome: (await import('../test/metronomeEngine')).SilentEngine,
 }))
 
-const METRONOME = 'stick-figures.metronome'
-
 beforeEach(() => {
   localStorage.clear()
   resetEngine()
@@ -29,9 +28,6 @@ const fromAnotherTab = (...routines: Routine[]) => {
   act(() => void window.dispatchEvent(new StorageEvent('storage', { key: ROUTINES })))
 }
 
-const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>('button', { name })
-const paper = () => screen.getByRole('article')
-const place = () => screen.getByRole('heading', { level: 1 }).textContent
 const metronome = () => screen.getByRole('group', { name: 'Metronome' })
 /** The tempo as the metronome shows it, with the line under it. */
 const tempoShown = () => within(metronome()).getByRole('status').textContent

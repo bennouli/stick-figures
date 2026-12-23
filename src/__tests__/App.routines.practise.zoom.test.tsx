@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Exercise } from '../exercise/model'
 import { open, tap } from '../test/app'
 import { resizeTo, watchSizes } from '../test/room'
+import { paper } from '../test/routineScreens'
 import { store, warmUpOfThree } from '../test/routines'
 import { drawnAt, keptClearOnTheRight, shownScale, texts, zoomControl, zoomIn, zoomOut } from '../test/zoom'
 
@@ -35,8 +36,6 @@ const warmUp = () => {
   routine.items[0].note = 'Slow and even.'
   return routine
 }
-
-const paper = () => screen.getByRole('article')
 
 describe('the paper while practising', () => {
   it('starts fitted to the width of its area, with the item drawn at the scale of the routine sheet', async () => {

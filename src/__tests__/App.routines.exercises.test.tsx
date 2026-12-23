@@ -2,7 +2,7 @@ import { act, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RoutineItem } from '../routines/model'
 import { open, tap } from '../test/app'
-import { EXERCISES, own, ROUTINES, routine, store, stored, storeOwn } from '../test/routines'
+import { EXERCISES, own, ROUTINES, routine, store, stored, storedOwn, storeOwn } from '../test/routines'
 
 // What happens to routines when an exercise they use goes: deleted by the user, or missing from storage.
 // alphaTab does not run in jsdom, so the notation is a line that says which exercise was asked for.
@@ -10,7 +10,8 @@ vi.mock('../components/LazyScore', async () => ({ LazyScore: (await import('../t
 vi.mock('../editor/SheetEditor', () => ({ default: () => null }))
 
 const item = (id: string, exerciseId: string): RoutineItem => ({ id, exerciseId, tempo: 60 })
-const storedOwn = () => (JSON.parse(localStorage.getItem(EXERCISES) ?? '[]') as ReturnType<typeof own>[]).map((o) => o.exercise.id)
+/** The ids of the user's own exercises as they are in storage now. */
+const ownIds = () => storedOwn().map((o) => o.exercise.id)
 
 beforeEach(() => localStorage.clear())
 afterEach(() => {
@@ -28,7 +29,7 @@ describe('deleting an exercise', () => {
     open('/exercises/own-1')
     await tap('Delete')
     expect(warning()).toBeNull()
-    expect(storedOwn()).toEqual(['own-2'])
+    expect(ownIds()).toEqual(['own-2'])
     expect(screen.queryByRole('button', { name: 'My fill' })).toBeNull()
     expect(stored()).toEqual([routine('r1', 'Warm-up', item('i1', 'own-2'))])
   })
@@ -44,7 +45,7 @@ describe('deleting an exercise', () => {
     const question = await screen.findByRole('alertdialog', { name: 'Delete "My fill"?' })
     expect(within(question).getAllByRole('listitem').map((row) => row.textContent)).toEqual(['Warm-up', 'Untitled'])
     // Nothing goes before the answer.
-    expect(storedOwn()).toEqual(['own-1', 'own-2'])
+    expect(ownIds()).toEqual(['own-1', 'own-2'])
     expect(stored()[0].items).toHaveLength(3)
   })
 
@@ -64,7 +65,7 @@ describe('deleting an exercise', () => {
     await tap('Delete')
     await tap('Cancel')
     expect(warning()).toBeNull()
-    expect(storedOwn()).toEqual(['own-1', 'own-2'])
+    expect(ownIds()).toEqual(['own-1', 'own-2'])
     expect(stored()).toEqual(routines)
     expect(screen.getByRole('heading', { name: 'My fill' })).toBeTruthy()
   })
@@ -79,7 +80,7 @@ describe('deleting an exercise', () => {
     await tap('Delete')
     await tap('Delete exercise')
     expect(warning()).toBeNull()
-    expect(storedOwn()).toEqual(['own-2'])
+    expect(ownIds()).toEqual(['own-2'])
     expect(screen.queryByRole('button', { name: 'My fill' })).toBeNull()
     expect(stored()).toEqual([routine('r1', 'Warm-up', item('i2', 'shuffle'), item('i4', 'own-2')), routine('r2', 'Grooves', item('i5', 'own-2')), routine('r3', 'Only fills')])
 
@@ -200,7 +201,7 @@ describe('a tab that is behind', () => {
     elsewhere(() => {}, EXERCISES)
     expect(tile(/^Evening\s*1 exercise$/).textContent).toContain('1. My fill[notation: My fill at 60]')
     expect(stored()).toEqual([routine('r1', 'Evening', item('i1', 'own-1'))])
-    expect(storedOwn()).toEqual(['own-1'])
+    expect(ownIds()).toEqual(['own-1'])
   })
 
   it('drops from the routines as they are in storage, not as it last saw them', () => {
@@ -224,12 +225,12 @@ describe('a tab that is behind', () => {
     elsewhere(() => localStorage.clear(), null)
     expect(screen.queryByRole('link', { name: /^Warm-up/ })).toBeNull()
     expect(stored()).toEqual([])
-    expect(storedOwn()).toEqual([])
+    expect(ownIds()).toEqual([])
     // A routine made now is the only one, and it is written with nothing that points at a lost exercise.
     await tap('New routine')
     await tap('Save')
     expect(stored()).toEqual([{ id: expect.any(String), name: 'New routine', items: [] }])
-    expect(storedOwn()).toEqual([])
+    expect(ownIds()).toEqual([])
     await tap('Exercises', 'link')
     expect(screen.queryByRole('button', { name: 'My fill' })).toBeNull()
   })

@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { open, tap } from '../test/app'
+import { heading, open, tap } from '../test/app'
 import { storedOwn } from '../test/routines'
 
 // The app with the real editor and its guard; only the alphaTab views, which do not run in jsdom, are stubbed.
@@ -8,8 +8,6 @@ vi.mock('../components/LazyScore', () => ({ LazyScore: () => null }))
 vi.mock('../editor/SheetSurface', () => ({ SheetSurface: () => null }))
 
 beforeEach(() => localStorage.clear())
-
-const heading = (name: string) => screen.findByRole('heading', { name })
 
 describe('leaving the editor', () => {
   it('a cancelled close keeps the exercise on the Editor tab', async () => {

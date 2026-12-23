@@ -2,7 +2,7 @@ import { act, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { open, tap } from '../test/app'
-import { ROUTINES, routine, store, stored } from '../test/routines'
+import { EXERCISES, ROUTINES, routine, store, stored } from '../test/routines'
 
 // The Routines tab inside the app, with its addresses, the tabs and the browser's storage.
 // Only the alphaTab views, which do not run in jsdom, are stubbed.
@@ -322,7 +322,7 @@ describe('storage', () => {
     const { path } = open('/routines')
     await startNew(path)
     await tap('Save')
-    expect(JSON.parse(localStorage.getItem('stick-figures.exercises') ?? 'null')).toEqual([])
+    expect(JSON.parse(localStorage.getItem(EXERCISES) ?? 'null')).toEqual([])
     expect(stored()).toHaveLength(1)
   })
 

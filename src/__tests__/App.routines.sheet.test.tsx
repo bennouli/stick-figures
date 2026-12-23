@@ -2,6 +2,7 @@ import { act, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { open, tap } from '../test/app'
+import { itemList } from '../test/routineScreens'
 import { EXERCISES, own, routine, store, stored, storeOwn } from '../test/routines'
 
 // The routine sheet and the exercise picker inside the app. alphaTab does not run in jsdom, so the
@@ -49,7 +50,6 @@ describe('the routine sheet', () => {
 })
 
 /** The list of items beside the preview in edit state, as its rows' titles. */
-const itemList = () => screen.getByRole('list', { name: 'Exercises in this routine' })
 const itemRows = () =>
   within(itemList())
     .queryAllByRole('listitem')

@@ -3,22 +3,26 @@ import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import App from '../App'
 
-// The whole app in a test, as the tests of the Routines tab use it. What does not run in jsdom is
-// mocked by each test file itself, since `vi.mock` is hoisted in the file it stands in.
+// The whole app in a test. What does not run in jsdom is mocked by each test file itself, since `vi.mock`
+// is hoisted in the file it stands in.
 
-/** The app opened at `url`, with the browser's back button and reload. */
-export function open(url: string) {
+/** The app opened at `url`, with the browser's back and forward buttons, its reload and its address bar. */
+export function open(url = '/') {
   const start = (entry: string) => {
     const router = createMemoryRouter([{ path: '*', Component: App }], { initialEntries: [entry] })
     return { router, ...render(<RouterProvider router={router} />) }
   }
   let page = start(url)
   const path = () => page.router.state.location.pathname
+  /** The path and what follows it after a question mark. */
+  const address = () => path() + page.router.state.location.search
   return {
     path,
+    address,
     back: () => act(() => page.router.navigate(-1)),
+    forward: () => act(() => page.router.navigate(1)),
     reload: () => {
-      const here = path()
+      const here = address()
       page.unmount()
       page = start(here)
     },
@@ -27,3 +31,7 @@ export function open(url: string) {
 
 /** Taps the control with that name, once it is there. */
 export const tap = async (name: string | RegExp, role = 'button') => userEvent.click(await screen.findByRole(role, { name }))
+/** The button with that name. */
+export const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>('button', { name })
+/** The heading with that name, once it is there. */
+export const heading = (name: string) => screen.findByRole('heading', { name })

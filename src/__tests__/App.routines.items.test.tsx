@@ -2,6 +2,7 @@ import { act, fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { open, tap } from '../test/app'
+import { itemList } from '../test/routineScreens'
 import { EXERCISES, own, routine, store, stored, storeOwn } from '../test/routines'
 
 // Working on a routine's items in edit state, inside the app. alphaTab does not run in jsdom, so the
@@ -14,7 +15,6 @@ const storedExercises = () => localStorage.getItem(EXERCISES)
 beforeEach(() => localStorage.clear())
 
 /** The rows of the item list beside the preview, and each by its title "{n}. {exercise name}". */
-const itemList = () => screen.getByRole('list', { name: 'Exercises in this routine' })
 const rows = () => within(itemList()).queryAllByRole('listitem')
 const titleOf = (row: HTMLElement) => document.getElementById(row.getAttribute('aria-labelledby') ?? '')?.textContent
 const titles = () => rows().map(titleOf)

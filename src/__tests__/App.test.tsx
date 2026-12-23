@@ -1,10 +1,10 @@
-import { act, render, screen } from '@testing-library/react'
+import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter, RouterProvider } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import App from '../App'
 import type { Exercise } from '../exercise/model'
 import type { StoredExercise } from '../exercise/store'
+import { button, heading, open } from '../test/app'
+import { own, storeOwn } from '../test/routines'
 
 // Stand-ins for the alphaTab-based views, which do not run in jsdom.
 vi.mock('../components/LazyScore', () => ({ LazyScore: () => null }))
@@ -20,34 +20,7 @@ vi.mock('../editor/SheetEditor', () => ({
 
 const tab = (name: string) => screen.getByRole('link', { name })
 const current = (name: string) => tab(name).getAttribute('aria-current') === 'page'
-const button = (name: string) => screen.getByRole('button', { name })
-const heading = (name: string) => screen.findByRole('heading', { name })
 const editor = () => screen.findByRole('region', { name: 'Sheet editor' })
-
-/** The app opened at `url`, with the browser's back button, reload and address bar. */
-function open(url = '/') {
-  const start = (entry: string) => {
-    const router = createMemoryRouter([{ path: '*', Component: App }], { initialEntries: [entry] })
-    return { router, ...render(<RouterProvider router={router} />) }
-  }
-  let page = start(url)
-  const address = () => page.router.state.location.pathname + page.router.state.location.search
-  return {
-    address,
-    back: () => act(() => page.router.navigate(-1)),
-    forward: () => act(() => page.router.navigate(1)),
-    reload: () => {
-      const here = address()
-      page.unmount()
-      page = start(here)
-    },
-  }
-}
-
-const grooveOf = (id: string, title: string): StoredExercise => ({
-  exercise: { id, title, tempo: { start: 80 }, timeSignature: { beats: 4, unit: 4 }, measures: [] },
-})
-const storeOwn = (...items: StoredExercise[]) => localStorage.setItem('stick-figures.exercises', JSON.stringify(items))
 
 // Metronome settings and own exercises persist in localStorage; start each test fresh.
 beforeEach(() => localStorage.clear())
@@ -116,7 +89,7 @@ describe('routes', () => {
   })
 
   it('a tab returns to what it last showed', async () => {
-    storeOwn(grooveOf('own-1', 'First groove'))
+    storeOwn(own('own-1', 'First groove'))
     open('/editor/own-1')
     await screen.findByText('Editing First groove')
     await userEvent.click(tab('Exercises'))
@@ -131,7 +104,7 @@ describe('routes', () => {
 
 describe('editor', () => {
   it('opens a new exercise and closes to the exercises; the tab then starts another', async () => {
-    storeOwn(grooveOf('own-1', 'First groove'))
+    storeOwn(own('own-1', 'First groove'))
     const { address } = open('/editor/own-1')
     await userEvent.click(await screen.findByRole('button', { name: 'Close editor' }))
     expect(address()).toBe('/exercises/own-1')
@@ -172,7 +145,7 @@ describe('editor', () => {
   })
 
   it('opens an exercise the old grid editor saved in the sheet editor', async () => {
-    storeOwn({ ...grooveOf('own-grid', 'Grid groove'), source: { editor: 'grid', doc: { rows: [] } } })
+    storeOwn({ ...own('own-grid', 'Grid groove'), source: { editor: 'grid', doc: { rows: [] } } })
     open()
     await userEvent.click(screen.getByRole('button', { name: 'Grid groove' }))
     await userEvent.click(screen.getByRole('button', { name: 'Edit' }))

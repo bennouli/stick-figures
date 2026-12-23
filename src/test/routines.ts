@@ -18,7 +18,7 @@ export const own = (id: string, title: string, start = 80) => ({
   exercise: { id, title, tempo: { start }, timeSignature: { beats: 4, unit: 4 }, measures: [] } satisfies Exercise,
 })
 /** Puts these exercises into storage as the user's own, in place of what is there. */
-export const storeOwn = (...items: ReturnType<typeof own>[]) => localStorage.setItem(EXERCISES, JSON.stringify(items))
+export const storeOwn = (...items: StoredExercise[]) => localStorage.setItem(EXERCISES, JSON.stringify(items))
 /** The user's own exercises as they are in storage now. */
 export const storedOwn = () => JSON.parse(localStorage.getItem(EXERCISES) ?? '[]') as StoredExercise[]
 
