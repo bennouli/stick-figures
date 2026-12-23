@@ -9,6 +9,7 @@
  */
 
 import type { Account } from '../store/device'
+import { fieldsOf } from '../store/record'
 import { parseErrorAnswer } from '../sync/protocol'
 import type { Said } from './decision'
 
@@ -60,7 +61,6 @@ const ENTERING = { INVALID_OTP: 'wrong-code', TOO_MANY_ATTEMPTS: 'void-code', OT
 /** Signing out and the session route get no refusal of the library's that the page has words for. */
 const NONE: Readonly<Record<string, never>> = {}
 
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const isText = (value: unknown): value is string => typeof value === 'string' && value !== ''
 
 /**
@@ -68,26 +68,47 @@ const isText = (value: unknown): value is string => typeof value === 'string' &&
  * that mean something to the route that was asked.
  *
  * The library's refusals are `{ code, message }`, the Worker's own are `{ error }` with the status that
- * belongs to the code, and over a limit the answer is a 429 that names neither. Anything else was not
- * written by the server.
+ * belongs to the code, and over a limit the answer is a 429 with a `message` alone. Anything else was
+ * not written by the server.
  */
 function refusal<Why extends string>(status: number, body: unknown, codes: Readonly<Record<string, Why>>): Unanswered | Why {
-  if (!isObject(body)) return 'no-answer'
-  if (typeof body.code === 'string') return Object.hasOwn(codes, body.code) ? codes[body.code] : 'not-available'
+  const { code, message } = fieldsOf(body)
+  if (typeof code === 'string') return Object.hasOwn(codes, code) ? codes[code] : 'not-available'
   if (parseErrorAnswer(body, status).ok) return 'not-available'
-  return status === 429 ? 'too-many' : 'no-answer'
+  return status === 429 && typeof message === 'string' ? 'too-many' : 'no-answer'
 }
 
 /** What a request came back with: the body of an answer that is no refusal, or why there is none. */
-type Came<Why> = { ok: true; body: unknown } | { ok: false; why: Unanswered | Why }
+type Came<Why = never> = { ok: true; body: unknown } | { ok: false; why: Unanswered | Why }
 
-/** Whether an answer says that the server did what it was asked: the library's `{ success: true }`. */
-const done = (body: unknown) => isObject(body) && body.success === true
+/** An answer that says what no answer of the server's says: something on the way gave it (rule P6). */
+const NOT_THE_SERVERS = { ok: false, why: 'no-answer' } as const
+
+/** Whether the server did what it was asked, which it says with the library's `{ success: true }`. */
+function doneBy<Why>(came: Came<Why>): { ok: true } | { ok: false; why: Unanswered | Why } {
+  if (!came.ok) return came
+  return fieldsOf(came.body).success === true ? { ok: true } : NOT_THE_SERVERS
+}
 
 /** The account that an answer names as the one that is signed in, when it names one. */
 function accountIn(body: unknown): Account | undefined {
-  const user = isObject(body) ? body.user : undefined
-  return isObject(user) && isText(user.id) && isText(user.email) ? { id: user.id, email: user.email } : undefined
+  const { id, email } = fieldsOf(fieldsOf(body).user)
+  return isText(id) && isText(email) ? { id, email } : undefined
+}
+
+/** The account that entering a code signed the browser in to. */
+function signedInBy<Why>(came: Came<Why>): { ok: true; account: Account } | { ok: false; why: Unanswered | Why } {
+  if (!came.ok) return came
+  const account = accountIn(came.body)
+  return account ? { ok: true, account } : NOT_THE_SERVERS
+}
+
+/** What the session route says. Only its plain `null` means that there is no session: anything it cannot say is no answer (rule A8). */
+function saidBy(came: Came): Said {
+  if (!came.ok) return 'no-answer'
+  if (came.body === null) return 'no-session'
+  const account = accountIn(came.body)
+  return account ? { account } : 'no-answer'
 }
 
 /**
@@ -109,30 +130,11 @@ export function accountOverTheNetwork(ask: typeof fetch = (...request) => fetch(
   const post = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
 
   return {
-    async askForCode(email) {
-      // A code is for signing in and for nothing else: the server refuses a request that does not say so (rule A20).
-      const answer = await came(ROUTES.askForCode, post({ email, type: 'sign-in' }), ASKING)
-      if (!answer.ok) return answer
-      return done(answer.body) ? { ok: true } : { ok: false, why: 'no-answer' }
-    },
-    async enterCode(email, code) {
-      const answer = await came(ROUTES.enterCode, post({ email, otp: code }), ENTERING)
-      if (!answer.ok) return answer
-      const account = accountIn(answer.body)
-      return account ? { ok: true, account } : { ok: false, why: 'no-answer' }
-    },
-    async signOut() {
-      const answer = await came(ROUTES.signOut, post({}), NONE)
-      if (!answer.ok) return answer
-      return done(answer.body) ? { ok: true } : { ok: false, why: 'no-answer' }
-    },
-    async session() {
-      const answer = await came(ROUTES.session, undefined, NONE)
-      if (!answer.ok) return 'no-answer'
-      if (answer.body === null) return 'no-session'
-      const account = accountIn(answer.body)
-      return account ? { account } : 'no-answer'
-    },
+    // A code is for signing in and for nothing else: the server refuses a request that does not say so (rule A20).
+    askForCode: async (email) => doneBy(await came(ROUTES.askForCode, post({ email, type: 'sign-in' }), ASKING)),
+    enterCode: async (email, code) => signedInBy(await came(ROUTES.enterCode, post({ email, otp: code }), ENTERING)),
+    signOut: async () => doneBy(await came(ROUTES.signOut, post({}), NONE)),
+    session: async () => saidBy(await came(ROUTES.session, undefined, NONE)),
   }
 }
 

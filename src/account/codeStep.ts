@@ -9,6 +9,7 @@
  * trace of an account.
  */
 
+import { fieldsOf } from '../store/record'
 import type { SignedIn } from './account'
 
 /** A code is void this long after it was sent (rule A3). The server counts the same: the stand-in server of the tests takes the number from here, and one suite holds it to the Worker. */
@@ -28,15 +29,12 @@ export interface CodeStep {
   wrong: number
 }
 
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 
 /** What is stored, when it is a step as this app writes it. It is outside data, read here once. */
 function parsed(stored: string | null): CodeStep | undefined {
   try {
-    const value: unknown = JSON.parse(stored ?? 'null')
-    if (!isObject(value)) return undefined
-    const { email, askedAt, wrong } = value
+    const { email, askedAt, wrong } = fieldsOf(JSON.parse(stored ?? 'null'))
     return typeof email === 'string' && email !== '' && isCount(askedAt) && isCount(wrong) ? { email, askedAt, wrong } : undefined
   } catch {
     return undefined
