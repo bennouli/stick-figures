@@ -5,7 +5,11 @@ import { type FindExercise, foundItems, type Routine } from './model'
 
 /** The routine sheet's least width at full size. Notation that needs more makes the sheet wider. */
 export const SHEET_WIDTH = 760
-/** An A4 page's height for a width of one. Only thumbnails are cut to it; the sheet itself has no pages. */
+/**
+ * An A4 page's height for a width of one. The sheet is at least that high and goes on below it without
+ * page breaks; Fit to screen fits one such page, a thumbnail is cut to it, and while practising, paper
+ * with nothing on it is no higher.
+ */
 export const A4 = 297 / 210
 /** The scale the sheet's notation is drawn at. */
 export const SHEET_SCALE = 1.2

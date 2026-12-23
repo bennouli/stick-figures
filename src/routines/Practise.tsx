@@ -24,10 +24,11 @@ interface Props {
 const LIST_WIDTH = 288
 /** The least width the paper needs with the sidebar standing beside it. With less, the sidebar floats over it. */
 const PAPER_MIN_WIDTH = 640
+
 /**
  * Practising a routine: one exercise at a time on a page of the routine sheet, moved through by hand. It
- * takes the whole screen: a top bar, the paper, and one row with Previous, the metronome and Next. The whole routine is
- * in the sidebar, which is hidden until it is asked for.
+ * takes the whole screen: a top bar, the paper, and one row with Previous, the metronome and Next. The
+ * whole routine is in the sidebar, which is hidden until it is asked for.
  */
 export function Practise({ routine, find, onLeave, onKeepRunning }: Props) {
   const items = foundItems(routine, find)
