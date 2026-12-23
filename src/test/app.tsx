@@ -2,6 +2,7 @@ import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import App from '../App'
+import { startAgain } from './tabs'
 
 // The whole app in a test, as the tests of the Routines tab use it. What does not run in jsdom is
 // mocked by each test file itself, since `vi.mock` is hoisted in the file it stands in.
@@ -17,10 +18,11 @@ export function open(url: string) {
   return {
     path,
     back: () => act(() => page.router.navigate(-1)),
-    /** Resolves once the app is drawn again. */
+    /** The page is loaded again: the app starts anew from what is stored. Resolves once it is drawn. */
     reload: async () => {
       const here = path()
       page.unmount()
+      await startAgain()
       page = start(here)
     },
   }

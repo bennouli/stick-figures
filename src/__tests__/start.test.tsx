@@ -1,0 +1,68 @@
+import { act, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { start } from '../start'
+import { createDeviceStore, deviceStore, replaceDeviceStore } from '../store/deviceStore'
+import { own, storedOwn, storeOwn } from '../test/routines'
+
+// How the app starts in a browser: `main.tsx` calls `start` and nothing else. alphaTab does not run in
+// jsdom, so the notation is left out.
+vi.mock('../components/LazyScore', () => ({ LazyScore: () => null }))
+vi.mock('../editor/SheetEditor', () => ({ default: () => null }))
+
+let app: Awaited<ReturnType<typeof start>> | undefined
+/** Every state of the list of the user's own exercises that was drawn, as the titles in it. */
+const drawn: string[][] = []
+
+/** The browser opens the app: the page is empty and the store has read nothing yet. */
+async function opened() {
+  await deviceStore().settled()
+  replaceDeviceStore(createDeviceStore())
+  const container = document.body.appendChild(document.createElement('div'))
+  const titles = () => [...container.querySelectorAll('button')].map((button) => button.textContent ?? '').filter((name) => name.startsWith('My '))
+  const watching = new MutationObserver(() => container.querySelector('h1, h2') && drawn.push(titles()))
+  watching.observe(container, { childList: true, subtree: true })
+  await act(async () => {
+    app = await start(container)
+  })
+  await screen.findByRole('link', { name: 'Exercises' })
+  watching.disconnect()
+}
+
+afterEach(() => {
+  act(() => app?.unmount())
+  app = undefined
+  drawn.length = 0
+  document.body.replaceChildren()
+})
+
+describe('starting the app', () => {
+  it('D2: loads the store before the first screen is drawn, so the list never shows empty first', async () => {
+    storeOwn(own('own-1', 'My fill'), own('own-2', 'My groove'))
+    await opened()
+    expect(screen.getByRole('button', { name: 'My fill' })).toBeTruthy()
+    expect(drawn.length).toBeGreaterThan(0)
+    for (const titles of drawn) expect(titles).toEqual(['My fill', 'My groove'])
+  })
+
+  it('D5: has taken over what an older version kept in localStorage before the first screen is drawn', async () => {
+    localStorage.setItem('stick-figures.exercises', JSON.stringify([own('own-1', 'My fill')]))
+    await opened()
+    for (const titles of drawn) expect(titles).toEqual(['My fill'])
+    expect(storedOwn()).toEqual([own('own-1', 'My fill')])
+    // The old key goes once IndexedDB holds the exercise, and nothing waits for that.
+    await act(() => deviceStore().settled())
+    await vi.waitFor(() => expect(localStorage.getItem('stick-figures.exercises')).toBeNull())
+  })
+
+  it('D8: still starts in a browser without a usable IndexedDB', async () => {
+    vi.spyOn(indexedDB, 'open').mockImplementation(() => {
+      throw new DOMException('The operation is insecure.', 'SecurityError')
+    })
+    localStorage.setItem('stick-figures.exercises', JSON.stringify([own('own-1', 'My fill')]))
+    await opened()
+    vi.restoreAllMocks()
+    expect(deviceStore().mode()).toBe('memory')
+    expect(screen.getByRole('button', { name: 'My fill' })).toBeTruthy()
+    expect(localStorage.getItem('stick-figures.exercises')).not.toBeNull()
+  })
+})

@@ -8,6 +8,8 @@ import { createDeviceStore, type DeviceStore, deviceStore, replaceDeviceStore } 
 // it (see `setup.ts`), so a test can put things into the store and open the app without waiting.
 
 const open = new Set<TabChannel>()
+/** While this is set no tab hears another, as when the tabs that would hear are asleep. */
+let asleep = false
 
 /**
  * A BroadcastChannel between the stores of one test. What one posts, the others of the same name hear at
@@ -22,6 +24,7 @@ export class TabChannel {
     open.add(this)
   }
   postMessage(data: unknown) {
+    if (asleep) return
     for (const other of open) if (other !== this && other.name === this.name) other.onmessage?.(new MessageEvent('message', { data }))
   }
   close() {
@@ -37,6 +40,7 @@ export async function freshBrowser() {
   for (const tab of tabs) tab.close()
   tabs.clear()
   open.clear()
+  asleep = false
   localStorage.clear()
   globalThis.indexedDB = new IDBFactory()
   replaceDeviceStore(await loaded())
@@ -64,10 +68,33 @@ export async function otherTab(): Promise<DeviceStore> {
   return tab
 }
 
+/**
+ * Another tab that has stored what `change` told it to, while the app's tab was asleep: the app has not
+ * heard of it, and is behind until it reads the store again or writes to it.
+ */
+export async function behindTab(change: (tab: DeviceStore) => void) {
+  const tab = await otherTab()
+  asleep = true
+  try {
+    change(tab)
+    await tab.settled()
+  } finally {
+    asleep = false
+  }
+  return tab
+}
+
 /** Waits until `tab` has stored what it was told, and the app has read it and drawn it. */
 export const heardFrom = (tab: DeviceStore) =>
   act(async () => {
     await tab.settled()
+    await deviceStore().settled()
+  })
+
+/** The app's tab is shown again after it was asleep. Resolves once it has read the store and drawn what it holds. */
+export const shownAgain = () =>
+  act(async () => {
+    document.dispatchEvent(new Event('visibilitychange'))
     await deviceStore().settled()
   })
 

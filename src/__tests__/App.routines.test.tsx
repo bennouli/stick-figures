@@ -1,8 +1,9 @@
-import { act, screen, within } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { open, tap } from '../test/app'
-import { ROUTINES, routine, store, stored } from '../test/routines'
+import { elsewhere, own, routine, store, stored, storeOwn, whenStored } from '../test/routines'
+import { inIndexedDB, startAgain, storeAsItIs } from '../test/tabs'
 
 // The Routines tab inside the app, with its addresses, the tabs and the browser's storage.
 // Only the alphaTab views, which do not run in jsdom, are stubbed.
@@ -298,37 +299,51 @@ describe('storage', () => {
     expect(await screen.findByRole('heading', { name: 'Warm-up' })).toBeTruthy()
   })
 
-  it('a change made in another tab shows up without a reload', () => {
+  it('D4: a change made in another tab shows up without a reload', async () => {
     store(routine('r1', 'Warm-up'))
     open('/routines')
     expect(tiles()).toHaveLength(2)
-    // The other tab writes; this one only hears of it.
-    const written = JSON.stringify([routine('r1', 'Warm-up, slow'), routine('r2', 'Fills to learn')])
-    localStorage.setItem(ROUTINES, written)
-    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: ROUTINES, newValue: written })))
+    await elsewhere(() => store(routine('r1', 'Warm-up, slow'), routine('r2', 'Fills to learn')))
     expect(screen.getByRole('link', { name: /^Warm-up, slow\s*0 exercises$/ })).toBeTruthy()
     expect(screen.getByRole('link', { name: /^Fills to learn\s*0 exercises$/ })).toBeTruthy()
   })
 
-  it('a routine deleted in another tab is no address any more', () => {
+  it('D4: a routine deleted in another tab is no address any more', async () => {
     store(routine('r1', 'Warm-up'))
     const { path } = open('/routines/r1')
-    localStorage.setItem(ROUTINES, '[]')
-    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: ROUTINES, newValue: '[]' })))
+    await elsewhere(() => store())
     expect(path()).toBe('/routines')
   })
 
-  it('exercises and routines are kept under separate keys', async () => {
+  // Before the device store this pinned the two keys of localStorage. Rule D1 takes its place.
+  it('D1: exercises and routines are kept in IndexedDB, a record each, and no longer in localStorage', async () => {
+    storeOwn(own('own-1', 'My fill'))
     const { path } = open('/routines')
     await startNew(path)
     await tap('Save')
-    expect(JSON.parse(localStorage.getItem('stick-figures.exercises') ?? 'null')).toEqual([])
+    await whenStored()
+    const kinds = (await inIndexedDB()).records.map((record) => (record as { kind: string }).kind)
+    expect(kinds).toEqual(['exercise', 'routine'])
     expect(stored()).toHaveLength(1)
+    // What is left in localStorage are device settings (rule E10).
+    expect(Object.keys(localStorage)).toEqual(['stick-figures.metronome'])
   })
 
-  it.each(['{', 'null', '"routines"'])('stored text that is no list of routines (%s) counts as no routines', (text) => {
-    localStorage.setItem(ROUTINES, text)
-    open('/routines')
+  // Before the device store this pinned text in localStorage that was no list. What the old keys hold is
+  // now the takeover's to read (rule D5, in `src/store/__tests__/takeover.test.ts`); here it is rule D10.
+  it.each<[string, unknown]>([
+    ['a text', 'routines'],
+    ['a list', [routine('r1', 'Warm-up')]],
+    ['a routine without its items', { id: 'r1', name: 'Warm-up' }],
+    ['a routine of a newer version, whose items the app cannot read', { id: 'r1', name: 'Warm-up', items: [{ id: 'i1', exercise: 'paradiddle' }] }],
+  ])('D10: a stored routine whose content is %s is not shown, and stays stored as it is', async (_, doc) => {
+    const record = { kind: 'routine', id: 'r1', arrival: 0, state: 'unsent', doc, savedAt: 1, base: null }
+    await storeAsItIs(record)
+    await startAgain()
+    const { path } = open('/routines/r1')
+    expect(path()).toBe('/routines')
     expect(tiles()).toHaveLength(1)
+    await whenStored()
+    expect((await inIndexedDB()).records).toEqual([record])
   })
 })

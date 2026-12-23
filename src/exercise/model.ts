@@ -1,6 +1,6 @@
 /**
  * Exercise data model. Plain JSON-serializable objects, so exercises can be
- * stored in localStorage/IndexedDB now and in a cloud DB later.
+ * stored in the device store now and in the account later.
  *
  * Structure follows notation, not a step grid: measures -> voices -> beats -> notes.
  * Voice 0 is hands (stems up), voice 1 is feet (stems down).

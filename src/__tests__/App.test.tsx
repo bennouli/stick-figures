@@ -6,6 +6,7 @@ import App from '../App'
 import type { Exercise } from '../exercise/model'
 import type { StoredExercise } from '../exercise/store'
 import { storeOwn } from '../test/routines'
+import { startAgain } from '../test/tabs'
 
 // Stand-ins for the alphaTab-based views, which do not run in jsdom.
 vi.mock('../components/LazyScore', () => ({ LazyScore: () => null }))
@@ -40,6 +41,7 @@ function open(url = '/') {
     reload: async () => {
       const here = address()
       page.unmount()
+      await startAgain()
       page = start(here)
     },
   }

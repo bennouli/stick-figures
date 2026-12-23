@@ -1,40 +1,39 @@
-import { useCallback, useEffect, useState } from 'react'
-import { onStorageChange, storedList } from '../lib/storage'
-import { defaultExercises } from './defaults'
+import { useCallback, useMemo } from 'react'
 import type { StoredExercise } from '../store/content'
-
-export const EXERCISES_KEY = 'stick-figures.exercises'
+import { deviceStore } from '../store/deviceStore'
+import { contentsOf, type Held, heldAt, removing, setting } from '../store/held'
+import { type RecordKey, shown } from '../store/record'
+import { useRecords } from '../store/useRecords'
+import { defaultExercises } from './defaults'
 
 export type { StoredExercise }
 
-/** What is stored, or no exercises when that is not a list. */
-const load = () => storedList<StoredExercise>(EXERCISES_KEY)
+const keyOf = (id: string): RecordKey => ({ kind: 'exercise', id })
+
+/** The user's own exercises as the records show them, in the order of their ids. A record whose content names another id than its own is not shown. */
+export const ownExercises = (held: Held): StoredExercise[] => contentsOf(held, 'exercise').flatMap(({ id, content }) => (content.exercise.id === id ? [content] : []))
 
 /**
- * The ids of every exercise there is at this moment: the built-in ones and those in storage. They are read
- * from storage and not from a tab's own list, which is behind while changes made in other tabs are on their way.
+ * Whether there is an exercise with this id as the records are: one that ships with the app, or one of
+ * the user's own that is stored and not deleted. One that this version of the app cannot read is there too.
  */
-export const exerciseIdsNow = () => new Set([...defaultExercises, ...load().map((o) => o.exercise)].map((e) => e.id))
+export function hasExercise(held: Held, id: string) {
+  const record = heldAt(held, keyOf(id))
+  return defaultExercises.some((exercise) => exercise.id === id) || (record !== undefined && shown(record) !== null)
+}
 
+/** The exercises: those that ship with the app, and the user's own, which are kept in the device store. */
 export function useExercises() {
-  const [own, setOwn] = useState<StoredExercise[]>(load)
+  const records = useRecords()
+  const own = useMemo(() => ownExercises(records), [records])
 
-  useEffect(() => {
-    localStorage.setItem(EXERCISES_KEY, JSON.stringify(own))
-  }, [own])
-
-  // Keep several open views in sync. A null key means another tab cleared all storage: a tab that kept its
-  // exercises then would write them back later, after routines that point at them.
-  useEffect(() => onStorageChange([EXERCISES_KEY], () => setOwn(load())), [])
-
+  /** Stores a new exercise, or replaces the one with its id. */
   const save = useCallback((item: StoredExercise) => {
-    setOwn((list) => {
-      const i = list.findIndex((x) => x.exercise.id === item.exercise.id)
-      return i === -1 ? [...list, item] : list.map((x, j) => (j === i ? item : x))
-    })
+    deviceStore().change(setting(keyOf(item.exercise.id), item, Date.now()))
+    deviceStore().saved()
   }, [])
 
-  const remove = useCallback((id: string) => setOwn((list) => list.filter((x) => x.exercise.id !== id)), [])
+  const remove = useCallback((id: string) => deviceStore().change(removing(keyOf(id), Date.now())), [])
 
   /** Any exercise by id, built-in or own. */
   const find = (id: string) => [...defaultExercises, ...own.map((o) => o.exercise)].find((e) => e.id === id)
