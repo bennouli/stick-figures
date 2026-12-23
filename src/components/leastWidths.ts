@@ -11,9 +11,12 @@ interface Notation {
   scale: number
 }
 
-/** What is known: a least width in px, or null for a notation that cannot be measured. By notation and scale. */
+/**
+ * What is known: a least width in px, or null for a notation that cannot be measured, or whose measuring
+ * failed for now. By notation and scale.
+ */
 const known = new Map<string, number | null>()
-/** What is being measured or known already. */
+/** What is being measured or was measured already. */
 const asked = new Set<string>()
 const listeners = new Set<() => void>()
 
@@ -40,7 +43,14 @@ function measure(notation: Notation) {
   asked.add(key)
   import('./measureNotation')
     .then(({ measureNotation }) => measureNotation(notation.tex, notation.scale))
-    .catch(() => null)
+    .catch((error: unknown) => {
+      // alphaTab did not load or did not finish drawing, as on a slow first load. Not something to remember
+      // about the notation: its score takes the room it is given for now, and the next time the notation is
+      // shown it is measured again.
+      console.warn('Notation could not be measured, so it is drawn in the room it is given.', error)
+      asked.delete(key)
+      return null
+    })
     .then((width) => {
       known.set(key, width)
       for (const changed of listeners) changed()
@@ -59,7 +69,8 @@ function subscribe(changed: () => void) {
  *
  * - `undefined`: not known yet. Some notation is still being measured, which takes a moment the first
  *   time a notation is shown at a scale. Nothing is drawn until then, or it would be drawn twice.
- * - `null`: there is none, because there is no notation or none of it can be measured.
+ * - `null`: there is none, because there is no notation, none of it can be measured, or measuring it
+ *   failed for now.
  */
 export function useLeastWidth(exercises: readonly Exercise[], scale: number): number | null | undefined {
   const notations = exercises.flatMap((exercise) => {

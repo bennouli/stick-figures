@@ -76,12 +76,30 @@ describe('useLeastWidth', () => {
   })
 
   it('has no least width for a notation that cannot be measured, and does not wait for it', async () => {
-    measuring.answer = (tex) => (tex.includes('china') ? Promise.reject(new Error('no alphaTab here')) : tex.includes('splash') ? Promise.resolve(null) : Promise.resolve(250))
-    const failing = renderHook(() => useLeastWidth([exercise('China', ['china'])], 1))
+    measuring.answer = (tex) => (tex.includes('splash') ? Promise.resolve(null) : Promise.resolve(250))
+    const failing = renderHook(() => useLeastWidth([exercise('Splash', ['splash'])], 1))
     await waitFor(() => expect(failing.result.current).toBeNull())
     // Among others it does not count.
     const among = renderHook(() => useLeastWidth([exercise('Splash', ['splash']), exercise('Crash', ['crash'])], 1))
     await waitFor(() => expect(among.result.current).toBe(250))
+    // It is an answer: the notation is not measured again.
+    expect(measuring.asked.filter(({ tex }) => tex.includes('splash'))).toHaveLength(1)
+  })
+
+  it('has no least width while a measuring failed, as on a slow first load, and measures again the next time the notation is shown', async () => {
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const china = exercise('China', ['china', 'china'])
+    measuring.answer = () => Promise.reject(new Error('alphaTab did not draw within 10 s'))
+    const slow = renderHook(() => useLeastWidth([china], 1))
+    await waitFor(() => expect(slow.result.current).toBeNull())
+    expect(warned).toHaveBeenCalledOnce()
+    slow.unmount()
+
+    measuring.answer = undefined
+    const later = renderHook(() => useLeastWidth([china], 1))
+    await waitFor(() => expect(later.result.current).toBe(200))
+    expect(measuring.asked).toHaveLength(2)
+    warned.mockRestore()
   })
 
   it('has no least width where there is no notation, and measures nothing', () => {

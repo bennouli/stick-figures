@@ -29,7 +29,7 @@ export function useSheetLayout(routine: Routine | undefined, find: FindExercise)
 
 /**
  * The width of a routine's sheet at full size, in px: `SHEET_WIDTH`, or what its widest notation needs.
- * `undefined` until that is known, which takes a moment the first time a notation is shown. No routine
- * is a sheet nobody looks at yet: nothing is measured for it.
+ * `SHEET_WIDTH` too until that is known, which takes a moment the first time a notation is shown. No
+ * routine is a sheet nobody looks at yet: nothing is measured for it.
  */
-export const useSheetWidth = (routine: Routine | undefined, find: FindExercise) => useSheetLayout(routine, find).width
+export const useSheetWidth = (routine: Routine | undefined, find: FindExercise) => useSheetLayout(routine, find).width ?? SHEET_WIDTH

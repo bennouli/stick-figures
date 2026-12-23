@@ -5,6 +5,7 @@ import type { Exercise } from '../exercise/model'
 import { open, tap } from '../test/app'
 import { resizeTo, watchSizes } from '../test/room'
 import { store, warmUpOfThree } from '../test/routines'
+import { keptClearOnTheRight, shownScale, texts, zoomControl, zoomIn, zoomOut } from '../test/zoom'
 
 // The zoom of the paper while practising, inside the app. alphaTab does not run in jsdom, so the notation
 // is a line that says what was asked for, with a drawing that has one staff line as alphaTab draws it.
@@ -41,15 +42,6 @@ const warmUp = () => {
 }
 
 const paper = () => screen.getByRole('article')
-const zoom = () => screen.getByRole('group', { name: 'Zoom' })
-/** The scale the zoom control shows, such as "100 %". */
-const shown = () =>
-  within(zoom())
-    .getByRole('button', { name: /^Zoom \d+ %, change$/ })
-    .textContent?.replace(/\s/g, ' ')
-const zoomOut = () => within(zoom()).getByRole<HTMLButtonElement>('button', { name: 'Zoom out' })
-const zoomIn = () => within(zoom()).getByRole<HTMLButtonElement>('button', { name: 'Zoom in' })
-const texts = (items: HTMLElement[]) => items.map((item) => item.textContent?.replace(/\s/g, ' '))
 /** The scale the paper's content is drawn at, and what is drawn at it. */
 const zoomed = () => paper().querySelector<HTMLElement>('[style*="zoom"]')!
 
@@ -58,7 +50,7 @@ describe('the paper while practising', () => {
     store(warmUp())
     resizeTo(390, 500)
     open('/routines/r1/practise')
-    expect(shown()).toBe('100 %')
+    expect(shownScale()).toBe('100 %')
     // The notation is not made smaller for a narrow paper: the paper scrolls.
     expect(await within(paper()).findByText(/\[notation/)).toHaveProperty('textContent', '[notation: Single paradiddle at scale 1.5]')
   })
@@ -68,12 +60,12 @@ describe('the paper while practising', () => {
     open('/routines/r1/practise')
     for (const level of [125, 150, 175, 200]) {
       await userEvent.click(zoomIn())
-      expect(shown()).toBe(`${level} %`)
+      expect(shownScale()).toBe(`${level} %`)
     }
     expect(zoomIn().disabled).toBe(true)
     for (const level of [175, 150, 125, 100, 75, 50, 25]) {
       await userEvent.click(zoomOut())
-      expect(shown()).toBe(`${level} %`)
+      expect(shownScale()).toBe(`${level} %`)
     }
     expect(zoomOut().disabled).toBe(true)
   })
@@ -87,7 +79,7 @@ describe('the paper while practising', () => {
     expect(texts(within(menu).getAllByRole('menuitemradio', { checked: true }))).toEqual(['100 %'])
 
     await tap(/^150\s%$/, 'menuitemradio')
-    expect(shown()).toBe('150 %')
+    expect(shownScale()).toBe('150 %')
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
   })
 
@@ -105,7 +97,7 @@ describe('the paper while practising', () => {
   it('is not part of the paper it lies over', () => {
     store(warmUp())
     open('/routines/r1/practise')
-    expect(paper().contains(zoom())).toBe(false)
+    expect(paper().contains(zoomControl())).toBe(false)
   })
 
   it('keeps its zoom from item to item, starts at 100 % again on every entry, and stores nothing', async () => {
@@ -114,13 +106,13 @@ describe('the paper while practising', () => {
     const before = { ...localStorage }
     await userEvent.click(zoomIn())
     await tap('Next')
-    expect(shown()).toBe('125 %')
+    expect(shownScale()).toBe('125 %')
     expect({ ...localStorage }).toEqual(before)
     expect({ ...sessionStorage }).toEqual({})
 
     await tap('Stop practising')
     await tap('Practise')
-    expect(shown()).toBe('100 %')
+    expect(shownScale()).toBe('100 %')
   })
 
   it('starts the title where the staff lines start at every zoom, where the browser measures in px of the screen', async () => {
@@ -137,7 +129,7 @@ describe('the paper while practising', () => {
     const indented = within(paper()).getByRole('heading').parentElement!
     expect(indented.style.paddingLeft).toBe('43px')
     for (const _ of [125, 150, 175, 200]) await userEvent.click(zoomIn())
-    expect(shown()).toBe('200 %')
+    expect(shownScale()).toBe('200 %')
     expect(indented.style.paddingLeft).toBe('43px')
     for (const _ of [175, 150, 125, 100, 75, 50, 25]) await userEvent.click(zoomOut())
     expect(indented.style.paddingLeft).toBe('43px')
@@ -146,8 +138,6 @@ describe('the paper while practising', () => {
 
 describe('the zoom control beside the list while practising', () => {
   const sidebar = () => screen.getByRole('complementary', { name: 'Exercise list' })
-  /** How many px at the right edge of the paper the zoom control stays out of. */
-  const keptClearOnTheRight = () => parseFloat(zoom().parentElement!.style.paddingRight)
 
   it('stays clear of the list that floats over the paper, and is in the corner when the list stands or is hidden', async () => {
     store(warmUp())

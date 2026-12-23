@@ -19,10 +19,11 @@ interface Props {
 }
 
 /**
- * An exercise's notation with `tempo` as its tempo mark. Every score of the Routines tab is drawn here,
- * on the routine sheet, in the thumbnails and while practising alike, and every one by the same rule:
- * notation takes the width it needs. No bar is pressed together and no line but the last has one bar;
- * where the paper is too narrow for that, the notation is wider than the paper.
+ * An exercise's notation with `tempo` as its tempo mark. Every score of the Routines tab is drawn here.
+ * On a paper, which is the routine sheet, its thumbnail and the paper while practising, notation takes
+ * the width it needs: no bar is pressed together and no line but the last has one bar, and where the
+ * paper is too narrow for that, the notation is wider than the paper. The small picture of one exercise
+ * (`ExerciseThumbnail`) is the exception: it passes `null` and its notation takes the room it is given.
  */
 export function ItemScore({ exercise, tempo, scale, leastWidth, onDrawn }: Props) {
   // The same object as long as nothing changed, so the score is not drawn again when its surroundings are.

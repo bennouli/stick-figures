@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { open, tap } from '../test/app'
 import { resizeTo, watchSizes } from '../test/room'
 import { store, warmUpOfTwo as warmUp } from '../test/routines'
+import { keptClearOnTheRight, shownScale, texts, zoomIn, zoomOut } from '../test/zoom'
 
 // The routine sheet's scale in the read view and in edit state, inside the app: Fit to screen, the zoom
 // control and its selector.
@@ -19,24 +20,12 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-const zoom = () => screen.getByRole('group', { name: 'Zoom' })
-/** The scale the zoom control shows, such as "87 %". */
-const shown = () =>
-  within(zoom())
-    .getByRole('button', { name: /^Zoom \d+ %, change$/ })
-    .textContent?.replace(/\s/g, ' ')
-const zoomOut = () => within(zoom()).getByRole<HTMLButtonElement>('button', { name: 'Zoom out' })
-const zoomIn = () => within(zoom()).getByRole<HTMLButtonElement>('button', { name: 'Zoom in' })
-
 /** The selector's choices as their texts, and those of them that are marked as the current one. */
-const choiceTexts = (items: HTMLElement[]) => items.map((item) => item.textContent?.replace(/\s/g, ' '))
-const choices = async () => choiceTexts(within(await screen.findByRole('menu')).getAllByRole('menuitemradio'))
-const marked = async () => choiceTexts(within(await screen.findByRole('menu')).getAllByRole('menuitemradio', { checked: true }))
+const choices = async () => texts(within(await screen.findByRole('menu')).getAllByRole('menuitemradio'))
+const marked = async () => texts(within(await screen.findByRole('menu')).getAllByRole('menuitemradio', { checked: true }))
 
 /** The scale the sheet is drawn at. */
 const drawnAt = () => screen.getByRole('article').parentElement!.style.zoom
-/** How many px at the right edge of the paper's area the zoom control stays out of. */
-const keptClearOnTheRight = () => parseFloat(zoom().parentElement!.style.paddingRight)
 
 // One A4 page of the sheet is 760 × 1074.86 px at full size.
 /** A room in which the page fits at 87 %: the height decides, 936 / 1074.86. */
@@ -51,7 +40,7 @@ describe.each([
     // 600 / 1074.86 = 0.558: the page is as high as the room, and narrower.
     resizeTo(1132, 600)
     open(url)
-    expect(shown()).toBe('56 %')
+    expect(shownScale()).toBe('56 %')
   })
 
   it('follows the room while at Fit to screen', () => {
@@ -60,21 +49,21 @@ describe.each([
     open(url)
     // Upright: 772 / 760 would be 102 %, but 1000 / 1074.86 = 93 % is what the height allows.
     resizeTo(772, 1000)
-    expect(shown()).toBe('93 %')
+    expect(shownScale()).toBe('93 %')
     // Narrower than the page is wide: the width decides.
     resizeTo(380, 1000)
-    expect(shown()).toBe('50 %')
+    expect(shownScale()).toBe('50 %')
   })
 
   it('+ and − go from a fit of 87 % to the next level: 100 % above, 75 % below', async () => {
     store(warmUp())
     resizeTo(FITS_AT_87[0], FITS_AT_87[1])
     open(url)
-    expect(shown()).toBe('87 %')
+    expect(shownScale()).toBe('87 %')
     await userEvent.click(zoomIn())
-    expect(shown()).toBe('100 %')
+    expect(shownScale()).toBe('100 %')
     await userEvent.click(zoomIn())
-    expect(shown()).toBe('125 %')
+    expect(shownScale()).toBe('125 %')
   })
 
   it('− goes from a fit of 87 % to 75 %, and on to 50 %', async () => {
@@ -82,9 +71,9 @@ describe.each([
     resizeTo(FITS_AT_87[0], FITS_AT_87[1])
     open(url)
     await userEvent.click(zoomOut())
-    expect(shown()).toBe('75 %')
+    expect(shownScale()).toBe('75 %')
     await userEvent.click(zoomOut())
-    expect(shown()).toBe('50 %')
+    expect(shownScale()).toBe('50 %')
   })
 
   it('+ is disabled at 200 % and − at 25 %', async () => {
@@ -95,7 +84,7 @@ describe.each([
     for (const level of [75, 100, 125, 150, 175, 200]) {
       expect(zoomIn().disabled).toBe(false)
       await userEvent.click(zoomIn())
-      expect(shown()).toBe(`${level} %`)
+      expect(shownScale()).toBe(`${level} %`)
     }
     expect(zoomIn().disabled).toBe(true)
     expect(zoomOut().disabled).toBe(false)
@@ -103,7 +92,7 @@ describe.each([
     for (const level of [175, 150, 125, 100, 75, 50, 25]) {
       expect(zoomOut().disabled).toBe(false)
       await userEvent.click(zoomOut())
-      expect(shown()).toBe(`${level} %`)
+      expect(shownScale()).toBe(`${level} %`)
     }
     expect(zoomOut().disabled).toBe(true)
     expect(zoomIn().disabled).toBe(false)
@@ -114,14 +103,14 @@ describe.each([
     // A room far larger than the page: 2400 / 1074.86 = 223 %.
     resizeTo(2512, 2400)
     open(url)
-    expect(shown()).toBe('223 %')
+    expect(shownScale()).toBe('223 %')
     expect(zoomIn().disabled).toBe(true)
     // And one far smaller: 200 / 1074.86 = 19 %.
     resizeTo(300, 200)
-    expect(shown()).toBe('19 %')
+    expect(shownScale()).toBe('19 %')
     expect(zoomOut().disabled).toBe(true)
     await userEvent.click(zoomIn())
-    expect(shown()).toBe('25 %')
+    expect(shownScale()).toBe('25 %')
   })
 
   it('keeps a level when the room changes', async () => {
@@ -129,9 +118,9 @@ describe.each([
     resizeTo(1132, 600)
     open(url)
     await userEvent.click(zoomIn())
-    expect(shown()).toBe('75 %')
+    expect(shownScale()).toBe('75 %')
     resizeTo(772, 1000)
-    expect(shown()).toBe('75 %')
+    expect(shownScale()).toBe('75 %')
   })
 
   it('tapping the scale opens a selector with Fit to screen and the levels, and the current choice is marked', async () => {
@@ -143,7 +132,7 @@ describe.each([
     expect(await marked()).toEqual(['Fit to screen'])
 
     await tap(/^150\s%$/, 'menuitemradio')
-    expect(shown()).toBe('150 %')
+    expect(shownScale()).toBe('150 %')
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
 
     await tap(/^Zoom 150 %, change$/)
@@ -158,15 +147,15 @@ describe.each([
     await tap(/^Zoom 75 %, change$/)
     expect(await marked()).toEqual(['75 %'])
     await tap('Fit to screen', 'menuitemradio')
-    expect(shown()).toBe('56 %')
+    expect(shownScale()).toBe('56 %')
     resizeTo(772, 1000)
-    expect(shown()).toBe('93 %')
+    expect(shownScale()).toBe('93 %')
   })
 
   it('is at full size, and still at Fit to screen, where nothing is laid out and the room has no size', async () => {
     store(warmUp())
     open(url)
-    expect(shown()).toBe('100 %')
+    expect(shownScale()).toBe('100 %')
     await tap(/^Zoom 100 %, change$/)
     expect(await marked()).toEqual(['Fit to screen'])
   })
@@ -190,20 +179,20 @@ describe('the scale of the routine sheet', () => {
     open('/routines/r1')
     const before = { ...localStorage }
     await userEvent.click(zoomIn())
-    expect(shown()).toBe('75 %')
+    expect(shownScale()).toBe('75 %')
 
     await tap('Edit')
-    expect(shown()).toBe('56 %')
+    expect(shownScale()).toBe('56 %')
     await userEvent.click(zoomOut())
-    expect(shown()).toBe('50 %')
+    expect(shownScale()).toBe('50 %')
     expect({ ...localStorage }).toEqual(before)
     expect({ ...sessionStorage }).toEqual({})
 
     await tap('Cancel')
     expect(await screen.findByRole('button', { name: 'Edit' })).toBeTruthy()
-    expect(shown()).toBe('56 %')
+    expect(shownScale()).toBe('56 %')
     await tap('Edit')
-    expect(shown()).toBe('56 %')
+    expect(shownScale()).toBe('56 %')
   })
 })
 

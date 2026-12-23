@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { FindExercise, Routine } from './model'
 import { RoutineSheet } from './RoutineSheet'
-import { A4, SHEET_WIDTH, useSheetWidth } from './sheetLayout'
+import { A4, useSheetWidth } from './sheetLayout'
 import { useRoom } from './useRoom'
 import { fitScale, percent, type Size, type ZoomLevel } from './zoom'
 import { OverCorner, ScrollbarProbe, ZoomControl } from './ZoomControl'
@@ -30,7 +30,7 @@ export function SheetViewer({ routine, find }: { routine: Routine; find: FindExe
   const { room, scrollbar } = useRoom(area, scrollbars)
   const [zoom, setZoom] = useState<Zoom>('fit')
   // One page of the sheet at full size: what Fit to screen fits into the room.
-  const width = useSheetWidth(routine, find) ?? SHEET_WIDTH
+  const width = useSheetWidth(routine, find)
   const page: Size = { width, height: width * A4 }
   const scale = zoom === 'fit' ? fitScale(room, page) : zoom / 100
   const [scroller, keepInView] = useKeepInView()

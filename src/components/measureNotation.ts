@@ -12,15 +12,19 @@ interface Line {
   bars: number[]
 }
 
-/** A drawing that never finishes, as in a tab that cannot load its fonts, counts as one that failed. */
+/**
+ * How long a drawing may take, in ms, before it is given up on, as in a tab that cannot load its fonts or on
+ * a slow first load. That says nothing about the notation, so it is not an answer but a failure to answer.
+ */
 const GIVE_UP_AFTER = 10_000
 
 /**
- * Has alphaTab draw `tex` once, out of sight, and gives the lines it drew. `null` if it could not.
+ * Has alphaTab draw `tex` once, out of sight, and gives the lines it drew. `null` if alphaTab cannot draw
+ * it. Rejects if the drawing was given up on.
  * `adjust` changes the settings a score is drawn with.
  */
 function drawUnseen(tex: string, scale: number, adjust: (settings: Settings) => void): Promise<Line[] | null> {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     // alphaTab does not draw into a host without a size, so the host has one and its frame cuts it off.
     const frame = document.createElement('div')
     frame.setAttribute('aria-hidden', 'true')
@@ -33,15 +37,16 @@ function drawUnseen(tex: string, scale: number, adjust: (settings: Settings) => 
     adjust(settings)
     const api = new AlphaTabApi(host, settings)
     let done = false
-    const finish = (lines: Line[] | null) => {
+    const end = (settle: () => void) => {
       if (done) return
       done = true
       clearTimeout(givingUp)
       api.destroy()
       frame.remove()
-      resolve(lines)
+      settle()
     }
-    const givingUp = setTimeout(() => finish(null), GIVE_UP_AFTER)
+    const finish = (lines: Line[] | null) => end(() => resolve(lines))
+    const givingUp = setTimeout(() => end(() => reject(new Error(`alphaTab did not draw within ${GIVE_UP_AFTER / 1000} s`))), GIVE_UP_AFTER)
     api.error.on(() => finish(null))
     api.postRenderFinished.on(() => {
       const systems = api.renderer.boundsLookup?.staffSystems ?? []
@@ -94,21 +99,22 @@ function lineStart(scale: number) {
     const atStart = drawUnseen(TWO_BARS, scale, (settings) => {
       settings.display.barsPerRow = 1
     })
-    lineStarts.set(
-      scale,
-      Promise.all([inside, atStart]).then(([inside, atStart]) => {
-        const within = inside?.[0]?.bars[1]
-        const starting = atStart?.[1]?.bars[0]
-        return within === undefined || starting === undefined ? null : Math.max(0, starting - within)
-      }),
-    )
+    const measured = Promise.all([inside, atStart]).then(([inside, atStart]) => {
+      const within = inside?.[0]?.bars[1]
+      const starting = atStart?.[1]?.bars[0]
+      return within === undefined || starting === undefined ? null : Math.max(0, starting - within)
+    })
+    lineStarts.set(scale, measured)
+    // Given up on: forgotten, so that the next notation that needs it has it measured again.
+    measured.catch(() => lineStarts.delete(scale))
   }
   return lineStarts.get(scale)!
 }
 
 /**
  * The least width, in px, of a host in which alphaTab draws `tex` at `scale` with no bar pressed together
- * and no line of one bar but the last. `null` if alphaTab cannot draw it.
+ * and no line of one bar but the last. `null` if alphaTab cannot draw it. Rejects if a drawing was given
+ * up on: the notation can then be measured again.
  * It draws the notation once out of sight, and for the first notation of three bars or more at a scale,
  * two short ones besides.
  */
