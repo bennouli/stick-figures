@@ -11,7 +11,7 @@ const OPERATOR = {
 }
 
 const DOMAIN = 'stickfigures.online'
-const LAST_UPDATED = { de: '23. Dezember 2026', en: '23 December 2026' }
+const LAST_UPDATED = { de: '24. Dezember 2026', en: '24 December 2026' }
 
 type Lang = keyof typeof LAST_UPDATED
 
@@ -174,12 +174,22 @@ export function Privacy() {
           <Section title="Speicherung auf deinem Gerät">
             <p>
               Deine eigenen Übungen, deine Routinen und die Einstellungen des Editors speichert die App in der Datenbank deines Browsers
-              (IndexedDB). Wenn du dich anmeldest, merkt sie sich dort auch, mit welchem Konto dieses Gerät verbunden ist. Die Einstellungen dieses
-              Geräts (zum Beispiel Tempo und Takt des Metronoms) und deine Antwort zu Web Analytics speichert sie im lokalen Speicher deines
-              Browsers (localStorage). Damit die App offline funktioniert, legt sie außerdem ihre eigenen Dateien im Cache des Browsers ab (Service
-              Worker). Ohne Konto wird nichts davon an uns oder an Dritte übertragen, und wir haben keinen Zugriff darauf. Mit einem Konto
-              überträgt die App deine Übungen, deine Routinen und die Einstellungen des Editors an unseren Server (siehe „Benutzerkonto“). Alles
-              andere bleibt auf deinem Gerät.
+              (IndexedDB), dazu zu jeder Routine, ob sie weiterläuft. Wenn du dich anmeldest, merkt sie sich dort auch, mit welchem Konto dieses
+              Gerät verbunden ist (seine E-Mail-Adresse und seine Kennung), und den Stand von Anmeldung und Abgleich. Meldest du dich dann mit
+              einem anderen Konto an, merkt sie sich auch dessen E-Mail-Adresse und Kennung, bis du dich für eines der beiden entschieden hast.
+              Die Einstellungen dieses Geräts (zum Beispiel Tempo und Takt des Metronoms) und deine Antwort zu Web Analytics speichert sie im
+              lokalen Speicher deines Browsers (localStorage). Damit die App offline funktioniert, legt sie außerdem ihre eigenen Dateien im
+              Cache des Browsers ab (Service Worker). Ohne Konto wird nichts davon an uns oder an Dritte übertragen, und wir haben keinen Zugriff
+              darauf. Mit einem Konto überträgt die App deine Übungen, deine Routinen und die Einstellungen des Editors an unseren Server (was
+              genau, steht unter „Benutzerkonto“). Die Einstellungen dieses Geräts und deine Antwort zu Web Analytics bleiben immer auf deinem
+              Gerät.
+            </p>
+            <p>
+              Wenn du einen Anmeldecode anforderst, merkt sich die App im lokalen Speicher außerdem die E-Mail-Adresse, an die er geschickt wird,
+              und wie weit du damit bist: wann du ihn angefordert hast, wie oft er falsch eingegeben wurde und, wenn du damit dein Konto löschst,
+              um welches Konto es geht und wie viele nie gesendete Fassungen dabei verworfen werden. So kannst du den Code auch dann noch
+              eingeben, wenn die App zwischendurch neu startet. Sie löscht das, sobald der richtige Code eingegeben ist oder du abbrichst. Ein
+              Code gilt 5 Minuten; ist er abgelaufen, löscht sie es spätestens, wenn die App das nächste Mal startet.
             </p>
             <p>
               Diese Speicherung ist unbedingt erforderlich, damit die App die von dir gewünschten Funktionen bereitstellen kann (§ 25 Abs. 2 Nr.
@@ -311,12 +321,21 @@ export function Privacy() {
 
           <Section title="Storage on your device">
             <p>
-              The app keeps your own exercises, your routines and the editor's settings in your browser's database (IndexedDB). If you sign in, it
-              also remembers there which account this device is connected to. It keeps this device's settings (for example the metronome's tempo
-              and time signature) and your answer about Web Analytics in your browser's local storage (localStorage). So that the app works
-              offline, it also keeps its own files in the browser's cache (service worker). Without an account, none of this is sent to us or to
-              anyone else, and we have no access to it. With an account, the app sends your exercises, your routines and the editor's settings to
-              our server (see “Account”). Everything else stays on your device.
+              The app keeps your own exercises, your routines and the editor's settings in your browser's database (IndexedDB), and for each
+              routine whether it keeps running. If you sign in, it also remembers there which account this device is connected to (its email
+              address and its id) and where signing in and syncing stand. If you then sign in to another account, it remembers that one's email
+              address and id too, until you have chosen between the two. It keeps this device's settings (for example the metronome's tempo and
+              time signature) and your answer about Web Analytics in your browser's local storage (localStorage). So that the app works offline, it
+              also keeps its own files in the browser's cache (service worker). Without an account, none of this is sent to us or to anyone else,
+              and we have no access to it. With an account, the app sends your exercises, your routines and the editor's settings to our server
+              (“Account” says exactly what). This device's settings and your answer about Web Analytics always stay on your device.
+            </p>
+            <p>
+              When you ask for a sign-in code, the app also remembers in local storage the email address it is sent to, and how far you have got:
+              when you asked for it, how often it was entered wrong and, if you are deleting your account with it, which account that is and how
+              many versions that were never sent are discarded with it. That way you can still enter the code if the app starts again in between.
+              It deletes this once the right code has been entered or you cancel. A code is valid for 5 minutes; once it has expired, the app
+              deletes this at the latest when it next starts.
             </p>
             <p>
               This storage is strictly necessary to provide the features you ask for (§ 25(2) no. 2 TDDDG). You can delete the data at any time

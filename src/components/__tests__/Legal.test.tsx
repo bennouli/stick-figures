@@ -1,5 +1,6 @@
 import { render } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
+import { CODE_VALID_FOR } from '../../account/codeStep'
 import { Privacy } from '../Legal'
 
 type Lang = 'de' | 'en'
@@ -129,6 +130,34 @@ const SAID_BESIDES: Array<[point: string, de: RegExp, en: RegExp]> = [
   ],
 ]
 
+/** How long a code is good for, as the texts say it. */
+const MINUTES = CODE_VALID_FOR / 60_000
+
+/** What the app writes to localStorage and to IndexedDB beside what the user makes, and the words that say it in the device's section. */
+const KEPT_ON_THE_DEVICE: Array<[point: string, de: RegExp, en: RegExp]> = [
+  ['each routine’s Keep running', /zu jeder Routine, ob sie weiterläuft/, /for each routine whether it keeps running/],
+  [
+    'the account the device is connected to, by its address and its id, and where its session and syncing stand',
+    /mit welchem Konto dieses Gerät verbunden ist \(seine E-Mail-Adresse und seine Kennung\), und den Stand von Anmeldung und Abgleich/,
+    /which account this device is connected to \(its email address and its id\) and where signing in and syncing stand/,
+  ],
+  [
+    'another account that somebody signed in to, until the user has chosen between the two',
+    /Meldest du dich dann mit einem anderen Konto an, merkt sie sich auch dessen E-Mail-Adresse und Kennung, bis du dich für eines der beiden entschieden hast\./,
+    /If you then sign in to another account, it remembers that one's email address and id too, until you have chosen between the two\./,
+  ],
+  [
+    'the address a code was asked for, with everything else the code step holds',
+    /Wenn du einen Anmeldecode anforderst, merkt sich die App im lokalen Speicher .* die E-Mail-Adresse, an die er geschickt wird, .*wann du ihn angefordert hast, wie oft er falsch eingegeben wurde und, wenn du damit dein Konto löschst, um welches Konto es geht und wie viele nie gesendete Fassungen/,
+    /When you ask for a sign-in code, the app also remembers in local storage the email address it is sent to, .*when you asked for it, how often it was entered wrong and, if you are deleting your account with it, which account that is and how many versions that were never sent/,
+  ],
+  [
+    'how long it remembers that address: until the code was entered or has expired, and then until the app starts next',
+    new RegExp(`Sie löscht das, sobald der richtige Code eingegeben ist oder du abbrichst\\. Ein Code gilt ${MINUTES} Minuten; ist er abgelaufen, löscht sie es spätestens, wenn die App das nächste Mal startet\\.`),
+    new RegExp(`It deletes this once the right code has been entered or you cancel\\. A code is valid for ${MINUTES} minutes; once it has expired, the app deletes this at the latest when it next starts\\.`),
+  ],
+]
+
 describe.each<[string, Lang]>([
   ['German', 'de'],
   ['English', 'en'],
@@ -174,6 +203,10 @@ describe.each<[string, Lang]>([
     )
   })
 
+  it.each(KEPT_ON_THE_DEVICE)('P8: it says that the device keeps %s', (...said) => {
+    expect(section(lang, DEVICE[lang])).toMatch(said[at])
+  })
+
   it('P8: it says that what is on the device is sent nowhere without an account, and what an account sends to the server', () => {
     const onTheDevice = section(lang, DEVICE[lang])
 
@@ -182,6 +215,12 @@ describe.each<[string, Lang]>([
       {
         de: /Mit einem Konto überträgt die App deine Übungen, deine Routinen und die Einstellungen des Editors an unseren Server/,
         en: /With an account, the app sends your exercises, your routines and the editor's settings to our server/,
+      }[lang],
+    )
+    expect(onTheDevice).toMatch(
+      {
+        de: /Die Einstellungen dieses Geräts und deine Antwort zu Web Analytics bleiben immer auf deinem Gerät\./,
+        en: /This device's settings and your answer about Web Analytics always stay on your device\./,
       }[lang],
     )
   })
@@ -195,7 +234,7 @@ describe.each<[string, Lang]>([
     )
   })
 
-  it('P8: its date is the day the text was changed for accounts', () => {
-    expect(words(policy(lang))).toContain({ de: 'Stand: 23. Dezember 2026', en: 'Last updated: 23 December 2026' }[lang])
+  it('P8: its date is the day the text was last changed', () => {
+    expect(words(policy(lang))).toContain({ de: 'Stand: 24. Dezember 2026', en: 'Last updated: 24 December 2026' }[lang])
   })
 })
