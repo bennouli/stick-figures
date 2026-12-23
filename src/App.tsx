@@ -233,6 +233,9 @@ function useCopyOf(exerciseStore: ExerciseStore) {
   return { copyOf, original: copyOf === undefined ? undefined : exerciseStore.find(copyOf) }
 }
 
+/** What a new exercise is a copy of when there is none to be edited under `id`: what the address asks for, or else the account's version of a swap whose other side cannot be read. */
+const copyInstead = (exerciseStore: ExerciseStore, id: string, copyOf: string | undefined) => copyOf ?? exerciseStore.find(id)?.id
+
 /** What a swapped exercise is called in the question about its swap: the title its entry in the list shows (rule W2). */
 const titleInList = ({ account, device }: Swap<StoredExercise>) => (account ?? device).content.exercise.title
 
@@ -259,7 +262,7 @@ function EditExercise({ id, exerciseStore, ...editor }: { id: string; exerciseSt
   // being edited keeps its editor and its id, and saving brings it back.
   const [answer, onAnswer] = useState<SwapAnswer>()
   const swap = useSwapEditing('exercise', id, { open: () => opening(exerciseStore, id, original), from: (stored) => stored.exercise, remember, answer, onAnswer })
-  if (swap.stage === 'nothing') return <NewExercise copyOf={copyOf ?? exerciseStore.find(id)?.id} />
+  if (swap.stage === 'nothing') return <NewExercise copyOf={copyInstead(exerciseStore, id, copyOf)} />
   // As when the editor is closed: the Editor tab starts a new exercise next time.
   if (swap.stage === 'left') return <Navigate to={TABS.exercises} state={CLOSED_EDITOR} />
 

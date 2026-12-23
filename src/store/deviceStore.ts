@@ -346,7 +346,7 @@ export function createDeviceStore(openLimit: number = OPEN_LIMIT): DeviceStore {
     closed = true
     behind = false
     tabs.close()
-    work.close()
+    work.close(() => {})
   }
 
   /** Lets a newer version of the app have the database, once everything that was changed in this tab until then is stored (rule D8). */

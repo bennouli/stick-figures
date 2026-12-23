@@ -33,7 +33,52 @@ export interface Work {
    * and then lets go of the database for good. `then` is called at that moment: nothing is to be asked for
    * any more.
    */
-  close(then?: () => void): void
+  close(then: () => void): void
+}
+
+/** The connection to the database: none until it is needed, and none again once it is of no use. */
+function createConnection(open: () => Promise<Database>) {
+  let database: Database | undefined
+
+  function letGo() {
+    database?.close()
+    database = undefined
+  }
+
+  return {
+    letGo,
+    /** Does something over the connection there is. When that fails or when there is none, it is done over a new one, unless `mayOpen` says no. */
+    async with<T>(use: (database: Database) => Promise<T>, mayOpen: () => boolean): Promise<T> {
+      if (database) {
+        try {
+          return await use(database)
+        } catch (error) {
+          letGo()
+          if (!mayOpen()) throw error
+        }
+      }
+      database = await open()
+      return use(database)
+    },
+  }
+}
+
+/** Those who wait until something is over. */
+function createWaiting() {
+  const waiting: Array<() => void> = []
+  return {
+    wait: () => new Promise<void>((resolve) => waiting.push(resolve)),
+    over() {
+      for (const resolve of waiting.splice(0)) resolve()
+    },
+  }
+}
+
+const waits = (job: Job) => job.dropped === undefined
+
+/** Tells those of `jobs` that do not wait why they are dropped. */
+function drop(jobs: Job[], why: unknown) {
+  for (const job of jobs) job.dropped?.(why)
 }
 
 /**
@@ -41,40 +86,21 @@ export interface Work {
  * before the jobs that are dropped are told.
  */
 export function createWork(open: () => Promise<Database>, givenUp: () => void): Work {
-  let database: Database | undefined
+  const connection = createConnection(open)
+  const rest = createWaiting()
   /** What is not done yet, in the order in which it was asked for. */
   let jobs: Job[] = []
   let busy = false
   /** What is called when the work has let go for good. Nothing: nobody has closed it. */
   let closed: (() => void) | undefined
-  const waiting: Array<() => void> = []
-
-  function letGo() {
-    database?.close()
-    database = undefined
-  }
-
-  /** Does a job over the connection there is, and over a new one when that fails or when there is none. */
-  async function done(job: Job): Promise<() => void> {
-    if (database) {
-      try {
-        return await job.with(database)
-      } catch (error) {
-        letGo()
-        if (closed) throw error
-      }
-    }
-    database = await open()
-    return job.with(database)
-  }
 
   /** Gives the work up for now: lets go of the connection, which is of no use, and drops what does not wait. */
   function giveUp(why: unknown) {
-    letGo()
-    const dropped = jobs.filter((job) => job.dropped)
-    jobs = jobs.filter((job) => !job.dropped)
+    connection.letGo()
+    const undone = jobs
+    jobs = undone.filter(waits)
     if (!closed) givenUp()
-    for (const job of dropped) job.dropped?.(why)
+    drop(undone, why)
   }
 
   /** Does everything that is asked for, until nothing is left or something fails for good. One at a time: whoever comes while it goes on is waited for. */
@@ -83,7 +109,7 @@ export function createWork(open: () => Promise<Database>, givenUp: () => void): 
     busy = true
     try {
       while (jobs.length > 0) {
-        const follows = await done(jobs[0])
+        const follows = await connection.with(jobs[0].with, () => !closed)
         jobs.shift()
         follows()
       }
@@ -99,10 +125,10 @@ export function createWork(open: () => Promise<Database>, givenUp: () => void): 
 
   function atRest() {
     if (closed) {
-      letGo()
+      connection.letGo()
       closed()
     }
-    for (const resolve of waiting.splice(0)) resolve()
+    rest.over()
   }
 
   return {
@@ -110,8 +136,8 @@ export function createWork(open: () => Promise<Database>, givenUp: () => void): 
       jobs.push(job)
       void goOn()
     },
-    settled: () => (busy ? new Promise((resolve) => waiting.push(resolve)) : Promise.resolve()),
-    close(then = () => {}) {
+    settled: () => (busy ? rest.wait() : Promise.resolve()),
+    close(then) {
       closed = then
       if (!busy) atRest()
     },
