@@ -81,13 +81,13 @@ function refusal<Why extends string>(status: number, body: unknown, codes: Reado
 /** What a request came back with: the body of an answer that is no refusal, or why there is none. */
 type Came<Why = never> = { ok: true; body: unknown } | { ok: false; why: Unanswered | Why }
 
-/** An answer that says what no answer of the server's says: something on the way gave it (rule P6). */
-const NOT_THE_SERVERS = { ok: false, why: 'no-answer' } as const
+/** Nothing came back that the server wrote: no answer at all, or one that something on the way gave in its place (rule P6). */
+const NO_ANSWER = { ok: false, why: 'no-answer' } as const
 
 /** Whether the server did what it was asked, which it says with the library's `{ success: true }`. */
 function doneBy<Why>(came: Came<Why>): { ok: true } | { ok: false; why: Unanswered | Why } {
   if (!came.ok) return came
-  return fieldsOf(came.body).success === true ? { ok: true } : NOT_THE_SERVERS
+  return fieldsOf(came.body).success === true ? { ok: true } : NO_ANSWER
 }
 
 /** The account that an answer names as the one that is signed in, when it names one. */
@@ -100,7 +100,7 @@ function accountIn(body: unknown): Account | undefined {
 function signedInBy<Why>(came: Came<Why>): { ok: true; account: Account } | { ok: false; why: Unanswered | Why } {
   if (!came.ok) return came
   const account = accountIn(came.body)
-  return account ? { ok: true, account } : NOT_THE_SERVERS
+  return account ? { ok: true, account } : NO_ANSWER
 }
 
 /** What the session route says. Only its plain `null` means that there is no session: anything it cannot say is no answer (rule A8). */
@@ -124,7 +124,7 @@ export function accountOverTheNetwork(ask: typeof fetch = (...request) => fetch(
       return response.ok ? { ok: true, body } : { ok: false, why: refusal(response.status, body, codes) }
     } catch {
       // No network, or a body that is no JSON.
-      return { ok: false, why: 'no-answer' }
+      return NO_ANSWER
     }
   }
   const post = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })

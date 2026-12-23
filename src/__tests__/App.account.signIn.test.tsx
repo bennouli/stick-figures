@@ -45,9 +45,11 @@ describe('the way to the account page', () => {
   it('P1: the header’s Account button leads to it, and it survives a reload', async () => {
     visiting()
     const page = open('/exercises')
+    expect(screen.getByRole('link', { name: 'Account', current: false })).toBeTruthy()
     await tap('Account', 'link')
     expect(page.path()).toBe('/account')
     expect(screen.getByRole('heading', { name: 'Account' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Account', current: 'page' })).toBeTruthy()
 
     await page.reload()
     expect(page.path()).toBe('/account')
@@ -74,6 +76,8 @@ describe('the account page of a device that nobody has signed in on', () => {
     open('/account')
     expect(screen.getByText('An account keeps your exercises and routines in sync between your devices. It is free and optional.')).toBeTruthy()
     expect((await field('Email address')).autocomplete).toBe('email')
+    // On a tablet the focus would open the keyboard over the page before anybody has asked for it.
+    expect(document.activeElement).toBe(document.body)
     expect(button('Send code')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull()
   })
@@ -200,7 +204,7 @@ describe('the step after asking for a code', () => {
   it('P3: another address can be used: the page asks for one again, also after a reload', async () => {
     const { server, page } = await atTheCodeStep()
     await tap('Use a different address')
-    expect(await field('Email address')).toBeTruthy()
+    expect(document.activeElement).toBe(await field('Email address'))
     expect(screen.queryByLabelText('Code')).toBeNull()
 
     await page.reload()
@@ -236,6 +240,7 @@ describe('a code that does not sign in', () => {
     await enterCode(wrongCode(code))
     expect((await screen.findByRole('alert')).textContent).toBe(NOT_RIGHT)
     expect((await field('Code')).getAttribute('aria-invalid')).toBe('true')
+    expect(screen.getByRole('textbox', { name: 'Code', description: NOT_RIGHT })).toBeTruthy()
     expect(connectedNow()).toBeUndefined()
 
     await enterCode(code)

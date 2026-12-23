@@ -75,7 +75,7 @@ describe('the name of an exercise or a routine', () => {
 
   it('Y8: one without a name, or that shows nothing, is called Untitled', () => {
     const held = holding(unsent(exercise('a'), '  '), unsent(aRoutine('r'), ''), deleted(exercise('gone')))
-    expect([nameAt(held, exercise('a')), nameAt(held, aRoutine('r')), nameAt(held, exercise('gone')), nameAt(held, exercise('never'))]).toEqual(['Untitled', 'Untitled', 'Untitled', 'Untitled'])
+    expect([nameAt(held, exercise('a')), nameAt(held, aRoutine('r')), nameAt(held, exercise('gone')), nameAt(held, exercise('never')), nameAt(held, aRoutine('never'))]).toEqual(Array(5).fill('Untitled'))
   })
 })
 

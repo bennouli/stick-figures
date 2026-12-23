@@ -33,6 +33,7 @@ describe('the account page of a device that is signed in', () => {
     await network.atRest()
     expect(screen.getByText(ANNA)).toBeTruthy()
     expect(screen.getByText('All synced')).toBeTruthy()
+    expect(screen.queryByText(/a version on this device/)).toBeNull()
     expect(screen.queryByLabelText('Email address')).toBeNull()
   })
 

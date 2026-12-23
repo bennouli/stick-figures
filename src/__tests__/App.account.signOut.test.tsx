@@ -170,6 +170,17 @@ describe('signing out', () => {
     await expectNothingLeft()
   })
 
+  it('A12: “Sign out anyway” without an answer closes the warning, says why, and removes nothing', async () => {
+    await annasDevice({ unsent: 3 })
+    const before = await inIndexedDB()
+    await tap('Sign out')
+    await answer('Sign out anyway')
+
+    await waitFor(() => expect(said()).toBe(NEEDS_NETWORK))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(await inIndexedDB()).toEqual(before)
+  })
+
   it('A13: the number counts unsent changes and swaps together, and neither the settings nor Keep running', async () => {
     const { network, elsewhere } = await annasDevice()
     const { cursor } = await pull(elsewhere)

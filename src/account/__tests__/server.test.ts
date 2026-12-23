@@ -129,7 +129,7 @@ describe('a request that brought nothing to go on with', () => {
   })
 
   it.each(each)('P6: %s that is answered by something on the way, whatever its status, got no answer', async (_, request) => {
-    const onTheWay = [() => new Response('<html>Sign in to the hotel’s network</html>'), () => new Response('Bad gateway', { status: 502 }), () => json('Service unavailable', 503), () => json(null, 500), () => json([], 400)]
+    const onTheWay = [() => new Response('<html>Sign in to the hotel’s network</html>'), () => new Response('Bad gateway', { status: 502 }), () => json('Service unavailable', 503), () => json(null, 500), () => json([], 400), () => json({ message: 'Bad gateway' }, 502), () => json({ detail: 'Slow down' }, 429)]
     for (const answer of onTheWay) expect(await request(answeredWith(answer))).toEqual({ ok: false, why: 'no-answer' })
   })
 
