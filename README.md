@@ -37,8 +37,9 @@ private-network one. A deployed Worker never writes a code or an address to its 
 
 - **Tests.** `npm test` runs the app's tests in jsdom and the Worker's (`worker/**/__tests__/`) inside the
   Workers runtime, each test file on an empty local database with the migrations applied.
-- **Sync.** `POST /api/sync` takes a push, `GET /api/sync` answers a pull. The shapes, the parsers and the
-  limits are in `src/sync/protocol.ts`, which the app imports too; the tables are in
+- **Sync.** `POST /api/sync` takes a push, `GET /api/sync` answers a pull, with at most 50 records an
+  answer: while an answer says that there is more, the device pulls again from its cursor. The shapes, the
+  parsers and the limits are in `src/sync/protocol.ts`, which the app imports too; the tables are in
   `migrations/0003_sync.sql`. What a sync server has to do is written once, as tests against anything that
   is a `SyncServer`: `src/test/sync.contract.ts`. `worker/__tests__/syncContract.test.ts` runs them against
   the Worker.
