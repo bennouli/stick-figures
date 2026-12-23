@@ -89,6 +89,19 @@ describe('sending', () => {
     expect(send(refused, 'fresh')).toEqual({ ...refused, sent: { mutationId: 'fresh', ...KEY, base: null, doc: DEVICE, savedAt: 2000 } })
   })
 
+  it.each<[string, string]>([
+    ['longer than 128 characters', 'x'.repeat(129)],
+    ['half a character', 'ex\ud83e'],
+  ])('Y8: a record whose id is %s is never sent, because no server takes it: the record is marked as invalid instead', (_, id) => {
+    const record: DeviceRecord = { ...made, id }
+    expect(send(record, 'fresh')).toEqual({ ...record, rejected: 'invalid' })
+  })
+
+  it('Y8: a record whose id is as long as an id may be is sent', () => {
+    const record: DeviceRecord = { ...made, id: 'x'.repeat(128) }
+    expect(send(record, 'fresh')).toMatchObject({ sent: { mutationId: 'fresh', id: 'x'.repeat(128) } })
+  })
+
   it('Y8: a content over the limit is never sent: the record is marked as too large instead', () => {
     // A text of so many characters is that many bytes and two quotes.
     const [largest, larger] = ['x'.repeat(MAX_CONTENT_BYTES - 2), 'x'.repeat(MAX_CONTENT_BYTES - 1)]

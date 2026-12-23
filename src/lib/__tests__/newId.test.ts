@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { newId } from '../newId'
+import { newId, newMutationId } from '../newId'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -28,5 +28,23 @@ describe('a new id', () => {
     }
     const ids = [madeAt(TIME, 0.99), madeAt(TIME + 1, 0.01), madeAt(TIME + 36, 0.5), madeAt(TIME + 36 ** 3, 0.02)]
     expect([...ids].reverse().sort()).toEqual(ids)
+  })
+})
+
+describe('the id of a mutation', () => {
+  it('Y4: is 128 random bits from the browser’s own source of them, as 32 hex digits', () => {
+    const bits = vi.spyOn(crypto, 'getRandomValues').mockImplementation((bytes) => {
+      if (bytes instanceof Uint8Array) bytes.set([0, 1, 15, 16, 255, 128, 7, 200, 9, 10, 11, 12, 13, 14, 171, 205])
+      return bytes
+    })
+    expect(newMutationId()).toBe('00010f10ff8007c8090a0b0c0d0eabcd')
+    expect(bits).toHaveBeenCalledExactlyOnceWith(expect.any(Uint8Array))
+    expect(bits.mock.calls[0][0]).toHaveLength(16)
+  })
+
+  it('Y4: is another one every time', () => {
+    const made = new Set(Array.from({ length: 200 }, newMutationId))
+    expect(made.size).toBe(200)
+    for (const id of made) expect(id).toMatch(/^[0-9a-f]{32}$/)
   })
 })

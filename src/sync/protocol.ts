@@ -113,6 +113,12 @@ export const MAX_CONTENT_BYTES = 256 * 1024
 export const MAX_LIVE_RECORDS = 2000
 /** How many mutations one push may carry. */
 export const MAX_MUTATIONS_PER_PUSH = 50
+/**
+ * How many bytes of contents, as `contentSize` measures them, a device puts into one push (rule Y16): 1 MB.
+ * A mutation whose content alone is larger travels in a push of its own. This is the device's own limit and
+ * well below what the server reads (`MAX_PUSH_BYTES`): a push stays a request that a slow line gets through.
+ */
+export const MAX_PUSH_CONTENT_BYTES = 1024 * 1024
 /** How long the id of a record or of a mutation may be, in characters as a string's `length` counts them. */
 export const MAX_ID_LENGTH = 128
 /**

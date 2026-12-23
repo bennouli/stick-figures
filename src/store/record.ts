@@ -184,14 +184,17 @@ const changedSince = (held: UnsentRecord, sent: Mutation) => !sameContent(held.d
  * - A record that was rejected as too large or as invalid is not sent again until it is saved again, which
  *   takes the refusal off it (`save`). One the account was too full for is sent again.
  * - A content over the limit never goes out: the record is marked as too large here.
- * - Otherwise the record gets its mutation, under `mutationId`, made from what it holds.
+ * - Otherwise the record gets its mutation, under `mutationId`, made from what it holds. A mutation that no
+ *   server can take, because the record's id is none a mutation may carry, never goes out either: the
+ *   record is marked as invalid here. So what is stored as on its way is always a mutation that parses.
  */
 export function send(held: DeviceRecord, mutationId: string): DeviceRecord {
   if (held.state !== 'unsent' || held.sent) return held
   if (held.rejected === 'too-large' || held.rejected === 'invalid') return held
   if (held.doc !== null && contentSize(held.doc) > MAX_CONTENT_BYTES) return { ...held, rejected: 'too-large' }
   const { kind, id, base, doc, savedAt } = held
-  return { ...held, sent: { mutationId, kind, id, base, doc, savedAt } }
+  const mutation = { mutationId, kind, id, base, doc, savedAt }
+  return parseMutation(mutation).ok ? { ...held, sent: mutation } : { ...held, rejected: 'invalid' }
 }
 
 /** What the answer to a mutation makes of its record. */

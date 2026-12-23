@@ -1,0 +1,50 @@
+import { type Connected, connecting, connection } from '../store/device'
+import { type DeviceStore, deviceStore } from '../store/deviceStore'
+import { heldAt, saving } from '../store/held'
+import { type DeviceRecord, type RecordKey, seen } from '../store/record'
+import type { Content } from '../sync/protocol'
+import { type Outcome, runOnce } from '../sync/run'
+import { type Line, standInServer, unreliable } from './standInServer'
+import type { SignedInDevice } from './sync.contract'
+
+// A device that syncs, as the tests of the sync run have it: a device store that is connected to an account
+// on the stand-in server, over a line that the test can break. Two of them on one account are two devices.
+
+export interface SyncingDevice {
+  store: DeviceStore
+  /** The line to the server, with everything that was sent over it. */
+  line: Line
+  /** One sync run of this device, and how it ended. */
+  sync(): Promise<Outcome>
+  /** The account the device is connected to and the cursor it has stored, as IndexedDB holds them. */
+  connected(): Promise<Connected | undefined>
+  /** The record the device holds under a key, once everything it was told to store is stored. */
+  held(key: RecordKey): Promise<DeviceRecord | undefined>
+  /** The user saves a record from an editor that has opened what the device holds for it now. */
+  save(key: RecordKey, doc: Content, now?: number): void
+}
+
+/** A new account on a stand-in server of its own, as the server knows it: what a test pushes to and pulls from as another device would. */
+export const newAccount = (): Promise<SignedInDevice> => standInServer().signInToNewAccount()
+
+/** Connects a device store to an account, over a line of its own. The store is the app's unless another is given. */
+export async function signedIn(account: SignedInDevice, store: DeviceStore = deviceStore()): Promise<SyncingDevice> {
+  const line = unreliable(account)
+  await store.carryOut(connecting(account.account))
+  return {
+    store,
+    line,
+    sync: () => runOnce(store, line),
+    connected: () => store.carryOut(connection),
+    held: async (key) => {
+      await store.settled()
+      return heldAt(store.records(), key)
+    },
+    save: (key, doc, now = 1000) => store.change(saving(key, doc, seen(heldAt(store.records(), key)), now)),
+  }
+}
+
+/** The mutations of every push that went over a line, one list for each push. */
+export const pushes = (line: Line) => line.requests.flatMap((request) => ('push' in request ? [request.push.mutations] : []))
+/** The cursor that every pull over a line asked from, in order. undefined: a complete pull. */
+export const pulls = (line: Line) => line.requests.flatMap((request) => ('pull' in request ? [request.pull.since] : []))

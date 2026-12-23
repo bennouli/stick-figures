@@ -10,6 +10,8 @@ import { createDeviceStore, type DeviceStore, deviceStore, replaceDeviceStore } 
 const open = new Set<TabChannel>()
 /** While this is set no tab hears another, as when the tabs that would hear are asleep. */
 let asleep = false
+/** The browser that a channel which is opened now belongs to. Tabs hear each other within one browser only. */
+let browser = {}
 
 /**
  * A BroadcastChannel between the stores of one test. What one posts, the others of the same name hear at
@@ -19,13 +21,15 @@ let asleep = false
 export class TabChannel {
   onmessage: ((event: MessageEvent) => void) | null = null
   readonly name: string
+  private readonly browser = browser
   constructor(name: string) {
     this.name = name
     open.add(this)
   }
   postMessage(data: unknown) {
     if (asleep) return
-    for (const other of open) if (other !== this && other.name === this.name) other.onmessage?.(new MessageEvent('message', { data }))
+    const hears = (other: TabChannel) => other !== this && other.browser === this.browser && other.name === this.name
+    for (const other of open) if (hears(other)) other.onmessage?.(new MessageEvent('message', { data }))
   }
   close() {
     open.delete(this)
@@ -66,6 +70,23 @@ export async function otherTab(): Promise<DeviceStore> {
   const tab = await loaded()
   tabs.add(tab)
   return tab
+}
+
+/**
+ * Another device: a browser of its own that has stored nothing, with its own IndexedDB and its own tabs,
+ * and a store loaded from it. The app's tab and its other tabs hear nothing of it, and it hears nothing of
+ * them: what the two share, they share through a server.
+ */
+export async function otherDevice(): Promise<DeviceStore> {
+  const here = { browser, indexedDB: globalThis.indexedDB }
+  browser = {}
+  globalThis.indexedDB = new IDBFactory()
+  try {
+    return await otherTab()
+  } finally {
+    browser = here.browser
+    globalThis.indexedDB = here.indexedDB
+  }
 }
 
 /**

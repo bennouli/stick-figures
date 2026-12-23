@@ -196,6 +196,14 @@ describe('the device store', () => {
       await deviceStore().settled()
     }
 
+    it('D3: a change is stored all the same, and the store goes on with IndexedDB behind it', async () => {
+      await unheard()
+      deviceStore().change(save('b'))
+      await deviceStore().settled()
+      expect(deviceStore().mode()).toBe('stored')
+      expect((await inIndexedDB()).records).toHaveLength(2)
+    })
+
     it('D11: a tab that was asleep reads the store when it is shown again', async () => {
       await unheard()
       expect(titles()).toEqual([])
@@ -427,6 +435,19 @@ describe('a step on everything the device holds', () => {
     expect(titles()).toEqual(['a'])
     await tab.settled()
     expect(titles(tab)).toEqual(['a'])
+  })
+
+  it('D4: another open tab is told of a step that changes a record and nothing else, and of one that changes only what the device remembers', async () => {
+    const tab = await otherTab()
+    await deviceStore().carryOut(() => ({ changes: [[exercise('a'), unsent(exercise('a'), own('a'))]], answer: undefined }))
+    await tab.settled()
+    expect(titles(tab)).toEqual(['a'])
+
+    const reads = vi.spyOn(IDBDatabase.prototype, 'transaction')
+    await deviceStore().carryOut(({ remembered }) => ({ changes: [], remembered: { ...remembered, arrival: 5 }, answer: undefined }))
+    await tab.settled()
+    // The step's own transaction, and the other tab reading the store again.
+    expect(reads).toHaveBeenCalledTimes(2)
   })
 
   it('D4: a step that changes nothing tells no other tab', async () => {
