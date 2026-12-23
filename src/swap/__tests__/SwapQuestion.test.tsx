@@ -1,7 +1,8 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { Swap } from '../../store/held'
+import { asksAbout, asksAboutDeleted, choices, versions, written } from '../../test/swaps'
 import { SwapQuestion } from '../SwapQuestion'
 
 const IN_ACCOUNT = Date.UTC(2026, 11, 22, 9, 30)
@@ -11,35 +12,23 @@ const both: Swap<unknown> = { device, account: { content: 'theirs', savedAt: IN_
 const deleted: Swap<unknown> = { device, account: null, deletedAt: IN_ACCOUNT }
 const noTrace: Swap<unknown> = { device, account: null, deletedAt: null }
 
-/** A time as the browser writes a date and a time of its own accord. */
-const written = (time: number) => new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-
 function ask(swap: Swap<unknown>) {
   const answers = { onOpenAccounts: vi.fn(), onOpenDevices: vi.fn(), onDiscard: vi.fn(), onClose: vi.fn() }
   render(<SwapQuestion name="Paradiddle" swap={swap} {...answers} />)
   return answers
 }
-const buttons = (dialog: HTMLElement) =>
-  within(dialog)
-    .getAllByRole('button')
-    .map((button) => button.textContent)
-    .filter((text) => text !== 'Close')
-const rows = (dialog: HTMLElement) =>
-  within(dialog)
-    .getAllByRole('term')
-    .map((term) => [term.textContent, term.nextElementSibling?.textContent])
 
 describe('the swap question', () => {
   it('W4: says which exercise or routine has a version that was never sent, and offers the three choices', () => {
     ask(both)
-    const dialog = screen.getByRole('dialog', { name: '‘Paradiddle’ has a version on this device that was never sent' })
-    expect(buttons(dialog)).toEqual(['Open the account’s', 'Open this device’s', 'Discard this device’s'])
+    const dialog = screen.getByRole('dialog', { name: asksAbout('Paradiddle') })
+    expect(choices(dialog)).toEqual(['Open the account’s', 'Open this device’s', 'Discard this device’s'])
   })
 
   it('W16: shows when each version was saved, in the browser’s own date and time format, and that this device’s was not sent', () => {
     ask(both)
     const dialog = screen.getByRole('dialog')
-    expect(rows(dialog)).toEqual([
+    expect(versions(dialog)).toEqual([
       ['In your account', written(IN_ACCOUNT)],
       ['On this device', `${written(ON_DEVICE)} not sent`],
     ])
@@ -49,9 +38,9 @@ describe('the swap question', () => {
 
   it('W9: with no account’s version it says that it was deleted on another device, with the time of that, and offers two choices', () => {
     ask(deleted)
-    const dialog = screen.getByRole('dialog', { name: '‘Paradiddle’ was deleted on another device. This device has a version that was never sent.' })
-    expect(buttons(dialog)).toEqual(['Open this device’s', 'Discard this device’s'])
-    expect(rows(dialog)).toEqual([
+    const dialog = screen.getByRole('dialog', { name: asksAboutDeleted('Paradiddle') })
+    expect(choices(dialog)).toEqual(['Open this device’s', 'Discard this device’s'])
+    expect(versions(dialog)).toEqual([
       ['Deleted', written(IN_ACCOUNT)],
       ['On this device', `${written(ON_DEVICE)} not sent`],
     ])
@@ -59,8 +48,8 @@ describe('the swap question', () => {
 
   it('W9: when the account has no trace of the delete left, it says no time for it', () => {
     ask(noTrace)
-    const dialog = screen.getByRole('dialog', { name: '‘Paradiddle’ was deleted on another device. This device has a version that was never sent.' })
-    expect(rows(dialog)).toEqual([['On this device', `${written(ON_DEVICE)} not sent`]])
+    const dialog = screen.getByRole('dialog', { name: asksAboutDeleted('Paradiddle') })
+    expect(versions(dialog)).toEqual([['On this device', `${written(ON_DEVICE)} not sent`]])
   })
 
   it.each([

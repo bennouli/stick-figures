@@ -1,14 +1,12 @@
-import { screen, within } from '@testing-library/react'
+import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { newSheetExercise } from '../editor/sheet'
 import type { RoutineItem } from '../routines/model'
-import { deviceStore } from '../store/deviceStore'
-import { heldAt } from '../store/held'
 import type { RecordKey } from '../store/record'
 import { open, tap } from '../test/app'
 import { routine, stored } from '../test/routines'
-import { SAVED, swapped, twoDevices } from '../test/swaps'
+import { accountsVersion, asksAbout, asksAboutDeleted, choices, heldNow, MARK, noQuestion, question, SAVED, swapped, twoDevices, versions, written } from '../test/swaps'
 import { create } from '../test/sync.contract'
 
 // The swap question for an exercise (rules W4 to W11 and W15 to W17), with the real editor and a swap that
@@ -18,19 +16,14 @@ vi.mock('../editor/SheetSurface', () => ({ SheetSurface: () => null }))
 
 beforeEach(() => localStorage.clear())
 
-const MARK = 'Unsent version on this device'
 const FILL: RecordKey = { kind: 'exercise', id: 'own-1' }
 /** An exercise as the sheet editor stores it, with a bar to write into. */
 const sheet = (title: string, id = 'own-1') => ({ exercise: { ...newSheetExercise(id), title } })
 const item = (id: string, exerciseId: string): RoutineItem => ({ id, exerciseId, tempo: 60 })
-const held = (key: RecordKey = FILL) => heldAt(deviceStore().records(), key)
-/** A time as the browser writes a date and a time of its own accord. */
-const written = (time: number) => new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+const held = (key: RecordKey = FILL) => heldNow(key)
 
-const ASKED = '‘Edited there’ has a version on this device that was never sent'
-const ASKED_DELETED = '‘Edited here’ was deleted on another device. This device has a version that was never sent.'
-const question = (name = ASKED) => screen.findByRole('dialog', { name })
-const noQuestion = () => expect(screen.queryByRole('dialog')).toBeNull()
+const ASKED = asksAbout('Edited there')
+const ASKED_DELETED = asksAboutDeleted('Edited here')
 /** The title of the exercise the editor shows, once the editor is there. */
 const titleInEditor = async () => {
   await tap('Exercise settings')
@@ -38,11 +31,6 @@ const titleInEditor = async () => {
   await tap('Done')
   return title
 }
-const choices = (dialog: HTMLElement) =>
-  within(dialog)
-    .getAllByRole('button')
-    .map((button) => button.textContent)
-    .filter((text) => text !== 'Close')
 
 const FILLS = create('routine', 'r1', routine('r1', 'Fills', item('i1', 'own-1'), item('i2', 'shuffle')))
 /** The account's fill on two devices, with the routines that use it. */
@@ -58,8 +46,6 @@ async function fillSwappedAlone({ daysLater = 0, usedBy = [] as (typeof FILLS)[]
   const devices = await withFill(...usedBy)
   return { ...devices, made: await swapped(devices, FILL, null, sheet('Edited here'), daysLater) }
 }
-/** The version the account has of the fill, as the swap holds it. */
-const accountsVersion = (made: Awaited<ReturnType<typeof swapped>>) => (made.state === 'swapped' ? made.account?.version : undefined)
 
 describe('opening a swapped exercise in the editor', () => {
   it('W4: the Edit button asks the question before the editor shows anything', async () => {
@@ -68,7 +54,7 @@ describe('opening a swapped exercise in the editor', () => {
 
     await tap('Edit')
 
-    expect(await question()).toBeTruthy()
+    expect(await question(ASKED)).toBeTruthy()
     expect(path()).toBe('/editor/own-1')
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Kick' })).toBeNull()
@@ -78,7 +64,7 @@ describe('opening a swapped exercise in the editor', () => {
     await fillSwapped()
     open('/editor/own-1')
 
-    expect(choices(await question())).toEqual(['Open the account’s', 'Open this device’s', 'Discard this device’s'])
+    expect(choices(await question(ASKED))).toEqual(['Open the account’s', 'Open this device’s', 'Discard this device’s'])
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Kick' })).toBeNull()
   })
@@ -87,10 +73,7 @@ describe('opening a swapped exercise in the editor', () => {
     await fillSwapped()
     open('/editor/own-1')
 
-    const rows = within(await question())
-      .getAllByRole('term')
-      .map((term) => [term.textContent, term.nextElementSibling?.textContent])
-    expect(rows).toEqual([
+    expect(versions(await question(ASKED))).toEqual([
       ['In your account', written(SAVED.inAccount)],
       ['On this device', `${written(SAVED.onDevice)} not sent`],
     ])
@@ -183,7 +166,7 @@ describe('opening a swapped exercise in the editor', () => {
   it('W10: Escape closes the question, returns to the Exercises list with nothing selected, and changes nothing', async () => {
     const { made } = await fillSwapped()
     const { path } = open('/editor/own-1')
-    await question()
+    await question(ASKED)
 
     await userEvent.keyboard('{Escape}')
 
@@ -197,7 +180,7 @@ describe('opening a swapped exercise in the editor', () => {
     const { made } = await fillSwapped()
     const { path, back } = open('/exercises/own-1')
     await tap('Edit')
-    await question()
+    await question(ASKED)
 
     await back()
 
@@ -231,11 +214,7 @@ describe('a swapped exercise with no account’s version', () => {
 
     const dialog = await question(ASKED_DELETED)
     expect(choices(dialog)).toEqual(['Open this device’s', 'Discard this device’s'])
-    expect(
-      within(dialog)
-        .getAllByRole('term')
-        .map((term) => [term.textContent, term.nextElementSibling?.textContent]),
-    ).toEqual([
+    expect(versions(dialog)).toEqual([
       ['Deleted', written(SAVED.inAccount)],
       ['On this device', `${written(SAVED.onDevice)} not sent`],
     ])
@@ -246,7 +225,7 @@ describe('a swapped exercise with no account’s version', () => {
     await fillSwappedAlone({ daysLater: 31 })
     open('/editor/own-1')
 
-    expect(within(await question(ASKED_DELETED)).getAllByRole('term')).toHaveLength(1)
+    expect(versions(await question(ASKED_DELETED))).toEqual([['On this device', `${written(SAVED.onDevice)} not sent`]])
   })
 
   it('W9: “Open this device’s” opens the swap, and saving brings the exercise back, with its items in the routines (rule E5)', async () => {

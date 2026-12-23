@@ -5,7 +5,7 @@ import type { RecordKey } from '../store/record'
 import { open, sheetRows, tap } from '../test/app'
 import { resetEngine } from '../test/metronomeEngine'
 import { own, routine } from '../test/routines'
-import { swapped, twoDevices } from '../test/swaps'
+import { MARK, noQuestion, swapped, twoDevices } from '../test/swaps'
 import { create } from '../test/sync.contract'
 
 // What the lists, the catalogs, the exercise picker, the routine sheet and practising show of a swapped
@@ -24,7 +24,6 @@ beforeEach(() => {
 })
 afterEach(() => vi.restoreAllMocks())
 
-const MARK = 'Unsent version on this device'
 const FILL: RecordKey = { kind: 'exercise', id: 'own-1' }
 const FILLS: RecordKey = { kind: 'routine', id: 'r1' }
 const item = (id: string, exerciseId: string, tempo = 60): RoutineItem => ({ id, exerciseId, tempo })
@@ -109,7 +108,7 @@ describe('a swapped exercise', () => {
     expect(await screen.findByRole('heading', { name: 'Edited there' })).toBeTruthy()
     expect(paper().textContent).toContain('[notation: Edited there at 90]')
     expect(mark(await entry(`Edited there ${MARK}`))).toBeTruthy()
-    expect(screen.queryByRole('dialog')).toBeNull()
+    noQuestion()
   })
 })
 

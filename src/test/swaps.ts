@@ -1,6 +1,8 @@
-import { act } from '@testing-library/react'
-import { removing } from '../store/held'
-import type { RecordKey } from '../store/record'
+import { act, screen, within } from '@testing-library/react'
+import { expect } from 'vitest'
+import { deviceStore } from '../store/deviceStore'
+import { heldAt, removing } from '../store/held'
+import type { DeviceRecord, RecordKey } from '../store/record'
 import type { Content, Mutation } from '../sync/protocol'
 import { standInServer } from './standInServer'
 import { signedIn, type SyncingDevice } from './sync'
@@ -63,3 +65,39 @@ export async function swapped(devices: TwoDevices, key: RecordKey, theirs: Conte
   if (made?.state !== 'swapped') throw new Error(`The record is ${made?.state ?? 'not there'}, not swapped`)
   return made
 }
+
+/** The version the account has of a swapped record: the one a save after the question is made from (rule W7). */
+export const accountsVersion = (made: DeviceRecord) => (made.state === 'swapped' ? made.account?.version : undefined)
+
+/** What the app's store holds of a record now. */
+export const heldNow = (key: RecordKey) => heldAt(deviceStore().records(), key)
+
+// The mark and the question as the user meets them, in the words of rule P9.
+
+/** What the mark of a swap is called. */
+export const MARK = 'Unsent version on this device'
+
+/** What the question says of an exercise or routine that the account has a version of. */
+export const asksAbout = (name: string) => `‘${name}’ has a version on this device that was never sent`
+/** What it says of one that the account deleted. */
+export const asksAboutDeleted = (name: string) => `‘${name}’ was deleted on another device. This device has a version that was never sent.`
+
+/** The question that says this, once it is asked. */
+export const question = (says: string) => screen.findByRole('dialog', { name: says })
+export const noQuestion = () => expect(screen.queryByRole('dialog')).toBeNull()
+
+/** The choices a question offers. The button that closes it is none. */
+export const choices = (dialog: HTMLElement) =>
+  within(dialog)
+    .getAllByRole('button')
+    .map((button) => button.textContent)
+    .filter((text) => text !== 'Close')
+
+/** The versions a question names, each with what it says of when it was saved. */
+export const versions = (dialog: HTMLElement) =>
+  within(dialog)
+    .getAllByRole('term')
+    .map((term) => [term.textContent, term.nextElementSibling?.textContent])
+
+/** A time as the browser writes a date and a time of its own accord (rule W16). */
+export const written = (time: number) => new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
