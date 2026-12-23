@@ -340,7 +340,7 @@ describe('storage', () => {
   })
 
   // Before the device store this pinned text in localStorage that was no list. What the old keys hold is
-  // now the takeover's to read (rule D5, in `src/store/__tests__/takeover.test.ts`); here it is rule D10.
+  // now the carry-over's to read (rule D5, in `src/store/__tests__/carryOver.test.ts`); here it is rule D10.
   it.each<[string, unknown]>([
     ['a text', 'routines'],
     ['a list', [routine('r1', 'Warm-up')]],

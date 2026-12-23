@@ -45,7 +45,7 @@ describe('starting the app', () => {
     for (const titles of drawn) expect(titles).toEqual(['My fill', 'My groove'])
   })
 
-  it('D5: has taken over what an older version kept in localStorage before the first screen is drawn', async () => {
+  it('D5: has carried over what an older version kept in localStorage before the first screen is drawn', async () => {
     localStorage.setItem('stick-figures.exercises', JSON.stringify([own('own-1', 'My fill')]))
     await opened()
     for (const titles of drawn) expect(titles).toEqual(['My fill'])

@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { breakableConnection } from '../../test/connection'
 import { inIndexedDB, startAgain } from '../../test/tabs'
+import { carryOver } from '../carryOver'
 import { createDeviceStore, deviceStore } from '../deviceStore'
 import { contentAt, contentsOf, removing, saving, setting } from '../held'
-import { moveOutOfLocalStorage } from '../takeover'
 import { USER_SETTINGS, userSettings } from '../userSettings'
 
-// Rules D5 to D7: what the app kept in localStorage before the device store is taken over at every start.
+// Rules D5 to D7: what the app kept in localStorage before the device store is carried over at every start.
 
 const EXERCISES = 'stick-figures.exercises'
 const ROUTINES = 'stick-figures.routines'
@@ -19,10 +19,10 @@ const routine = (id: string, name: string, more: object = {}) => ({ id, name, it
 /** The old version of the app stores these under one of its keys. */
 const old = (key: string, ...entries: unknown[]) => localStorage.setItem(key, JSON.stringify(entries))
 
-/** The app starts: the store is loaded and takes over what the old keys hold. */
+/** The app starts: the store is loaded and what the old keys hold is carried over. */
 const start = async () => {
   await startAgain()
-  await moveOutOfLocalStorage(deviceStore(), NOW)
+  await carryOver(deviceStore(), NOW)
 }
 
 const exercises = () => contentsOf(deviceStore().records(), 'exercise').map(({ content }) => content)
@@ -31,8 +31,8 @@ const keepRunning = (id: string) => contentAt(deviceStore().records(), 'routine-
 
 afterEach(() => vi.restoreAllMocks())
 
-describe('moving out of localStorage', () => {
-  it('D5: takes over the exercises and routines of the old keys, as records the account never had, and removes the keys', async () => {
+describe('the carry-over from localStorage', () => {
+  it('D5: carries over the exercises and routines of the old keys, as records the account never had, and removes the keys', async () => {
     old(EXERCISES, own('own-1', 'My fill'), own('own-2', 'My groove'))
     old(ROUTINES, routine('r1', 'Warm-up'), routine('r2', 'Fills'))
     await start()
@@ -84,7 +84,7 @@ describe('moving out of localStorage', () => {
     const once = await inIndexedDB()
     write()
     await startAgain()
-    await moveOutOfLocalStorage(deviceStore(), NOW + 1)
+    await carryOver(deviceStore(), NOW + 1)
     expect(await inIndexedDB()).toEqual(once)
     expect({ ...localStorage }).toEqual({})
   })
@@ -102,7 +102,7 @@ describe('moving out of localStorage', () => {
     expect({ ...localStorage }).toEqual({})
   })
 
-  it('D5: takes over an entry the app cannot show as it is, so nothing of it is lost; it is stored and not shown (rule D10)', async () => {
+  it('D5: carries over an entry the app cannot show as it is, so nothing of it is lost; it is stored and not shown (rule D10)', async () => {
     const strange = { exercise: { id: 'own-1', title: 'From long ago', steps: [1, 0, 1, 0] } }
     old(EXERCISES, strange, own('own-2'))
     await start()
@@ -110,7 +110,7 @@ describe('moving out of localStorage', () => {
     expect((await inIndexedDB()).records).toContainEqual(expect.objectContaining({ id: 'own-1', doc: strange }))
   })
 
-  it("D6: takes over the editor's two settings as the one record of the user settings, and removes the keys", async () => {
+  it("D6: carries over the editor's two settings as the one record of the user settings, and removes the keys", async () => {
     localStorage.setItem(AUTOFILL, 'false')
     localStorage.setItem(VOICES, 'separate')
     await start()
@@ -145,10 +145,10 @@ describe('moving out of localStorage', () => {
     expect({ ...localStorage }).toEqual({})
   })
 
-  it('D2: has what it takes over before it is stored, so that the first screen shows it', async () => {
+  it('D2: has what is carried over before it is stored, so that the first screen shows it', async () => {
     old(EXERCISES, own('own-1', 'My fill'))
     await startAgain()
-    const moving = moveOutOfLocalStorage(deviceStore(), NOW)
+    const moving = carryOver(deviceStore(), NOW)
     expect(exercises()).toEqual([own('own-1', 'My fill')])
     // D7: and the old key is still there, because IndexedDB does not hold it yet.
     expect(localStorage.getItem(EXERCISES)).not.toBeNull()
@@ -156,14 +156,14 @@ describe('moving out of localStorage', () => {
     expect(localStorage.getItem(EXERCISES)).toBeNull()
   })
 
-  it('D7: keeps the old keys when the takeover cannot be written, and tries again at the next start', async () => {
+  it('D7: keeps the old keys when the carry-over cannot be written, and tries again at the next start', async () => {
     old(EXERCISES, own('own-1', 'My fill'))
     localStorage.setItem(VOICES, 'separate')
     await startAgain()
     const transaction = vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(() => {
       throw new DOMException('No room', 'QuotaExceededError')
     })
-    await moveOutOfLocalStorage(deviceStore(), NOW)
+    await carryOver(deviceStore(), NOW)
     expect(transaction).toHaveBeenCalled()
     // For this visit the app has them from memory.
     expect(exercises()).toEqual([own('own-1', 'My fill')])
@@ -177,14 +177,14 @@ describe('moving out of localStorage', () => {
     expect({ ...localStorage }).toEqual({})
   })
 
-  it('D7: removes the old keys as soon as the takeover is stored, also when IndexedDB works only later in the visit: what the user deletes after that does not come back at the next start', async () => {
+  it('D7: removes the old keys as soon as the carry-over is stored, also when IndexedDB works only later in the visit: what the user deletes after that does not come back at the next start', async () => {
     old(EXERCISES, own('own-1', 'My fill'))
     const connection = await breakableConnection()
     connection.drop()
     connection.refuse()
-    await moveOutOfLocalStorage(deviceStore(), NOW)
+    await carryOver(deviceStore(), NOW)
     expect(exercises()).toEqual([own('own-1', 'My fill')])
-    // What else is changed meanwhile waits too, and says nothing about the takeover.
+    // What else is changed meanwhile waits too, and says nothing about the carry-over.
     deviceStore().change(saving({ kind: 'exercise', id: 'own-2' }, own('own-2'), null, NOW))
     await deviceStore().settled()
     expect(localStorage.getItem(EXERCISES)).not.toBeNull()
@@ -198,11 +198,11 @@ describe('moving out of localStorage', () => {
     expect(exercises()).toEqual([own('own-2')])
   })
 
-  it('D7: keeps a key that was written again while the takeover was being stored: what is in it now was not taken over', async () => {
+  it('D7: keeps a key that was written again while the carry-over was being stored: what is in it now was not carried over', async () => {
     old(EXERCISES, own('own-1'))
     old(ROUTINES, routine('r1', 'Warm-up'))
     await startAgain()
-    const moving = moveOutOfLocalStorage(deviceStore(), NOW)
+    const moving = carryOver(deviceStore(), NOW)
     old(EXERCISES, own('own-1'), own('own-2'))
     await moving
     expect(JSON.parse(localStorage.getItem(EXERCISES) ?? '')).toEqual([own('own-1'), own('own-2')])
@@ -222,18 +222,18 @@ describe('moving out of localStorage', () => {
     })
     const store = createDeviceStore()
     await store.load()
-    await moveOutOfLocalStorage(store, NOW)
+    await carryOver(store, NOW)
     expect(contentsOf(store.records(), 'exercise')).toHaveLength(1)
     expect(contentsOf(store.records(), 'routine')).toHaveLength(1)
     expect(userSettings(store.records())).toEqual({ autofill: false, voices: 'single' })
     expect({ ...localStorage }).toEqual(before)
   })
 
-  it('D8: a browser that lets nobody read its storage has nothing to take over', async () => {
+  it('D8: a browser that lets nobody read its storage has nothing to carry over', async () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new DOMException('The operation is insecure.', 'SecurityError')
     })
-    await moveOutOfLocalStorage(deviceStore(), NOW)
+    await carryOver(deviceStore(), NOW)
     expect(deviceStore().records().size).toBe(0)
   })
 

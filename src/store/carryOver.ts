@@ -1,8 +1,8 @@
 /**
- * Moving out of localStorage (rules D5 to D7). Before the device store, the user's exercises and routines
- * and the editor's two settings were kept in localStorage. At every start the app takes over what it
- * finds there and then removes it. In practice that happens once. It is checked at every start because a
- * tab that still runs the old version of the app can write the old keys again.
+ * The carry-over from localStorage (rules D5 to D7). Before the device store, the user's exercises and
+ * routines and the editor's two settings were kept in localStorage. At every start the app carries over what
+ * it finds there into the store, and then removes it. In practice that happens once. It is checked at every
+ * start because a tab that still runs the old version of the app can write the old keys again.
  */
 
 import type { Content } from '../sync/protocol'
@@ -36,8 +36,8 @@ const isId = (value: unknown): value is string => typeof value === 'string' && v
 const unlessKnown = (held: Held, now: number, made: Array<[RecordKey, Content]>): Change[] =>
   made.filter(([key]) => !heldAt(held, key)).map(([key, doc]) => [key, save(undefined, key, doc, null, now)])
 
-/** An old exercise, taken as it is under the id it names. One that names none cannot be kept. */
-const takingExercise =
+/** An old exercise, carried over as it is under the id it names. One that names none cannot be kept. */
+const carryingExercise =
   (entry: unknown, now: number): Step =>
   (held) => {
     const id = fieldsOf(fieldsOf(entry).exercise).id
@@ -48,7 +48,7 @@ const takingExercise =
  * An old routine. Its Keep running goes into a record of its own (rule E6), and only together with the
  * routine: of a routine the store knows, its Keep running counts too.
  */
-const takingRoutine =
+const carryingRoutine =
   (entry: unknown, now: number): Step =>
   (held) => {
     const { keepRunning, ...routine } = fieldsOf(entry)
@@ -58,22 +58,22 @@ const takingRoutine =
     return unlessKnown(held, now, [[{ kind: 'routine', id }, routine], ...prefs])
   }
 
-/** The editor's two old settings, read as the editor read them. They are taken only if the store has no user settings yet (rule D6). */
-const takingSettings =
+/** The editor's two old settings, read as the editor read them. They are carried over only if the store has no user settings yet (rule D6). */
+const carryingSettings =
   (autofill: string | null, voices: string | null, now: number): Step =>
   (held) =>
     autofill === null && voices === null ? [] : unlessKnown(held, now, [[USER_SETTINGS, { autofill: autofill !== 'false', voices: voices === 'separate' ? 'separate' : 'single' }]])
 
 /**
- * The step that takes over what the old keys hold. An entry whose id the store does not know becomes a
+ * The step that carries over what the old keys hold. An entry whose id the store does not know becomes a
  * record; one whose id it knows is left alone, because the store's copy counts. So doing it twice changes
  * nothing.
  */
-export const takingOver = (old: Old, now: number): Step =>
+const carryingOver = (old: Old, now: number): Step =>
   together(
-    ...entriesOf(old[EXERCISES]).map((entry) => takingExercise(entry, now)),
-    ...entriesOf(old[ROUTINES]).map((entry) => takingRoutine(entry, now)),
-    takingSettings(old[AUTOFILL], old[VOICES], now),
+    ...entriesOf(old[EXERCISES]).map((entry) => carryingExercise(entry, now)),
+    ...entriesOf(old[ROUTINES]).map((entry) => carryingRoutine(entry, now)),
+    carryingSettings(old[AUTOFILL], old[VOICES], now),
   )
 
 /** The old keys as they are now. A browser that lets nobody read its storage has none. */
@@ -86,13 +86,13 @@ function oldKeys(): Old | undefined {
   }
 }
 
-/** Removes the old keys that still hold what was taken over. */
+/** Removes the old keys that still hold what was carried over. */
 function remove(old: Old) {
   for (const key of OLD_KEYS) if (localStorage.getItem(key) === old[key]) localStorage.removeItem(key)
 }
 
 /**
- * Takes over what is under the old keys, and removes them once it is stored.
+ * Carries over what is under the old keys, and removes them once it is stored.
  *
  * The store has it before this gives back for the first time, so the first screen shows it (rule D2). The
  * keys are removed only after IndexedDB holds it (rule D7), and a key that was written again in the
@@ -100,10 +100,10 @@ function remove(old: Old) {
  * IndexedDB works again and everything that waited is stored. Were the keys left there then, the next start
  * would bring back what the user has deleted since.
  */
-export async function moveOutOfLocalStorage(store: DeviceStore, now: number) {
+export async function carryOver(store: DeviceStore, now: number) {
   const old = oldKeys()
   if (!old) return
-  store.change(takingOver(old, now))
+  store.change(carryingOver(old, now))
   await store.settled()
   if (store.mode() === 'stored') return remove(old)
   const unsubscribe = store.subscribe(() => {
