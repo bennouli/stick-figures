@@ -65,7 +65,7 @@ describe('the account page of a device that is signed in', () => {
     expect(screen.queryByText(/not sent yet/)).toBeNull()
   })
 
-  it('Y14: a swap is counted in a second line', async () => {
+  it('Y14: a swap is counted in a line of its own: “All synced” is not said beside it, and what is not sent yet is', async () => {
     const { network, elsewhere: phone } = await signedInAs(ANNA)
     storeOwn(own('own-1', 'My fill'))
     open('/account')
@@ -81,7 +81,14 @@ describe('the account page of a device that is signed in', () => {
     networkIsBack()
 
     expect(await screen.findByText('1 has a version on this device that was never sent')).toBeTruthy()
-    expect(screen.getByText('All synced')).toBeTruthy()
+    await network.atRest()
+    expect(screen.getByRole('status').textContent).toBe('1 has a version on this device that was never sent')
+
+    network.cut()
+    act(() => saveOwn('own-2', 'Never sent'))
+    expect(await screen.findByText('1 change not sent yet')).toBeTruthy()
+    expect(screen.getByText('1 has a version on this device that was never sent')).toBeTruthy()
+    expect(screen.queryByText('All synced')).toBeNull()
   })
 
   it('Y8: a change that is too large is named with its reason', async () => {
