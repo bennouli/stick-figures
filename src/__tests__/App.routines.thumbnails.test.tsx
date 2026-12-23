@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Exercise } from '../exercise/model'
 import type { RoutineItem } from '../routines/model'
 import { open } from '../test/app'
-import { EXERCISES, own, ROUTINES, routine, store, storeOwn } from '../test/routines'
+import { elsewhere, own, routine, store, storeOwn } from '../test/routines'
 
 // What the catalog's thumbnails ask to have drawn. alphaTab does not run in jsdom, so the notation is
 // stubbed by a line that says what was asked for, and the test says when it is drawn and how tall.
@@ -200,8 +200,7 @@ describe('a thumbnail in the catalog', () => {
 
     // Another tab saves the first exercise under a new name, and so much shorter that a fifth row fits.
     drawnHeights = { 'Exercise 1, short': 50 }
-    storeOwn(own('own-1', 'Exercise 1, short'), ...SIX.slice(1))
-    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: EXERCISES })))
+    await elsewhere(() => storeOwn(own('own-1', 'Exercise 1, short'), ...SIX.slice(1)))
     drawAll()
     expect(rows(tile('Warm-up'))[0]).toBe('1. Exercise 1, short[notation: Exercise 1, short at 80]')
     expect(rows(tile('Fills'))[0]).toBe('1. Exercise 1, short[notation: Exercise 1, short at 80]')
@@ -217,14 +216,12 @@ describe('a thumbnail in the catalog', () => {
 
     // Another tab makes the first exercise so long that the third row starts at 1200.
     drawnHeights = { 'Exercise 1, long': 800 }
-    storeOwn(own('own-1', 'Exercise 1, long'), ...SIX.slice(1))
-    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: EXERCISES })))
+    await elsewhere(() => storeOwn(own('own-1', 'Exercise 1, long'), ...SIX.slice(1)))
     drawAll()
     expect(notation.titles()).toEqual(['Exercise 2', 'Exercise 1, long'])
 
     // And short again: the third row is asked for anew, and the fourth only once the third is drawn.
-    storeOwn(...SIX)
-    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: EXERCISES })))
+    await elsewhere(() => storeOwn(...SIX))
     draw(notation.asked.find((score) => score.title === 'Exercise 1')!)
     expect(notation.titles()).toEqual(['Exercise 2', 'Exercise 1', 'Exercise 3'])
     draw(notation.asked[0])
@@ -243,8 +240,7 @@ describe('a thumbnail in the catalog', () => {
     expect(rows(tile('Warm-up'))).toHaveLength(2)
 
     // The third row starts at 700, above the cut.
-    store(routine('r1', 'Warm-up', ...items.slice(0, 3)))
-    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: ROUTINES })))
+    await elsewhere(() => store(routine('r1', 'Warm-up', ...items.slice(0, 3))))
     expect(notation.titles()).toEqual(['Exercise 1', 'Exercise 2', 'Exercise 3'])
   })
 
@@ -259,8 +255,7 @@ describe('a thumbnail in the catalog', () => {
     expect(notation.titles()).toEqual(['Exercise 1', 'Exercise 2', 'Exercise 3'])
 
     // Another tab takes the note away. No notation changes, but the fourth row now starts at 1000.
-    store(routine('r1', 'Warm-up', ...items))
-    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: ROUTINES })))
+    await elsewhere(() => store(routine('r1', 'Warm-up', ...items)))
     expect(notation.titles()).toEqual(['Exercise 1', 'Exercise 2', 'Exercise 3', 'Exercise 4'])
   })
 

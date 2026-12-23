@@ -1,10 +1,10 @@
-import { act, screen, within } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Routine } from '../routines/model'
 import { open, tap } from '../test/app'
 import { engine, resetEngine } from '../test/metronomeEngine'
-import { ROUTINES, routine, store, stored, warmUpOfThree as warmUp } from '../test/routines'
+import { elsewhere, everythingStored, routine, store, stored, warmUpOfThree as warmUp } from '../test/routines'
 
 // The tempo and Keep running while practising, inside the app. The notation is a line that says what was
 // asked for, and the metronome is the app's own down to its engine, which only says what it was told.
@@ -24,10 +24,7 @@ beforeEach(() => {
 })
 
 /** Another tab stores the routines: this one hears of it. */
-const fromAnotherTab = (...routines: Routine[]) => {
-  store(...routines)
-  act(() => void window.dispatchEvent(new StorageEvent('storage', { key: ROUTINES })))
-}
+const fromAnotherTab = (...routines: Routine[]) => elsewhere(() => store(...routines))
 
 const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>('button', { name })
 const paper = () => screen.getByRole('article')
@@ -119,15 +116,15 @@ describe('the tempo while practising', () => {
     localStorage.setItem(METRONOME, JSON.stringify(mine))
     store(warmUp())
     open('/routines/r1/practise')
-    const before = { ...localStorage }
+    const before = everythingStored()
     await tap('5 BPM faster')
     await tap('Click')
     await tap('Next')
     await tap('1 BPM slower')
-    expect({ ...localStorage }).toEqual(before)
+    expect(everythingStored()).toEqual(before)
     expect(stored()).toEqual([warmUp()])
     await tap('Stop practising')
-    expect({ ...localStorage }).toEqual(before)
+    expect(everythingStored()).toEqual(before)
     await tap('Metronome', 'link')
     expect(screen.getByText('132')).toBeTruthy()
   })
@@ -154,7 +151,7 @@ describe('the tempo while practising', () => {
     expect(tempoShown()).toBe('66BPM')
     expect(engine.settings).toMatchObject({ bpm: 66 })
     await tap('5 BPM faster')
-    reload()
+    await reload()
     expect(tempoShown()).toBe('66BPM')
     expect(paper().textContent).toBe('1. Single paradiddle[notation: Single paradiddle at 66]')
   })
@@ -164,11 +161,11 @@ describe('Keep running', () => {
   it('is a switch beside the metronome, on for a routine that was stored without it', () => {
     store(warmUp())
     open('/routines/r1/practise')
-    const before = { ...localStorage }
+    const before = everythingStored()
     expect(within(metronome()).getByRole('switch', { name: 'Keep running' })).toBe(keepRunning())
     expect(isOn(keepRunning())).toBe(true)
     // Showing it on stores nothing.
-    expect({ ...localStorage }).toEqual(before)
+    expect(everythingStored()).toEqual(before)
   })
   it('is stored on its routine the moment it is toggled, and on no other', async () => {
     const other = routine('r2', 'Fills', { id: 'i9', exerciseId: 'shuffle', tempo: 70 })
@@ -177,7 +174,7 @@ describe('Keep running', () => {
     await userEvent.click(keepRunning())
     expect(isOn(keepRunning())).toBe(false)
     expect(stored()).toEqual([{ ...warmUp(), keepRunning: false }, other])
-    reload()
+    await reload()
     expect(isOn(keepRunning())).toBe(false)
     await userEvent.click(keepRunning())
     expect(isOn(keepRunning())).toBe(true)
@@ -258,7 +255,7 @@ describe('Keep running', () => {
     store(warmUp())
     open('/routines/r1/practise')
     await tap('Click')
-    fromAnotherTab({ ...warmUp(), keepRunning: false })
+    await fromAnotherTab({ ...warmUp(), keepRunning: false })
     expect(isOn(keepRunning())).toBe(false)
     await tap('Next')
     expect(engine.running).toBe(false)
@@ -287,7 +284,7 @@ describe('Keep running and edit state', () => {
     store(warmUp())
     const { path } = open('/routines/r1/edit')
     await userEvent.type(await nameField(), ' for Tuesday')
-    fromAnotherTab({ ...warmUp(), keepRunning: false })
+    await fromAnotherTab({ ...warmUp(), keepRunning: false })
     await tap('Save')
     expect(path()).toBe('/routines/r1')
     expect(stored()).toEqual([{ ...warmUp(), name: 'Warm-up for Tuesday', keepRunning: false }])
@@ -311,7 +308,7 @@ describe('Keep running and edit state', () => {
     store(warmUp())
     const { path } = open('/routines/r1/edit')
     await nameField()
-    fromAnotherTab({ ...warmUp(), keepRunning: false })
+    await fromAnotherTab({ ...warmUp(), keepRunning: false })
     await tap('Cancel')
     expect(screen.queryByRole('alertdialog')).toBeNull()
     expect(path()).toBe('/routines/r1')
@@ -328,7 +325,7 @@ describe('Keep running and edit state', () => {
     store(warmUp())
     const { path } = open('/routines/r1/edit')
     await userEvent.type(await nameField(), ' for Tuesday')
-    fromAnotherTab({ ...warmUp(), keepRunning: false })
+    await fromAnotherTab({ ...warmUp(), keepRunning: false })
     await tap('Cancel')
     await tap('Discard')
     expect(path()).toBe('/routines/r1')

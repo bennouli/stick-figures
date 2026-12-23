@@ -1,8 +1,8 @@
-import { act, screen, within } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { open, tap } from '../test/app'
-import { EXERCISES, own, routine, store, stored, storeOwn } from '../test/routines'
+import { elsewhere, own, routine, store, stored, storeOwn } from '../test/routines'
 
 // The routine sheet and the exercise picker inside the app. alphaTab does not run in jsdom, so the
 // notation is stubbed by a line that says what was asked for: which exercise, at which tempo mark.
@@ -201,9 +201,7 @@ describe('an exercise that routines use', () => {
     const tile = (name: RegExp) => screen.getByRole('link', { name }).textContent
     expect(tile(/^Warm-up/)).toContain('1. My fill[notation: My fill at 66]')
     // The exercise is edited and saved; here, in another tab.
-    const edited = JSON.stringify([own('own-1', 'My fill, with flams', 100)])
-    localStorage.setItem(EXERCISES, edited)
-    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: EXERCISES, newValue: edited })))
+    await elsewhere(() => storeOwn(own('own-1', 'My fill, with flams', 100)))
     expect(tile(/^Warm-up/)).toContain('1. My fill, with flams[notation: My fill, with flams at 66]')
     expect(tile(/^Fills to learn/)).toContain('1. My fill, with flams[notation: My fill, with flams at 120]')
     await tap(/^Warm-up/, 'link')

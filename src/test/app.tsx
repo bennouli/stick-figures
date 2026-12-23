@@ -17,7 +17,8 @@ export function open(url: string) {
   return {
     path,
     back: () => act(() => page.router.navigate(-1)),
-    reload: () => {
+    /** Resolves once the app is drawn again. */
+    reload: async () => {
       const here = path()
       page.unmount()
       page = start(here)

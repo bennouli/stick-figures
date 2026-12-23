@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Exercise } from '../exercise/model'
 import { open, tap } from '../test/app'
 import { engine, resetEngine } from '../test/metronomeEngine'
-import { own, routine, store, storeOwn } from '../test/routines'
+import { everythingStored, own, routine, store, storeOwn } from '../test/routines'
 import { pageScroller } from '../test/zoom'
 
 // Practising a routine inside the app: its address, the history, the screen and the metronome.
@@ -279,17 +279,17 @@ describe('what a practice leaves behind', () => {
   it('is nothing: a reload starts again at the first item with the metronome stopped', async () => {
     store(warmUp())
     const { reload, path } = open('/routines/r1/practise')
-    const before = { ...localStorage }
+    const before = everythingStored()
     await tap('Next')
     await tap('Click')
-    expect({ ...localStorage }).toEqual(before)
-    reload()
+    expect(everythingStored()).toEqual(before)
+    await reload()
     expect(path()).toBe('/routines/r1/practise')
     expect(place()).toMatch(/1 of 3$/)
     expect(button('Click')).toBeTruthy()
     expect(engine.running).toBe(false)
     expect(engine.settings).toMatchObject({ bpm: 66, beats: 4 })
-    expect({ ...localStorage }).toEqual(before)
+    expect(everythingStored()).toEqual(before)
   })
 
   it("leaves the Metronome tab as the user had it: the item's tempo and beats were only borrowed", async () => {

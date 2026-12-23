@@ -125,7 +125,7 @@ describe('a new routine', () => {
   it('a reload of one that was never saved leads to the catalog', async () => {
     const { path, reload } = open('/routines')
     await startNew(path)
-    reload()
+    await reload()
     expect(path()).toBe('/routines')
     expect(tiles()).toHaveLength(1)
   })
@@ -238,7 +238,7 @@ describe('edit state', () => {
   it('after a reload with unsaved changes the routine reopens as it was stored', async () => {
     const { reload } = open('/routines/r1/edit')
     await rename('Something else')
-    reload()
+    await reload()
     expect(((await nameField()) as HTMLInputElement).value).toBe('Warm-up')
   })
 })
@@ -294,7 +294,7 @@ describe('storage', () => {
     await startNew(path)
     await rename('Warm-up')
     await tap('Save')
-    reload()
+    await reload()
     expect(await screen.findByRole('heading', { name: 'Warm-up' })).toBeTruthy()
   })
 

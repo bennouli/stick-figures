@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { open, tap } from '../test/app'
 import { resizeTo, watchSizes } from '../test/room'
-import { store, warmUpOfTwo as warmUp } from '../test/routines'
+import { everythingStored, store, warmUpOfTwo as warmUp } from '../test/routines'
 import { drawnAt, keptClearOnTheRight, shownScale, texts, zoomIn, zoomOut } from '../test/zoom'
 
 // The routine sheet's scale in the read view and in edit state, inside the app: Fit to screen, the zoom
@@ -186,7 +186,7 @@ describe('the scale of the routine sheet', () => {
     store(warmUp())
     resizeTo(1132, 600)
     open('/routines/r1')
-    const before = { ...localStorage }
+    const before = everythingStored()
     await userEvent.click(zoomIn())
     expect(shownScale()).toBe('75 %')
 
@@ -194,7 +194,7 @@ describe('the scale of the routine sheet', () => {
     expect(shownScale()).toBe('56 %')
     await userEvent.click(zoomOut())
     expect(shownScale()).toBe('50 %')
-    expect({ ...localStorage }).toEqual(before)
+    expect(everythingStored()).toEqual(before)
     expect({ ...sessionStorage }).toEqual({})
 
     await tap('Cancel')

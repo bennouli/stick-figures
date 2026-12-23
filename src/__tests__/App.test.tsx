@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
 import type { Exercise } from '../exercise/model'
 import type { StoredExercise } from '../exercise/store'
+import { storeOwn } from '../test/routines'
 
 // Stand-ins for the alphaTab-based views, which do not run in jsdom.
 vi.mock('../components/LazyScore', () => ({ LazyScore: () => null }))
@@ -36,7 +37,7 @@ function open(url = '/') {
     address,
     back: () => act(() => page.router.navigate(-1)),
     forward: () => act(() => page.router.navigate(1)),
-    reload: () => {
+    reload: async () => {
       const here = address()
       page.unmount()
       page = start(here)
@@ -47,7 +48,6 @@ function open(url = '/') {
 const grooveOf = (id: string, title: string): StoredExercise => ({
   exercise: { id, title, tempo: { start: 80 }, timeSignature: { beats: 4, unit: 4 }, measures: [] },
 })
-const storeOwn = (...items: StoredExercise[]) => localStorage.setItem('stick-figures.exercises', JSON.stringify(items))
 
 // Metronome settings and own exercises persist in localStorage; start each test fresh.
 beforeEach(() => localStorage.clear())
@@ -98,7 +98,7 @@ describe('routes', () => {
     const { address, back, reload } = open()
     await userEvent.click(button('6/8 groove'))
     expect(address()).toBe('/exercises/six-eight')
-    reload()
+    await reload()
     expect(await heading('6/8 groove')).toBeTruthy()
     await userEvent.click(button('Edit a copy'))
     await editor()
@@ -143,7 +143,7 @@ describe('editor', () => {
     const { reload } = open('/editor')
     await userEvent.click(await screen.findByRole('button', { name: 'Save' }))
     expect(screen.getByText('Editing New exercise')).toBeTruthy()
-    reload()
+    await reload()
     expect(await screen.findByText('Editing My groove')).toBeTruthy()
   })
 
@@ -151,7 +151,7 @@ describe('editor', () => {
     const { reload } = open()
     await userEvent.click(button('Edit a copy'))
     await userEvent.click(await screen.findByRole('button', { name: 'Save' }))
-    reload()
+    await reload()
     expect(await screen.findByText('Editing My groove')).toBeTruthy()
   })
 
@@ -161,7 +161,7 @@ describe('editor', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Save' }))
     await userEvent.click(screen.getByRole('button', { name: 'Close editor' }))
     expect(screen.getByRole('button', { name: 'My groove' })).toBeTruthy()
-    reload()
+    await reload()
     expect(screen.getByRole('button', { name: 'My groove' })).toBeTruthy()
   })
 

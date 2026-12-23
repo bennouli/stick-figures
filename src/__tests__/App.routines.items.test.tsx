@@ -2,14 +2,13 @@ import { act, fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { open, tap } from '../test/app'
-import { EXERCISES, own, routine, store, stored, storeOwn } from '../test/routines'
+import { elsewhere, own, routine, store, stored, storedOwn, storeOwn } from '../test/routines'
 
 // Working on a routine's items in edit state, inside the app. alphaTab does not run in jsdom, so the
 // notation is stubbed by a line that says what was asked for: which exercise, at which tempo mark.
 vi.mock('../components/LazyScore', async () => ({ LazyScore: (await import('../test/notation')).NotationLine }))
 vi.mock('../editor/SheetEditor', () => ({ default: () => null }))
 
-const storedExercises = () => localStorage.getItem(EXERCISES)
 
 beforeEach(() => localStorage.clear())
 
@@ -132,7 +131,7 @@ describe('the item tempo', () => {
   it('changes neither the exercise nor another item of the same exercise', async () => {
     storeOwn(own('own-1', 'My fill', 92))
     store(routine('r1', 'Fills', { id: 'i1', exerciseId: 'own-1', tempo: 92 }, { id: 'i2', exerciseId: 'own-1', tempo: 92 }))
-    const exercises = storedExercises()
+    const exercises = storedOwn()
     open('/routines/r1/edit')
     await userEvent.click(inRow('2. My fill', 'Tempo 92, change'))
     await step('5 BPM faster')
@@ -143,7 +142,7 @@ describe('the item tempo', () => {
       { id: 'i1', exerciseId: 'own-1', tempo: 92 },
       { id: 'i2', exerciseId: 'own-1', tempo: 97 },
     ])
-    expect(storedExercises()).toBe(exercises)
+    expect(storedOwn()).toEqual(exercises)
     // The exercise still starts at its own tempo: a new item of it takes that, not the changed one.
     await tap('Edit')
     await tap('Add exercises')
@@ -244,7 +243,7 @@ describe("an item's note", () => {
   it('changes neither the exercise nor another item of the same exercise, and is stored only by Save', async () => {
     storeOwn(own('own-1', 'My fill', 92))
     store(routine('r1', 'Fills', { id: 'i1', exerciseId: 'own-1', tempo: 92 }, { id: 'i2', exerciseId: 'own-1', tempo: 92 }))
-    const exercises = storedExercises()
+    const exercises = storedOwn()
     const before = stored()
     open('/routines/r1/edit')
     await userEvent.click(inRow('2. My fill', 'Add note'))
@@ -257,7 +256,7 @@ describe("an item's note", () => {
       { id: 'i1', exerciseId: 'own-1', tempo: 92 },
       { id: 'i2', exerciseId: 'own-1', tempo: 92, note: 'Twice as loud' },
     ])
-    expect(storedExercises()).toBe(exercises)
+    expect(storedOwn()).toEqual(exercises)
   })
 
   it('makes the routine dirty; Discard restores the routine as it was', async () => {
@@ -418,8 +417,7 @@ describe('reordering by drag', () => {
     open('/routines/r1/edit')
     // The exercise goes in another tab while the routine is being edited: its item is still in the
     // routine as it was when edit state began, without a row.
-    localStorage.removeItem(EXERCISES)
-    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: EXERCISES })))
+    await elsewhere(() => storeOwn())
     expect(titles()).toEqual(['1. Shuffle', '2. Single paradiddle'])
     within(rows()[1]).getByRole('button', { name: 'Drag to reorder' }).focus()
     await press(' ')

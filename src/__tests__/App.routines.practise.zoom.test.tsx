@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Exercise } from '../exercise/model'
 import { open, tap } from '../test/app'
 import { resizeTo, watchSizes } from '../test/room'
-import { store, warmUpOfThree } from '../test/routines'
+import { everythingStored, store, warmUpOfThree } from '../test/routines'
 import { drawnAt, keptClearOnTheRight, shownScale, texts, zoomControl, zoomIn, zoomOut } from '../test/zoom'
 
 // The zoom of the paper while practising, inside the app. alphaTab does not run in jsdom, so the notation
@@ -176,12 +176,12 @@ describe('the paper while practising', () => {
     store(warmUp())
     resizeTo(380, 500)
     open('/routines/r1/practise')
-    const before = { ...localStorage }
+    const before = everythingStored()
     await userEvent.click(zoomIn())
     expect(shownScale()).toBe('75 %')
     await tap('Next')
     expect(shownScale()).toBe('75 %')
-    expect({ ...localStorage }).toEqual(before)
+    expect(everythingStored()).toEqual(before)
     expect({ ...sessionStorage }).toEqual({})
 
     await tap('Stop practising')
