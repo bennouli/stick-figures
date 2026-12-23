@@ -32,6 +32,8 @@ interface Props {
  */
 export function LosingButton({ children, neverSent, warning, anyway, disabled, onPress }: Props) {
   const [asked, setAsked] = useState(false)
+  // With nothing left to lose the question is over: it does not come back with the next change.
+  if (asked && neverSent === 0) setAsked(false)
   const goOn = async () => {
     setAsked(false)
     const came = await onPress(neverSent)
@@ -42,7 +44,7 @@ export function LosingButton({ children, neverSent, warning, anyway, disabled, o
       <Button variant="secondary" className="min-h-11 self-start px-4" disabled={disabled} onClick={() => (neverSent > 0 ? setAsked(true) : void goOn())}>
         {children}
       </Button>
-      <AlertDialog open={asked && neverSent > 0} onOpenChange={setAsked}>
+      <AlertDialog open={asked} onOpenChange={setAsked}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{children}?</AlertDialogTitle>

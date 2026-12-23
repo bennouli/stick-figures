@@ -211,6 +211,27 @@ describe('signing out', () => {
     expect(connectedNow()).toMatchObject({ email: ANNA })
   })
 
+  it('A13: a warning that has closed because everything was sent does not open again by itself when something is saved later', async () => {
+    const { network } = await annasDevice({ unsent: 1 })
+    await tap('Sign out')
+    await warning()
+    network.mend()
+    networkIsBack()
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    await network.atRest()
+
+    network.cut()
+    const tab = await otherTab()
+    saveOwn('own-9', 'Saved later', tab)
+    await heardFrom(tab)
+    expect(await screen.findByText('1 change not sent yet')).toBeTruthy()
+    await aMoment()
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+
+    await tap('Sign out')
+    expect((await warning()).textContent).toContain('1 change on this device was never sent')
+  })
+
   it('A8: a run that finds no session because the user is signing out says nothing of an ended session', async () => {
     const { network } = await annasDevice()
     network.whileNextIsOnItsWay(async () => {
