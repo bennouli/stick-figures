@@ -164,7 +164,11 @@ export function Privacy() {
               Was nach einer Frist gelöscht wird, entfernt ein Aufräumen, das einmal am Tag läuft. Es kann deshalb jeweils bis zu einem Tag länger
               dauern. In den Sicherungen, die Cloudflare von der Datenbank anlegt, bleiben gelöschte Daten bis zu 30 Tage länger erhalten.
             </p>
-            <p>Dein Konto und alles, was dafür gespeichert ist, kannst du jederzeit selbst löschen: in der App, auf der Kontoseite.</p>
+            <p>
+              Dein Konto und alles, was dafür gespeichert ist, kannst du jederzeit selbst löschen: in der App, auf der Kontoseite. Das löscht es
+              sofort, auch die unbenutzten Codes und die Aufzeichnung der an deine Adresse verschickten Codes. Nur was pro IP-Adresse gezählt wird,
+              bleibt, bis das Aufräumen es entfernt: Es gehört zu keinem Konto.
+            </p>
           </Section>
 
           <Section title="Speicherung auf deinem Gerät">
@@ -298,7 +302,11 @@ export function Privacy() {
               What is deleted after a set time is removed by a cleanup that runs once a day, so each can take up to a day longer. Cloudflare's
               backups of the database keep deleted data for up to 30 days more.
             </p>
-            <p>You can delete your account and everything stored for it yourself at any time: in the app, on the account page.</p>
+            <p>
+              You can delete your account and everything stored for it yourself at any time: in the app, on the account page. That removes it at
+              once, with the unused codes and the record of the codes sent to your address. Only what is counted per IP address stays until the
+              cleanup removes it: it belongs to no account.
+            </p>
           </Section>
 
           <Section title="Storage on your device">
