@@ -64,9 +64,13 @@ export default function App() {
                 Editor
               </Tab>
             </nav>
-            <span id={HEADER_SLOT_ID} className="ml-auto flex items-center" />
-            <AccountLink />
-            <GitHubLink />
+            {/* Empty it takes no room, not even a gap: at 744px the links would not fit beside the tabs. On a
+                phone it has a row of its own, below the title and the links. */}
+            <span id={HEADER_SLOT_ID} className="peer order-1 ml-auto flex items-center empty:hidden sm:order-none" />
+            <span className="ml-auto flex items-center sm:peer-not-empty:ml-0">
+              <AccountLink />
+              <GitHubLink />
+            </span>
           </header>
         )}
         <main className="min-h-0 flex-1 overflow-auto">
