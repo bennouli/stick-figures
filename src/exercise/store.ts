@@ -2,7 +2,7 @@ import { useCallback, useMemo } from 'react'
 import { parseContent, type StoredExercise, type StoredRoutine } from '../store/content'
 import { deviceStore } from '../store/deviceStore'
 import { type Edited, saveEdited, UNOPENED } from '../store/editing'
-import { contentsOf, type Held, heldAt, type Listed, listedOf, removing, saving } from '../store/held'
+import { contentsOf, hasUnreadableSwap, type Held, heldAt, type Listed, listedOf, removing, saving } from '../store/held'
 import { type RecordKey, shown } from '../store/record'
 import { useRecords } from '../store/useRecords'
 import { defaultExercises } from './defaults'
@@ -69,11 +69,12 @@ const namedByRoutineItem = (held: Held, id: string) =>
  * - an exercise that ships with the app.
  *
  * A swapped exercise is not asked about here: its address asks the question of rule W4, so for it the
- * answer is yes.
+ * answer is yes. It is no when this version of the app cannot read one of the two versions: then there is
+ * no question, and saving the new exercise would end the swap and take the place of both.
  */
 export function mayMakeExercise(held: Held, id: string) {
   const record = heldAt(held, keyOf(id))
-  if (record?.state === 'swapped') return true
+  if (record?.state === 'swapped') return !hasUnreadableSwap(held, keyOf(id))
   return !record && !shipsWithTheApp(id) && !namedByRoutineItem(held, id)
 }
 
@@ -98,10 +99,16 @@ export function useExercises() {
   /** Any exercise that is there, by id: built-in or own. */
   const find = (id: string) => [...defaultExercises, ...ownThere.map((o) => o.exercise)].find((e) => e.id === id)
 
+  /**
+   * The exercise that the editor may open under this id, if there is one. One whose swap no question can be
+   * asked about is there and can be looked at, but saving it would end a swap the user knows nothing of.
+   */
+  const findToEdit = (id: string) => (hasUnreadableSwap(records, keyOf(id)) ? undefined : find(id))
+
   /** Whether a new exercise may be made under this id: see `mayMakeExercise`. */
   const mayMake = (id: string) => mayMakeExercise(records, id)
 
-  return { builtIn: defaultExercises, own, ownThere, find, mayMake, save, remove }
+  return { builtIn: defaultExercises, own, ownThere, find, findToEdit, mayMake, save, remove }
 }
 
 export type ExerciseStore = ReturnType<typeof useExercises>

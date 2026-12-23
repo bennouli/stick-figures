@@ -160,3 +160,10 @@ export function swapAt<K extends Kind>(held: Held, kind: K, id: string): Swap<Co
   const account = versionOf(kind, record.account)
   return account && { device, account }
 }
+
+/**
+ * Whether the record `key` has a swap that no question can be asked about, because this version of the app
+ * cannot read one of its two versions (rules W4 and W13). The user knows nothing of such a swap, so
+ * saving an exercise must not end it: the editor does not open on it (rule E11).
+ */
+export const hasUnreadableSwap = (held: Held, { kind, id }: RecordKey) => heldAt(held, { kind, id })?.state === 'swapped' && swapAt(held, kind, id) === undefined

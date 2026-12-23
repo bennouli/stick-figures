@@ -224,7 +224,7 @@ function EditorPage({ exerciseStore, routines }: { exerciseStore: ExerciseStore;
  * id belongs to something else (rule E11). This is the one place that makes an exercise for an address.
  */
 const opening = (exerciseStore: ExerciseStore, id: string, original: Exercise | undefined) =>
-  exerciseStore.find(id) ?? (exerciseStore.mayMake(id) ? (original ? copyExercise(original, id) : newSheetExercise(id)) : undefined)
+  exerciseStore.findToEdit(id) ?? (exerciseStore.mayMake(id) ? (original ? copyExercise(original, id) : newSheetExercise(id)) : undefined)
 
 /** What the address names as the exercise that a new one is a copy of: its id, and the exercise when it is there. */
 function useCopyOf(exerciseStore: ExerciseStore) {
@@ -239,7 +239,8 @@ const titleInList = ({ account, device }: Swap<StoredExercise>) => (account ?? d
 /**
  * Edits the saved exercise with this id. An id not saved yet is a new exercise, or a copy of `?copyOf`.
  * An id that belongs to something else gets neither: its address is replaced by that of a new exercise
- * with a fresh id, so that reload and Back do not return to it (rule E11).
+ * with a fresh id, so that reload and Back do not return to it (rule E11). When there is an exercise to be
+ * seen under the id, one with a swap that no question can be asked about, the new one is a copy of it.
  * Every saved exercise opens in the sheet editor, including ones the removed grid editor made: their
  * compiled exercise is complete, and saving replaces the grid source with the sheet's.
  *
@@ -258,7 +259,7 @@ function EditExercise({ id, exerciseStore, ...editor }: { id: string; exerciseSt
   // being edited keeps its editor and its id, and saving brings it back.
   const [answer, onAnswer] = useState<SwapAnswer>()
   const swap = useSwapEditing('exercise', id, { open: () => opening(exerciseStore, id, original), from: (stored) => stored.exercise, remember, answer, onAnswer })
-  if (swap.stage === 'nothing') return <NewExercise copyOf={copyOf} />
+  if (swap.stage === 'nothing') return <NewExercise copyOf={copyOf ?? exerciseStore.find(id)?.id} />
   // As when the editor is closed: the Editor tab starts a new exercise next time.
   if (swap.stage === 'left') return <Navigate to={TABS.exercises} state={CLOSED_EDITOR} />
 

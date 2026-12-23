@@ -58,6 +58,14 @@ describe('whether a new exercise may be made under an id', () => {
     expect(mayMakeExercise(held, 'own-1')).toBe(true)
   })
 
+  it('E11: it may not under the id of a swapped exercise when this version of the app cannot read one of the two versions: its address asks no question', () => {
+    const newer = { exercise: { id: 'own-1', title: 'From a newer version', bars: [] } }
+    const between = (account: object, setAside: object): DeviceRecord => ({ kind: 'exercise', id: 'own-1', arrival: 4, state: 'swapped', account: { version: 3, doc: account, savedAt: 1 }, swap: { doc: setAside, savedAt: 2 } })
+    expect(mayMakeExercise(holding(between(newer, own('own-1'))), 'own-1')).toBe(false)
+    expect(mayMakeExercise(holding(between(own('own-1'), newer)), 'own-1')).toBe(false)
+    expect(mayMakeExercise(holding(between(own('own-1'), own('own-1'))), 'own-1')).toBe(true)
+  })
+
   it('it may not under the id of an exercise that is there: an own one, one this version of the app cannot read, or one that ships with the app', () => {
     const newer = { exercise: { id: 'own-2', title: 'From a newer version', bars: [] } }
     const held = holding(unsent('exercise', 'own-1', own('own-1')), unsent('exercise', 'own-2', newer))
