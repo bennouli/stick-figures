@@ -1,14 +1,12 @@
+import { CODE_VALID_FOR, WRONG_TRIES } from '../account/codeStep'
 import type { Answer } from './signIn.contract'
 
 // Sign-in on the stand-in server: asking for a code, entering it, the session and signing out, in memory.
 // It is a model of the rules A1 to A4, A6 and A20 as the Worker answers them with Better Auth in it, and
-// it passes the contract suite that the Worker passes (`signIn.contract.ts`).
+// it passes the contract suite that the Worker passes (`signIn.contract.ts`). How long a code is good for
+// and how often it may be guessed are the app's own numbers: the suite holds them to the Worker's, too.
 
 const MINUTE = 60 * 1000
-/** How long a code is good for (rule A3). */
-const VALID_FOR = 5 * MINUTE
-/** A code is void after this many wrong tries (rule A3). */
-const WRONG_TRIES = 3
 /** One network address may ask this often, and enter a code this often, until ten minutes have passed without a request that was allowed (rule A4). */
 const PER_NETWORK_ADDRESS = { max: 5, window: 10 * MINUTE }
 /** One email address is sent this many codes in an hour (rule A4). */
@@ -93,7 +91,7 @@ export function standInSignIn(now: () => number, newUser: (email: string) => Use
 
   /** What a code is answered with when it is entered as `entered`. */
   function verdictOn(code: Code, entered: string): Answer | 'right' {
-    if (now() - code.sentAt > VALID_FOR) return EXPIRED_CODE
+    if (now() - code.sentAt > CODE_VALID_FOR) return EXPIRED_CODE
     if (code.wrong >= WRONG_TRIES) return VOID_CODE
     return entered === code.code ? 'right' : WRONG_CODE
   }
