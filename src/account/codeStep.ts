@@ -11,14 +11,15 @@
  * trace of an account.
  */
 
+import { CODE_LIMITS } from '../../worker/codeLimits'
 import { fieldsOf, isCount, isNonEmptyText } from '../sync/protocol'
 import type { SignedIn } from './account'
 
-/** A code is void this long after it was sent (rule A3). The server counts the same: the stand-in server of the tests takes the number from here, and one suite holds it to the Worker. */
-export const CODE_VALID_FOR = 5 * 60 * 1000
+/** A code is void this long after it was sent, in ms (rule A3). It is the server's number. */
+export const CODE_VALID_FOR = CODE_LIMITS.validMinutes * 60 * 1000
 
-/** A code is void after this many wrong tries (rule A3). The server counts the same, as above. */
-export const WRONG_TRIES = 3
+/** A code is void after this many wrong tries (rule A3). It is the server's number, too. */
+export const WRONG_TRIES = CODE_LIMITS.wrongGuesses
 
 const KEY = 'stick-figures.account.code-step'
 

@@ -1,10 +1,11 @@
 /**
- * The texts the user reads on the account page, in its dialogs and in its notices (rule P9 and the table
- * of notices). They are here and nowhere else, as the spec writes them.
+ * The sentences the user reads on the account page, in its dialogs and in its notices (rule P9 and the table
+ * of notices), as the spec writes them. What a button, a field or a heading is called stands where it is drawn.
  *
  * The spec gives each counted text for one number. For 1 the same sentence is said of one thing.
  */
 
+import { CODE_LIMITS } from '../../worker/codeLimits'
 import type { RejectReason } from '../sync/protocol'
 import type { LeftHere, RemovedHere, SignedIn } from './account'
 import type { Asked, Unanswered } from './server'
@@ -44,7 +45,7 @@ export const WHAT_FOR = 'An account keeps your exercises and routines in sync be
 export const RELOAD_FOR_ACCOUNT = 'A newer version of Stick Figures is open in another tab. Reload to use your account here.'
 
 /** Where the code went, on the step after asking for one (rule P3). `again`: another one had been sent before. */
-export const codeSentTo = (address: string, again: boolean) => `We sent a ${again ? 'new' : 'six-digit'} code to ${address}. It is valid for 5 minutes.`
+export const codeSentTo = (address: string, again: boolean) => `We sent a ${again ? 'new' : 'six-digit'} code to ${address}. It is valid for ${CODE_LIMITS.validMinutes} minutes.`
 
 export const SIGN_OUT_NEEDS_NETWORK = 'Signing out needs a network connection.'
 /** Why an account's data is still on the device. */

@@ -2,10 +2,12 @@ const MINUTE = 60
 
 /**
  * How long a sign-in code is good for, how many there are to be had, and how often one may be guessed
- * (rules A3 and A4). The numbers are here and nowhere else.
+ * (rules A3 and A4). The Worker keeps to the numbers here, and the app's code step counts with the same ones
+ * (`src/account/codeStep.ts`), so this imports nothing. The privacy policy names the minutes in words
+ * (`src/components/Legal.tsx`), and its test holds it to them.
  */
 export const CODE_LIMITS = {
-  /** A code is void this long after it was sent. The mail says so. */
+  /** A code is void this long after it was sent. The mail says so, and so does the account page. */
   validMinutes: 5,
   /** One network address may ask this often, whatever addresses it asks for. `window` is in seconds. */
   perNetworkAddress: { max: 5, window: 10 * MINUTE },
