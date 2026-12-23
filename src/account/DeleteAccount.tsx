@@ -5,7 +5,7 @@ import { FieldError } from '@/components/ui/field'
 import type { Connected } from '../store/device'
 import { useRecords } from '../store/useRecords'
 import { deleteAccount, letBe, requestCode, type SignedIn } from './account'
-import { afterEntering, type CodeStep, forgetCodeStep } from './codeStep'
+import { afterEntering, type CodeStep, type Deleting, forgetCodeStep } from './codeStep'
 import { EnterCode } from './EnterCode'
 import { swapsDiscarded } from './status'
 import { confirmWithCode, deletingAccount, NOT_DELETED, NOT_FORGOTTEN, notDeleted, WHY, type Why } from './texts'
@@ -29,11 +29,10 @@ async function confirm({ account, email }: Connected, told: number): Promise<Con
   return came.why === 'not-forgotten' ? { ok: true, notForgotten: true } : { ok: false, why: came.why }
 }
 
-/** The step, if its code is entered to delete this account. The device can be connected to another one since, also with the same address. */
-const deletes = (account: string, step: CodeStep | undefined) => (step?.deleting?.account === account ? step : undefined)
+type DeletingStep = CodeStep & { deleting: Deleting }
 
-/** How many swaps the user was told of when the code was sent. */
-const toldAt = ({ deleting }: CodeStep) => deleting?.told ?? 0
+/** Whether the code of a step is entered to delete this account. The device can be connected to another one since, also with the same address. */
+const deletes = (step: CodeStep | undefined, account: string): step is DeletingStep => step?.deleting?.account === account
 
 /** What the page and the dialog say when a request to delete the account never arrived (rule A19). */
 const missed = ({ session }: Connected) => (session === 'missed' ? NOT_DELETED : undefined)
@@ -47,7 +46,7 @@ const problem = (connected: Connected, why: Why | undefined) => missed(connected
  */
 function useDeleting(connected: Connected) {
   const [remembered, go] = useCodeStep('deleting')
-  const step = deletes(connected.account, remembered)
+  const step = deletes(remembered, connected.account) ? remembered : undefined
   const [open, setOpen] = useState(step !== undefined)
   const [notForgotten, setNotForgotten] = useState(false)
   const request = useRequest()
@@ -73,9 +72,9 @@ function useDeleting(connected: Connected) {
       setOpen(false)
     }
   }
-  const entered = (at: CodeStep, came: SignedIn) => {
+  const entered = (at: DeletingStep, came: SignedIn) => {
     go(afterEntering(at, came))
-    if (came.ok) void goOn(toldAt(at))
+    if (came.ok) void goOn(at.deleting.told)
   }
   return { step, open, notForgotten, request, ask, close, goOn, entered, sent: go }
 }
