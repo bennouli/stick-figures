@@ -36,7 +36,7 @@ describe('the swap question', () => {
     expect([...dialog.querySelectorAll('time')].map((time) => time.dateTime)).toEqual(['2026-12-22T09:30:00.000Z', '2026-12-21T18:04:00.000Z'])
   })
 
-  it('W9: with no account’s version it says that it was deleted on another device, with the time of that, and offers two choices', () => {
+  it('W9 and P9: with no account’s version it says that it was deleted on another device, with the time of that, and offers two choices', () => {
     ask(deleted)
     const dialog = screen.getByRole('dialog', { name: asksAboutDeleted('Paradiddle') })
     expect(choices(dialog)).toEqual(['Open this device’s', 'Discard this device’s'])

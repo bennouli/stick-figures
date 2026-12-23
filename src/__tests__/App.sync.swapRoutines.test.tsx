@@ -194,13 +194,13 @@ describe('opening a swapped routine’s read view', () => {
   it('W13: each routine is opened on its own: back from another routine’s read view, past the catalog, the question is asked', async () => {
     const devices = await routineSwapped()
     devices.here.save({ kind: 'routine', id: 'r2' }, routine('r2', 'Grooves', item('i1', 'shuffle')))
-    const { path, back } = open('/routines/r1')
+    const { path, backBy } = open('/routines/r1')
     await tap('Open the account’s')
     await tap('Back to Routines', 'link')
     await tap(/^Grooves/, 'link')
     expect(await screen.findByRole('heading', { name: 'Grooves' })).toBeTruthy()
 
-    await back(2)
+    await backBy(2)
 
     expect(path()).toBe('/routines/r1')
     expect(await question(ASKED)).toBeTruthy()
@@ -560,15 +560,26 @@ describe('a routine that becomes swapped while its edit state is open', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull()
   })
 
+  it('Y12: a version that arrives while the edit state is open changes nothing there and asks nothing', async () => {
+    const devices = await withFills()
+    open('/routines/r1/edit')
+    await rename('Renamed here')
+    await changedElsewhere(devices, FILLS, THEIRS)
+
+    await devices.run()
+
+    expect(held()).toMatchObject({ state: 'synced', doc: THEIRS })
+    noQuestion()
+    expect(await nameInEditState()).toBe('Renamed here')
+    expect(itemsInEditState()).toHaveLength(1)
+  })
+
   it('W12: the edit state’s own Save onto a version that arrived meanwhile is set aside, and the read view it leads to asks at once', async () => {
     const devices = await withFills()
     const { path } = open('/routines/r1/edit')
     await rename('Renamed here')
     await changedElsewhere(devices, FILLS, THEIRS)
     await devices.run()
-    // Y12: receiving asks nothing and changes nothing in the open edit state.
-    noQuestion()
-    expect(await nameInEditState()).toBe('Renamed here')
 
     const drawn = dialogsDrawn()
     await tap('Save')

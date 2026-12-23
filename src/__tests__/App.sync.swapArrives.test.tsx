@@ -163,15 +163,25 @@ describe('an exercise that becomes swapped while its editor is open', () => {
     noQuestion()
   })
 
+  it('Y12: a version that arrives while the editor is open changes nothing there and asks nothing', async () => {
+    const devices = await withFill()
+    open('/editor/own-1')
+    await retitle('Edited here')
+    await changedElsewhere(devices, FILL, sheet('Edited there'))
+
+    await devices.run()
+
+    expect(held()).toMatchObject({ state: 'synced', doc: { exercise: { title: 'Edited there' } } })
+    noQuestion()
+    expect(await titleInEditor()).toBe('Edited here')
+  })
+
   it('W12: the editor’s own save onto a version that arrived meanwhile is set aside, and the question appears at once', async () => {
     const devices = await withFill()
     open('/editor/own-1')
     await retitle('Edited here')
     await changedElsewhere(devices, FILL, sheet('Edited there'))
     await devices.run()
-    // Y12: receiving asks nothing and changes nothing in the open editor.
-    noQuestion()
-    expect(await titleInEditor()).toBe('Edited here')
 
     await tap('Save')
 

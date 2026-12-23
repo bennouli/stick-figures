@@ -89,7 +89,7 @@ describe('a swapped exercise', () => {
     expect(paper().textContent).toBe('1. Edited there[notation: Edited there at 60]')
   })
 
-  it('W3: carries the mark on its entry in the Exercises list, and no other entry does', async () => {
+  it('W3 and P9: carries the mark, under its accessible name, on its entry in the Exercises list, and no other entry does', async () => {
     await fillSwapped()
     open('/exercises')
 
