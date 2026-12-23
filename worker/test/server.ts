@@ -41,6 +41,12 @@ export function server(bindings: Partial<Cloudflare.Env> = {}) {
 
 let browsers = 0
 
+/** The nth network address, each a different one: 198.18.0.0/15 is set aside for tests and holds 131,072. */
+function networkAddress(n: number): string {
+  if (n >= 2 ** 17) throw new Error('The tests have used up their network addresses')
+  return `198.${18 + (n >> 16)}.${(n >> 8) & 255}.${n & 255}`
+}
+
 /**
  * One browser's side of the conversation: it names the host it talks to, keeps the cookies it is given, says
  * which page it posts from, and has a client address of its own, which is what the rate limits count by.
@@ -49,7 +55,7 @@ let browsers = 0
  * every real request has and the session check reads.
  */
 function browser(app: Hono, origin: string) {
-  const address = `203.0.113.${++browsers}`
+  const address = networkAddress(++browsers)
   /** By name, each cookie as the server set it: `name=value; attributes`. */
   const cookies = new Map<string, string>()
 
@@ -72,6 +78,10 @@ function browser(app: Hono, origin: string) {
   return {
     get: (path: string) => send('GET', path),
     post: (path: string, body?: unknown) => send('POST', path, body),
+    /** What the account page does first: asks for a sign-in code to be mailed to an address. */
+    askForCode: (email: unknown) => send('POST', '/api/auth/email-otp/send-verification-otp', { email, type: 'sign-in' }),
+    /** What it does next: enters the code, which signs this browser in if the code is the right one. */
+    enterCode: (email: string, code: string) => send('POST', '/api/auth/sign-in/email-otp', { email, otp: code }),
     /** A post that a page of another site makes. The browser sends its cookies for the server along. */
     postFrom: (page: string, path: string, body?: unknown) => send('POST', path, body, page),
     /** The session cookie as the server set it, with its attributes, or undefined while signed out. */
@@ -92,9 +102,9 @@ export function newAddress(): string {
  */
 export async function signIn(on: Server, email: string = newAddress(), origin?: string): Promise<Browser> {
   const browser = on.browser(origin)
-  const asked = await browser.post('/api/auth/email-otp/send-verification-otp', { email, type: 'sign-in' })
+  const asked = await browser.askForCode(email)
   if (!asked.ok) throw new Error(`Asking for a code failed: ${asked.status} ${await asked.text()}`)
-  const entered = await browser.post('/api/auth/sign-in/email-otp', { email, otp: await on.codeFor(email) })
+  const entered = await browser.enterCode(email, await on.codeFor(email))
   if (!entered.ok) throw new Error(`Entering the code failed: ${entered.status} ${await entered.text()}`)
   return browser
 }
