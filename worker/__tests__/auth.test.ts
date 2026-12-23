@@ -12,7 +12,7 @@ async function whoAmI(browser: Browser): Promise<unknown> {
 }
 
 describe('signing in with a code sent by mail', () => {
-  test('a new address is mailed a six-digit code, and entering it signs the browser in as that address', async () => {
+  test('A2: a new address is mailed a six-digit code, and entering it signs the browser in as that address', async () => {
     const email = newAddress()
     const on = server()
     const browser = on.browser()
@@ -30,7 +30,7 @@ describe('signing in with a code sent by mail', () => {
     expect(await me.json()).toEqual({ id: expect.any(String), email })
   })
 
-  test('a wrong code is refused and signs nobody in', async () => {
+  test('A3: a wrong code is refused and signs nobody in', async () => {
     const email = newAddress()
     const on = server()
     const browser = on.browser()
@@ -44,7 +44,7 @@ describe('signing in with a code sent by mail', () => {
     expect((await browser.get('/api/me')).status).toBe(401)
   })
 
-  test('the answer to a request for a code does not wait for the mail to leave', async () => {
+  test('A5: the answer to a request for a code does not wait for the mail to leave', async () => {
     let deliver = () => {}
     const EMAIL: SendEmail = {
       send: () => new Promise((sent) => (deliver = () => sent({ messageId: 'late' }))),
@@ -57,7 +57,7 @@ describe('signing in with a code sent by mail', () => {
   })
 
   test.each(['email-verification', 'forget-password'])(
-    'a code asked for another purpose (%s) is not mailed, so nothing can be done with it',
+    'A20: a code asked for another purpose (%s) is not mailed, so nothing can be done with it',
     async (type) => {
       const email = newAddress()
       const on = server()
@@ -81,7 +81,7 @@ describe('signing in with a code sent by mail', () => {
     ['set a password', '/email-otp/reset-password'],
     ['ask for a code to change the address', '/email-otp/request-email-change'],
     ['change the address', '/email-otp/change-email'],
-  ])('a code does nothing but sign in: there is no route to %s', async (_, path) => {
+  ])('A20: a code does nothing but sign in: there is no route to %s', async (_, path) => {
     const email = newAddress()
     const browser = await signIn(server(), email)
 
@@ -111,23 +111,23 @@ describe('signing in with a code sent by mail', () => {
 
     afterEach(() => vi.useRealTimers())
 
-    test('90 days from signing in, and the cookie as long', async () => {
+    test('A6: 90 days from signing in, and the cookie as long', async () => {
       const browser = await signIn(server())
 
       expect(browser.sessionCookie()).toContain(`Max-Age=${(90 * DAY) / 1000};`)
       expect(await daysUntilSessionEnds({ after: 0 })).toBe(90)
     })
 
-    test('using it a day or more later extends it to 90 days from then', async () => {
+    test('A6: using it a day or more later extends it to 90 days from then', async () => {
       expect(await daysUntilSessionEnds({ after: 2 * DAY })).toBe(92)
     })
 
-    test('using it sooner than that leaves it as it is', async () => {
+    test('A6: using it sooner than that leaves it as it is', async () => {
       expect(await daysUntilSessionEnds({ after: DAY / 2 })).toBe(90)
     })
   })
 
-  test('signing out ends the session', async () => {
+  test('A6: signing out ends the session', async () => {
     const browser = await signIn(server())
 
     const signedOut = await browser.post('/api/auth/sign-out')
@@ -142,7 +142,7 @@ describe('the hosts the server answers on', () => {
     ['production', PRODUCTION],
     ['the workers.dev address', WORKERS_DEV],
     ["a pull request's preview", PREVIEW],
-  ])('on %s it signs in, with a cookie that only travels over https', async (_, origin) => {
+  ])('S5: on %s it signs in, with a cookie that only travels over https', async (_, origin) => {
     const email = newAddress()
 
     const browser = await signIn(server(), email, origin)
@@ -151,7 +151,7 @@ describe('the hosts the server answers on', () => {
     expect(await whoAmI(browser)).toMatchObject({ email })
   })
 
-  test('on the dev server it signs in over plain http, once told which hosts are local', async () => {
+  test('S5: on the dev server it signs in over plain http, once told which hosts are local', async () => {
     const email = newAddress()
 
     const browser = await signIn(server(LOCAL), email, DEV_SERVER)
@@ -160,13 +160,13 @@ describe('the hosts the server answers on', () => {
     expect(await whoAmI(browser)).toMatchObject({ email })
   })
 
-  test('it does not answer on a local host unless told so', async () => {
+  test('S5: it does not answer on a local host unless told so', async () => {
     const asked = await server().browser(DEV_SERVER).askForCode(newAddress())
 
     expect(asked.ok).toBe(false)
   })
 
-  test("it refuses a post that another site's page makes with the browser's cookies", async () => {
+  test("S5: it refuses a post that another site's page makes with the browser's cookies", async () => {
     const browser = await signIn(server())
 
     const signedOut = await browser.postFrom('https://elsewhere.example', '/api/auth/sign-out')
@@ -176,7 +176,7 @@ describe('the hosts the server answers on', () => {
     expect((await browser.get('/api/me')).status).toBe(200)
   })
 
-  test('it refuses a post from the same host over plain http', async () => {
+  test('S5: it refuses a post from the same host over plain http', async () => {
     const browser = await signIn(server())
 
     const signedOut = await browser.postFrom(PRODUCTION.replace('https:', 'http:'), '/api/auth/sign-out')

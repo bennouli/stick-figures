@@ -3,21 +3,21 @@ import { describe, expect, test } from 'vitest'
 import { PRODUCTION, server } from '../test/server'
 import { terminal } from '../test/terminal'
 
-test('the health check says the server is up', async () => {
+test('S1: the health check says the server is up', async () => {
   const response = await exports.default.fetch(new Request(`${PRODUCTION}/api/health`))
 
   expect(response.status).toBe(200)
   expect(await response.json()).toEqual({ ok: true })
 })
 
-test('an unknown path under /api is not found, as JSON', async () => {
+test('S1: an unknown path under /api is not found, as JSON', async () => {
   const response = await exports.default.fetch(new Request(`${PRODUCTION}/api/nothing-here`))
 
   expect(response.status).toBe(404)
   expect(await response.json()).toEqual({ error: 'not-found' })
 })
 
-test("a path outside /api is answered from the app's static files", async () => {
+test("S1: a path outside /api is answered from the app's static files", async () => {
   const ASSETS = { fetch: async (request: Request) => new Response(`the file for ${new URL(request.url).pathname}`) }
 
   const response = await server({ ASSETS }).browser().get('/sw.js')
