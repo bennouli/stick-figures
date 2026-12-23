@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { forgettingCodeRequests } from '../codeRequests'
 import { database } from '../test/database'
 import { type Browser, newAddress, type Server, server, signIn } from '../test/server'
+import { terminal } from '../test/terminal'
 
 const SEND_CODE = '/api/auth/email-otp/send-verification-otp'
 
@@ -146,13 +147,38 @@ test.each<[string, (browser: Browser, email: string) => Promise<Response>]>([
   expect(await ask(on, email, 5)).toEqual(through(5))
 })
 
-test('A4: a code asked for another purpose uses up none of the codes for signing in', async () => {
+/** What a request for a code is refused with when it does not say that the code is for signing in. */
+const NOT_FOR_SIGNING_IN = { code: 'VALIDATION_ERROR', message: '[body.type] Invalid option: expected "sign-in"' }
+
+/** The rows of Better Auth's table of codes that hold an address, in whatever column. */
+async function codesKeptFor(email: string) {
+  const kept = await database().prepare('SELECT * FROM verification').all()
+  return kept.results.filter((row) => Object.values(row).some((held) => String(held).includes(email)))
+}
+
+test.each([
+  ['to verify an address', { type: 'email-verification' }],
+  ['to reset a password', { type: 'forget-password' }],
+  ['to change the address', { type: 'change-email' }],
+  ['for a purpose that there is none of', { type: 'whatever' }],
+  ['for no purpose that it names', {}],
+])('A20: a request for a code %s is refused before anything is written: no code is kept, mailed or logged, and none of the address’s is used up', async (_, purpose) => {
+  const written = terminal()
   const on = server()
   const email = newAddress()
+  // An address with an account: only for one did the plugin keep the code it made for another purpose.
   await signIn(on, email)
-  for (let asked = 0; asked < 5; asked++) await on.browser().post(SEND_CODE, { email, type: 'email-verification' })
 
-  expect(await ask(on, email, 4)).toEqual(through(4))
+  const refused: Response[] = []
+  for (let asked = 0; asked < 5; asked++) refused.push(await on.browser().post(SEND_CODE, { email, ...purpose }))
+
+  expect(refused.map((answer) => answer.status)).toEqual(Array(5).fill(400))
+  for (const answer of refused) expect(await answer.json()).toEqual(NOT_FOR_SIGNING_IN)
+  expect(await codesKeptFor(email)).toEqual([])
+  // Signing in took one of the hour's five codes and the refused requests took none: four are left, no more.
+  expect(await ask(on, email, 5)).toEqual([...through(4), 429])
+  expect(await mailsTo(on, email)).toBe(5)
+  expect(written()).toEqual([])
 })
 
 test('A4: six requests at once for one address get five codes between them', async () => {

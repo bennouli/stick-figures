@@ -7,8 +7,9 @@ export interface AccountToDelete {
 }
 
 /**
- * What Better Auth's code plugin makes a code for. Only a sign-in code is ever mailed or of any use here
- * (rule A20), but the plugin makes and keeps a code for the other two as well, for whoever asks.
+ * What Better Auth's code plugin makes a code for. Only a sign-in code is ever made here (rule A20): a
+ * request for another is refused before the plugin runs (worker/authOptions.ts). The other two are named
+ * all the same, for the rows the plugin kept before that, and for whatever lets it make one again.
  */
 const CODE_PURPOSES = ['sign-in', 'email-verification', 'forget-password'] as const
 

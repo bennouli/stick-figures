@@ -89,12 +89,16 @@ export function authOptions(setup: AuthSetup) {
     // request's: an address, a code. So it writes nothing, and the Worker says what failed (worker/app.ts).
     logger: { disabled: true },
     hooks: {
-      // The limit per email address. Better Auth has none, and this is where it has to be: after Better
-      // Auth's own limit per network address, and before it makes a new code, which replaces the one that was
-      // sent before and forgets that code's wrong guesses.
+      // What this server decides itself about a request for a code, before the plugin makes one. This is
+      // where it has to be: after Better Auth's own limit per network address, and before a new code is
+      // written, which replaces the one that was sent before and forgets that code's wrong guesses.
+      // - A code is for signing in (rule A20). The plugin makes one for other purposes too and keeps it
+      //   under the address, for whoever asks, so a request that does not say `sign-in` is refused here.
+      // - The limit per email address, which Better Auth does not have.
       before: createAuthMiddleware(async (ctx) => {
-        const email = addressToSendACodeTo(ctx.path, ctx.body)
-        if (email !== undefined && !(await setup.mayBeSentACode(email))) throw tooManyRequests()
+        const asked = codeAskedFor(ctx.path, ctx.body)
+        if (asked === 'not-to-sign-in') throw notForSigningIn()
+        if (asked !== undefined && !(await setup.mayBeSentACode(asked.email))) throw tooManyRequests()
       }),
     },
     advanced: {
@@ -117,8 +121,9 @@ export function authOptions(setup: AuthSetup) {
         // Per network address. The plugin applies it to each of its paths on its own, so entering codes is
         // limited by the same numbers as asking for them.
         rateLimit: CODE_LIMITS.perNetworkAddress,
-        // The plugin also hands out codes to verify an address or to reset a password, to whoever asks.
-        // Signing in is the only use of a code here, so a code for anything else is never sent.
+        // Signing in is the only use of a code here, so a code for anything else is never sent. No request
+        // gets this far with one: the hook above refuses it and the plugin's other routes are off. Should
+        // either ever change, this still holds.
         sendVerificationOTP: async ({ email, otp, type }) => {
           if (type === 'sign-in') await setup.sendSignInCode({ email, code: otp })
         },
@@ -143,12 +148,25 @@ async function keyedHash(secret: string, code: string): Promise<string> {
 }
 
 /**
- * The address that a request asks a sign-in code for. Undefined for every other request, also for one that
- * is malformed: this server mails no code for those, and Better Auth answers them.
+ * What a request asks of the route that sends codes, read once, before Better Auth has looked at it:
+ *
+ * - a sign-in code for an address;
+ * - `not-to-sign-in`: a code for another purpose, for none that it names, or nothing that can be read;
+ * - undefined: nothing this server decides. The request is to another route, or it asks for a sign-in code
+ *   and names no address as text, which Better Auth refuses as malformed.
  */
-function addressToSendACodeTo(path: string | undefined, body: { email?: unknown; type?: unknown } | undefined) {
-  if (path !== '/email-otp/send-verification-otp' || body?.type !== 'sign-in') return undefined
-  return typeof body.email === 'string' ? body.email : undefined
+function codeAskedFor(path: string | undefined, body: { email?: unknown; type?: unknown } | undefined) {
+  if (path !== '/email-otp/send-verification-otp') return undefined
+  if (body?.type !== 'sign-in') return 'not-to-sign-in'
+  return typeof body.email === 'string' ? { email: body.email } : undefined
+}
+
+/**
+ * The answer to a request for a code that is not for signing in. Worded as Better Auth words a request it
+ * cannot read, so that the route has one answer for every malformed request: 400 and `VALIDATION_ERROR`.
+ */
+function notForSigningIn(): APIError {
+  return new APIError('BAD_REQUEST', { code: 'VALIDATION_ERROR', message: '[body.type] Invalid option: expected "sign-in"' })
 }
 
 /** The answer Better Auth's own limit gives, so that a browser has one answer to read for every limit. */

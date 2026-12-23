@@ -50,7 +50,8 @@ private-network one. A deployed Worker never writes a code or an address to its 
 - **Limits on codes.** The numbers are in `worker/codeLimits.ts`: a code is valid for 5 minutes and for 3 wrong
   guesses; per network address 5 requests in 10 minutes (Better Auth counts them, for asking and for entering
   alike); per email address 5 codes an hour and 20 a day (counted in the table `codeRequest`). Over a limit
-  the answer is 429.
+  the answer is 429. A code is for signing in and for nothing else: a request to send one that does not say
+  `"type": "sign-in"` is answered 400 before a code is made, kept or counted.
 - **Deleting an account.** `POST /api/auth/delete-user` with the body `{}` is Better Auth's own route. It needs
   a sign-in from the last 24 hours (`session.freshAge` in `worker/authOptions.ts`): a session that began earlier
   is answered 400 with the code `SESSION_EXPIRED`, and signing in again with a new code makes a fresh one.

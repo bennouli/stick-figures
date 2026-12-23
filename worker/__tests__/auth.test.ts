@@ -2,8 +2,6 @@ import { env } from 'cloudflare:workers'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { type Browser, DEV_SERVER, LOCAL, newAddress, PRODUCTION, server, signIn } from '../test/server'
 
-const SEND_CODE = '/api/auth/email-otp/send-verification-otp'
-
 const WORKERS_DEV = 'https://stick-figures.bennouli-cloudflare.workers.dev'
 const PREVIEW = 'https://accounts-sync-stick-figures.bennouli-cloudflare.workers.dev'
 const DAY = 24 * 60 * 60 * 1000
@@ -115,23 +113,6 @@ describe('signing in with a code sent by mail', () => {
     expect(asked.status).toBe(200)
     deliver()
   })
-
-  test.each(['email-verification', 'forget-password'])(
-    'A20: a code asked for another purpose (%s) is not mailed, so nothing can be done with it',
-    async (type) => {
-      const email = newAddress()
-      const on = server()
-      await signIn(on, email)
-
-      await on.browser().post(SEND_CODE, { email, type })
-      // Mail goes out after the response. A sign-in that follows has seen its own mail leave, so by then a
-      // mail from the request above would have left as well.
-      await signIn(on)
-
-      const subjects = on.mailbox.filter((mail) => mail.to === email).map((mail) => mail.subject)
-      expect(subjects).toEqual([expect.stringContaining('sign-in code')])
-    },
-  )
 
   test.each([
     ['check a code without signing in', '/email-otp/check-verification-otp'],

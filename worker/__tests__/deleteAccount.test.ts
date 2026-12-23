@@ -13,7 +13,6 @@ import { terminal } from '../test/terminal'
 
 /** The request, as worker/test/server.ts sends it for `deleteAccount()`: a POST of an empty JSON object to this path. */
 const DELETE = '/api/auth/delete-user'
-const SEND_CODE = '/api/auth/email-otp/send-verification-otp'
 
 const DAY = 24 * 60 * 60 * 1000
 
@@ -98,10 +97,15 @@ test('S16: deleting an account removes the unused codes of its address, so nothi
   const on = server()
   const { browser, account } = await accountWithRecords(on)
   // Codes that nobody entered. One to sign in, asked for on another device. And one for each other purpose
-  // that the plugin makes a code for: those are never mailed (rule A20), and kept all the same.
+  // that the plugin makes a code for, as it kept them under the address of an account before this server
+  // refused to have them made (rule A20): such rows may still be there.
   await on.browser().askForCode(account.email)
   const unused = await on.codeFor(account.email)
-  for (const type of ['email-verification', 'forget-password']) await on.browser().post(SEND_CODE, { email: account.email, type })
+  const [now, later] = [new Date().toISOString(), new Date(Date.now() + 5 * 60 * 1000).toISOString()]
+  for (const purpose of ['email-verification', 'forget-password']) {
+    const kept = database().prepare('INSERT INTO verification (id, identifier, value, expiresAt, createdAt, updatedAt) VALUES (?1, ?2, ?3, ?4, ?5, ?5)')
+    await kept.bind(`${purpose}-of-${account.id}`, `${purpose}-otp-${account.email}`, 'the-hash-of-a-code:0', later, now).run()
+  }
   const [someone, theirs] = [newAddress(), on.browser()]
   await theirs.askForCode(someone)
   const theirCode = await on.codeFor(someone)
