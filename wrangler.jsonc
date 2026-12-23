@@ -20,10 +20,9 @@
     {
       "binding": "DB",
       "database_name": "stick-figures",
-      // PLACEHOLDER. The database does not exist yet: put the id here that creating it prints. A deploy
-      // with this value is expected to fail (not tried). That is meant: with no id at all, Cloudflare
-      // would create a database itself.
-      "database_id": "PLACEHOLDER-id-of-the-database-stick-figures",
+      // Created in the EU jurisdiction (`wrangler d1 create stick-figures --jurisdiction=eu`), which can only
+      // be chosen at creation. The id is not a secret: it names the database, it does not open it.
+      "database_id": "98a2eade-d2ef-4ba1-a712-22e3d7423957",
       "migrations_dir": "migrations"
     }
   ],
@@ -43,8 +42,9 @@
       {
         "binding": "DB",
         "database_name": "stick-figures-preview",
-        // PLACEHOLDER, as above.
-        "database_id": "PLACEHOLDER-id-of-the-database-stick-figures-preview"
+        // Created in the EU jurisdiction, like the one above. Its migrations are applied by hand:
+        // see the Infrastructure note.
+        "database_id": "8739f4d4-30e6-4509-b1a2-5beb9d296354"
       }
     ]
   }
