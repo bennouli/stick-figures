@@ -84,7 +84,8 @@ private-network one. A deployed Worker never writes a code or an address to its 
   `worker/authOptions.ts`); switch it on there while you debug sign-in.
 - **A new table.** `npx wrangler d1 migrations create stick-figures <what it does>` writes the next numbered
   file into `migrations/`; fill in the SQL. Nothing applies migrations on deploy: `npx wrangler d1 migrations
-  apply stick-figures --remote` does.
+  apply stick-figures --remote` does. Until then a request that needs the new table answers 500. A Worker that is
+  already running takes it up as soon as it is there.
 - **A change to sign-in** (`worker/authOptions.ts`) that needs other tables or columns: Better Auth writes
   the migration. The command is at the top of `scripts/auth-schema.ts`.
 - `wrangler dev` alone does not work on `wrangler.jsonc`, which leaves the static files' directory to the

@@ -96,6 +96,11 @@ export function authOptions(setup: AuthSetup) {
       // Better Auth hands the sending of mail here, so the answer does not wait for it. How long a request
       // for a code takes would otherwise tell whether mail was sent.
       backgroundTasks: { handler: setup.inBackground },
+      // Left to itself, Better Auth compares the tables with these options at the first request and keeps the
+      // verdict for as long as the instance lives. An instance that started before the migrations were applied
+      // would then answer 500 long after they are. Without the check a table that is missing fails the request
+      // that needs it, and no other.
+      database: { validateSchema: false },
     },
     plugins: [
       emailOTP({
