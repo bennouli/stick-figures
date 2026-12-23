@@ -24,6 +24,9 @@ interface Props {
  * It is a picture to know the exercise by, not paper to play from: the notation is drawn in a fixed
  * width and breaks its lines there, so that it stays as large as the tile allows. The rule of the papers,
  * that notation takes the width it needs, would shrink a wide exercise until nothing could be made out.
+ *
+ * The notation is laid out at once, which gives the thumbnail its height, and painted only once it is in
+ * view: the exercise picker shows every exercise there is, and painting them all held up its opening.
  */
 export function ExerciseThumbnail({ exercise, width, tempo = exercise.tempo.start }: Props) {
   const drawn = useRef<HTMLDivElement>(null)
@@ -38,7 +41,7 @@ export function ExerciseThumbnail({ exercise, width, tempo = exercise.tempo.star
   const height = Math.min(width * HEIGHT.max, Math.max(width * HEIGHT.min, drawnHeight * (width / DRAWN_WIDTH)))
   return (
     <ScaledPaper width={width} height={height} drawnWidth={DRAWN_WIDTH} drawnRef={drawn}>
-      <ItemScore exercise={exercise} tempo={tempo} scale={SCALE} leastWidth={null} />
+      <ItemScore exercise={exercise} tempo={tempo} scale={SCALE} leastWidth={null} paintInView />
     </ScaledPaper>
   )
 }

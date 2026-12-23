@@ -16,6 +16,8 @@ interface Props {
   leastWidth: number | null | undefined
   /** Called each time the notation has been drawn and has its size. */
   onDrawn?: () => void
+  /** The score's `paintInView`: its lines are painted only once they are in view. */
+  paintInView?: boolean
 }
 
 /**
@@ -25,7 +27,7 @@ interface Props {
  * paper is as wide as that needs. The small picture of one exercise (`ExerciseThumbnail`) is the
  * exception: it passes `null` and its notation takes the room it is given.
  */
-export function ItemScore({ exercise, tempo, scale, leastWidth, onDrawn }: Props) {
+export function ItemScore({ exercise, tempo, scale, leastWidth, onDrawn, paintInView }: Props) {
   // The same object as long as nothing changed, so the score is not drawn again when its surroundings are.
   const shown = useMemo(() => ({ ...exercise, tempo: { ...exercise.tempo, start: tempo } }), [exercise, tempo])
   // The least width this exercise was last drawn with: it holds while another notation on the paper is measured.
@@ -33,5 +35,5 @@ export function ItemScore({ exercise, tempo, scale, leastWidth, onDrawn }: Props
   if (leastWidth !== undefined && (last.exercise !== exercise || last.leastWidth !== leastWidth)) setLast({ exercise, leastWidth })
   const width = leastWidth === undefined && last.exercise === exercise ? last.leastWidth : leastWidth
   if (width === undefined) return <ScoreLoading />
-  return <LazyScore exercise={shown} scale={scale} leastWidth={width} onDrawn={onDrawn} />
+  return <LazyScore exercise={shown} scale={scale} leastWidth={width} onDrawn={onDrawn} paintInView={paintInView} />
 }

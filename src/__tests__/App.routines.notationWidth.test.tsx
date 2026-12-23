@@ -20,8 +20,8 @@ vi.mock('../components/leastWidths', () => ({
   },
 }))
 vi.mock('../components/LazyScore', () => ({
-  LazyScore: ({ exercise, scale, leastWidth }: { exercise: Exercise; scale?: number; leastWidth?: number | null }) => (
-    <span data-score>{`[${exercise.title}: scale ${scale ?? 'default'}, least width ${leastWidth ?? 'none'}]`}</span>
+  LazyScore: ({ exercise, scale, leastWidth, paintInView }: { exercise: Exercise; scale?: number; leastWidth?: number | null; paintInView?: boolean }) => (
+    <span data-score data-painted={paintInView ? 'in view' : 'at once'}>{`[${exercise.title}: scale ${scale ?? 'default'}, least width ${leastWidth ?? 'none'}]`}</span>
   ),
 }))
 vi.mock('../editor/SheetEditor', () => ({ default: () => null }))
@@ -157,6 +157,18 @@ describe('the exercises beside the sheet in edit state', () => {
     expect(scores(picker)).toContain('[Rock beat – eighths: scale 0.9, least width none]')
     expect(scores(picker)).toContain('[Single drag tap & buzz: scale 0.9, least width none]')
   })
+
+  // A picker shows every exercise there is, and most of them out of view.
+  it('have their notation painted only once it is in view, in the list and in the picker, unlike the sheet', async () => {
+    store(wide())
+    open('/routines/r2/edit')
+    const painted = (inside: HTMLElement) => [...new Set([...inside.querySelectorAll<HTMLElement>('[data-score]')].map((score) => score.dataset.painted))]
+    expect(painted(screen.getByRole('list', { name: 'Exercises in this routine' }))).toEqual(['in view'])
+    expect(painted(sheet())).toEqual(['at once'])
+
+    await tap('Add exercises')
+    expect(painted(await screen.findByRole('dialog'))).toEqual(['in view'])
+  })
 })
 
 describe('practising', () => {
@@ -198,5 +210,10 @@ describe('the Exercises page', () => {
   it('hands its score no least width: it is drawn into the room there is', async () => {
     open('/exercises/drag-buzz')
     expect((await screen.findByText(/least width/)).textContent).toBe('[Single drag tap & buzz: scale default, least width none]')
+  })
+
+  it('has all of its score painted at once', async () => {
+    open('/exercises/drag-buzz')
+    expect((await screen.findByText(/least width/)).dataset.painted).toBe('at once')
   })
 })
