@@ -48,17 +48,17 @@ function createConnection(open: () => Promise<Database>) {
   return {
     letGo,
     /** Does something over the connection there is. When that fails or when there is none, it is done over a new one, unless `mayOpen` says no. */
-    async with<T>(use: (database: Database) => Promise<T>, mayOpen: () => boolean): Promise<T> {
+    async with<T>(work: (database: Database) => Promise<T>, mayOpen: () => boolean): Promise<T> {
       if (database) {
         try {
-          return await use(database)
+          return await work(database)
         } catch (error) {
           letGo()
           if (!mayOpen()) throw error
         }
       }
       database = await open()
-      return use(database)
+      return work(database)
     },
   }
 }
