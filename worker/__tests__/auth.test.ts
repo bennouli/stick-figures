@@ -8,6 +8,19 @@ const WORKERS_DEV = 'https://stick-figures.bennouli-cloudflare.workers.dev'
 const PREVIEW = 'https://accounts-sync-stick-figures.bennouli-cloudflare.workers.dev'
 const DAY = 24 * 60 * 60 * 1000
 
+/** What the database holds of the sign-in code an address was last sent, or null if it holds none. */
+async function codeKeptFor(email: string): Promise<string | null> {
+  const kept = env.DB?.prepare('SELECT value FROM verification WHERE identifier = ?').bind(`sign-in-otp-${email}`)
+  return (await kept?.first<string>('value')) ?? null
+}
+
+/** The SHA-256 of a text as a database might hold it: in hex, in base64 and in base64url, without padding. */
+async function sha256Of(text: string): Promise<string[]> {
+  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))
+  const base64 = btoa(String.fromCharCode(...bytes)).replace(/=+$/, '')
+  return [Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join(''), base64, base64.replaceAll('+', '-').replaceAll('/', '_')]
+}
+
 async function whoAmI(browser: Browser): Promise<unknown> {
   return (await browser.get('/api/me')).json()
 }
@@ -31,15 +44,43 @@ describe('signing in with a code sent by mail', () => {
     expect(await me.json()).toEqual({ id: expect.any(String), email })
   })
 
-  test('A1: the database does not hold the code that was mailed', async () => {
+  test('A1: the database holds neither the code that was mailed nor its SHA-256, and the code still signs in', async () => {
+    const email = newAddress()
+    const on = server()
+    const browser = on.browser()
+    await browser.askForCode(email)
+    const code = await on.codeFor(email)
+
+    const kept = await codeKeptFor(email)
+
+    expect(kept).toEqual(expect.any(String))
+    for (const readable of [code, ...(await sha256Of(code))]) expect(kept).not.toContain(readable)
+    expect((await browser.enterCode(email, code === '000000' ? '000001' : '000000')).status).toBe(400)
+    expect((await browser.enterCode(email, code)).status).toBe(200)
+  })
+
+  test('A1: what the database holds of a code is keyed with the secret: a Worker with another secret takes the code for wrong', async () => {
     const email = newAddress()
     const on = server()
     await on.browser().askForCode(email)
     const code = await on.codeFor(email)
 
-    const kept = await env.DB?.prepare('SELECT value FROM verification WHERE identifier = ?').bind(`sign-in-otp-${email}`).all()
+    const elsewhere = server({ BETTER_AUTH_SECRET: 'another-secret-for-the-tests-9876543210' }).browser()
 
-    expect(kept?.results).toEqual([{ value: expect.not.stringContaining(code) }])
+    expect((await elsewhere.enterCode(email, code)).status).toBe(400)
+    expect((await on.browser().enterCode(email, code)).status).toBe(200)
+  })
+
+  test('A1: what the database holds of a code is its HMAC-SHA-256 under the secret, made out for sign-in codes alone', async () => {
+    const email = newAddress()
+    const on = server()
+    await on.browser().askForCode(email)
+    const code = await on.codeFor(email)
+    const bytes = new TextEncoder()
+    const secret = await crypto.subtle.importKey('raw', bytes.encode(env.BETTER_AUTH_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+    const hash = new Uint8Array(await crypto.subtle.sign('HMAC', secret, bytes.encode(`sign-in-code:${code}`)))
+
+    expect(await codeKeptFor(email)).toBe(`${Array.from(hash, (byte) => byte.toString(16).padStart(2, '0')).join('')}:0`)
   })
 
   test('A3: a wrong code is refused and signs nobody in', async () => {

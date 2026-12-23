@@ -91,10 +91,11 @@ export function authOptions(setup: AuthSetup) {
         otpLength: 6,
         expiresIn: CODE_LIMITS.validMinutes * 60,
         allowedAttempts: CODE_LIMITS.wrongGuesses,
-        // The database keeps a code's hash, not the code, so that reading the table is not reading the codes.
-        // The count of wrong guesses stands behind the hash as before. A new request still makes a new code
-        // (the plugin's `resendStrategy` stays "rotate"); sending the same one again would need the code.
-        storeOTP: 'hashed',
+        // The database keeps a code's hash under the secret, not the code, so that reading the table is not
+        // reading the codes. The count of wrong guesses stands behind the hash as before. A new request still
+        // makes a new code (the plugin's `resendStrategy` stays "rotate"); sending the same one again would
+        // need the code back.
+        storeOTP: { hash: (code) => keyedHash(setup.secret, code) },
         // Per network address. The plugin applies it to each of its paths on its own, so entering codes is
         // limited by the same numbers as asking for them.
         rateLimit: CODE_LIMITS.perNetworkAddress,
@@ -106,6 +107,21 @@ export function authOptions(setup: AuthSetup) {
       }),
     ],
   } satisfies BetterAuthOptions
+}
+
+/**
+ * What the database keeps of a sign-in code: its HMAC-SHA-256 under the server's secret, in hex. A hash without
+ * a key would be no protection: a code has six digits, so whoever reads the hash finds the code by hashing
+ * every one of the million. The secret is not in the database.
+ *
+ * The secret also signs the session cookies. The words in front of the code keep the two uses apart: nothing
+ * signed for one purpose is a valid hash for the other.
+ */
+async function keyedHash(secret: string, code: string): Promise<string> {
+  const bytes = new TextEncoder()
+  const key = await crypto.subtle.importKey('raw', bytes.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  const hash = await crypto.subtle.sign('HMAC', key, bytes.encode(`sign-in-code:${code}`))
+  return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
 /**
