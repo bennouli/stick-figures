@@ -34,7 +34,9 @@ export function ItemRow({ number, found: { item, exercise }, onEdit }: Props) {
       ref={setNodeRef}
       aria-labelledby={titleId}
       className={cn('relative flex items-start gap-3 rounded-2xl bg-surface py-3 pr-3', isDragging && 'z-10 outline-2 outline-brand-ring')}
-      style={{ transform: CSS.Transform.toString(transform), transition }}
+      // Moved only. The whole transform also scales a dragged row to the size of the row it is over, and
+      // rows differ in height: a row was stretched or squeezed there, and stretched it reached out of the list.
+      style={{ transform: CSS.Translate.toString(transform), transition }}
     >
       {/* Only the handle drags the row. A finger on it must not scroll the list, hence touch-none. */}
       <Button ref={setActivatorNodeRef} {...attributes} {...listeners} variant="ghost" size="icon" className="ml-1 h-auto cursor-grab touch-none self-stretch text-fg-muted">

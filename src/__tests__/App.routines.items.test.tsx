@@ -287,16 +287,19 @@ describe("an item's note", () => {
 
 /**
  * jsdom lays nothing out, and a drag goes by where the rows are. So each row is given a place: 300 wide,
- * 90 high, one under the other in the order they are in the list at that moment. The list is the box
- * around them.
+ * 90 high, one under the other with 10 between, in the order they are in the list at that moment. The
+ * list is the box around them. `heights` makes the rows at the first places as high as it says instead.
  */
-function layOutRows() {
+function layOutRows(heights: number[] = []) {
   const isList = (el: Element | null) => el?.getAttribute('aria-label') === 'Exercises in this routine'
+  const height = (place: number) => heights[place] ?? 90
+  /** Where the row at a place begins: under the rows before it. */
+  const top = (place: number): number => (place === 0 ? 0 : top(place - 1) + height(place - 1) + 10)
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-    if (isList(this)) return new DOMRect(0, 0, 300, this.children.length * 100 - 10)
+    if (isList(this)) return new DOMRect(0, 0, 300, top(this.children.length) - 10)
     const list = this.parentElement
     const place = this.tagName === 'LI' && isList(list) ? [...list!.children].indexOf(this) : -1
-    return place === -1 ? new DOMRect() : new DOMRect(0, place * 100, 300, 90)
+    return place === -1 ? new DOMRect() : new DOMRect(0, top(place), 300, height(place))
   })
 }
 /** How far down a row is moved from its place while it is dragged, in px. */
@@ -475,6 +478,24 @@ describe('reordering by drag', () => {
     await settle()
     expect(movedDown(rows()[2])).toBe(-200)
     fireEvent.touchEnd(handle, { changedTouches: [{ clientX: 20, clientY: -755 }] })
+    await settle()
+    expect(titles()).toEqual(['1. Single paradiddle', '2. Single paradiddle', '3. Rock beat – eighths'])
+  })
+
+  it('a row held over a row of another height is moved there and keeps its own height: it is not stretched to the other', async () => {
+    // The first row is 120 high and lies at 0 to 120, the third is 90 high and lies at 230 to 320.
+    layOutRows([120])
+    open('/routines/r1/edit')
+    fireEvent.mouseDown(within(rows()[2]).getByRole('button', { name: 'Drag to reorder' }), { button: 0, clientX: 20, clientY: 275 })
+    await settle()
+    fireEvent.mouseMove(document, { clientX: 20, clientY: 60 })
+    await settle()
+    expect(titles()).toEqual(['2. Single paradiddle', '3. Rock beat – eighths', '1. Single paradiddle'])
+    // The rows it passed make room for a row of its height, 90 and the 10 between two rows.
+    expect(rows().map(movedDown)).toEqual([100, 100, -215])
+    // Scaled to the row it is over, it would be drawn 120 high.
+    expect(rows()[2].style.transform).not.toContain('scale')
+    fireEvent.mouseUp(document)
     await settle()
     expect(titles()).toEqual(['1. Single paradiddle', '2. Single paradiddle', '3. Rock beat – eighths'])
   })
