@@ -11,10 +11,11 @@
  * Whose the records are is said in one place: the account that `meta` names. Everything a device holds
  * that came from an account, or is on its way to one, belongs to that account. So a device that is
  * connected to no account holds nothing of one: every record is one that no account ever had
- * (`ofNoAccount`), and there is no cursor. The three steps that change the account keep it so: `connecting`
- * connects only a device that holds nothing of an account, and there are two ways to be connected to none
- * again: `removingAccountData`, which removes everything, and `forgettingAccount`, which makes every record
- * one that no account ever had.
+ * (`ofNoAccount`), and there is no cursor. Every step that changes the account keeps it so. `connecting`
+ * connects only a device that holds nothing of an account. There are two ways to be connected to none again:
+ * `removingAccountData`, which removes everything, and `forgettingAccount`, which makes every record one that
+ * no account ever had. And `takingOver` (`src/account/decision.ts`) removes everything and connects the
+ * device to the account that waited, in one step.
  */
 
 import { isCount, isNonEmptyText } from '../sync/protocol'

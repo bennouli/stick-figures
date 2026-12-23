@@ -36,7 +36,6 @@ function historyKey(e: KeyboardEvent): 'undo' | 'redo' | null {
   return k === 'y' ? 'redo' : null
 }
 
-/** All sheet editor state and actions; the UI parts only render it and dispatch. */
 /**
  * What the editor hands over to be stored: the exercise, and whether the editor has unsaved changes at
  * that moment, as it says itself. What to make of a Save without any is for the store (rule Y17).
@@ -44,6 +43,8 @@ function historyKey(e: KeyboardEvent): 'undo' | 'redo' | null {
 export type OnSave = (item: StoredExercise, changed: boolean) => void
 
 /**
+ * All sheet editor state and actions; the UI parts only render it and dispatch.
+ *
  * `onTopOf` says that `initial` is not the saved document, but unsaved changes on top of another one: on
  * the account's version of an exercise whose swap the editor opens (rule W6). When it is handed in anew
  * while the editor is open, what is on the sheet stays as it is and is unsaved changes on top of that one

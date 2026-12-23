@@ -9,7 +9,7 @@ export interface AccountToDelete {
 /**
  * What Better Auth's code plugin makes a code for. Only a sign-in code is ever made here (rule A20): a
  * request for another is refused before the plugin runs (worker/authOptions.ts). The other two are named
- * all the same, for the rows the plugin kept before that, and for whatever lets it make one again.
+ * all the same, so that a code for one goes with the account too, should anything ever let the plugin make it.
  */
 const CODE_PURPOSES = ['sign-in', 'email-verification', 'forget-password'] as const
 

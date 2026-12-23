@@ -220,8 +220,8 @@ export const takingOver =
 
 /**
  * The user turns the account that waits away (rule A10): nobody waits, and the device is as it was,
- * connected to its account with the session ended. Gives back the account that waited, whose session is
- * for the caller to end, or nothing when nobody waited.
+ * connected to its account with the session ended. The server has ended the session of the account that
+ * waited before this (`turnAway`). Gives back that account, or nothing when nobody waited.
  */
 export const declining: DeviceStep<Account | undefined> = (device) => {
   const waiting = waitingOn(device.remembered.connected)

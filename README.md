@@ -22,8 +22,8 @@ Microphone access and service workers need a secure context, so test on the tabl
 The Worker in `worker/` answers `/api/`: a health check, sign-in with a six-digit code sent by mail
 ([Better Auth](https://www.better-auth.com), users in Cloudflare D1), and sync (`/api/sync`: a push of what a
 device changed, a pull of what its account holds). `npm run dev` runs it beside the app, in Cloudflare's local
-runtime. Accounts are optional: without a secret, a database or (when
-deployed) a mail binding the account routes answer 503 `auth-not-configured`, and the app works as before.
+runtime. Accounts are optional: without a secret, a database or (when deployed) a mail binding the account
+routes and sync answer 503 `auth-not-configured`, and the app works as before.
 
 ```sh
 cp .dev.vars.example .dev.vars                            # the secret and the hosts of your machine
@@ -95,8 +95,15 @@ private-network one. A deployed Worker never writes a code or an address to its 
 ## UI components
 
 Controls come from [shadcn/ui](https://ui.shadcn.com) (Base UI, style `base-nova`) and live in `src/components/ui`.
-Add one with `npx shadcn add <name>`; the files are generated, so leave them as they come. One exception: the
-overlay of `dialog` and `alert-dialog` is `bg-scrim`, where shadcn writes a palette color.
+Add one with `npx shadcn add <name>`; the files are generated, so leave them as they come. Three things are
+changed by hand, and have to be changed again when a file is generated anew:
+
+- `dialog` and `alert-dialog`: the overlay is `bg-scrim`, where shadcn writes a palette color.
+- `button`: the size `touch`, as high as a finger needs.
+- `sonner`: always dark, without shadcn's theme switch and its `next-themes`, and what is passed as `style` and
+  `toastOptions` is added to shadcn's own instead of replacing it.
+
+What else to know:
 
 - shadcn's color names (`primary`, `muted`, `destructive`, …) are aliases of the app's tokens in
   `src/styles/theme.css`. There is no second palette, and the radius and font scales are Tailwind's and the app's.
