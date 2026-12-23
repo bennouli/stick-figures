@@ -160,9 +160,11 @@ function EditState({ id, routineStore, exerciseStore, started, onLeave, answer, 
   })
   if (swap.stage === 'nothing' || swap.stage === 'left') return toCatalog
 
+  // Drawn together with what a Save or a delete has just stored. Otherwise a Save that is set aside would
+  // show its question here for a moment, before the read view asks it.
   const leave = (to: string) => {
     onLeave()
-    navigate(to)
+    navigate(to, { flushSync: true })
   }
   const save = (routine: Routine, changed: boolean) => {
     routineStore.save(routine, { opened, changed })

@@ -401,6 +401,13 @@ const rename = async (to: string) => {
   await userEvent.clear(name)
   await userEvent.type(name, to)
 }
+/** Counts the dialogs that are drawn from now on, also one that is gone again at once. */
+function dialogsDrawn() {
+  const added: Node[] = []
+  const observer = new MutationObserver((changes) => added.push(...changes.flatMap(({ addedNodes }) => [...addedNodes])))
+  observer.observe(document.body, { childList: true, subtree: true })
+  return () => added.filter((node) => node instanceof HTMLElement && node.role === 'dialog').length
+}
 /** Another tab discards the routine's swap. */
 const discardedInAnotherTab = async () => {
   const tab = await otherTab()
@@ -557,10 +564,13 @@ describe('a routine that becomes swapped while its edit state is open', () => {
     noQuestion()
     expect(await nameInEditState()).toBe('Renamed here')
 
+    const drawn = dialogsDrawn()
     await tap('Save')
 
     expect(await question(ASKED)).toBeTruthy()
     expect(path()).toBe('/routines/r1')
+    // Asked once, by the read view: the edit state is gone by then.
+    expect(drawn()).toBe(1)
     const made = swapNow()
     await tap('Open this device’s')
     expect(await nameInEditState()).toBe('Renamed here')
