@@ -6,7 +6,8 @@
  */
 
 import type { RejectReason } from '../sync/protocol'
-import type { Asked, Entered } from './server'
+import type { SignedIn } from './account'
+import type { Asked, Unanswered } from './server'
 
 /** `3 changes`, `1 change`. */
 const counted = (count: number, one: string) => `${count} ${one}${count === 1 ? '' : 's'}`
@@ -18,7 +19,7 @@ const oneOrMore = (count: number, one: string, more: string) => (count === 1 ? o
 const quoted = (name: string) => `‘${name}’`
 
 /** Why a request to the server brought nothing, in the page's words. */
-export type Why = Exclude<Asked | Entered, { ok: true }>['why']
+export type Why = Exclude<Asked | SignedIn, { ok: true }>['why']
 
 /**
  * What the page says when a request brought nothing to go on with. A missing answer never blames the
@@ -32,6 +33,8 @@ export const WHY: Record<Why, string> = {
   'not-available': 'Signing in is not available at the moment.',
   // The table has no text for an address the server does not take for one.
   'invalid-address': 'That is not an email address. Check it and try again.',
+  // Nor for a device that could not take the account it had just signed in to.
+  'not-signed-out': 'Signing in is not available at the moment, and this browser could not be signed out again.',
 }
 
 /** What an account is for (rule P2). */
@@ -41,6 +44,8 @@ export const WHAT_FOR = 'An account keeps your exercises and routines in sync be
 export const codeSentTo = (address: string, again: boolean) => `We sent a ${again ? 'new' : 'six-digit'} code to ${address}. It is valid for 5 minutes.`
 
 export const SIGN_OUT_NEEDS_NETWORK = 'Signing out needs a network connection.'
+/** What the page says when the server did not end a session it was asked to end (rules A12 and A10). */
+export const notSignedOut = (why: Unanswered) => (why === 'no-answer' ? SIGN_OUT_NEEDS_NETWORK : WHY[why])
 export const SESSION_ENDED = 'Your session has ended. Everything on this device is still here.'
 export const SESSION_ENDED_NOTICE = 'Your session has ended. Sign in again to keep syncing.'
 export const ALL_SYNCED = 'All synced'

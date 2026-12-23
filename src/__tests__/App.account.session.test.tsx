@@ -5,7 +5,7 @@ import { declining } from '../account/decision'
 import { deviceStore } from '../store/deviceStore'
 import { comesToTheFront, connectedNow, enterCode, field, networkIsBack, saveOwn, sendCode, signedInAs, signInOnThePage } from '../test/account'
 import { aMoment, notices, open, tap } from '../test/app'
-import { everythingStored, own, routine, store, storedOwn, storeOwn, whenStored } from '../test/routines'
+import { everythingStored, own, routine, store, stored, storedOwn, storeOwn, whenStored } from '../test/routines'
 import { sessionOf } from '../test/signIn.contract'
 import { withSession } from '../test/sync'
 import { create, edit, pull, push } from '../test/sync.contract'
@@ -23,7 +23,7 @@ const BEN = 'ben@example.com'
 const ENDED = 'Your session has ended. Everything on this device is still here.'
 const page = () => screen.getByRole('main').textContent ?? ''
 /** The question before another account takes the device over, once it is there. */
-const question = () => screen.findByRole('alertdialog')
+const question = () => screen.findByRole('dialog')
 const answer = async (name: string) => userEvent.click(within(await question()).getByRole('button', { name }))
 
 describe('the account page of a device that is signed in', () => {
@@ -145,7 +145,7 @@ describe('the account page of a device whose session has ended', () => {
     await signInOnThePage(server, ANNA)
 
     expect(await screen.findByText('All synced')).toBeTruthy()
-    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
     await network.atRest()
     expect((await pull(phone)).live).toEqual([['exercise', 'own-0'], ['exercise', 'own-1'], ['exercise', 'own-2']])
     await aMoment()
@@ -172,7 +172,7 @@ describe('signing in as another account while the device holds the data of the o
     const asked = await question()
     expect(asked.textContent).toContain('This device still holds the exercises and routines of anna@example.com. Signing in as ben@example.com removes them from this device.')
     expect(asked.textContent).toContain('3 changes were never sent and will be lost.')
-    expect(within(asked).getAllByRole('button').map((button) => button.textContent)).toEqual(['Cancel', 'Remove and sign in'])
+    expect(within(asked).getAllByRole('button').map((button) => button.textContent)).toEqual(['Cancel', 'Remove and sign in', 'Close'])
   })
 
   it('A10: says nothing of changes when there are none', async () => {
@@ -197,7 +197,7 @@ describe('signing in as another account while the device holds the data of the o
     expect(connectedNow()).toMatchObject({ email: ANNA, session: { waiting: { email: BEN } } })
   })
 
-  it('A10: the question is still open after a reload', async () => {
+  it('A10: a question left open is still there after a reload', async () => {
     const { app } = await benSignsIn()
     await app.reload()
     expect((await question()).textContent).toContain(BEN)
@@ -207,8 +207,9 @@ describe('signing in as another account while the device holds the data of the o
     const { network, before, server, bensOtherBrowser } = await benSignsIn()
     await answer('Cancel')
 
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     await network.atRest()
+    expect(screen.queryByRole('button', { name: 'Answer' })).toBeNull()
     expect(screen.getByText(ENDED)).toBeTruthy()
     expect((await field('Email address')).value).toBe(ANNA)
     expect({ meta: (await inIndexedDB()).meta, ...everythingStored() }).toEqual(before)
@@ -222,20 +223,98 @@ describe('signing in as another account while the device holds the data of the o
     expect(storedOwn()).toHaveLength(2)
   })
 
-  it('A10: Escape is Cancel', async () => {
-    const { network } = await benSignsIn()
-    await userEvent.keyboard('{Escape}')
-    await waitFor(() => expect(connectedNow()).toMatchObject({ email: ANNA, session: 'ended' }))
-    expect(network.requests.at(-1)).toBe('POST /api/auth/sign-out')
+  it.each<[string, (network: Awaited<ReturnType<typeof benSignsIn>>['network']) => void, string]>([
+    ['without a network', (network) => network.cut(), 'Signing out needs a network connection.'],
+    ['on a server that refuses', (network) => network.answerWith(503, { error: 'auth-not-configured' }), 'Signing in is not available at the moment.'],
+  ])('A10: Cancel %s ends nothing: the question stays and says why, and nothing reaches the sync routes', async (_, breaks, text) => {
+    const { network, ben, bens } = await benSignsIn()
+    const asked = { meta: (await inIndexedDB()).meta, ...everythingStored() }
+    breaks(network)
+    await answer('Cancel')
+
+    await waitFor(() => expect(screen.queryByRole('alert')?.textContent).toBe(text))
+    expect(await question()).toBeTruthy()
+    expect({ meta: (await inIndexedDB()).meta, ...everythingStored() }).toEqual(asked)
+    expect(connectedNow()).toMatchObject({ email: ANNA, session: { waiting: ben } })
+
+    network.mend()
+    network.requests.length = 0
+    networkIsBack()
+    comesToTheFront()
+    await network.atRest()
+    expect(network.requests).toEqual([])
+    expect((await pull(bens)).live).toEqual([['exercise', 'bens']])
   })
 
-  it('A10: Cancel without a network leaves the device as it was, too', async () => {
+  it('A10: Cancel after the network is back ends the new session on the server', async () => {
     const { network, before } = await benSignsIn()
     network.cut()
     await answer('Cancel')
-    await waitFor(() => expect(connectedNow()).toMatchObject({ email: ANNA, session: 'ended' }))
-    await whenStored()
+    await screen.findByRole('alert')
+    network.mend()
+    expect(await (await fetch('/api/auth/get-session')).json()).toMatchObject({ user: { email: BEN } })
+
+    await answer('Cancel')
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(await (await fetch('/api/auth/get-session')).json()).toBeNull()
     expect({ meta: (await inIndexedDB()).meta, ...everythingStored() }).toEqual(before)
+    expect(connectedNow()).toMatchObject({ email: ANNA, session: 'ended' })
+  })
+
+  it.each([
+    ['the Close button', () => tap('Close')],
+    ['Escape', () => userEvent.keyboard('{Escape}')],
+  ])('A10: closing the question with %s answers nothing: the page shows that it is open, and it can be opened and answered from there', async (_, close) => {
+    const { network, ben } = await benSignsIn()
+    network.requests.length = 0
+    await close()
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(network.requests).toEqual([])
+    expect(connectedNow()).toMatchObject({ email: ANNA, session: { waiting: ben } })
+    expect(page()).toContain('Signing in as ben@example.com removes them from this device.')
+    // Neither a way to sign in a third account nor one to remove the data: the question comes first.
+    expect(screen.queryByLabelText('Email address')).toBeNull()
+
+    await tap('Answer')
+    await answer('Remove and sign in')
+    expect(await screen.findByText(BEN)).toBeTruthy()
+  })
+
+  it('A10: a Cancel that fails after the question was closed says so on the page', async () => {
+    const { network } = await benSignsIn()
+    let goOn = () => {}
+    network.whileNextIsOnItsWay(async () => {
+      await new Promise<void>((resolve) => void (goOn = resolve))
+      throw new TypeError('Failed to fetch')
+    })
+    await answer('Cancel')
+    await tap('Close')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    goOn()
+    expect((await screen.findByRole('alert')).textContent).toBe('Signing out needs a network connection.')
+  })
+
+  it('A10: while the question is open the rest of the app works as with an ended session, and it asks again on the account page', async () => {
+    const { network, app } = await benSignsIn()
+    network.requests.length = 0
+    await tap('Close')
+    await tap('Exercises', 'link')
+    expect(app.path()).toBe('/exercises')
+    await tap(/Never sent 1/)
+    await tap('Delete')
+    await tap('Routines', 'link')
+    await tap('New routine')
+    await tap('Save')
+    await whenStored()
+    await network.atRest()
+
+    expect(storedOwn()).toEqual([own('own-0', 'Synced')])
+    expect(stored().map(({ name }) => name)).toEqual(['New routine'])
+    expect(network.requests).toEqual([])
+    await tap('Account', 'link')
+    expect((await question()).textContent).toContain(BEN)
   })
 
   it('A10: after Confirm the device holds nothing of the earlier account, is connected to the new one, and the new one received nothing of the earlier', async () => {
@@ -261,7 +340,7 @@ describe('signing in as another account while the device holds the data of the o
     await benSignsIn()
     const tab = await otherTab()
     await act(async () => void (await tab.carryOut(declining)))
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     expect(screen.getByText(ENDED)).toBeTruthy()
   })
 })

@@ -2,7 +2,8 @@ import { type ComponentProps, type ReactNode, type SubmitEvent, useId, useState 
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { signIn } from './account'
+import { useStoreMode } from '../store/useRecords'
+import { type SignedIn, signIn } from './account'
 import { afterEntering, askedFor, type CodeStep, codeStepAt, forgetCodeStep, isVoid, rememberCodeStep } from './codeStep'
 import { accountRoutes } from './server'
 import { codeSentTo, WHY, type Why } from './texts'
@@ -85,8 +86,18 @@ function AskForCode({ address, autoFocus, onSent }: { address: string; autoFocus
   )
 }
 
-/** The second step: the six digits that were sent (rule P3). `onStep` takes what is left of the step, or the one that a new code begins. */
-function EnterCode({ step, onStep, onOther }: { step: CodeStep; onStep: (step: CodeStep | undefined) => void; onOther: () => void }) {
+interface EnterCodeProps {
+  step: CodeStep
+  /** The code was entered, and this came of it. */
+  onEntered: (entered: SignedIn) => void
+  /** A new code was sent, which begins the step anew. */
+  onSent: (step: CodeStep) => void
+  /** The user wants another address. */
+  onOther: () => void
+}
+
+/** The second step: the six digits that were sent (rule P3). */
+function EnterCode({ step, onEntered, onSent, onOther }: EnterCodeProps) {
   const [code, setCode] = useState('')
   const [again, setAgain] = useState(false)
   const { busy, why, made } = useRequest()
@@ -95,13 +106,13 @@ function EnterCode({ step, onStep, onOther }: { step: CodeStep; onStep: (step: C
   // To the third wrong try the server says no more than that it was wrong, and the code is void with it (rule A3).
   const said = over && (why === undefined || why === 'wrong-code') ? 'void-code' : why
 
-  const enter = async () => onStep(afterEntering(step, await made(signIn(step.email, digits))))
+  const enter = async () => onEntered(await made(signIn(step.email, digits)))
   const askAgain = async () => {
     const asked = await made(requestCode(step.email))
     if (!asked.ok) return
     setCode('')
     setAgain(true)
-    onStep(asked.step)
+    onSent(asked.step)
   }
   return (
     <>
@@ -133,10 +144,16 @@ function EnterCode({ step, onStep, onOther }: { step: CodeStep; onStep: (step: C
  * Signing in with a code (rules P2 and P3): the address first, and once a code was sent to it the code. The
  * second step is there again after a reload for as long as its code can be valid. `address` is filled in to
  * begin with.
+ *
+ * A device whose store runs from memory cannot remember an account. Signing in is not available on it, and
+ * neither an address nor a code is asked for.
  */
 export function SignIn({ address = '' }: { address?: string }) {
+  const stores = useStoreMode() === 'stored'
   const [step, setStep] = useState(() => codeStepAt(Date.now()))
   const [changing, setChanging] = useState(false)
+  // Kept here: the store that failed takes the form away, which would say it otherwise.
+  const [leftOver, setLeftOver] = useState(false)
   const go = (next: CodeStep | undefined) => {
     if (next) rememberCodeStep(next)
     else forgetCodeStep()
@@ -146,5 +163,10 @@ export function SignIn({ address = '' }: { address?: string }) {
     setChanging(true)
     go(undefined)
   }
-  return step ? <EnterCode step={step} onStep={go} onOther={useAnother} /> : <AskForCode address={address} autoFocus={changing} onSent={go} />
+  const entered = (at: CodeStep, came: SignedIn) => {
+    setLeftOver(!came.ok && came.why === 'not-signed-out')
+    go(afterEntering(at, came))
+  }
+  if (!stores) return <p role="alert">{WHY[leftOver ? 'not-signed-out' : 'not-available']}</p>
+  return step ? <EnterCode step={step} onEntered={(came) => entered(step, came)} onSent={go} onOther={useAnother} /> : <AskForCode address={address} autoFocus={changing} onSent={go} />
 }

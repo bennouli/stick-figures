@@ -1,13 +1,14 @@
-import { cleanup, screen, waitFor } from '@testing-library/react'
+import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { askedFor, rememberCodeStep } from '../account/codeStep'
 import { connectedNow, enterCode, field, sendCode, signInOnThePage, visiting } from '../test/account'
 import { aMoment, notices, open, tap } from '../test/app'
 import { own, routine, store, storedOwn, storeOwn, whenStored } from '../test/routines'
 import { enterCode as enterElsewhere } from '../test/signIn.contract'
 import { standInServer } from '../test/standInServer'
 import { create, pull, push } from '../test/sync.contract'
-import { startAgain } from '../test/tabs'
+import { startAgain, storeAsItIs } from '../test/tabs'
 
 // Signing in on the account page, against the stand-in server. alphaTab does not run in jsdom, so the
 // notation and the editor are left out.
@@ -396,17 +397,62 @@ describe('signing in', () => {
     expect(notices()).toHaveLength(1)
   })
 
-  it('D8: a browser that stores nothing cannot be signed in: the page says that it is not available, and the new session is ended again', async () => {
+})
+
+describe('a device that cannot take an account', () => {
+  it('D8: in a browser that stores nothing signing in is not available, and nothing is asked for: neither an address nor a code', async () => {
+    rememberCodeStep(askedFor(ANNA, Date.now()))
     vi.spyOn(indexedDB, 'open').mockImplementation(() => {
       throw new DOMException('The operation is insecure.', 'SecurityError')
     })
     await startAgain()
-    const { server, network } = visiting()
+    const { network } = visiting()
     open('/account')
-    await sendCode(ANNA)
-    await field('Code')
-    await enterCode(server.codeNow(ANNA) ?? '')
-    expect((await screen.findByRole('alert')).textContent).toBe(NOT_AVAILABLE)
-    expect(network.requests.at(-1)).toBe('POST /api/auth/sign-out')
+
+    expect(screen.getByRole('alert').textContent).toBe(NOT_AVAILABLE)
+    expect(within(screen.getByRole('main')).queryByRole('textbox')).toBeNull()
+    expect(within(screen.getByRole('main')).queryByRole('button')).toBeNull()
+    await network.atRest()
+    expect(network.requests).toEqual([])
+  })
+
+  /** From now on the device stores nothing more, as when its disk is full. */
+  const noRoom = () =>
+    vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(() => {
+      throw new DOMException('No room', 'QuotaExceededError')
+    })
+  /** The device names no account and yet holds a record of one, which no step of the app leaves. */
+  const holdsWhatNoStepLeaves = async () => {
+    await storeAsItIs({ kind: 'exercise', id: 'own-1', arrival: 1, state: 'synced', doc: own('own-1', 'My fill'), savedAt: 1, base: 3 })
+    await startAgain()
+  }
+
+  it.each([
+    ['whose store fails while the account is stored', () => {}, noRoom],
+    ['that holds what no step leaves', holdsWhatNoStepLeaves, () => {}],
+  ])('A2: a device %s is not signed in: the new session is ended again, and the page says that signing in is not available', async (_, before, atTheCode) => {
+    await before()
+    const { code } = await atTheCodeStep()
+    atTheCode()
+    await enterCode(code)
+
+    expect(await screen.findByText(NOT_AVAILABLE)).toBeTruthy()
+    expect(connectedNow()).toBeUndefined()
+    expect(await (await fetch('/api/auth/get-session')).json()).toBeNull()
+  })
+
+  it.each([
+    ['whose store fails while the account is stored', () => {}, noRoom],
+    ['that holds what no step leaves', holdsWhatNoStepLeaves, () => {}],
+  ])('A2: when the new session cannot be ended again on a device %s, the page says so', async (_, before, atTheCode) => {
+    await before()
+    const { network, code } = await atTheCodeStep()
+    atTheCode()
+    // The code arrives, and nothing after it.
+    network.whileNextIsOnItsWay(() => network.cut())
+    await enterCode(code)
+
+    expect(await screen.findByText('Signing in is not available at the moment, and this browser could not be signed out again.')).toBeTruthy()
+    expect(connectedNow()).toBeUndefined()
   })
 })

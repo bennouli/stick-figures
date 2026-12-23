@@ -14,7 +14,7 @@ import type { RecordKey } from '../store/record'
 import type { Outcome } from '../sync/run'
 import { requestSync } from '../sync/sync'
 import { declining, hearing, takingOver } from './decision'
-import { accountRoutes, type Entered } from './server'
+import { accountRoutes, type Entered, type SignedOut } from './server'
 import { addedTo, nameAt } from './status'
 import { addedNotice, keptNotice, SESSION_ENDED_NOTICE } from './texts'
 
@@ -75,21 +75,25 @@ async function firstSync(made: RecordKey[]) {
   if (added) toast.success(added)
 }
 
+/** How signing in on this device went: how entering the code did, or that the device could not take the account and is signed in to it nonetheless. */
+export type SignedIn = Entered | { ok: false; why: 'not-signed-out' }
+
 /**
  * Enters the code that an address was sent. With the right one the browser is signed in, and the device
  * makes of that what `decision.ts` says: it is connected and syncs for the first time, its session
  * resumes, or the account waits for the user's answer (rules A2, A9 and A10).
  *
- * A device that cannot take the account, because its store stores nothing or holds what no step leaves,
- * is signed out again: signing in is not available on it.
+ * A device that cannot take the account, because its store fails just then or holds what no step leaves, is
+ * signed out again. `not-available` says that signing in is not available on it, `not-signed-out` that the
+ * new session could not be ended either.
  */
-export async function signIn(email: string, code: string): Promise<Entered> {
+export async function signIn(email: string, code: string): Promise<SignedIn> {
   const entered = await accountRoutes().enterCode(email, code)
   if (!entered.ok) return entered
   const heard = await carried(hearing({ account: entered.account }))
   if (heard === undefined || heard.did === 'refused') {
-    await accountRoutes().signOut()
-    return { ok: false, why: 'not-available' }
+    const { ok: ended } = await accountRoutes().signOut()
+    return { ok: false, why: ended ? 'not-available' : 'not-signed-out' }
   }
   if (heard.did === 'connect') void firstSync(heard.made)
   if (heard.did === 'resume') void sync()
@@ -105,11 +109,12 @@ export async function takeOver(): Promise<void> {
 }
 
 /**
- * The user turns the account that waits away (rule A10): its session is ended again, and the device is as
- * it was. It is as it was also when the server could not be told: the user is not held in the question for
- * want of a network, and a session that is left over syncs nothing with a device of another account.
+ * The user turns the account that waits away (rule A10). Like signing out it needs the server: only once the
+ * server has ended the new session does nobody wait, and the device is as it was. Otherwise nothing changes
+ * and the account goes on waiting, so that no session is left over that the device says nothing of.
  */
-export async function turnAway(): Promise<void> {
-  await accountRoutes().signOut()
-  await carried(declining)
+export async function turnAway(): Promise<SignedOut> {
+  const answer = await accountRoutes().signOut()
+  if (answer.ok) await carried(declining)
+  return answer
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addedNotice, keptNotice, notSentYet, otherAccountQuestion, REJECTED, removeWarning, signOutWarning, swapsLine, WHY } from '../texts'
+import { addedNotice, keptNotice, notSentYet, notSignedOut, otherAccountQuestion, REJECTED, removeWarning, signOutWarning, swapsLine, WHY } from '../texts'
 
 // The texts the user reads on the account page and in its notices, as rule P9 writes them. The table
 // gives each for one number; for 1 the same sentence is said of one thing.
@@ -13,7 +13,14 @@ describe('the texts for what a request brought', () => {
       'no-answer': 'This needs a network connection.',
       'not-available': 'Signing in is not available at the moment.',
       'invalid-address': 'That is not an email address. Check it and try again.',
+      'not-signed-out': 'Signing in is not available at the moment, and this browser could not be signed out again.',
     })
+  })
+
+  it('A12: a session that was not ended for want of an answer needs a network connection; a refusal has the text it has everywhere', () => {
+    expect(notSignedOut('no-answer')).toBe('Signing out needs a network connection.')
+    expect(notSignedOut('not-available')).toBe('Signing in is not available at the moment.')
+    expect(notSignedOut('too-many')).toBe('Too many attempts. Try again later.')
   })
 })
 

@@ -1,18 +1,16 @@
 import { useState } from 'react'
 import type { Why } from './texts'
 
-/** What every request of the account page comes back with: it went well, or why not. */
-type Came = { ok: true } | { ok: false; why: Why }
-
 /**
- * The requests of one form of the account page, one at a time: `busy` while one is on its way, so that its
- * button can be disabled, and `why` the last one brought nothing to go on with.
+ * The requests of one part of the account page, one at a time: `busy` while one is on its way, so that its
+ * button can be disabled, and `why` the last one brought nothing to go on with. `Reason` is what these
+ * requests can fail for.
  */
-export function useRequest() {
+export function useRequest<Reason extends Why = Why>() {
   const [busy, setBusy] = useState(false)
-  const [why, setWhy] = useState<Why>()
+  const [why, setWhy] = useState<Reason>()
   /** Waits for a request, and gives back what it came to. */
-  async function made<T extends Came>(request: Promise<T>): Promise<T> {
+  async function made<T extends { ok: true } | { ok: false; why: Reason }>(request: Promise<T>): Promise<T> {
     setBusy(true)
     setWhy(undefined)
     const came = await request

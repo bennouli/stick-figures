@@ -27,14 +27,16 @@ function SignedIn({ email }: Connected) {
   )
 }
 
-/** The device's session has ended (rule P5). While another account waits to take the device over, its question is open (rule A10). */
+/**
+ * The device's session has ended (rule P5). While another account waits to take the device over, its question
+ * takes the place of the form: it comes before anybody else signs in, and before the data is removed (rule A10).
+ */
 function SessionEnded({ email, session }: Connected) {
-  const status = statusOf(useRecords())
+  const lost = neverSent(statusOf(useRecords()))
   return (
     <>
       <p>{SESSION_ENDED}</p>
-      <SignIn address={email} />
-      {typeof session === 'object' && <OtherAccountQuestion earlier={email} signingIn={session.waiting.email} neverSent={neverSent(status)} />}
+      {typeof session === 'object' ? <OtherAccountQuestion earlier={email} signingIn={session.waiting.email} neverSent={lost} /> : <SignIn address={email} />}
     </>
   )
 }
