@@ -52,7 +52,9 @@ describe('the limits', () => {
   it('S13: the largest push that parses is within that, and what it has beyond its contents is more than 64 KB', () => {
     // Everything as long as it gets: an id of 128 characters that JSON writes as six bytes each, the longest
     // kind, the largest whole number, the longest number there is, a content of exactly 256 KB.
-    const longest = (n: number) => '\u0000'.repeat(MAX_ID_LENGTH - 1) + String.fromCharCode(0xd800 + n)
+    // The characters that take six bytes are the control characters that JSON has no shorter name for.
+    const sixBytes = Array.from({ length: 0x20 }, (_, unit) => String.fromCharCode(unit)).filter((character) => JSON.stringify(character).length === 8)
+    const longest = (n: number) => '\u0000'.repeat(MAX_ID_LENGTH - 2) + sixBytes[Math.floor(n / sixBytes.length)] + sixBytes[n % sixBytes.length]
     const largest = {
       account: 'a'.repeat(32),
       mutations: Array.from({ length: MAX_MUTATIONS_PER_PUSH }, (_, n) => ({
@@ -190,8 +192,18 @@ describe('parseMutation', () => {
     ['whose savedAt is no number at all', mutation({ savedAt: Number.NaN })],
     ['without a savedAt', without('savedAt', mutation())],
     ['without a doc', without('doc', mutation())],
+    ['whose id ends in the first half of a character', mutation({ id: 'flam\ud83e' })],
+    ['whose id starts with the second half of a character', mutation({ id: '\udd41flam' })],
+    ['whose id has the two halves of a character the wrong way round', mutation({ id: 'flam\udd41\ud83e' })],
+    ['whose mutationId is the first half of a character', mutation({ mutationId: '\ud800' })],
+    ['whose mutationId is the second half of a character', mutation({ mutationId: '\udc00' })],
   ])('S13: a mutation %s does not parse', (_, value) => {
     expect(parseMutation(value)).toEqual(failed)
+  })
+
+  it('S13: an id may hold a character of two halves, a record\'s and a mutation\'s', () => {
+    const whole = mutation({ id: 'flam-\ud83e\udd41', mutationId: '\ud83e\udd41' })
+    expect(parseMutation(whole)).toEqual(good(whole))
   })
 
   it.each([
@@ -267,6 +279,13 @@ describe('parsePushBody', () => {
     ['whose account is null', push({ account: null })],
   ])('S18: a push %s is a bad request', (_, body) => {
     expect(parsePushBody(body)).toEqual(failed)
+  })
+
+  it.each([
+    ['the first half of a character', 'account-1\ud83e'],
+    ['the second half of a character', '\udd41account-1'],
+  ])('S13: a push whose account holds %s with no other half is a bad request', (_, account) => {
+    expect(parsePushBody(push({ account }))).toEqual(failed)
   })
 
   it.each([
@@ -362,6 +381,10 @@ describe('parsePullQuery', () => {
     ['whose account is no text', { account: 7, since: '12' }],
   ])('S18: a pull %s is a bad request', (_, query) => {
     expect(parsePullQuery(query)).toEqual(failed)
+  })
+
+  it('S13: a pull whose account holds half a character is a bad request', () => {
+    expect(parsePullQuery({ account: 'account-1\ud83e' })).toEqual(failed)
   })
 
   it.each([
@@ -591,6 +614,7 @@ describe('parsePullAnswer', () => {
     ['with a live record of a kind nobody knows', pull({ live: [['recording', 'take-1']] })],
     ['with a live record whose id is no text', pull({ live: [['exercise', 7]] })],
     ['with a live record with an empty id', pull({ live: [['exercise', '']] })],
+    ['with a live record whose id ends in half a character', pull({ live: [['exercise', 'flam\ud83e']] })],
     ['with a live record named by its kind alone', pull({ live: [['exercise']] })],
     ['with a live record named by three things', pull({ live: [['exercise', 'paradiddle', 7]] })],
     ['with a live record named by an object', pull({ live: [{ kind: 'exercise', id: 'paradiddle' }] })],

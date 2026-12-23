@@ -96,7 +96,7 @@ export const MAX_ID_LENGTH = 128
  * writes it, so a device never meets this limit, and the server need not read a body that is over it.
  *
  * What is around a content takes at most 1,651 bytes a mutation, 82,550 for fifty: two ids of 128 characters
- * at up to six bytes each (a control character or half a pair is written as `\u0000`), and 115 bytes of
+ * at up to six bytes each (a control character is written as `\u0000`), and 115 bytes of
  * names, the longest kind and the longest numbers. That is why 64 KB would be too little.
  */
 export const MAX_PUSH_BYTES = MAX_MUTATIONS_PER_PUSH * MAX_CONTENT_BYTES + 128 * 1024
@@ -153,11 +153,23 @@ const fieldsOf = (value: unknown): Record<string, unknown> => (isObject(value) ?
 
 const isKind = (value: unknown): value is Kind => KINDS.some((kind) => kind === value)
 
-/** The id of a record or of a mutation: text that is not empty and within the limit. */
-const isId = (value: unknown): value is string => typeof value === 'string' && value !== '' && value.length <= MAX_ID_LENGTH
+/**
+ * Whether a text is well-formed Unicode: it holds no half of a character that takes two halves (a surrogate)
+ * without its other half. JavaScript tells two texts apart that differ only in such a half. A database
+ * stores text as UTF-8, which has no form for one: there the two can become one text, or come back as
+ * another text than was sent. So a name that the server looks a row up by has to be well-formed.
+ * (`String.prototype.isWellFormed` says the same, from ES2024 on.)
+ */
+const isWellFormed = (text: string): boolean => !/\p{Surrogate}/u.test(text)
 
-/** The id of an account: text that is not empty. Whether it is the right one is the server's to say (rule S18). */
-const isAccount = (value: unknown): value is string => typeof value === 'string' && value !== ''
+/** The id of a record or of a mutation: well-formed text that is not empty and within the limit. */
+const isId = (value: unknown): value is string => typeof value === 'string' && value !== '' && value.length <= MAX_ID_LENGTH && isWellFormed(value)
+
+/**
+ * The id of an account: well-formed text that is not empty. Whether it is the right one is the server's to
+ * say (rule S18).
+ */
+const isAccount = (value: unknown): value is string => typeof value === 'string' && value !== '' && isWellFormed(value)
 
 /** A version, a cursor or a `since`: a whole number of at least 0, small enough to be told from its neighbours. */
 const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0

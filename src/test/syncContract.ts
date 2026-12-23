@@ -454,6 +454,8 @@ export function syncContract(connect: () => SyncServer | Promise<SyncServer>): v
       ['whose id is empty', { id: '' }],
       ['whose base is no whole number', { base: 1.5 }],
       ['with neither content nor null in its place', { doc: undefined }],
+      ['whose id ends in half a character', { id: 'drag\ud83e' }],
+      ['whose mutation id is half a character', { mutationId: '\udd41' }],
     ])('S13: a mutation %s is rejected as invalid, and the others of its push are applied', async (_, wrong) => {
       const device = await (await connect()).signInToNewAccount()
       const [first, last] = [create('exercise', 'paradiddle', paradiddle()), create('exercise', 'flam', paradiddle('Flam'))]
@@ -463,6 +465,23 @@ export function syncContract(connect: () => SyncServer | Promise<SyncServer>): v
       const version = versionIn(answers[0])
       expect(answers).toEqual([{ status: 'ok', version }, { status: 'rejected', reason: 'invalid' }, { status: 'ok', version }])
       expect((await pull(device)).changed).toEqual([leftBy(last, version), leftBy(first, version)])
+    })
+
+    it.each([
+      ['mutation ids', { mutationId: '\ud83e' }, { mutationId: '\udd41' }],
+      ['record ids', { id: 'drag\ud83e' }, { id: 'drag\udd41' }],
+    ])('S13: a delete and a create whose %s differ only in half a character are both rejected as invalid, and nothing is written', async (_, one, other) => {
+      const device = await (await connect()).signInToNewAccount()
+      const gone = { ...create('exercise', 'drag', paradiddle()), doc: null, ...one }
+      const made = { ...create('exercise', 'flam', paradiddle('Flam')), ...other }
+
+      const answers = await push(device, [gone, made])
+
+      expect(answers).toEqual([
+        { status: 'rejected', reason: 'invalid' },
+        { status: 'rejected', reason: 'invalid' },
+      ])
+      expect(await pull(device)).toMatchObject({ changed: [], live: [] })
     })
 
     it.each([
@@ -565,6 +584,15 @@ export function syncContract(connect: () => SyncServer | Promise<SyncServer>): v
 
       expect(await pull(device)).toEqual({ cursor: myVersion, changed: [leftBy(mine, myVersion)], live: [['exercise', 'paradiddle']] })
       expect(await pull(another)).toEqual({ cursor: theirVersion, changed: [leftBy(theirs, theirVersion)], live: [['exercise', 'paradiddle']] })
+    })
+
+    it('S13: a push whose account id holds half a character is a bad request, and nothing is applied', async () => {
+      const device = await (await connect()).signInToNewAccount()
+      const mutations = [create('exercise', 'paradiddle', paradiddle())]
+
+      expect(await device.push({ account: `${device.account}\ud83e`, mutations })).toEqual({ ok: false, error: 'bad-request' })
+
+      expect(await pull(device)).toEqual({ cursor: 0, changed: [], live: [] })
     })
 
     it('S18: a push that names another account is answered wrong-account, and nothing is applied', async () => {
