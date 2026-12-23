@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { create, deletion, paradiddle, pull, push, versionIn } from '../../src/test/sync.contract'
+import { deleteAccount } from '../deleteAccount'
 import { breakable, database } from '../test/database'
 import { type Browser, newAddress, type Server, server, signIn } from '../test/server'
 import { device } from '../test/syncServer'
@@ -81,6 +82,15 @@ test('S16: deleting one account leaves another account as it is, with its rows, 
   expect(await rowsOf(theirs.account)).toEqual(before)
   expect(await theirs.browser.account()).toMatchObject(theirs.account)
   expect((await pull(await device(theirs.browser))).live).toEqual([['exercise', 'paradiddle']])
+})
+
+test('S16: deleting an account that is already gone finds nothing left to delete, and that is no failure', async () => {
+  const { account } = await accountWithRecords(server())
+  await deleteAccount(database(), account)
+
+  await expect(deleteAccount(database(), account)).resolves.toBeUndefined()
+
+  expect(await rowsOf(account)).toEqual(NO_ROWS)
 })
 
 test.each([
@@ -255,7 +265,7 @@ describe('how fresh the sign-in has to be', () => {
   test.each([
     ['a password', { password: 'a-password-nobody-set' }, 400, { code: 'CREDENTIAL_ACCOUNT_NOT_FOUND', message: 'Credential account not found' }],
     ['a token from a mailed link', { token: 'a-token-nobody-was-mailed' }, 404, { code: 'INVALID_TOKEN', message: 'Invalid token' }],
-  ])('A16: nothing stands in for a fresh sign-in: %s deletes nothing, there is none', async (_, body, status, refusal) => {
+  ])('A16: %s does not stand in for a fresh sign-in: the account has none, and nothing is deleted', async (_, body, status, refusal) => {
     const { browser, account, began } = await signedInAt(server())
     const before = await rowsOf(account)
     vi.setSystemTime(began + DAY)
