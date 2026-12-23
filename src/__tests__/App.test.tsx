@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
 import type { Exercise } from '../exercise/model'
 import type { StoredExercise } from '../exercise/store'
@@ -53,6 +53,7 @@ const grooveOf = (id: string, title: string): StoredExercise => ({
 
 // Metronome settings and own exercises persist in localStorage; start each test fresh.
 beforeEach(() => localStorage.clear())
+afterEach(() => vi.restoreAllMocks())
 
 describe('routes', () => {
   it.each(['/', '/nowhere'])('%s leads to the exercises', (url) => {
@@ -139,6 +140,18 @@ describe('editor', () => {
     expect(address()).toBe('/exercises/own-1')
     await userEvent.click(tab('Editor'))
     expect(await screen.findByText('Editing New exercise')).toBeTruthy()
+  })
+
+  it('E1: a new exercise gets an id of the time it was made and six random characters, so two made in the same millisecond differ', async () => {
+    vi.spyOn(Date, 'now').mockReturnValue(1_798_000_000_000)
+    const made = new RegExp(`^/editor/own-${(1_798_000_000_000).toString(36)}[0-9a-z]{6}$`)
+    const { address } = open('/editor')
+    const first = address()
+    expect(first).toMatch(made)
+    await userEvent.click(await screen.findByRole('button', { name: 'Close editor' }))
+    await userEvent.click(tab('Editor'))
+    expect(address()).toMatch(made)
+    expect(address()).not.toBe(first)
   })
 
   it('a saved exercise survives a reload of its address', async () => {

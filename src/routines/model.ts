@@ -5,6 +5,7 @@
 
 import { clampBpm } from '../audio/metronome'
 import type { Exercise } from '../exercise/model'
+import { newId } from '../lib/newId'
 
 /** An exercise's place in a routine. The same exercise can have several, each its own item. */
 export interface RoutineItem {
@@ -23,12 +24,6 @@ export interface Routine {
   /** Whether a running click carries on when practice moves to another item. Absent means on. */
   keepRunning?: boolean
 }
-
-/**
- * An id for something new. Unique also among ids made in the same millisecond, and made without
- * `crypto.randomUUID`, which browsers only offer on https.
- */
-export const newId = (prefix: string) => `${prefix}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
 
 export const newRoutineId = () => newId('routine')
 

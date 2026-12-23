@@ -1,11 +1,12 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { newExerciseId } from '../../editor/sheet'
 import { useExercises } from '../../exercise/store'
 import { deviceStore } from '../../store/deviceStore'
 import { contentAt, heldAt } from '../../store/held'
 import { elsewhere, own, routine as named, store, stored, storedOwn, storeOwn, unheard, whenStored } from '../../test/routines'
 import { inIndexedDB, startAgain, storeAsItIs } from '../../test/tabs'
-import { foundItems, type Routine } from '../model'
+import { foundItems, newRoutineId, type Routine } from '../model'
 import { type RoutineStore, useRoutines } from '../store'
 
 // What the stores do with a routine depends on its id and on the exercises its items point at, so that is
@@ -178,6 +179,25 @@ describe('the exercises and the routines, kept in the device store', () => {
     })
     expect(app.current.exercises.own.map((o) => o.exercise.title)).toEqual(['First', 'Second, saved again'])
     expect(app.current.routines.routines.map((r) => r.id)).toEqual(['r1', 'r2'])
+  })
+
+  it('E1: list in the order things were made in, also when exercises with old ids, which are the time alone, and with new ones are mixed', () => {
+    /** The id that `make` gives at that moment. */
+    const madeAt = (time: number, make: () => string) => {
+      vi.spyOn(Date, 'now').mockReturnValue(time)
+      return make()
+    }
+    const oldExerciseId = () => `own-${Date.now().toString(36)}`
+    const exerciseIds = [madeAt(1_798_000_000_000, oldExerciseId), madeAt(1_798_000_000_001, newExerciseId), madeAt(1_798_000_050_000, oldExerciseId), madeAt(1_798_100_000_000, newExerciseId)]
+    const routineIds = [madeAt(1_798_000_000_000, newRoutineId), madeAt(1_798_000_000_001, newRoutineId), madeAt(1_798_100_000_000, newRoutineId)]
+    const app = stores()
+    // Saved in another order than they were made in.
+    act(() => {
+      for (const i of [2, 0, 3, 1]) app.current.exercises.save(own(exerciseIds[i], `Exercise ${i}`))
+      for (const i of [1, 2, 0]) app.current.routines.save(routine(routineIds[i]))
+    })
+    expect(app.current.exercises.own.map((o) => o.exercise.title)).toEqual(['Exercise 0', 'Exercise 1', 'Exercise 2', 'Exercise 3'])
+    expect(app.current.routines.routines.map((r) => r.id)).toEqual(routineIds)
   })
 
   it('D3: hand out the same exercise and the same routine for as long as it does not change, so nothing that shows it is drawn again', async () => {

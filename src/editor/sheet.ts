@@ -18,6 +18,7 @@ import {
   tupletIn,
 } from '../exercise/model'
 import { valuesFor } from '../exercise/toAlphaTex'
+import { newId } from '../lib/newId'
 
 export interface Cursor {
   measure: number
@@ -32,7 +33,8 @@ export interface Palette {
   tuplet?: Tuplet
 }
 
-export const newExerciseId = () => `own-${Date.now().toString(36)}`
+/** The id of a new exercise of the user's own, made as a routine's is (rule E1). The prefix is the one exercises always had. */
+export const newExerciseId = () => newId('own')
 
 export const copyExercise = (ex: Exercise, id: string): Exercise => ({ ...structuredClone(ex), id, title: `${ex.title} (copy)`, builtIn: undefined })
 
