@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { AccountVersion, Mutation } from '@/sync/protocol'
-import { type DeviceRecord, discard, type Opened, parseDeviceRecord, remove, save, seen, showing, shown } from '../record'
+import type { AccountVersion, Content, Mutation } from '@/sync/protocol'
+import { type DeviceRecord, discard, forget, ofNoAccount, type Opened, parseDeviceRecord, remove, save, seen, showing, shown } from '../record'
 
 // The records of one exercise, `ex`, in every state a device can hold it in. Their numbers are all
 // different, so a test that expects one of them cannot pass with another.
@@ -152,6 +152,36 @@ describe('discarding a swap', () => {
     expect(discard(synced)).toBe(synced)
     expect(discard(unsent)).toBe(unsent)
     expect(discard(undefined)).toBeUndefined()
+  })
+})
+
+describe('forgetting the account a record belongs to', () => {
+  const sent: Mutation = { ...onItsWay, base: null }
+  /** The record as one that no account ever had, with a content and the time it was saved. The arrival stays, so that an editor which is open on it goes on. */
+  const ofNobody = (doc: Content, savedAt: number): DeviceRecord => ({ ...KEY, arrival: ARRIVAL, state: 'unsent', doc, savedAt, base: null })
+
+  it.each<[string, DeviceRecord, DeviceRecord | undefined]>([
+    ['a synced record keeps its content', synced, ofNobody({ title: 'account' }, 1000)],
+    ['an unsent change to a record the account has keeps its content', unsent, ofNobody({ title: 'device' }, 2000)],
+    ['an unsent change with a mutation on its way keeps its content, and nothing is on its way', { ...unsent, sent: onItsWay }, ofNobody({ title: 'device' }, 2000)],
+    ['a record the account never had stays as it is', neverSent, neverSent],
+    ['a record whose first mutation is on its way keeps its content, and nothing is on its way', { ...neverSent, sent }, ofNobody({ title: 'device' }, 2000)],
+    ['a delete that waits to be sent is carried out', { ...unsent, doc: null }, undefined],
+    ['a delete that is on its way is carried out', { ...unsent, doc: null, sent: { ...onItsWay, doc: null } }, undefined],
+    ['a delete of a record whose first mutation is on its way is carried out', { ...neverSent, doc: null, sent }, undefined],
+    ["a swapped record keeps the account's version, which it showed, and the swap is discarded", swapped, ofNobody({ title: 'account' }, 3000)],
+    ['a swapped record that the account deleted keeps the swap', deletedInAccount, ofNobody({ title: 'swap' }, 2500)],
+    ['a swapped record of which the account has no trace keeps the swap', noTrace, ofNobody({ title: 'swap' }, 2500)],
+    ['a refused change to a record the account has keeps its content, and the refusal goes', { ...unsent, rejected: 'account-full' }, ofNobody({ title: 'device' }, 2000)],
+    ['a refused record the account never had keeps its content, and the refusal goes', { ...neverSent, rejected: 'too-large' }, ofNobody({ title: 'device' }, 2000)],
+  ])('A17: %s', (_, record, forgotten) => {
+    expect(forget(record)).toEqual(forgotten)
+  })
+
+  it.each([synced, unsent, neverSent, swapped, deletedInAccount, noTrace])('A17: what the record showed is what it shows afterwards, as a record no account ever had (%#)', (record) => {
+    const forgotten = forget(record)
+    expect(forgotten && ofNoAccount(forgotten)).toBe(true)
+    expect(forgotten && showing(forgotten).doc).toEqual(showing(record).doc)
   })
 })
 

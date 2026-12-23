@@ -3,8 +3,9 @@
  *
  * Everything here is a pure function over `DeviceRecord`: it reads no clock, no storage and no network.
  * The device store carries these functions out on what IndexedDB holds (rule D11). `save`, `remove` and
- * `discard` are the transitions a user causes. A sync run causes the others: `send`, `answer`, `receive` and
- * `notInLive`. None of them makes a mutation id or an arrival number: both are handed in.
+ * `discard` are the transitions a user causes. A sync run causes `send`, `answer`, `receive` and
+ * `notInLive`, and the end of an account `forget`. None of them makes a mutation id or an arrival number:
+ * both are handed in.
  */
 
 import {
@@ -192,6 +193,22 @@ export function discard(held: DeviceRecord | undefined): DeviceRecord | undefine
   if (held?.state !== 'swapped') return held
   const live = withContent(held.account)
   return live && syncedAt(held, live, held.arrival)
+}
+
+/**
+ * The record once the device forgets the account it belongs to (rule A17): one that no account ever had, or
+ * undefined when nothing of it is left on the device. It keeps what it showed (`showing`), the time that was
+ * saved, and its arrival, so an editor that is open on it goes on as before. Nothing is on its way any more,
+ * and no refusal of the account's counts.
+ *
+ * - Synced, or unsent: its content stays.
+ * - A delete that waited to be sent is carried out: the record is removed.
+ * - Swapped: the account's version stays, and the swap is discarded. A swap with no account's version was
+ *   all there was of the record: the swap becomes the record.
+ */
+export function forget(held: DeviceRecord): DeviceRecord | undefined {
+  const { doc, savedAt } = held.state === 'swapped' ? (withContent(held.account) ?? held.swap) : held
+  return doc === null ? undefined : unsent(held, doc, savedAt, null)
 }
 
 // What a sync run makes of a record.
