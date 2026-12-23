@@ -125,3 +125,75 @@ export const ERROR_STATUS = {
   'auth-not-configured': 503,
 } as const
 export type ErrorCode = keyof typeof ERROR_STATUS
+
+/**
+ * What a parser gives back: the value it read, or that the input does not have the shape. Look at `ok`
+ * first. Input that is merely wrong is never thrown.
+ */
+export type Parsed<T> = { ok: true; value: T } | { ok: false }
+
+const failed: Parsed<never> = { ok: false }
+const parsed = <T>(value: T): Parsed<T> => ({ ok: true, value })
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
+
+/** The fields of what came from outside. What is no object has none, so every check of a field fails. */
+const fieldsOf = (value: unknown): Record<string, unknown> => (isObject(value) ? value : {})
+
+const isKind = (value: unknown): value is Kind => KINDS.some((kind) => kind === value)
+
+/** The id of a record or of a mutation: text that is not empty and within the limit. */
+const isId = (value: unknown): value is string => typeof value === 'string' && value !== '' && value.length <= MAX_ID_LENGTH
+
+/** The id of an account: text that is not empty. Whether it is the right one is the server's to say (rule S18). */
+const isAccount = (value: unknown): value is string => typeof value === 'string' && value !== ''
+
+/** A version, a cursor or a `since`: a whole number of at least 0, small enough to be told from its neighbours. */
+const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+
+const isBase = (value: unknown): value is number | null => value === null || isCount(value)
+
+/** A content or null. A field that was left out is neither. */
+const isDoc = (value: unknown): value is Content | null => value !== undefined
+
+const isSavedAt = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
+
+/**
+ * Reads one mutation: from a push, or from where a device stored it. Its `doc` is taken as it is.
+ * It does not parse when a field is missing or is not what `Mutation` says: an unknown kind, an id or a
+ * `mutationId` that is empty or longer than `MAX_ID_LENGTH`, a `base` that is neither null nor a whole
+ * number of at least 0, a `savedAt` that is no finite number, no `doc`.
+ */
+export function parseMutation(value: unknown): Parsed<Mutation> {
+  const { mutationId, kind, id, base, doc, savedAt } = fieldsOf(value)
+  if (!isId(mutationId) || !isKind(kind) || !isId(id)) return failed
+  if (!isBase(base) || !isDoc(doc) || !isSavedAt(savedAt)) return failed
+  return parsed({ mutationId, kind, id, base, doc, savedAt })
+}
+
+/**
+ * A push as the server reads it. A mutation that did not parse keeps its place in the list, so that the
+ * server can answer it with `rejected` and `invalid` and still apply the others, in order.
+ */
+export interface ReceivedPush {
+  account: string
+  mutations: Array<Parsed<Mutation>>
+}
+
+/**
+ * Reads the body of a push (rule S13). It fails as a whole, which the server answers with `bad-request`,
+ * when the body is no object, names no account, has no list of mutations or one of more than
+ * `MAX_MUTATIONS_PER_PUSH`, or holds two mutations for one record.
+ */
+export function parsePushBody(body: unknown): Parsed<ReceivedPush> {
+  const { account, mutations } = fieldsOf(body)
+  if (!isAccount(account) || !Array.isArray(mutations) || mutations.length > MAX_MUTATIONS_PER_PUSH) return failed
+  const read = mutations.map((mutation) => parseMutation(mutation))
+  return twoForOneRecord(read) ? failed : parsed({ account, mutations: read })
+}
+
+/** Whether two of the mutations are for one record. One that did not parse is for none. */
+function twoForOneRecord(mutations: Array<Parsed<Mutation>>): boolean {
+  const records = mutations.flatMap((mutation) => (mutation.ok ? [JSON.stringify([mutation.value.kind, mutation.value.id])] : []))
+  return new Set(records).size < records.length
+}

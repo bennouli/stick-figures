@@ -1,5 +1,25 @@
 import { describe, expect, it } from 'vitest'
-import { contentSize, ERROR_STATUS, KINDS, MAX_CONTENT_BYTES, MAX_ID_LENGTH, MAX_LIVE_RECORDS, MAX_MUTATIONS_PER_PUSH, REJECT_REASONS } from '../protocol'
+import {
+  contentSize,
+  ERROR_STATUS,
+  KINDS,
+  MAX_CONTENT_BYTES,
+  MAX_ID_LENGTH,
+  MAX_LIVE_RECORDS,
+  MAX_MUTATIONS_PER_PUSH,
+  parseMutation,
+  parsePushBody,
+  REJECT_REASONS,
+} from '../protocol'
+
+/** A copy of an object from outside without one of its fields. */
+const without = (key: string, fields: Record<string, unknown>) => Object.fromEntries(Object.entries(fields).filter(([name]) => name !== key))
+
+/** What a parser gives for input that does not have the shape. */
+const failed = { ok: false }
+
+/** A number too large for JSON's reader to hold: it reads `1e999` as Infinity. */
+const infinite: unknown = JSON.parse('1e999')
 
 describe('the shapes', () => {
   it('knows the four kinds of record that sync', () => {
@@ -77,5 +97,166 @@ describe('the error codes', () => {
 
   it('has no other code', () => {
     expect(Object.keys(ERROR_STATUS)).toHaveLength(7)
+  })
+})
+
+/**
+ * A mutation as a device sends it: an edit of an exercise made from version 3. It parses, and every bad
+ * mutation below is this one with exactly one field changed or left out.
+ */
+const mutation = (changes: Record<string, unknown> = {}) => ({
+  mutationId: 'm-1',
+  kind: 'exercise',
+  id: 'paradiddle',
+  base: 3,
+  doc: { exercise: { title: 'Paradiddle' } },
+  savedAt: 1_766_500_000_000,
+  ...changes,
+})
+
+describe('parseMutation', () => {
+  it('S13: a mutation with its six fields parses', () => {
+    expect(parseMutation(mutation())).toEqual({ ok: true, value: mutation() })
+  })
+
+  it('keeps the six fields and nothing else that was sent', () => {
+    expect(parseMutation(mutation({ user: 'another-account', version: 9 }))).toEqual({ ok: true, value: mutation() })
+  })
+
+  it.each([
+    ['of an unknown kind', mutation({ kind: 'recording' })],
+    ['whose kind is a name that every object has', mutation({ kind: 'constructor' })],
+    ['without a kind', without('kind', mutation())],
+    ['with an empty id', mutation({ id: '' })],
+    ['with an id of 129 characters', mutation({ id: 'a'.repeat(129) })],
+    ['whose id is no text', mutation({ id: 7 })],
+    ['without an id', without('id', mutation())],
+    ['whose base is a fraction', mutation({ base: 1.5 })],
+    ['whose base is below 0', mutation({ base: -1 })],
+    ['whose base is text', mutation({ base: '3' })],
+    ['whose base is too large to be told from its neighbours', mutation({ base: 2 ** 53 })],
+    ['whose base is infinite', mutation({ base: infinite })],
+    ['without a base', without('base', mutation())],
+    ['with an empty mutationId', mutation({ mutationId: '' })],
+    ['with a mutationId of 129 characters', mutation({ mutationId: 'a'.repeat(129) })],
+    ['whose mutationId is no text', mutation({ mutationId: 7 })],
+    ['without a mutationId', without('mutationId', mutation())],
+    ['whose savedAt is text', mutation({ savedAt: '1766500000000' })],
+    ['whose savedAt is infinite', mutation({ savedAt: infinite })],
+    ['whose savedAt is no number at all', mutation({ savedAt: Number.NaN })],
+    ['without a savedAt', without('savedAt', mutation())],
+    ['without a doc', without('doc', mutation())],
+  ])('S13: a mutation %s does not parse', (_, value) => {
+    expect(parseMutation(value)).toEqual(failed)
+  })
+
+  it.each([[null], [undefined], ['exercise'], [7], [true], [[mutation()]]])('S13: %j is no mutation', (value) => {
+    expect(parseMutation(value)).toEqual(failed)
+  })
+
+  it('S13: an id of 128 characters is still good, a record\'s and a mutation\'s', () => {
+    const longest = mutation({ id: 'a'.repeat(128), mutationId: 'b'.repeat(128) })
+    expect(parseMutation(longest)).toEqual({ ok: true, value: longest })
+  })
+
+  it('S8: a base of null says that the account never had the record', () => {
+    expect(parseMutation(mutation({ base: null }))).toEqual({ ok: true, value: mutation({ base: null }) })
+  })
+
+  it('S13: a base of 0 is a whole number', () => {
+    expect(parseMutation(mutation({ base: 0 }))).toEqual({ ok: true, value: mutation({ base: 0 }) })
+  })
+
+  it('S9: a doc of null is a delete', () => {
+    expect(parseMutation(mutation({ doc: null }))).toEqual({ ok: true, value: mutation({ doc: null }) })
+  })
+
+  it.each([[0], [false], [''], ['text'], [[]], [{}], [{ exercise: { bars: [{ notes: null }] }, source: 7 }]])('S17: a doc of %j is taken as it is', (doc) => {
+    expect(parseMutation(mutation({ doc }))).toEqual({ ok: true, value: mutation({ doc }) })
+  })
+
+  it.each([[0], [-1], [0.5]])('S13: a savedAt of %j is a finite number', (savedAt) => {
+    expect(parseMutation(mutation({ savedAt }))).toEqual({ ok: true, value: mutation({ savedAt }) })
+  })
+})
+
+/** A push of one mutation as a device sends it. It parses; a bad one is this with one thing changed. */
+const push = (changes: Record<string, unknown> = {}) => ({ account: 'account-1', mutations: [mutation()], ...changes })
+
+/** So many mutations, each for an exercise of its own. */
+const mutations = (count: number) => Array.from({ length: count }, (_, i) => mutation({ mutationId: `m-${i}`, id: `exercise-${i}` }))
+
+/** A mutation that parsed, as a push holds it. */
+const good = (value: unknown) => ({ ok: true, value })
+
+describe('parsePushBody', () => {
+  it('S13: a push names its account and holds its mutations in the order sent', () => {
+    const [first, second, third] = mutations(3)
+    expect(parsePushBody({ account: 'account-1', mutations: [third, first, second] })).toEqual(good({ account: 'account-1', mutations: [good(third), good(first), good(second)] }))
+  })
+
+  it('keeps the account and the mutations and nothing else that was sent', () => {
+    expect(parsePushBody(push({ user: 'another-account' }))).toEqual(good({ account: 'account-1', mutations: [good(mutation())] }))
+  })
+
+  it('a push without a single mutation parses', () => {
+    expect(parsePushBody(push({ mutations: [] }))).toEqual(good({ account: 'account-1', mutations: [] }))
+  })
+
+  it.each([[null], [undefined], ['<html>'], [7], [true], [[push()]]])('S13: a push body of %j is a bad request', (body) => {
+    expect(parsePushBody(body)).toEqual(failed)
+  })
+
+  it.each([
+    ['without an account', without('account', push())],
+    ['with an empty account', push({ account: '' })],
+    ['whose account is no text', push({ account: 7 })],
+    ['whose account is null', push({ account: null })],
+  ])('S18: a push %s is a bad request', (_, body) => {
+    expect(parsePushBody(body)).toEqual(failed)
+  })
+
+  it.each([
+    ['without mutations', without('mutations', push())],
+    ['whose mutations are one mutation and no list', push({ mutations: mutation() })],
+    ['whose mutations are text', push({ mutations: 'none' })],
+    ['whose mutations are null', push({ mutations: null })],
+  ])('S13: a push %s is a bad request', (_, body) => {
+    expect(parsePushBody(body)).toEqual(failed)
+  })
+
+  it('S13: a push with 50 mutations parses', () => {
+    expect(parsePushBody(push({ mutations: mutations(50) }))).toEqual(good({ account: 'account-1', mutations: mutations(50).map(good) }))
+  })
+
+  it('S13: a push with 51 mutations is a bad request', () => {
+    expect(parsePushBody(push({ mutations: mutations(51) }))).toEqual(failed)
+  })
+
+  it('S13: a push with 51 entries is a bad request also when none of them is a mutation', () => {
+    expect(parsePushBody(push({ mutations: Array.from({ length: 51 }, () => null) }))).toEqual(failed)
+  })
+
+  it('S13: a push with two mutations for one record is a bad request', () => {
+    const again = mutation({ mutationId: 'm-2', base: 4, doc: null })
+    expect(parsePushBody(push({ mutations: [mutation(), ...mutations(2), again] }))).toEqual(failed)
+  })
+
+  it('S13: a routine and its Keep running share an id and are two records', () => {
+    const routine = mutation({ kind: 'routine', id: 'warm-up' })
+    const keepRunning = mutation({ mutationId: 'm-2', kind: 'routine-prefs', id: 'warm-up' })
+    expect(parsePushBody(push({ mutations: [routine, keepRunning] }))).toEqual(good({ account: 'account-1', mutations: [good(routine), good(keepRunning)] }))
+  })
+
+  it('S13: a mutation that does not parse keeps its place and leaves the others of its push as they are', () => {
+    const [first, second] = mutations(2)
+    expect(parsePushBody(push({ mutations: [first, mutation({ kind: 'recording' }), null, second] }))).toEqual(
+      good({ account: 'account-1', mutations: [good(first), failed, failed, good(second)] }),
+    )
+  })
+
+  it('S13: a mutation that does not parse is not a second one for its record', () => {
+    const unreadable = mutation({ mutationId: 'm-2', base: 'three' })
+    expect(parsePushBody(push({ mutations: [mutation(), unreadable, unreadable] }))).toEqual(good({ account: 'account-1', mutations: [good(mutation()), failed, failed] }))
   })
 })
