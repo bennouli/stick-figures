@@ -13,6 +13,30 @@
     // Paths under /api/ reach the Worker before any file is looked up.
     "run_worker_first": ["/api/*"]
   },
-  // Lets Cloudflare build a preview for every pull request. Empty: previews use the settings above.
-  "previews": {}
+  // Accounts and what they sync. Its tables are the files in migrations/, which nothing applies on deploy:
+  // `npx wrangler d1 migrations apply stick-figures --local` for the dev server's copy, `--remote` for the
+  // real one.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "stick-figures",
+      // PLACEHOLDER. The database does not exist yet: put the id here that creating it prints. Deploying
+      // with this value fails, which is meant: without an id, Cloudflare would create a database itself.
+      "database_id": "PLACEHOLDER-id-of-the-database-stick-figures",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Lets Cloudflare build a preview for every pull request. A preview takes none of the bindings above, it
+  // has only what is listed here: one database of their own that all previews share, so that no preview
+  // reads or writes production's rows. A binding that is missing here is missing in a preview.
+  "previews": {
+    "d1_databases": [
+      {
+        "binding": "DB",
+        "database_name": "stick-figures-preview",
+        // PLACEHOLDER, as above.
+        "database_id": "PLACEHOLDER-id-of-the-database-stick-figures-preview"
+      }
+    ]
+  }
 }

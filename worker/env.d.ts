@@ -3,6 +3,8 @@ declare namespace Cloudflare {
   interface Env {
     /** The built app's static files. */
     ASSETS: Pick<Fetcher, 'fetch'>
+    /** Accounts and what they sync. A preview has it only if wrangler.jsonc lists it under `previews`. */
+    DB?: D1Database
   }
 
   /** Lets `exports` of `cloudflare:workers` know the Worker's own exports, for the tests that call it. */
