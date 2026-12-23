@@ -4,7 +4,7 @@
  * in a test, a server in memory.
  */
 
-import { ERROR_STATUS, type ErrorCode, type Parsed, parsePullAnswer, parsePushAnswers, type PullAnswer, type PullQuery, type PushAnswers, type PushBody } from './protocol'
+import { type ErrorCode, type Parsed, parseErrorAnswer, parsePullAnswer, parsePushAnswers, type PullAnswer, type PullQuery, type PushAnswers, type PushBody } from './protocol'
 
 /**
  * Why a request has no answer to work with: the code of the server's error answer, or `no-answer` when
@@ -29,12 +29,10 @@ const SYNC = '/api/sync'
 
 const unanswered: Reply<never> = Object.freeze({ ok: false, error: 'no-answer' })
 
-const isErrorCode = (code: unknown): code is ErrorCode => typeof code === 'string' && Object.hasOwn(ERROR_STATUS, code)
-
-/** The code of an error answer of the server's: one this version knows, under the status that is its own. */
-function errorIn(body: unknown, status: number): Reply<never> {
-  const error: unknown = typeof body === 'object' && body !== null && 'error' in body ? body.error : undefined
-  return isErrorCode(error) && ERROR_STATUS[error] === status ? { ok: false, error } : unanswered
+/** What an error answer of the server's is as a reply. Anything else that comes with the status of an error is no answer. */
+function refusal(body: unknown, status: number): Reply<never> {
+  const code = parseErrorAnswer(body, status)
+  return code.ok ? { ok: false, error: code.value } : unanswered
 }
 
 /**
@@ -46,7 +44,7 @@ async function replyTo<T>(request: () => Promise<Response>, parse: (body: unknow
   try {
     const response = await request()
     const body: unknown = await response.json()
-    if (!response.ok) return errorIn(body, response.status)
+    if (!response.ok) return refusal(body, response.status)
     const answer = parse(body)
     return answer.ok ? answer : unanswered
   } catch {

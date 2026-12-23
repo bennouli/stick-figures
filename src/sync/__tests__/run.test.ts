@@ -128,6 +128,28 @@ describe('sending', () => {
     ])
   })
 
+  it('Y16: a delete has no content: it travels with contents that fill a request to the last byte', async () => {
+    const { line, sync, save, store } = await device()
+    save(exercise('z'), own('z'))
+    await sync()
+    store.change(removing(exercise('z'), 2000))
+    for (const id of ['a', 'b', 'c', 'd']) save(exercise(id), ofBytes(id, 256 * 1024))
+
+    expect(await sync()).toEqual(synced)
+
+    expect(pushes(line).map((mutations) => mutations.map(({ id }) => id))).toEqual([['z'], ['a', 'b', 'c', 'd', 'z']])
+  })
+
+  it('Y16: within a kind the records are sent in the order of their ids, whenever they were saved', async () => {
+    const { line, sync, save } = await device()
+    for (const id of ['c', 'a', 'b']) save(exercise(id), own(id))
+    for (const id of ['z', 'y']) save(routine(id), warmUp(id))
+
+    expect(await sync()).toEqual(synced)
+
+    expect(pushes(line).map((mutations) => mutations.map(({ id }) => id))).toEqual([['a', 'b', 'c', 'y', 'z']])
+  })
+
   it('Y16: a mutation whose content alone is larger than a request holds travels in a request of its own', async () => {
     const { line, sync, save, store } = await device()
     save(exercise('a'), own('a'))

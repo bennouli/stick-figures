@@ -208,6 +208,18 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 /** The fields of what came from outside. What is no object has none, so every check of a field fails. */
 const fieldsOf = (value: unknown): Record<string, unknown> => (isObject(value) ? value : {})
 
+const isErrorCode = (code: unknown): code is ErrorCode => typeof code === 'string' && Object.hasOwn(ERROR_STATUS, code)
+
+/**
+ * Reads the code of an error answer from the body of a response and the status it came with. It is one
+ * only when the code is one this version knows and the status is the one that belongs to it: anybody on
+ * the way can answer with a status, but only the server answers with both.
+ */
+export function parseErrorAnswer(body: unknown, status: number): Parsed<ErrorCode> {
+  const { error } = fieldsOf(body)
+  return isErrorCode(error) && ERROR_STATUS[error] === status ? parsed(error) : failed
+}
+
 const isKind = (value: unknown): value is Kind => KINDS.some((kind) => kind === value)
 
 /**

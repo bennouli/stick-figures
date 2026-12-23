@@ -55,6 +55,7 @@ describe('the server over the network', () => {
     ['an error code this version does not know', () => json({ error: 'teapot' }, 418)],
     ['an error that is no code but the name of something every object has', () => json({ error: 'constructor' }, 500)],
     ['an error code under a status that is not its own', () => json({ error: 'not-signed-in' }, 500)],
+    ['an error that is a list with a code in it', () => json({ error: ['not-signed-in'] }, 401)],
     ['an error code under the status of an answer', () => json({ error: 'not-signed-in' })],
     ['an answer that is no object', () => json(null)],
     ['an answer under the status of an error', () => json(answers, 500)],

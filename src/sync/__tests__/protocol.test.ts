@@ -3,6 +3,7 @@ import {
   type Content,
   contentSize,
   ERROR_STATUS,
+  type ErrorCode,
   KINDS,
   MAX_CONTENT_BYTES,
   MAX_ID_LENGTH,
@@ -11,6 +12,7 @@ import {
   MAX_PULL_RECORDS,
   MAX_PUSH_BYTES,
   parseAccountVersion,
+  parseErrorAnswer,
   parseMutation,
   parsePullAnswer,
   parsePullQuery,
@@ -151,6 +153,24 @@ const mutation = (changes: Record<string, unknown> = {}) => ({
   doc: { exercise: { title: 'Paradiddle' } },
   savedAt: 1_766_500_000_000,
   ...changes,
+})
+
+describe('parseErrorAnswer', () => {
+  it.each(Object.entries(ERROR_STATUS) as Array<[ErrorCode, number]>)('Y13: reads the code %s from a body that carries it, under its status %i', (error, status) => {
+    expect(parseErrorAnswer({ error }, status)).toEqual({ ok: true, value: error })
+  })
+
+  it.each<[string, unknown, number]>([
+    ['a code under the status of another', { error: 'not-signed-in' }, 500],
+    ['a code this version does not know', { error: 'teapot' }, 418],
+    ['the name of something every object has', { error: 'constructor' }, 500],
+    ['a list with a code in it', { error: ['not-signed-in'] }, 401],
+    ['a body without a code', {}, 401],
+    ['a body that is a text', 'not-signed-in', 401],
+    ['no body', null, 401],
+  ])('Y13: %s is no error answer of the server’s', (_, body, status) => {
+    expect(parseErrorAnswer(body, status)).toEqual({ ok: false })
+  })
 })
 
 describe('a parser\'s result', () => {

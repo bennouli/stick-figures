@@ -17,8 +17,12 @@ import { contentSize, KINDS, type LastPull, MAX_MUTATIONS_PER_PUSH, MAX_PUSH_CON
 /** Whether the device is connected to the account that a request named. */
 const connectedTo = (account: string, { remembered }: Device) => remembered.connected?.account === account
 
-/** The order in which records are sent: exercises, then routines, then the rest, so that a routine reaches the account after the exercises it uses (rule Y16). Within a kind, the order of their ids. */
-const inSendingOrder = (one: DeviceRecord, other: DeviceRecord) => KINDS.indexOf(one.kind) - KINDS.indexOf(other.kind) || (one.id < other.id ? -1 : 1)
+/**
+ * The order in which records are sent: exercises, then routines, then the rest, so that a routine reaches
+ * the account after the exercises it uses (rule Y16). Within a kind the order stays the one in which
+ * IndexedDB holds them, which is that of their ids.
+ */
+const byKind = (one: DeviceRecord, other: DeviceRecord) => KINDS.indexOf(one.kind) - KINDS.indexOf(other.kind)
 
 /** Whether this version of the app can read what the record holds. What it cannot read, it does not send (rule D10). A delete holds nothing. */
 const canBeRead = (record: DeviceRecord) => record.state !== 'unsent' || record.doc === null || parseContent[record.kind](record.doc).ok
@@ -41,7 +45,7 @@ export const sending =
     const changes: Change[] = []
     const mutations: Mutation[] = []
     let bytes = 0
-    const records = connectedTo(account, device) ? [...device.held.values()].sort(inSendingOrder) : []
+    const records = connectedTo(account, device) ? [...device.held.values()].sort(byKind) : []
     for (const record of records) {
       if (mutations.length === MAX_MUTATIONS_PER_PUSH) break
       if (refused.has(nameOf(record)) || !canBeRead(record)) continue
