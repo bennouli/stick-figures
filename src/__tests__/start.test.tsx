@@ -14,9 +14,9 @@ let app: Awaited<ReturnType<typeof start>> | undefined
 const drawn: string[][] = []
 
 /** The browser opens the app: the page is empty and the store has read nothing yet. */
-async function opened() {
+async function opened(store = createDeviceStore()) {
   await deviceStore().settled()
-  replaceDeviceStore(createDeviceStore())
+  replaceDeviceStore(store)
   const container = document.body.appendChild(document.createElement('div'))
   const titles = () => [...container.querySelectorAll('button')].map((button) => button.textContent ?? '').filter((name) => name.startsWith('My '))
   const watching = new MutationObserver(() => container.querySelector('h1, h2') && drawn.push(titles()))
@@ -63,6 +63,19 @@ describe('starting the app', () => {
     vi.restoreAllMocks()
     expect(deviceStore().mode()).toBe('memory')
     expect(screen.getByRole('button', { name: 'My fill' })).toBeTruthy()
+    expect(localStorage.getItem('stick-figures.exercises')).not.toBeNull()
+  })
+
+  // Before this the app waited for the browser without a limit, and drew nothing until it answered.
+  it('D8: still starts in a browser whose IndexedDB does not answer when it is opened: from memory, and it says so', async () => {
+    vi.spyOn(indexedDB, 'open').mockReturnValue({} as IDBOpenDBRequest)
+    localStorage.setItem('stick-figures.exercises', JSON.stringify([own('own-1', 'My fill')]))
+    // The app waits 3 seconds for the answer. This store waits 20 ms, so that the test need not wait 3 seconds.
+    await opened(createDeviceStore(20))
+    vi.restoreAllMocks()
+    expect(deviceStore().mode()).toBe('memory')
+    expect(screen.getByRole('button', { name: 'My fill' })).toBeTruthy()
+    expect(await screen.findByText('This browser does not let the app save your changes. They are lost when you close it.')).toBeTruthy()
     expect(localStorage.getItem('stick-figures.exercises')).not.toBeNull()
   })
 })

@@ -9,7 +9,7 @@
  * every write and every read, and loses nothing of its own on the way.
  */
 
-import { type Database, openDatabase, type Stored } from './database'
+import { type Database, OPEN_LIMIT, openDatabase, type Stored } from './database'
 import { applied, type Held, nameOf, type Step } from './held'
 import { type DeviceRecord, fieldsOf, parseDeviceRecord } from './record'
 
@@ -202,7 +202,11 @@ function createTabs(changed: () => void) {
   }
 }
 
-export function createDeviceStore(): DeviceStore {
+/**
+ * A device store. `openLimit` is how long, in ms, it waits for the browser to open IndexedDB before it
+ * runs from memory (rule D8): the app's own store waits `OPEN_LIMIT`.
+ */
+export function createDeviceStore(openLimit: number = OPEN_LIMIT): DeviceStore {
   const shown = createShown()
   const work = createWork()
   const tabs = createTabs(readAgain)
@@ -233,7 +237,7 @@ export function createDeviceStore(): DeviceStore {
 
   async function load() {
     try {
-      database = await openDatabase()
+      database = await openDatabase(openLimit)
       const { held } = readRecords(await database.read())
       tabs.listen()
       shown.rest('stored', held)

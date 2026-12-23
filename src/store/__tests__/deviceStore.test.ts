@@ -21,6 +21,7 @@ const unsent = (key: RecordKey, doc: object): DeviceRecord => ({ ...key, arrival
 afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
 describe('the device store', () => {
@@ -276,6 +277,84 @@ describe('without a usable IndexedDB', () => {
     expect(titles(store)).toEqual(['a', 'b'])
     await store.settled()
     expect(titles(store)).toEqual(['a', 'b'])
+  })
+
+  describe('because it does not answer when it is opened', () => {
+    /** A browser whose IndexedDB takes the request to open and does not answer it. Gives back that request. */
+    const browserThatDoesNotAnswer = () => {
+      const request = {} as { result: IDBDatabase; onsuccess: ((event: Event) => void) | null }
+      vi.spyOn(indexedDB, 'open').mockReturnValue(request as IDBOpenDBRequest)
+      return request
+    }
+    /** A store that is loading while the clock is the test's. Gives back the store and what tells whether it has loaded. */
+    const loading = () => {
+      vi.useFakeTimers()
+      const store = createDeviceStore()
+      const state = { loaded: false }
+      void store.load().then(() => (state.loaded = true))
+      return { store, state }
+    }
+
+    it('D8: a browser whose IndexedDB has not answered 3 seconds after it was asked to open counts as offering none', async () => {
+      browserThatDoesNotAnswer()
+      const { store, state } = loading()
+      await vi.advanceTimersByTimeAsync(2999)
+      expect(state.loaded).toBe(false)
+      expect(store.mode()).toBe('starting')
+      await vi.advanceTimersByTimeAsync(1)
+      expect(state.loaded).toBe(true)
+      expect(store.mode()).toBe('memory')
+      store.change(save('a'))
+      expect(titles(store)).toEqual(['a'])
+    })
+
+    it('D8: an IndexedDB that answers after the 3 seconds is closed and ignored: the store goes on from memory', async () => {
+      const request = browserThatDoesNotAnswer()
+      const { store } = loading()
+      await vi.advanceTimersByTimeAsync(3000)
+      const late = { close: vi.fn(), transaction: vi.fn() }
+      request.result = late as unknown as IDBDatabase
+      request.onsuccess?.(new Event('success'))
+      expect(late.close).toHaveBeenCalledTimes(1)
+      store.change(save('a'))
+      await vi.advanceTimersByTimeAsync(0)
+      await store.settled()
+      expect(store.mode()).toBe('memory')
+      expect(titles(store)).toEqual(['a'])
+      expect(late.transaction).not.toHaveBeenCalled()
+    })
+
+    it('D8: an IndexedDB that answers within the 3 seconds is used, and is not closed when they are over', async () => {
+      const request = browserThatDoesNotAnswer()
+      const { state } = loading()
+      await vi.advanceTimersByTimeAsync(2999)
+      // What it holds cannot be read, so the store ends in memory all the same: but only after it was asked.
+      const inTime = {
+        close: vi.fn(),
+        transaction: vi.fn(() => {
+          throw new DOMException('Gone', 'InvalidStateError')
+        }),
+      }
+      request.result = inTime as unknown as IDBDatabase
+      request.onsuccess?.(new Event('success'))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(state.loaded).toBe(true)
+      expect(inTime.transaction).toHaveBeenCalledTimes(1)
+      const closed = inTime.close.mock.calls.length
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(inTime.close).toHaveBeenCalledTimes(closed)
+    })
+
+    it('D8: the time to wait is the store\'s to be given: a store told to wait 50 ms gives up after 50', async () => {
+      browserThatDoesNotAnswer()
+      vi.useFakeTimers()
+      const store = createDeviceStore(50)
+      void store.load()
+      await vi.advanceTimersByTimeAsync(49)
+      expect(store.mode()).toBe('starting')
+      await vi.advanceTimersByTimeAsync(1)
+      expect(store.mode()).toBe('memory')
+    })
   })
 
   it('D8: a change that cannot be written stays shown, and the store runs from memory from then on', async () => {
