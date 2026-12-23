@@ -1,5 +1,5 @@
 import { type Announcements, closestCenter, DndContext, type DragEndEvent, KeyboardSensor, MouseSensor, TouchSensor, type UniqueIdentifier, useSensor, useSensors } from '@dnd-kit/core'
-import { restrictToVerticalAxis } from '@dnd-kit/modifiers'
+import { restrictToParentElement, restrictToVerticalAxis } from '@dnd-kit/modifiers'
 import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { useId } from 'react'
 import { ItemRow } from './ItemRow'
@@ -14,7 +14,8 @@ interface Props {
 
 /**
  * A routine's items in edit state, one row each, numbered as on the routine sheet. A row is dragged to
- * another place by its handle, with a mouse, a finger or the keyboard.
+ * another place by its handle, with a mouse, a finger or the keyboard. It goes no further than the first
+ * and the last place.
  */
 export function ItemList({ items, onEdit }: Props) {
   const id = useId()
@@ -27,8 +28,13 @@ export function ItemList({ items, onEdit }: Props) {
     if (over) onEdit((routine) => moveItem(routine, String(active.id), String(over.id)))
   }
 
+  // A dragged row is moved inside whatever scrolls the list, so where it is counts as something to scroll to.
+  // Below the list's end it would make that longer: held at the lower edge, the list scrolled on after the
+  // row for as long as it was held. So a row stays inside the list.
+  const modifiers = [restrictToVerticalAxis, restrictToParentElement]
+
   return (
-    <DndContext id={id} sensors={sensors} collisionDetection={closestCenter} modifiers={[restrictToVerticalAxis]} accessibility={{ announcements: announcements(items) }} onDragEnd={drop}>
+    <DndContext id={id} sensors={sensors} collisionDetection={closestCenter} modifiers={modifiers} accessibility={{ announcements: announcements(items) }} onDragEnd={drop}>
       <SortableContext items={items.map(({ item }) => item.id)} strategy={verticalListSortingStrategy}>
         <ol aria-label="Exercises in this routine" className="flex flex-col gap-2">
           {items.map((found, i) => (
