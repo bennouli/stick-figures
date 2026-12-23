@@ -21,23 +21,25 @@ interface Props {
   /** What the button of the warning says that goes on nonetheless. */
   anyway: string
   disabled?: boolean
-  onPress: () => void
+  /** Removes the data, if no more is lost with it than the user was `told`. It says when there is more: `why: 'more'`. */
+  onPress: (told: number) => Promise<{ ok: true } | { ok: false; why: string }>
 }
 
 /**
  * A button that removes the account's data from the device. With changes that were never sent it warns first
  * (rules A13 and P5). The warning says how many there are at that moment, and closes by itself when they
- * have been sent after all.
+ * have been sent after all. When there are more by the time the data is to be removed, it asks again.
  */
 export function LosingButton({ children, neverSent, warning, anyway, disabled, onPress }: Props) {
   const [asked, setAsked] = useState(false)
-  const goOn = () => {
+  const goOn = async () => {
     setAsked(false)
-    onPress()
+    const came = await onPress(neverSent)
+    if (!came.ok && came.why === 'more') setAsked(true)
   }
   return (
     <>
-      <Button variant="secondary" className="min-h-11 self-start px-4" disabled={disabled} onClick={() => (neverSent > 0 ? setAsked(true) : onPress())}>
+      <Button variant="secondary" className="min-h-11 self-start px-4" disabled={disabled} onClick={() => (neverSent > 0 ? setAsked(true) : void goOn())}>
         {children}
       </Button>
       <AlertDialog open={asked && neverSent > 0} onOpenChange={setAsked}>

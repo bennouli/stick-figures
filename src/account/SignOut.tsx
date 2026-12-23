@@ -12,13 +12,13 @@ import { useRequest } from './useRequest'
  */
 export function SignOut({ neverSent }: { neverSent: number }) {
   const online = useOnline()
-  const { busy, why, made } = useRequest<Unanswered>()
+  const { busy, why, made } = useRequest<Unanswered | 'more'>()
   return (
     <div className="flex flex-col gap-2">
-      <LosingButton neverSent={neverSent} warning={signOutWarning} anyway="Sign out anyway" disabled={busy || !online} onPress={() => made(signOut())}>
+      <LosingButton neverSent={neverSent} warning={signOutWarning} anyway="Sign out anyway" disabled={busy || !online} onPress={(told) => made(signOut(told))}>
         Sign out
       </LosingButton>
-      {online ? <FieldError>{why && notSignedOut(why)}</FieldError> : <p className="text-sm text-fg-muted">{SIGN_OUT_NEEDS_NETWORK}</p>}
+      {online ? <FieldError>{why && why !== 'more' && notSignedOut(why)}</FieldError> : <p className="text-sm text-fg-muted">{SIGN_OUT_NEEDS_NETWORK}</p>}
     </div>
   )
 }

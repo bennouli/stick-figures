@@ -6,7 +6,7 @@ import type { Why } from './texts'
  * button can be disabled, and `why` the last one brought nothing to go on with, until the next one or until
  * it is `settled`. `Reason` is what these requests can fail for.
  */
-export function useRequest<Reason extends Why = Why>() {
+export function useRequest<Reason extends string = Why>() {
   const [busy, setBusy] = useState(false)
   const [why, setWhy] = useState<Reason>()
   /** Waits for a request, and gives back what it came to. */

@@ -52,7 +52,7 @@ export function OtherAccountQuestion({ earlier, signingIn, neverSent }: Props) {
             <Button variant="outline" className="min-h-11 px-4" disabled={busy} onClick={() => made(turnAway())}>
               Cancel
             </Button>
-            <Button variant="destructive" className="min-h-11 px-4" disabled={busy} onClick={takeOver}>
+            <Button variant="destructive" className="min-h-11 px-4" disabled={busy} onClick={() => takeOver(neverSent)}>
               Remove and sign in
             </Button>
           </DialogFooter>

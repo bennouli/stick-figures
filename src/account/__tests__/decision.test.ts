@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { type Account, type Connected, connecting, connection, type Device, type Session } from '../../store/device'
+import { type Account, type Connected, connecting, connection, type Device, type DeviceStep, type Session } from '../../store/device'
 import { deviceStore } from '../../store/deviceStore'
 import { type Held, nameOf, saving } from '../../store/held'
 import type { DeviceRecord, RecordKey } from '../../store/record'
 import { withSession } from '../../test/sync'
 import { inIndexedDB, otherTab, storeAsItIs, startAgain } from '../../test/tabs'
-import { askingToDelete, type Decision, decide, declining, hearing, lettingBe, type Said, takingOver } from '../decision'
+import { askingToDelete, type Decision, decide, declining, hearing, lettingBe, type Removal, removingData, type Said, signingOut, takingOver } from '../decision'
 
 // What a device makes of what the server says about its session: one table, and the steps that carry it out.
 
@@ -299,7 +299,7 @@ describe('the user’s answer to the account that waits', () => {
     await annasDevice({ waiting: BEN })
     await storeAsItIs({ kind: 'exercise', id: 'newer', arrival: 4, state: 'from-a-newer-version' })
 
-    expect(await deviceStore().carryOut(takingOver)).toEqual(BEN)
+    expect(await deviceStore().carryOut(takingOver(1))).toBe('removed')
 
     expect(await inIndexedDB()).toEqual({ records: [], meta: new Map<string, unknown>([['arrival', 0], ['account', 'ben'], ['email', 'ben@example.com']]) })
     expect(await connectedNow()).toEqual({ account: 'ben', email: 'ben@example.com', session: 'holds' })
@@ -310,7 +310,7 @@ describe('the user’s answer to the account that waits', () => {
     const tab = await otherTab()
     expect(tab.records().size).toBe(1)
 
-    await deviceStore().carryOut(takingOver)
+    await deviceStore().carryOut(takingOver(1))
     await tab.settled()
 
     expect(tab.records().size).toBe(0)
@@ -334,7 +334,7 @@ describe('the user’s answer to the account that waits', () => {
     if (session) await annasDevice(session)
     const before = await inIndexedDB()
 
-    expect(await deviceStore().carryOut(takingOver)).toBeUndefined()
+    expect(await deviceStore().carryOut(takingOver(1))).toBe('nothing')
     expect(await deviceStore().carryOut(declining)).toBeUndefined()
 
     expect(await inIndexedDB()).toEqual(before)
@@ -344,11 +344,53 @@ describe('the user’s answer to the account that waits', () => {
     await annasDevice({ waiting: BEN })
     await deviceStore().carryOut(withSession({ waiting: BEN }))
 
-    expect(await deviceStore().carryOut(takingOver)).toEqual(BEN)
+    expect(await deviceStore().carryOut(takingOver(1))).toBe('removed')
     deviceStore().change(saving(exercise('made-as-ben'), { title: 'b' }, null, 1))
     await deviceStore().settled()
-    expect(await deviceStore().carryOut(takingOver)).toBeUndefined()
+    expect(await deviceStore().carryOut(takingOver(1))).toBe('nothing')
 
     expect((await inIndexedDB()).records).toHaveLength(1)
+  })
+})
+
+describe('removing an account’s data that the user was warned about', () => {
+  // The device holds one exercise that was never sent.
+  it.each<[string, Session, typeof removingData]>([
+    ['signing out', 'holds', signingOut],
+    ['removing it from the device', 'ended', removingData],
+  ])('A14: %s removes everything when no more is lost than the user was told', async (_, session, step) => {
+    await annasDevice(session)
+    expect(await deviceStore().carryOut(step(1))).toBe('removed')
+    expect(await inIndexedDB()).toEqual({ records: [], meta: new Map([['arrival', 0]]) })
+    expect(await deviceStore().carryOut(step(0))).toBe('nothing')
+  })
+
+  it.each<Session>(['holds', 'asked', 'missed'])('A13: signing out removes nothing when more would be lost: the server has ended the session, which is all that changes (%s)', async (session) => {
+    await annasDevice(session)
+    const { records } = await inIndexedDB()
+
+    expect(await deviceStore().carryOut(signingOut(0))).toBe('more')
+
+    expect((await inIndexedDB()).records).toEqual(records)
+    expect(await connectedNow()).toEqual(annas('ended', { cursor: 40 }))
+  })
+
+  it.each<[string, Session, () => DeviceStep<Removal>]>([
+    ['P5: removing it from the device', 'ended', () => removingData(0)],
+    ['P5: removing it from a device that is signed in again by then', 'holds', () => removingData(0)],
+    ['A10: letting another account take the device over', { waiting: BEN }, () => takingOver(0)],
+  ])('%s changes nothing when more would be lost than the user was told', async (_, session, step) => {
+    await annasDevice(session)
+    const before = await inIndexedDB()
+    expect(await deviceStore().carryOut(step())).toBe('more')
+    expect(await inIndexedDB()).toEqual(before)
+  })
+
+  it('A13: swaps count, and what is no exercise and no routine does not', async () => {
+    await annasDevice('ended')
+    await storeAsItIs({ kind: 'settings', id: 'user', arrival: 3, state: 'unsent', doc: { autofill: false, voices: 'separate' }, savedAt: 1, base: null })
+    await storeAsItIs({ ...exercise('s'), arrival: 3, state: 'swapped', account: null, swap: { doc: { title: 'swap' }, savedAt: 3 } })
+    expect(await deviceStore().carryOut(removingData(1))).toBe('more')
+    expect(await deviceStore().carryOut(removingData(2))).toBe('removed')
   })
 })

@@ -5,15 +5,15 @@ import { takeOver } from '../account/account'
 import { takingOver } from '../account/decision'
 import { useConfirmLeave } from '../lib/useConfirmLeave'
 import { connecting, type DeviceStep, removingAccountData } from '../store/device'
-import { deviceStore } from '../store/deviceStore'
+import { type DeviceStore, deviceStore } from '../store/deviceStore'
 import { changingUserSetting, userSettings } from '../store/userSettings'
-import { browserIs, connectedNow, type Network, networkIsBack, saveOwn, signedInAs } from '../test/account'
+import { browserIs, connectedNow, type Network, networkIsBack, saveOwn, signedInAs, signInOnThePage } from '../test/account'
 import { aMoment, notices, open, tap } from '../test/app'
 import { engine, resetEngine } from '../test/metronomeEngine'
 import { own, routine, store, stored, storedOwn, whenStored } from '../test/routines'
 import { withSession } from '../test/sync'
 import { create, edit, pull, push } from '../test/sync.contract'
-import { heardFrom, inIndexedDB, otherTab } from '../test/tabs'
+import { behindTab, heardFrom, inIndexedDB, otherTab } from '../test/tabs'
 
 // Signing out and removing an account's data from the device, and what the other open tabs do then. alphaTab
 // does not run in jsdom: the notation is left out, the editor is one that always has unsaved changes, and
@@ -227,6 +227,47 @@ describe('signing out', () => {
     await expectNothingLeft()
   })
 
+  it.each<[string, number, () => Promise<DeviceStore>]>([
+    ['in this tab', 0, async () => deviceStore()],
+    ['in another tab', 0, otherTab],
+    ['in this tab, after a warning of one', 1, async () => deviceStore()],
+  ])('A13: a save that is made %s while the request is on its way is not lost: nothing is removed, and the session has ended', async (_, unsent, there) => {
+    const { network } = await annasDevice({ unsent })
+    const tab = await there()
+    network.mend()
+    network.whileNextIsOnItsWay(async () => {
+      saveOwn('own-9', 'Saved meanwhile', tab)
+      await tab.settled()
+    })
+    await tap('Sign out')
+    if (unsent > 0) await answer('Sign out anyway')
+
+    expect(await screen.findByText('Your session has ended. Everything on this device is still here.')).toBeTruthy()
+    await network.atRest()
+    expect(storedOwn().map(({ exercise }) => exercise.title)).toContain('Saved meanwhile')
+    expect(storedOwn()).toHaveLength(2 + unsent)
+    expect(connectedNow()).toMatchObject({ email: ANNA, session: 'ended' })
+    expect(await whoIsSignedIn()).toBeNull()
+    // The two ways on: signing in again, and removing after a warning with the new number.
+    expect(screen.getByLabelText<HTMLInputElement>('Email address').value).toBe(ANNA)
+    await tap('Remove from this device')
+    expect((await warning()).textContent).toContain(`${unsent + 1} change${unsent ? 's' : ''} on this device`)
+  })
+
+  it('A13: signing in again after that sends what was saved meanwhile', async () => {
+    const { network, server, elsewhere } = await annasDevice()
+    network.whileNextIsOnItsWay(async () => {
+      saveOwn('own-9', 'Saved meanwhile')
+      await deviceStore().settled()
+    })
+    await tap('Sign out')
+    await screen.findByText(/^Your session has ended. Everything/)
+    await signInOnThePage(server, ANNA)
+    expect(await screen.findByText('All synced')).toBeTruthy()
+    await network.atRest()
+    expect((await pull(elsewhere)).live).toContainEqual(['exercise', 'own-9'])
+  })
+
   it('A14: a tab whose user has left the account page meanwhile goes back to the Exercises list like any other', async () => {
     const { network, app } = await annasDevice()
     let goOn = () => {}
@@ -279,6 +320,62 @@ describe('removing the account’s data from a device whose session has ended', 
     await waitFor(() => expect(connectedNow()).toBeUndefined())
     await whenStored()
     await expectNothingLeft()
+  })
+})
+
+describe('a change that this tab has not heard of when the data is about to be removed', () => {
+  /** Another tab has saved an exercise, and this one was asleep. */
+  const savedUnheard = (id = 'own-9') => behindTab((tab) => saveOwn(id, 'Saved unheard', tab))
+
+  it('P5: nothing is removed, and the warning asks again with the new number', async () => {
+    const { network } = await annasDevice()
+    await act(() => deviceStore().carryOut(withSession('ended')))
+    network.requests.length = 0
+    await savedUnheard()
+    await tap('Remove from this device')
+
+    expect((await warning()).textContent).toContain('1 change on this device was never sent to your account.')
+    expect(storedOwn()).toHaveLength(2)
+
+    await savedUnheard('own-10')
+    await answer('Remove anyway')
+    await waitFor(async () => expect((await warning()).textContent).toContain('2 changes on this device were never sent to your account.'))
+    expect(storedOwn()).toHaveLength(3)
+
+    await answer('Remove anyway')
+    await waitFor(() => expect(connectedNow()).toBeUndefined())
+    await whenStored()
+    await expectNothingLeft()
+  })
+
+  it('A10: nothing is removed, and the question says the new number', async () => {
+    const { server } = await annasDevice()
+    const { account: ben } = server.signedIn('ben@example.com')
+    await act(() => deviceStore().carryOut(withSession({ waiting: ben })))
+    const question = await screen.findByRole('dialog')
+    expect(question.textContent).not.toContain('never sent')
+    await savedUnheard()
+    await tap('Remove and sign in')
+
+    await waitFor(() => expect(question.textContent).toContain('1 change was never sent and will be lost.'))
+    expect(connectedNow()).toMatchObject({ email: ANNA, session: { waiting: ben } })
+    expect(storedOwn()).toHaveLength(2)
+
+    await tap('Remove and sign in')
+    await waitFor(() => expect(connectedNow()).toMatchObject({ email: 'ben@example.com' }))
+    expect(storedOwn()).toEqual([])
+  })
+
+  it('A14: a tab whose removal came to nothing follows another tab', async () => {
+    const { app } = await annasDevice()
+    await act(() => deviceStore().carryOut(withSession('ended')))
+    await savedUnheard()
+    await tap('Remove from this device')
+    await warning()
+    const tab = await otherTab()
+    await tab.carryOut(removingAccountData)
+    await heardFrom(tab)
+    await waitFor(() => expect(app.path()).toBe('/exercises'))
   })
 })
 
@@ -345,7 +442,7 @@ describe('the other open tabs when an account’s data goes from the device', ()
     await act(() => deviceStore().carryOut(withSession({ waiting: { id: 'ben', email: 'ben@example.com' } })))
     expect(app.path()).toBe('/routines/r1/edit')
 
-    await elsewhereInTheBrowser(takingOver)
+    await elsewhereInTheBrowser(takingOver(0))
 
     await waitFor(() => expect(app.path()).toBe('/exercises'))
     expect(connectedNow()).toMatchObject({ email: 'ben@example.com' })
@@ -378,7 +475,7 @@ describe('the other open tabs when an account’s data goes from the device', ()
 
   it('A14: a tab in which taking the device over came to nothing, as nobody waited any more, follows another tab', async () => {
     const { app } = await annasDevice()
-    await act(takeOver)
+    await act(async () => void (await takeOver(0)))
     expect(connectedNow()).toMatchObject({ email: ANNA })
 
     await elsewhereInTheBrowser(removingAccountData)

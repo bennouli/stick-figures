@@ -8,13 +8,13 @@
  */
 
 import { toast } from 'sonner'
-import { type Connected, type DeviceStep, removingAccountData } from '../store/device'
+import type { Connected, DeviceStep } from '../store/device'
 import { deviceStore } from '../store/deviceStore'
 import type { RecordKey } from '../store/record'
 import type { Outcome } from '../sync/run'
 import { requestSync } from '../sync/sync'
 import { askedFor, type CodeStep, type Deleting } from './codeStep'
-import { askingToDelete, declining, hearing, lettingBe, type Said, takingOver } from './decision'
+import { askingToDelete, declining, hearing, lettingBe, type Removal, removingData, type Said, signingOut, takingOver } from './decision'
 import { accountRoutes, type Asked, type Deleted, type Entered, type SignedOut, type Unanswered } from './server'
 import { addedTo, nameAt } from './status'
 import { addedNotice, keptNotice, SESSION_ENDED_NOTICE } from './texts'
@@ -127,39 +127,47 @@ let removals = 0
 /** How often this tab itself has removed an account's data from the device. Any other tab has to follow when that happens (rule A14). */
 export const removalsHere = () => removals
 
-/** Carries out a step that removes an account's data from the device. */
-function removed<T>(step: DeviceStep<T>): Promise<T | undefined> {
+/** How removing an account's data from the device went. `more`: nothing was removed, as more would have been lost than the user was told (rule A13). */
+export type RemovedHere = { ok: true } | { ok: false; why: 'more' }
+
+/** Carries out a step that removes an account's data from the device, and says what it did. Nothing comes back when it could not be stored. */
+async function removed(step: DeviceStep<Removal>): Promise<Removal | undefined> {
   // Counted before the store shows it: whoever looks then has to know whose doing it was.
   removals += 1
-  return carried(step)
+  const did = await carried(step)
+  // Nothing was removed here: the next removal is not this tab's doing for that.
+  if (did !== 'removed') removals -= 1
+  return did
 }
 
-/** Removes the account's data from the device without asking the server (rule P5). */
-export const removeFromDevice = (): Promise<void> => removed(removingAccountData)
+const cameOf = (did: Removal | undefined): RemovedHere => (did === 'more' ? { ok: false, why: did } : { ok: true })
+
+/** Removes the account's data from the device without asking the server (rule P5). `told` is how many changes the user was told are lost with it. */
+export const removeFromDevice = async (told: number): Promise<RemovedHere> => cameOf(await removed(removingData(told)))
 
 /**
- * Signs out (rules A12 and A14): the server ends the session, and then the account's data is removed from
- * the device. If the server does not say that it ended the session, nothing is removed.
+ * Signs out (rules A12 to A14): the server ends the session, and then the account's data is removed from
+ * the device. If the server does not say that it ended the session, nothing is removed. `told` is how many
+ * changes the user was told are lost. If there are more when the server has answered, nothing is removed
+ * either: the session has ended, which the account page says.
  */
-export function signOut(): Promise<SignedOut> {
+export function signOut(told: number): Promise<SignedOut | RemovedHere> {
   const over = accountRoutes()
     .signOut()
-    .then(async (answer) => {
-      if (answer.ok) await removeFromDevice()
-      return answer
-    })
+    .then(async (answer) => (answer.ok ? cameOf(await removed(signingOut(told))) : answer))
   leaving = over
   return over
 }
 
 /**
  * The user lets the account that waits take the device over (rule A10): the earlier account's data goes, and
- * the device, which holds nothing then, syncs as after a first sign-in.
+ * the device, which holds nothing then, syncs as after a first sign-in. `told` is how many changes the user
+ * was told are lost.
  */
-export async function takeOver(): Promise<void> {
-  if (await removed(takingOver)) void sync()
-  // Nobody waited any more, so nothing was removed here: the next removal is not this tab's doing for that.
-  else removals -= 1
+export async function takeOver(told: number): Promise<RemovedHere> {
+  const did = await removed(takingOver(told))
+  if (did === 'removed') void sync()
+  return cameOf(did)
 }
 
 /**

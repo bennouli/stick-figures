@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button'
 import { requestCode, type SignedIn, signIn } from './account'
 import { type CodeStep, isVoid } from './codeStep'
 import { OneFieldForm } from './OneFieldForm'
+import type { Why } from './texts'
 import type { useRequest } from './useRequest'
 
 /** What a code may be typed with that is no part of it: spaces, and dashes of every length (rule P3). */
@@ -18,7 +19,7 @@ interface Props {
   /** Entering the code deletes something. */
   destructive?: boolean
   /** The requests of whoever shows this step: it knows by them that a code is being checked or sent. */
-  request: Pick<ReturnType<typeof useRequest>, 'busy' | 'why' | 'made'>
+  request: Pick<ReturnType<typeof useRequest<Why>>, 'busy' | 'why' | 'made'>
   /** The code was entered, and this came of it. */
   onEntered: (entered: SignedIn) => void
   /** A new code was sent, which begins the step anew. */

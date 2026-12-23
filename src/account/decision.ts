@@ -9,10 +9,10 @@
  * no answer says so too, and then nothing happens (rules A8 and A19).
  */
 
-import { type Account, type Connected, connecting, type Device, type DeviceStep, type Done, forgettingAccount, type Session, syncing } from '../store/device'
+import { type Account, type Connected, connecting, type Device, type DeviceStep, type Done, forgettingAccount, removingAccountData, type Session, syncing } from '../store/device'
 import { applied } from '../store/held'
 import { type DeviceRecord, ofNoAccount, type RecordKey } from '../store/record'
-import { swapsDiscarded } from './status'
+import { neverSent, statusOf, swapsDiscarded } from './status'
 
 /**
  * What the server says about the session of this browser: the account that is signed in, or that there is
@@ -157,17 +157,55 @@ export const hearing =
 const waitingOn = (connected: Connected | undefined): Account | undefined => (typeof connected?.session === 'object' ? connected.session.waiting : undefined)
 
 /**
+ * What a step did that was to remove an account's data after the user was told how many changes are lost with
+ * it (rule A13).
+ * - `removed`: everything of the account is gone from the device.
+ * - `more`: more would have been lost than the user was told, because something was saved since. Nothing was
+ *   removed.
+ * - `nothing`: there was nothing to remove.
+ */
+export type Removal = 'removed' | 'more' | 'nothing'
+
+/** Whether more changes would be lost with the account's data than the user was `told`. */
+const losesMore = ({ held }: Device, told: number) => neverSent(statusOf(held)) > told
+
+/** Removes the account's data from the device (rules A14 and P5), if no more is lost with it than the user was `told`. */
+export const removingData =
+  (told: number): DeviceStep<Removal> =>
+  (device) => {
+    if (losesMore(device, told)) return { changes: [], answer: 'more' }
+    const done = removingAccountData(device)
+    return { ...done, answer: done.clear ? 'removed' : 'nothing' }
+  }
+
+/**
+ * The server has ended the session, as the user asked it to: the account's data is removed like with
+ * `removingData`. When it is not, the device's session has ended, and everything is still there (rule A13).
+ */
+export const signingOut =
+  (told: number): DeviceStep<Removal> =>
+  (device) => {
+    const done = removingData(told)(device)
+    return done.answer === 'more' ? { ...sessionBecomes(device, 'ended'), answer: 'more' } : done
+  }
+
+/**
  * The user lets the account that waits take the device over (rule A10): the earlier account's data is
  * removed, every record and the cursor, and the device is connected to the account that waited, in one
  * transaction. It then holds nothing, so its first run is that of a first sign-in on an empty device.
- * Gives back the account the device is connected to now, or nothing when nobody waited: then nothing
- * is done, so the answer cannot be given twice.
+ *
+ * Nothing is done when more would be lost than the user was `told`: the account goes on waiting. Nor when
+ * nobody waited, so the answer cannot be given twice.
  */
-export const takingOver: DeviceStep<Account | undefined> = ({ remembered }) => {
-  const waiting = waitingOn(remembered.connected)
-  if (!waiting) return { changes: [], answer: undefined }
-  return { clear: true, changes: [], remembered: { arrival: remembered.arrival, connected: { account: waiting.id, email: waiting.email, session: 'holds' } }, answer: waiting }
-}
+export const takingOver =
+  (told: number): DeviceStep<Removal> =>
+  (device) => {
+    const { arrival, connected } = device.remembered
+    const waiting = waitingOn(connected)
+    if (!waiting) return { changes: [], answer: 'nothing' }
+    if (losesMore(device, told)) return { changes: [], answer: 'more' }
+    return { clear: true, changes: [], remembered: { arrival, connected: { account: waiting.id, email: waiting.email, session: 'holds' } }, answer: 'removed' }
+  }
 
 /**
  * The user turns the account that waits away (rule A10): nobody waits, and the device is as it was,
