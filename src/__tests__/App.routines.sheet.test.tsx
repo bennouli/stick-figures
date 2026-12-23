@@ -214,5 +214,15 @@ describe('an exercise that routines use', () => {
     expect(sheetRows()).toEqual(['1. Shuffle[notation: Shuffle at 90]'])
     expect(itemRows()).toEqual(['1. Shuffle'])
   })
+
+  it('E2: a routine whose items are all hidden shows what an empty one shows: a blank sheet, and that it is empty with Add exercises under it', () => {
+    store(routine('r1', 'Warm-up', { id: 'i1', exerciseId: 'gone', tempo: 66 }))
+    open('/routines/r1/edit')
+    expect(sheetRows()).toEqual([])
+    expect(within(screen.getByRole('article')).getByText('Empty routine')).toBeTruthy()
+    expect(screen.getByText('This routine is empty.')).toBeTruthy()
+    expect(screen.queryByRole('list', { name: 'Exercises in this routine' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Add exercises' })).toBeTruthy()
+  })
 })
 
