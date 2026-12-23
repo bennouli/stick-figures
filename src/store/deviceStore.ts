@@ -29,8 +29,10 @@ import { createWork } from './work'
  *   everything that waited is stored, the mode is `stored` again.
  * - `outdated`: a newer version of the app has changed the database, or waits to. This tab has stored what it
  *   could and closed the database, and cannot open it again. Changes are lost when it is closed or reloaded.
+ * - `emptied`: another tab has removed an account's data from the device, and this one cannot read what is
+ *   left. It has forgotten everything it held (rule A14), and the app has to be loaded anew.
  */
-export type Mode = 'starting' | 'stored' | 'memory' | 'outdated'
+export type Mode = 'starting' | 'stored' | 'memory' | 'outdated' | 'emptied'
 
 export interface DeviceStore {
   /** Reads what IndexedDB holds. The first screen is drawn after this (rule D2). It never fails: see `mode`. */
@@ -78,6 +80,14 @@ export interface DeviceStore {
 /** The name of the channel on which the tabs of one browser tell each other that the store has changed (rule D4). */
 const CHANNEL = 'stick-figures.store'
 
+/**
+ * What a tab says on the channel when it has removed an account's data from the device. Of any other change
+ * it says nothing but that there was one. The tab that hears it can have an older version of the app than the
+ * one that says it, so the channel's name, this word and what it means have to stay as they are. Whatever a
+ * tab does not know it takes for a change.
+ */
+const REMOVED = 'removed'
+
 /** What was read from IndexedDB: the records this version of the app can read, and the names of what it cannot. */
 interface Read {
   held: Held
@@ -123,7 +133,8 @@ const carriedOut =
     const { connected } = done.remembered ?? remembered
     const meta = rememberedWrites(stored.meta, done.remembered ?? remembered)
     const after = applied(held, records)
-    return { writes: { clear: done.clear === true, records, meta }, answer: { holds: { held: after, unreadable, connected }, wrote: after !== read.held || meta.length > 0, answer: done.answer } }
+    const clear = done.clear === true
+    return { writes: { clear, records, meta }, answer: { holds: { held: after, unreadable, connected }, wrote: after !== read.held || meta.length > 0, clear, answer: done.answer } }
   }
 
 /** Whether IndexedDB holds exactly what was to be written. With nothing to write there is nothing to tell it by. */
@@ -261,6 +272,12 @@ function createShown() {
       pending = []
       show(next)
     },
+    /** Nothing is held any more, and nothing waits to be confirmed. */
+    forget() {
+      committed = new Map()
+      pending = []
+      show('emptied', { connected: undefined, unreadable: new Set() })
+    },
   }
 }
 
@@ -278,8 +295,9 @@ function createKeeper() {
 /**
  * The other tabs of this browser, and this tab's own sleep. `changed` is called when another tab says that
  * it has changed the store (rule D4), and when this tab is shown again after it was hidden (rule D11).
+ * `removed` is called instead when the change was that an account's data went from the device (rule A14).
  */
-function createTabs(changed: () => void) {
+function createTabs({ changed, removed }: { changed: () => void; removed: () => void }) {
   let channel: BroadcastChannel | undefined
   const whenVisible = () => {
     if (document.visibilityState === 'visible') changed()
@@ -289,12 +307,12 @@ function createTabs(changed: () => void) {
       // A browser without the channel still has a store: its tabs catch up when they are shown again.
       if (typeof BroadcastChannel !== 'undefined') {
         channel = new BroadcastChannel(CHANNEL)
-        channel.onmessage = changed
+        channel.onmessage = ({ data }) => (data === REMOVED ? removed() : changed())
       }
       document.addEventListener('visibilitychange', whenVisible)
     },
-    /** Tells the other tabs that this one has changed the store. */
-    tell: () => channel?.postMessage(null),
+    /** Tells the other tabs that this one has changed the store, and whether it has removed an account's data. */
+    tell: (removal: boolean) => channel?.postMessage(removal ? REMOVED : null),
     close() {
       document.removeEventListener('visibilitychange', whenVisible)
       channel?.close()
@@ -310,8 +328,16 @@ function createTabs(changed: () => void) {
 export function createDeviceStore(openLimit: number = OPEN_LIMIT): DeviceStore {
   const shown = createShown()
   const work = createWork(() => openDatabase(openLimit, letNewer), shown.fail)
-  // Another tab has changed the store, or this one was asleep.
-  const tabs = createTabs(() => read())
+  const tabs = createTabs({
+    changed() {
+      if (behind) read()
+    },
+    // Whoever can read what is left shows that. Whoever cannot would go on showing what is gone.
+    removed() {
+      if (behind) read({ dropped: forget })
+      else forget()
+    },
+  })
   /**
    * Whether there is a database behind the store, also while it fails. There is none before the store is
    * loaded, when it could not be loaded, once it is closed, and once a newer version of the app has it.
@@ -319,8 +345,8 @@ export function createDeviceStore(openLimit: number = OPEN_LIMIT): DeviceStore {
   let behind = false
   let closed = false
 
-  /** Takes over what IndexedDB holds now, if it can be read. `first` is done then, before anybody hears of it. */
-  function read(first = () => {}) {
+  /** Takes over what IndexedDB holds now. `first` is done before anybody hears of it, and `dropped` when it cannot be read. */
+  function read({ first = () => {}, dropped = () => {} } = {}) {
     work.add({
       async with(database) {
         const holds = holdsOf(await database.read())
@@ -329,15 +355,17 @@ export function createDeviceStore(openLimit: number = OPEN_LIMIT): DeviceStore {
           shown.take(holds)
         }
       },
-      dropped: () => {},
+      dropped,
     })
   }
 
   async function load() {
-    read(() => {
-      if (closed) return
-      behind = true
-      tabs.listen()
+    read({
+      first() {
+        if (closed) return
+        behind = true
+        tabs.listen()
+      },
     })
     await work.settled()
   }
@@ -349,12 +377,24 @@ export function createDeviceStore(openLimit: number = OPEN_LIMIT): DeviceStore {
     work.close(() => {})
   }
 
-  /** Lets a newer version of the app have the database, once everything that was changed in this tab until then is stored (rule D8). */
+  /**
+   * Lets a newer version of the app have the database, once everything that was changed in this tab until then
+   * is stored (rule D8). The tab goes on hearing the others: it is told that way that an account's data was
+   * removed, which it can no longer see for itself.
+   */
   function letNewer() {
     work.close(() => {
-      close()
+      if (closed) return
+      if (!behind) tabs.listen()
+      behind = false
       shown.settleForThis('outdated')
     })
+  }
+
+  /** Forgets everything that is held of the device, also what waits to be stored: it went with the account's data (rule A14). */
+  function forget() {
+    close()
+    shown.forget()
   }
 
   /**
@@ -365,10 +405,10 @@ export function createDeviceStore(openLimit: number = OPEN_LIMIT): DeviceStore {
   function carrying<T>(step: DeviceStep<T>, follows: (answer: T) => void, confirmed?: { step: Step }) {
     const carry = carriedOutOnce(step)
     return async (database: Database) => {
-      const { holds, wrote, answer } = await database.transact(carry)
+      const { holds, wrote, clear, answer } = await database.transact(carry)
       return () => {
         shown.take(holds, confirmed)
-        if (wrote || confirmed) tabs.tell()
+        if (wrote || confirmed) tabs.tell(clear)
         follows(answer)
       }
     }

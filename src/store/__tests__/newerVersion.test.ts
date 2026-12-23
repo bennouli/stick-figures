@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { breakableConnection, newerVersion, recordsIn } from '../../test/connection'
+import { breakableConnection, newerTab, newerVersion, recordsIn } from '../../test/connection'
 import { newAccount, signedIn } from '../../test/sync'
 import { pull } from '../../test/sync.contract'
 import { otherTab, startAgain } from '../../test/tabs'
+import { connecting, removingAccountData } from '../device'
 import { createDeviceStore, deviceStore } from '../deviceStore'
 import { contentsOf, saving } from '../held'
 import type { RecordKey } from '../record'
@@ -52,6 +53,17 @@ describe('a newer version of the app in another tab', () => {
     expect(shown()).toEqual(['a', 'b'])
     expect(await idsIn(newer)).toEqual(['a'])
     expect(deviceStore().mode()).toBe('outdated')
+  })
+
+  it('D8: leaves a store closed that is closed already: it hears nothing of the newer tab', async () => {
+    const store = await otherTab()
+    store.change(save('a'))
+    store.close()
+    const newer = await newerTab()
+    await newer.carryOut(connecting({ id: 'anna', email: 'anna@example.com' }))
+    await newer.carryOut(removingAccountData)
+    expect(store.mode()).toBe('stored')
+    expect(shown(store)).toEqual(['a'])
   })
 
   it('D8: is noticed by an older tab that starts after it, which never says that the browser cannot store', async () => {

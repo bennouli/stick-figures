@@ -1,6 +1,7 @@
 import { forceCloseDatabase } from 'fake-indexeddb'
 import { vi } from 'vitest'
-import { startAgain } from './tabs'
+import type { DeviceStore } from '../store/deviceStore'
+import { otherTab, startAgain } from './tabs'
 
 // A browser that drops the app's connection to IndexedDB, as browsers do to an app in the background. The
 // database itself is as it was: whoever opens it again finds everything.
@@ -135,6 +136,23 @@ export const newerVersion = () =>
     opening.onsuccess = () => resolve(opening.result)
     opening.onerror = () => reject(opening.error)
   })
+
+/**
+ * Another tab with the newer version of the app, once it has changed the database: a store like the app's own,
+ * over the database as the app itself can no longer open it.
+ */
+export async function newerTab(): Promise<DeviceStore> {
+  const changed = await newerVersion()
+  changed.close()
+  const factory = globalThis.indexedDB
+  const really = factory.open.bind(factory)
+  const opening = vi.spyOn(factory, 'open').mockImplementation((name) => really(name, NEWER))
+  try {
+    return await otherTab()
+  } finally {
+    opening.mockRestore()
+  }
+}
 
 /** The stored records as the newer version of the app finds them. */
 export const recordsIn = (database: IDBDatabase) =>

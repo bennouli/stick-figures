@@ -1,5 +1,5 @@
 import { clsx } from 'clsx'
-import { type ComponentProps, lazy, type ReactNode, Suspense, useState } from 'react'
+import { type ComponentProps, lazy, type ReactNode, Suspense, useEffect, useState } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router'
 import { AccountLink } from './account/AccountLink'
 import { AccountPage } from './account/AccountPage'
@@ -24,6 +24,7 @@ import { Routines } from './routines/Routines'
 import { type RoutineStore, useRoutines } from './routines/store'
 import { useOpened } from './store/editing'
 import type { Swap } from './store/held'
+import { useStoreMode } from './store/useRecords'
 import { SwapQuestion } from './swap/SwapQuestion'
 import { useSwapEditing } from './swap/useSwapEditing'
 import type { SwapAnswer } from './swap/useSwapQuestion'
@@ -36,8 +37,23 @@ const TABS = { exercises: '/exercises', routines: CATALOG_PATH, metronome: '/met
 /** Sent along when the editor closes, so the Editor tab starts a new exercise next time. */
 const CLOSED_EDITOR = { closedEditor: true }
 
-/** The app shell. Needs a data router around it, since the editor blocks navigation while it has unsaved changes. */
+/** The app. Needs a data router around it, since the editor blocks navigation while it has unsaved changes. */
 export default function App() {
+  return useStoreMode() === 'emptied' ? <StartAnew /> : <Shell />
+}
+
+/**
+ * Another tab has removed an account's data from the device, and this one has forgotten what it held of it
+ * because it cannot read what is left (rule A14). Nothing is drawn, so nothing of it stays on the screen and
+ * no unsaved change holds the page back, and the app is loaded anew at the Exercises list.
+ */
+function StartAnew() {
+  useEffect(() => window.location.replace(TABS.exercises), [])
+  return null
+}
+
+/** The app shell: the header with its tabs, and what the address names below it. */
+function Shell() {
   const accountsGone = useAccountOnDevice()
   const exerciseStore = useExercises()
   const routineStore = useRoutines()
