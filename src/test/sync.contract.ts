@@ -714,7 +714,7 @@ export function syncContract(connect: () => SyncServer | Promise<SyncServer>): v
         const gone = deletion('exercise', id, version)
         deletionMarks.push(leftBy(gone, versionIn((await push(device, [gone]))[0])))
       }
-      const kept = made.filter(({ id }) => deletionMarks.every((mark) => mark.id !== id))
+      const kept = made.filter(({ id }) => deletionMarks.every((gone) => gone.id !== id))
       const inOrder = [...kept, ...deletionMarks]
 
       const first = await pullAnswer(device)
