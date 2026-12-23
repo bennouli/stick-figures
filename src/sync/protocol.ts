@@ -197,3 +197,19 @@ function twoForOneRecord(mutations: Array<Parsed<Mutation>>): boolean {
   const records = mutations.flatMap((mutation) => (mutation.ok ? [JSON.stringify([mutation.value.kind, mutation.value.id])] : []))
   return new Set(records).size < records.length
 }
+
+/** A whole number as a query carries it: text of the digits 0 to 9 and nothing else. */
+const isDigits = (value: unknown): value is string => typeof value === 'string' && /^[0-9]+$/.test(value)
+
+/**
+ * Reads the query of a pull as the server's router hands it over: an object of texts, one per name. It
+ * fails, which the server answers with `bad-request`, when `account` is missing, or when `since` is there
+ * and is not a whole number of at least 0 written in digits.
+ */
+export function parsePullQuery(query: unknown): Parsed<PullQuery> {
+  const { account, since } = fieldsOf(query)
+  if (!isAccount(account)) return failed
+  if (since === undefined) return parsed({ account })
+  const count = isDigits(since) ? Number(since) : Number.NaN
+  return isCount(count) ? parsed({ account, since: count }) : failed
+}

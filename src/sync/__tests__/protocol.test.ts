@@ -8,6 +8,7 @@ import {
   MAX_LIVE_RECORDS,
   MAX_MUTATIONS_PER_PUSH,
   parseMutation,
+  parsePullQuery,
   parsePushBody,
   REJECT_REASONS,
 } from '../protocol'
@@ -258,5 +259,54 @@ describe('parsePushBody', () => {
   it('S13: a mutation that does not parse is not a second one for its record', () => {
     const unreadable = mutation({ mutationId: 'm-2', base: 'three' })
     expect(parsePushBody(push({ mutations: [mutation(), unreadable, unreadable] }))).toEqual(good({ account: 'account-1', mutations: [good(mutation()), failed, failed] }))
+  })
+})
+
+describe('parsePullQuery', () => {
+  it('S14: a pull without since asks for everything', () => {
+    expect(parsePullQuery({ account: 'account-1' })).toStrictEqual({ ok: true, value: { account: 'account-1' } })
+  })
+
+  it.each([
+    ['0', 0],
+    ['12', 12],
+    ['007', 7],
+    ['9007199254740991', Number.MAX_SAFE_INTEGER],
+  ])('S14: a since of %j asks for what changed after version %i', (since, version) => {
+    expect(parsePullQuery({ account: 'account-1', since })).toEqual({ ok: true, value: { account: 'account-1', since: version } })
+  })
+
+  it.each([
+    ['empty', ''],
+    ['below 0', '-1'],
+    ['a fraction', '1.5'],
+    ['written with an exponent', '1e3'],
+    ['written in hexadecimal', '0x10'],
+    ['written with a space before it', ' 1'],
+    ['written with a space after it', '1 '],
+    ['written in words', 'twelve'],
+    ['written in digits that are not 0 to 9', '١٢'],
+    ['too large to be told from its neighbours', '9007199254740992'],
+    ['a number, which no query carries', 12],
+    ['given twice', ['1', '2']],
+    ['null', null],
+  ])('S14: a pull whose since is %s is a bad request', (_, since) => {
+    expect(parsePullQuery({ account: 'account-1', since })).toEqual(failed)
+  })
+
+  it.each([
+    ['without an account', { since: '12' }],
+    ['with an empty account', { account: '', since: '12' }],
+    ['whose account is no text', { account: 7, since: '12' }],
+  ])('S18: a pull %s is a bad request', (_, query) => {
+    expect(parsePullQuery(query)).toEqual(failed)
+  })
+
+  it.each([[null], [undefined], ['account=account-1'], [7]])('S14: a pull query of %j is a bad request', (query) => {
+    expect(parsePullQuery(query)).toEqual(failed)
+  })
+
+  it('keeps the account and since and nothing else that was sent', () => {
+    expect(parsePullQuery({ account: 'account-1', since: '12', user: 'another-account' })).toStrictEqual({ ok: true, value: { account: 'account-1', since: 12 } })
   })
 })
