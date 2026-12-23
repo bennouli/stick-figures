@@ -9,10 +9,38 @@ const RAISE = 'INSERT INTO account_sync (user_id, seq) VALUES (?1, 1) ON CONFLIC
 /** The account's counter as the push that runs this has raised it: the version of everything it writes. */
 const VERSION = '(SELECT seq FROM account_sync WHERE user_id = ?1)'
 
-/** Notes that a mutation is applied by this push, at this push's version. */
+/**
+ * One row that holds what the account has for a mutation, if anything: the note that it was applied (`a`),
+ * and its record (`r`).
+ */
+const AS_THE_ACCOUNT_HAS_IT = `
+  FROM (SELECT 1)
+  LEFT JOIN applied_mutation a ON a.user_id = ?1 AND a.mutation_id = ?2
+  LEFT JOIN record r ON r.user_id = ?1 AND r.kind = ?3 AND r.id = ?4`
+
+/**
+ * Whether a mutation was made from the record as the account has it. With a base (rule S9): the record is
+ * at that version. Without one (rule S8): the account has no content for the record, which is so when it
+ * has no row and when the row is the mark of a deleted record. Never NULL.
+ */
+const MADE_FROM_THE_ACCOUNTS_VERSION = 'CASE WHEN ?5 IS NULL THEN r.doc IS NULL ELSE r.version IS ?5 END'
+
+/**
+ * What is to happen to a mutation, by the rules S7 to S10 in their order. A mutation id that was applied
+ * to another record is no mutation sent again: no device makes one, and it is rejected as invalid.
+ */
+const VERDICT = `
+  CASE
+    WHEN a.kind = ?3 AND a.id = ?4 THEN 'ok'
+    WHEN a.version IS NOT NULL THEN 'invalid'
+    WHEN NOT ${MADE_FROM_THE_ACCOUNTS_VERSION} THEN 'conflict'
+    ELSE 'apply'
+  END`
+
+/** Notes that a mutation is applied by this push, at this push's version, if it is to be applied. */
 const LOG = `
   INSERT INTO applied_mutation (user_id, mutation_id, kind, id, version, applied_at)
-  SELECT ?1, ?2, ?3, ?4, ${VERSION}, ?5`
+  SELECT ?1, ?2, ?3, ?4, ${VERSION}, ?6 ${AS_THE_ACCOUNT_HAS_IT} WHERE ${VERDICT} = 'apply'`
 
 /**
  * Writes the record of a mutation that this push has noted as applied, and of no other: the note has to
@@ -25,22 +53,32 @@ const WRITE = `
   ON CONFLICT (user_id, kind, id) DO UPDATE
   SET version = excluded.version, doc = excluded.doc, saved_at = excluded.saved_at, deleted_at = excluded.deleted_at`
 
-/** Reads what a mutation is to be answered with, after it was applied or not. */
+/**
+ * Reads what a mutation is to be answered with, once it has been applied or left alone: the verdict, and
+ * the record as the account has it now.
+ */
 const READ = `
-  SELECT 'ok' AS verdict, version AS applied FROM applied_mutation WHERE user_id = ?1 AND mutation_id = ?2`
+  SELECT ${VERDICT} AS verdict, a.version AS applied, r.version AS version, r.doc AS doc, r.saved_at AS savedAt
+  ${AS_THE_ACCOUNT_HAS_IT}`
 
 /** The statements that judge one mutation, apply it if it is to be applied, and read its answer. */
-function judged(database: D1Database, user: string, { mutationId, kind, id, doc, savedAt }: Mutation, now: number): D1PreparedStatement[] {
+function judged(database: D1Database, user: string, { mutationId, kind, id, base, doc, savedAt }: Mutation, now: number): D1PreparedStatement[] {
+  const mutation = [user, mutationId, kind, id, base]
   return [
-    database.prepare(LOG).bind(user, mutationId, kind, id, now),
+    database.prepare(LOG).bind(...mutation, now),
     database.prepare(WRITE).bind(user, mutationId, kind, id, doc === null ? null : JSON.stringify(doc), savedAt, doc === null ? now : null),
-    database.prepare(READ).bind(user, mutationId),
+    database.prepare(READ).bind(...mutation),
   ]
 }
 
-/** The answer that a verdict of the tables stands for. */
-function answerTo({ applied }: Record<string, unknown>): unknown {
-  return { status: 'ok', version: applied }
+/**
+ * The answer that a verdict of the tables stands for. A verdict that is none of an answer's, which `apply`
+ * is once the mutation should have been applied, gives what no answer is: the push then fails as a whole.
+ */
+function answerTo({ verdict, applied, version, doc, savedAt }: Record<string, unknown>): unknown {
+  if (verdict === 'ok') return { status: 'ok', version: applied }
+  if (verdict === 'conflict') return { status: 'conflict', current: version === null ? null : { version, doc: contentOf(doc), savedAt } }
+  return { status: 'rejected', reason: verdict }
 }
 
 /**

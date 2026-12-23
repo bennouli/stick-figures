@@ -41,6 +41,12 @@ function mutation(change: Pick<Mutation, 'kind' | 'id' | 'base' | 'doc'>): Mutat
 /** A save of a record that the account never had, as far as the device knows. */
 const create = (kind: Kind, id: string, doc: Content) => mutation({ kind, id, base: null, doc })
 
+/** A save of a record, made from the version the device has of it. */
+const edit = (kind: Kind, id: string, base: number, doc: Content) => mutation({ kind, id, base, doc })
+
+/** A delete of a record, made from the version the device has of it. */
+const deletion = (kind: Kind, id: string, base: number) => mutation({ kind, id, base, doc: null })
+
 /** A content that no other record of the suite has. */
 const paradiddle = (title = 'Paradiddle'): Content => ({ exercise: { title, tempo: { start: 80 + made } } })
 
@@ -60,6 +66,25 @@ function versionIn(answer: PushAnswer): number {
   return answer.version
 }
 
+/** Creates an exercise in the account. Gives the mutation that did it and the version it produced. */
+async function createdIn(device: SignedInDevice, id = 'paradiddle') {
+  const made = create('exercise', id, paradiddle())
+  const [answer] = await push(device, [made])
+  return { made, version: versionIn(answer) }
+}
+
+/**
+ * Checks rule S12 on the answers to two mutations for one record that were sent at once: one was applied, and
+ * the other is a conflict that carries what the first one wrote. Gives the record that is now the account's.
+ */
+function theOneApplied(sent: Mutation[], answers: PushAnswer[]) {
+  const applied = answers.flatMap((answer, at) => (answer.status === 'ok' ? [leftBy(sent[at], answer.version)] : []))
+  expect(applied).toHaveLength(1)
+  const [{ version, doc, savedAt }] = applied
+  expect(answers.filter((answer) => answer.status !== 'ok')).toEqual([{ status: 'conflict', current: { version, doc, savedAt } }])
+  return applied[0]
+}
+
 /** A pull as the account's own device sends it, and its answer. It fails the test if the server refuses. */
 async function pull(device: SignedInDevice, since?: number): Promise<PullAnswer> {
   const answered = await device.pull({ account: device.account, since })
@@ -70,6 +95,66 @@ async function pull(device: SignedInDevice, since?: number): Promise<PullAnswer>
 /** Registers the suite's tests against a server. `connect` is asked once for each test. */
 export function syncContract(connect: () => SyncServer | Promise<SyncServer>): void {
   describe('a push', () => {
+    it('S7: a mutation that is sent again is answered with the version it produced, and nothing changes', async () => {
+      const device = await (await connect()).signInToNewAccount()
+      const { made, version } = await createdIn(device)
+
+      expect(await push(device, [made])).toEqual([{ status: 'ok', version }])
+
+      const now = await pull(device)
+      expect([now.changed, now.live]).toEqual([[leftBy(made, version)], [['exercise', 'paradiddle']]])
+    })
+
+    it('S7: a mutation that is sent again gets the version it produced also when the record has been changed since', async () => {
+      const device = await (await connect()).signInToNewAccount()
+      const { made, version: first } = await createdIn(device)
+      const saved = edit('exercise', 'paradiddle', first, paradiddle('Paradiddle, faster'))
+      const second = versionIn((await push(device, [saved]))[0])
+
+      expect(await push(device, [made])).toEqual([{ status: 'ok', version: first }])
+
+      expect((await pull(device)).changed).toEqual([leftBy(saved, second)])
+    })
+
+    it('S7: a create that is sent again does not bring the record back when it has been deleted since', async () => {
+      const device = await (await connect()).signInToNewAccount()
+      const { made, version: first } = await createdIn(device)
+      const gone = deletion('exercise', 'paradiddle', first)
+      const second = versionIn((await push(device, [gone]))[0])
+
+      expect(await push(device, [made])).toEqual([{ status: 'ok', version: first }])
+
+      const now = await pull(device)
+      expect([now.changed, now.live]).toEqual([[leftBy(gone, second)], []])
+    })
+
+    it('S7: a mutation that is sent again beside new ones is answered as before, and the new ones are applied', async () => {
+      const device = await (await connect()).signInToNewAccount()
+      const { made, version: first } = await createdIn(device)
+      const flam = create('exercise', 'flam', paradiddle('Flam'))
+
+      const answers = await push(device, [made, flam])
+
+      expect(answers).toEqual([
+        { status: 'ok', version: first },
+        { status: 'ok', version: expect.any(Number) },
+      ])
+      const second = versionIn(answers[1])
+      expect(second).toBeGreaterThan(first)
+      expect((await pull(device)).changed).toEqual([leftBy(made, first), leftBy(flam, second)])
+    })
+
+    it('S7: a mutation that is sent twice at once is applied once, and both are answered with its one version', async () => {
+      const device = await (await connect()).signInToNewAccount()
+      const made = create('exercise', 'paradiddle', paradiddle())
+
+      const [[one], [other]] = await Promise.all([push(device, [made]), push(device, [made])])
+
+      const version = versionIn(one)
+      expect(other).toEqual({ status: 'ok', version })
+      expect((await pull(device)).changed).toEqual([leftBy(made, version)])
+    })
+
     it('S8: a mutation without a base for a record the account never had creates the record', async () => {
       const device = await (await connect()).signInToNewAccount()
       const made = create('exercise', 'paradiddle', paradiddle())
@@ -79,6 +164,148 @@ export function syncContract(connect: () => SyncServer | Promise<SyncServer>): v
       expect(answer).toEqual({ status: 'ok', version: expect.any(Number) })
       const version = versionIn(answer)
       expect(await pull(device)).toEqual({ cursor: version, changed: [leftBy(made, version)], live: [['exercise', 'paradiddle']] })
+    })
+
+    it('S8: a mutation without a base for a record that was deleted creates the record again', async () => {
+      const device = await (await connect()).signInToNewAccount()
+      const { version: first } = await createdIn(device)
+      const second = versionIn((await push(device, [deletion('exercise', 'paradiddle', first)]))[0])
+      const again = create('exercise', 'paradiddle', paradiddle('Paradiddle, once more'))
+
+      const [answer] = await push(device, [again])
+
+      const version = versionIn(answer)
+      expect(version).toBeGreaterThan(second)
+      expect(await pull(device)).toEqual({ cursor: version, changed: [leftBy(again, version)], live: [['exercise', 'paradiddle']] })
+    })
+
+    it('S9: a mutation whose base is the record’s version replaces the record', async () => {
+      const device = await (await connect()).signInToNewAccount()
+      const { version: first } = await createdIn(device)
+      const saved = edit('exercise', 'paradiddle', first, paradiddle('Paradiddle, faster'))
+
+      const [answer] = await push(device, [saved])
+
+      const version = versionIn(answer)
+      expect(version).toBeGreaterThan(first)
+      expect(await pull(device)).toEqual({ cursor: version, changed: [leftBy(saved, version)], live: [['exercise', 'paradiddle']] })
+    })
+
+    it('S9: a mutation without content whose base is the record’s version deletes the record, and a pull returns it as deleted', async () => {
+      const device = await (await connect()).signInToNewAccount()
+      const { version: first } = await createdIn(device)
+      const gone = deletion('exercise', 'paradiddle', first)
+
+      const [answer] = await push(device, [gone])
+
+      const version = versionIn(answer)
+      expect(version).toBeGreaterThan(first)
+      expect(await pull(device)).toEqual({ cursor: version, changed: [{ ...leftBy(gone, version), doc: null }], live: [] })
+    })
+
+    it.each([
+      ['a save made from an older version', (first: number) => edit('exercise', 'paradiddle', first, paradiddle('Mine'))],
+      ['a delete made from an older version', (first: number) => deletion('exercise', 'paradiddle', first)],
+      ['a save made from a version the record never had', (first: number) => edit('exercise', 'paradiddle', first + 100, paradiddle('Mine'))],
+      ['a save without a base for a record the account has', () => create('exercise', 'paradiddle', paradiddle('Mine'))],
+    ])('S10: %s is a conflict that carries the account’s version, and changes nothing', async (_, late) => {
+      const device = await (await connect()).signInToNewAccount()
+      const { version: first } = await createdIn(device)
+      const theirs = edit('exercise', 'paradiddle', first, paradiddle('Theirs'))
+      const second = versionIn((await push(device, [theirs]))[0])
+
+      const [answer] = await push(device, [late(first)])
+
+      expect(answer).toEqual({ status: 'conflict', current: { version: second, doc: theirs.doc, savedAt: theirs.savedAt } })
+      const now = await pull(device)
+      expect([now.changed, now.live]).toEqual([[leftBy(theirs, second)], [['exercise', 'paradiddle']]])
+    })
+
+    it('S10: a mutation made from a version of a record that has been deleted since is a conflict that carries the deleted record', async () => {
+      const device = await (await connect()).signInToNewAccount()
+      const { version: first } = await createdIn(device)
+      const gone = deletion('exercise', 'paradiddle', first)
+      const second = versionIn((await push(device, [gone]))[0])
+
+      const [answer] = await push(device, [edit('exercise', 'paradiddle', first, paradiddle('Mine'))])
+
+      expect(answer).toEqual({ status: 'conflict', current: { version: second, doc: null, savedAt: gone.savedAt } })
+      expect((await pull(device)).live).toEqual([])
+    })
+
+    it.each([
+      ['a save', edit('exercise', 'paradiddle', 3, paradiddle('Mine'))],
+      ['a delete', deletion('exercise', 'paradiddle', 3)],
+    ])('S10: %s made from a version of a record the account has no trace of is a conflict that carries null', async (_, late) => {
+      const device = await (await connect()).signInToNewAccount()
+
+      const [answer] = await push(device, [late])
+
+      expect(answer).toEqual({ status: 'conflict', current: null })
+      const now = await pull(device)
+      expect([now.changed, now.live]).toEqual([[], []])
+    })
+
+    it('S11: every record that a push writes gets one version, and the next push writes at a higher one', async () => {
+      const device = await (await connect()).signInToNewAccount()
+      const three = ['paradiddle', 'flam', 'drag'].map((id) => create('exercise', id, paradiddle(id)))
+
+      const versions = (await push(device, three)).map(versionIn)
+      const { version: next } = await createdIn(device, 'ruff')
+
+      expect(versions).toEqual([versions[0], versions[0], versions[0]])
+      expect(next).toBeGreaterThan(versions[0])
+    })
+
+    it('S11: a record that is written after a pull gets a version above that pull’s cursor, whatever was pushed in between', async () => {
+      const device = await (await connect()).signInToNewAccount()
+      const { made, version: first } = await createdIn(device)
+      await push(device, [made])
+      await push(device, [edit('exercise', 'paradiddle', first + 100, paradiddle('From nowhere'))])
+      const { cursor } = await pull(device)
+
+      const { made: flam, version } = await createdIn(device, 'flam')
+
+      expect(cursor).toBeGreaterThanOrEqual(first)
+      expect(version).toBeGreaterThan(cursor)
+      expect((await pull(device, cursor)).changed).toEqual([leftBy(flam, version)])
+    })
+
+    it.each([
+      ['two saves made from the same version', (base: number) => [edit('exercise', 'paradiddle', base, paradiddle('Mine')), edit('exercise', 'paradiddle', base, paradiddle('Theirs'))]],
+      ['a save and a delete made from the same version', (base: number) => [edit('exercise', 'paradiddle', base, paradiddle('Mine')), deletion('exercise', 'paradiddle', base)]],
+    ])('S12: of %s and sent at once, one is applied and the other is a conflict that carries it', async (_, both) => {
+      const device = await (await connect()).signInToNewAccount()
+      const { version: base } = await createdIn(device)
+      const [mine, theirs] = both(base)
+
+      const answers = (await Promise.all([push(device, [mine]), push(device, [theirs])])).flat()
+
+      const applied = theOneApplied([mine, theirs], answers)
+      expect((await pull(device)).changed).toEqual([applied])
+    })
+
+    it('S12: of two creates of one record that are sent at once, one is applied and the other is a conflict that carries it', async () => {
+      const device = await (await connect()).signInToNewAccount()
+      const [mine, theirs] = [create('exercise', 'paradiddle', paradiddle('Mine')), create('exercise', 'paradiddle', paradiddle('Theirs'))]
+
+      const answers = (await Promise.all([push(device, [mine]), push(device, [theirs])])).flat()
+
+      const applied = theOneApplied([mine, theirs], answers)
+      expect((await pull(device)).changed).toEqual([applied])
+    })
+
+    it('S6: two accounts that use one id for a record, and one id for a mutation, each have their own', async () => {
+      const server = await connect()
+      const [device, another] = [await server.signInToNewAccount(), await server.signInToNewAccount()]
+      const mine = create('exercise', 'paradiddle', paradiddle('Mine'))
+      const theirs = { ...create('exercise', 'paradiddle', paradiddle('Theirs')), mutationId: mine.mutationId }
+
+      const [myVersion] = (await push(device, [mine])).map(versionIn)
+      const [theirVersion] = (await push(another, [theirs])).map(versionIn)
+
+      expect(await pull(device)).toEqual({ cursor: myVersion, changed: [leftBy(mine, myVersion)], live: [['exercise', 'paradiddle']] })
+      expect(await pull(another)).toEqual({ cursor: theirVersion, changed: [leftBy(theirs, theirVersion)], live: [['exercise', 'paradiddle']] })
     })
 
     it('S18: a push that names another account is answered wrong-account, and nothing is applied', async () => {

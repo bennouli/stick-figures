@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { SignedInDevice } from '../../src/test/syncContract'
-import { type Browser, server, signIn } from '../test/server'
+import { type Browser, newAddress, server, signIn } from '../test/server'
 import { device } from '../test/syncServer'
 
 // What only the Worker can show of the sync routes. What any sync server has to do is the contract suite
@@ -72,4 +72,42 @@ test.each([
 
   expect(answer.status).toBe(400)
   expect(await answer.json()).toEqual({ error: 'bad-request' })
+})
+
+test('S7: a mutation whose id was applied to another record is rejected as invalid, and that record stays as it is', async () => {
+  const account = await device(await signIn(server()))
+  const first = pushOfOne(account.account)
+  await account.push(first)
+
+  const again = { ...first.mutations[0], id: 'flam', doc: { exercise: { title: 'Flam' } } }
+  const answered = await account.push({ account: account.account, mutations: [again] })
+
+  expect(answered).toEqual({ ok: true, value: { answers: [{ status: 'rejected', reason: 'invalid' }] } })
+  expect((await held(account)).changed).toEqual([{ kind: 'exercise', id: 'paradiddle', version: 1, doc: first.mutations[0].doc, savedAt: first.mutations[0].savedAt }])
+})
+
+test('S12: two devices push a save of one record made from the same version, really at once, 50 times over: each time one is applied', async () => {
+  const on = server()
+  const email = newAddress()
+  const [tablet, laptop] = [await device(await signIn(on, email)), await device(await signIn(on, email))]
+  let base: number | null = null
+
+  for (let round = 0; round < 50; round++) {
+    const save = (title: string) => ({ mutationId: `${title}-${round}`, kind: 'exercise', id: 'paradiddle', base, doc: { exercise: { title, round } }, savedAt: round })
+    const [mine, theirs] = [save('Mine'), save('Theirs')]
+
+    const [first, second] = await Promise.all([
+      tablet.push({ account: tablet.account, mutations: [mine] }),
+      laptop.push({ account: laptop.account, mutations: [theirs] }),
+    ])
+
+    const answers = [first, second].flatMap((answered) => (answered.ok ? answered.value.answers : []))
+    const applied = [mine, theirs].flatMap(({ doc, savedAt }, at) => (answers[at]?.status === 'ok' ? [{ version: answers[at].version, doc, savedAt }] : []))
+    expect(applied, `round ${round}`).toHaveLength(1)
+    expect(answers.filter((answer) => answer.status !== 'ok'), `round ${round}`).toEqual([{ status: 'conflict', current: applied[0] }])
+    expect(applied[0].version).toBeGreaterThan(base ?? 0)
+    base = applied[0].version
+  }
+
+  expect((await held(tablet)).changed).toEqual([expect.objectContaining({ kind: 'exercise', id: 'paradiddle', version: base })])
 })
