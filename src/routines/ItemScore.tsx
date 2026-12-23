@@ -1,22 +1,36 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { LazyScore } from '../components/LazyScore'
+import { ScoreLoading } from '../components/ScoreFrame'
 import type { Exercise } from '../exercise/model'
 
 interface Props {
   exercise: Exercise
   /** The tempo mark: the item tempo, or whatever tempo the exercise is shown at. */
   tempo: number
-  scale?: number
+  scale: number
+  /**
+   * The least width of the notation on this paper, from `useLeastWidth` at the same scale: the widest of
+   * all the notations that share the paper's width. While it is `undefined`, not known yet, a score that
+   * was not drawn before is not drawn, and one that was stays as it is.
+   */
+  leastWidth: number | null | undefined
   /** Called each time the notation has been drawn and has its size. */
   onDrawn?: () => void
 }
 
 /**
  * An exercise's notation with `tempo` as its tempo mark. Every score of the Routines tab is drawn here,
- * on the routine sheet and in the thumbnails alike.
+ * on the routine sheet, in the thumbnails and while practising alike, and every one by the same rule:
+ * notation takes the width it needs. No bar is pressed together and no line but the last has one bar;
+ * where the paper is too narrow for that, the notation is wider than the paper.
  */
-export function ItemScore({ exercise, tempo, scale = 1.2, onDrawn }: Props) {
+export function ItemScore({ exercise, tempo, scale, leastWidth, onDrawn }: Props) {
   // The same object as long as nothing changed, so the score is not drawn again when its surroundings are.
   const shown = useMemo(() => ({ ...exercise, tempo: { ...exercise.tempo, start: tempo } }), [exercise, tempo])
-  return <LazyScore exercise={shown} scale={scale} onDrawn={onDrawn} />
+  // The least width this exercise was last drawn with: it holds while another notation on the paper is measured.
+  const [last, setLast] = useState({ exercise, leastWidth })
+  if (leastWidth !== undefined && (last.exercise !== exercise || last.leastWidth !== leastWidth)) setLast({ exercise, leastWidth })
+  const width = leastWidth === undefined && last.exercise === exercise ? last.leastWidth : leastWidth
+  if (width === undefined) return <ScoreLoading />
+  return <LazyScore exercise={shown} scale={scale} leastWidth={width} onDrawn={onDrawn} />
 }

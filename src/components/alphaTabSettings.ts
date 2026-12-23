@@ -15,6 +15,9 @@ const LELAND: SmuflMetadata = {
   glyphsWithAnchors: { ...EngravingSettings.bravuraMetadata.glyphsWithAnchors, ...glyphsWithAnchors },
 }
 
+/** What a score leaves out: the exercise's title stands beside it, and dynamics are not drawn. */
+export const SCORE_HIDDEN = [NotationElement.ScoreTitle, NotationElement.EffectDynamics]
+
 /** Settings for drawing notation without playback, in paper ink, with the given elements hidden. */
 export function alphaTabSettings(scale: number, hidden: NotationElement[]): Settings {
   const settings = new Settings()

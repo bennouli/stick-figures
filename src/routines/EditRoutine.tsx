@@ -18,7 +18,7 @@ import { useConfirmLeave } from '../lib/useConfirmLeave'
 import { ExercisePicker } from './ExercisePicker'
 import { ItemList } from './ItemList'
 import { addItem, foundItems, itemCountText, type Routine, routineName } from './model'
-import { SHEET_WIDTH } from './RoutineSheet'
+import { SHEET_WIDTH } from './sheetLayout'
 import { SheetViewer } from './SheetViewer'
 import { SidebarLayout, SidebarToggle } from './Sidebar'
 

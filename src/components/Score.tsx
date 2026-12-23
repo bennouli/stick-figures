@@ -1,19 +1,27 @@
-import { AlphaTabApi, NotationElement } from '@coderline/alphatab'
+import { AlphaTabApi } from '@coderline/alphatab'
 import { useEffect, useRef, useState } from 'react'
 import type { Exercise } from '../exercise/model'
 import { toAlphaTex } from '../exercise/toAlphaTex'
-import { alphaTabSettings } from './alphaTabSettings'
+import { alphaTabSettings, SCORE_HIDDEN } from './alphaTabSettings'
 import { ScoreFrame } from './ScoreFrame'
 
 interface Props {
   exercise: Exercise
   scale?: number
+  /**
+   * The least width of the notation, in px: see `useLeastWidth`. With it the notation is never narrower,
+   * however little room it is given, and then reaches out of its card. It must be known when the score
+   * is first shown: alphaTab lays the notation out again whenever its width changes.
+   * Without it the notation takes the room it is given, and alphaTab presses its bars together where
+   * that is too little.
+   */
+  leastWidth?: number | null
   /** Called each time the notation has been drawn and has its size, also when drawing it failed. */
   onDrawn?: () => void
 }
 
 /** Renders an exercise as drum notation via alphaTab. No playback. */
-export default function Score({ exercise, scale = 1.1, onDrawn }: Props) {
+export default function Score({ exercise, scale = 1.1, leastWidth, onDrawn }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const drawn = useRef(onDrawn)
   useEffect(() => {
@@ -24,7 +32,7 @@ export default function Score({ exercise, scale = 1.1, onDrawn }: Props) {
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    const settings = alphaTabSettings(scale, [NotationElement.ScoreTitle, NotationElement.EffectDynamics])
+    const settings = alphaTabSettings(scale, SCORE_HIDDEN)
     const a = new AlphaTabApi(host.current!, settings)
     let destroyed = false
     a.error.on((e) => setError(String((e as Error)?.message ?? e)))
@@ -63,9 +71,9 @@ export default function Score({ exercise, scale = 1.1, onDrawn }: Props) {
   }, [error])
 
   return (
-    <ScoreFrame>
+    <ScoreFrame spills={leastWidth != null}>
       {error && <p className="m-2 text-paper-danger">Could not render: {error}</p>}
-      <div ref={host} />
+      <div ref={host} style={leastWidth == null ? undefined : { minWidth: leastWidth }} />
     </ScoreFrame>
   )
 }

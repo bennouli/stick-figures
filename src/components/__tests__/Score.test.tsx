@@ -55,7 +55,7 @@ const fake = vi.hoisted(() => {
 })
 
 vi.mock('@coderline/alphatab', () => ({ AlphaTabApi: fake.AlphaTabApi, NotationElement: {} }))
-vi.mock('../alphaTabSettings', () => ({ alphaTabSettings: () => ({}) }))
+vi.mock('../alphaTabSettings', () => ({ alphaTabSettings: () => ({}), SCORE_HIDDEN: [] }))
 vi.mock('../../exercise/toAlphaTex', () => ({ toAlphaTex: (exercise: Exercise) => `tex of ${exercise.title}` }))
 
 const exercise = (title: string): Exercise => ({ id: 'test', title, tempo: { start: 80 }, timeSignature: { beats: 4, unit: 4 }, measures: [] })

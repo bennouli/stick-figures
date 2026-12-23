@@ -1,0 +1,92 @@
+import { act, renderHook, waitFor } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Exercise, Instrument } from '../../exercise/model'
+import { useLeastWidth } from '../leastWidths'
+
+// The setup of every test stands in for this module; here it is the real one, and what stands in is the
+// measuring it asks for, which needs alphaTab.
+vi.unmock('../leastWidths')
+
+const measuring = vi.hoisted(() => ({
+  /** Every measuring asked for, in order. */
+  asked: [] as { tex: string; scale: number }[],
+  /** What a measuring answers: by default 100 px for each drum hit in the notation, times the scale. */
+  answer: undefined as undefined | ((tex: string, scale: number) => Promise<number | null>),
+}))
+vi.mock('../measureNotation', () => ({
+  measureNotation: (tex: string, scale: number) => {
+    measuring.asked.push({ tex, scale })
+    return measuring.answer ? measuring.answer(tex, scale) : Promise.resolve((tex.match(/hit/g) ?? []).length * 100 * scale)
+  },
+}))
+
+beforeEach(() => {
+  measuring.asked.length = 0
+  measuring.answer = undefined
+})
+
+/** An exercise of one bar with these drums, a quarter each. Every test has drums of its own: what was measured stays known. */
+const exercise = (title: string, drums: Instrument[], start = 80): Exercise => ({
+  id: title,
+  title,
+  tempo: { start },
+  timeSignature: { beats: drums.length, unit: 4 },
+  measures: [{ voices: [drums.map((instrument) => ({ duration: 4, notes: [{ instrument }] }))] }],
+})
+
+describe('useLeastWidth', () => {
+  it('is not known until the notation is measured, and then what the measuring said', async () => {
+    const { result } = renderHook(() => useLeastWidth([exercise('One', ['snare', 'kick'])], 1))
+    expect(result.current).toBeUndefined()
+    await waitFor(() => expect(result.current).toBe(200))
+  })
+
+  it('is the widest of several notations, and not known before each of them is', async () => {
+    let answerLong: (width: number) => void = () => {}
+    measuring.answer = (tex, scale) => ((tex.match(/hit/g) ?? []).length === 4 ? new Promise((resolve) => (answerLong = resolve)) : Promise.resolve(300 * scale))
+    const short = exercise('Short', ['snare', 'snare', 'kick'])
+    const long = exercise('Long', ['snare', 'snare', 'snare', 'kick'])
+    const { result } = renderHook(() => useLeastWidth([short, long], 1))
+    await waitFor(() => expect(measuring.asked).toHaveLength(2))
+    expect(result.current).toBeUndefined()
+    await act(async () => answerLong(400))
+    expect(result.current).toBe(400)
+  })
+
+  it('measures a notation once for each scale, whatever its tempo mark and its title', async () => {
+    const drums: Instrument[] = ['tomHigh', 'tomMid', 'tomFloor']
+    const first = renderHook(() => useLeastWidth([exercise('Toms', drums, 80)], 1))
+    await waitFor(() => expect(first.result.current).toBe(300))
+    // The same notes at another item tempo, in a copy under another name, and twice on one sheet.
+    const again = renderHook(() => useLeastWidth([exercise('Toms', drums, 132), exercise('Copy of Toms', drums), exercise('Toms', drums)], 1))
+    expect(again.result.current).toBe(300)
+    expect(measuring.asked).toHaveLength(1)
+
+    const larger = renderHook(() => useLeastWidth([exercise('Toms', drums)], 1.5))
+    await waitFor(() => expect(larger.result.current).toBe(450))
+    expect(measuring.asked.map((asked) => asked.scale)).toEqual([1, 1.5])
+  })
+
+  it('knows at once what was measured before', async () => {
+    const ride = exercise('Crash', ['crash2'])
+    const first = renderHook(() => useLeastWidth([ride], 1))
+    await waitFor(() => expect(first.result.current).toBe(100))
+    const later = renderHook(() => useLeastWidth([ride], 1))
+    expect(later.result.current).toBe(100)
+  })
+
+  it('has no least width for a notation that cannot be measured, and does not wait for it', async () => {
+    measuring.answer = (tex) => (tex.includes('china') ? Promise.reject(new Error('no alphaTab here')) : tex.includes('splash') ? Promise.resolve(null) : Promise.resolve(250))
+    const failing = renderHook(() => useLeastWidth([exercise('China', ['china'])], 1))
+    await waitFor(() => expect(failing.result.current).toBeNull())
+    // Among others it does not count.
+    const among = renderHook(() => useLeastWidth([exercise('Splash', ['splash']), exercise('Crash', ['crash'])], 1))
+    await waitFor(() => expect(among.result.current).toBe(250))
+  })
+
+  it('has no least width where there is no notation, and measures nothing', () => {
+    const { result } = renderHook(() => useLeastWidth([], 1))
+    expect(result.current).toBeNull()
+    expect(measuring.asked).toEqual([])
+  })
+})
