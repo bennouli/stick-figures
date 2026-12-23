@@ -69,7 +69,7 @@ judge whether it still applies. "Review fixes" means the branch
   reason ("the bg token (zinc-950)", "alphaTab's worker is unused") is still
   true after the change.
 - **Literal colours outside `src`.** `theme_color` and `background_color` in
-  `vite.config.ts`, `theme-color` in `index.html` and the icons in `public/` are literals that
+  `pwa.config.ts`, `theme-color` in `index.html` and the icons in `public/` are literals that
   lint:tokens never reads. When a token they copy changes, they change too.
 
 ### Legal and privacy
@@ -80,6 +80,10 @@ judge whether it still applies. "Review fixes" means the branch
 - **The policy matches the app.** Anything new that leaves the browser (a
   script from another origin, a request to a third party, an identifier) or is
   stored on the device is described in the privacy policy, in the same PR.
+- **Every key and every store.** What the policy says about storage on the
+  device is compared with every key the app writes to `localStorage` and every
+  store in IndexedDB, with what each holds. The first version of the accounts
+  text missed one: the email address a sign-in code was asked for.
 - **Consent first.** Analytics and anything like it loads only after the
   visitor said yes, and stops for a visitor who withdraws, in every open tab.
   Getting this right for other tabs took four commits.
