@@ -137,11 +137,6 @@ export async function signIn(email: string, code: string): Promise<SignedIn> {
   return entered
 }
 
-let removals = 0
-
-/** How often this tab itself has removed an account's data from the device. Any other tab has to follow when that happens (rule A14). */
-export const removalsHere = () => removals
-
 /**
  * How removing an account's data from the device went. When it did not, everything is still there. `more`: more
  * would have been lost than the user was told (rule A13). `not-removed`: it could not be stored (rule A14).
@@ -149,14 +144,7 @@ export const removalsHere = () => removals
 export type RemovedHere = { ok: true } | { ok: false; why: 'more' | 'not-removed' }
 
 /** Carries out a step that removes an account's data from the device, and says what it did. */
-async function removed(step: DeviceStep<Removal>): Promise<Removal | 'not-removed'> {
-  // Counted before the store shows it: whoever looks then has to know whose doing it was.
-  removals += 1
-  const did = (await carried(step)) ?? 'not-removed'
-  // Nothing was removed here: the next removal is not this tab's doing for that.
-  if (did !== 'removed') removals -= 1
-  return did
-}
+const removed = async (step: DeviceStep<Removal>): Promise<Removal | 'not-removed'> => (await carried(step)) ?? 'not-removed'
 
 const cameOf = (did: Removal | 'not-removed'): RemovedHere => (did === 'more' || did === 'not-removed' ? { ok: false, why: did } : { ok: true })
 

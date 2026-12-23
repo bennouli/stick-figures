@@ -57,11 +57,11 @@ async function annasDevice({ unsent = 0, at = '/account', strict }: { unsent?: n
   return { ...device, app }
 }
 
-/** Nothing of the account is left on the device. */
+/** Nothing of the account is left on the device, which knows only that an account's data was removed from it. */
 async function expectNothingLeft() {
   const { records, meta } = await inIndexedDB()
   expect(records).toEqual([])
-  expect([...meta.keys()]).toEqual(['arrival'])
+  expect([...meta.keys()]).toEqual(['arrival', 'removals'])
   expect(connectedNow()).toBeUndefined()
   expect(userSettings(deviceStore().records())).toEqual({ autofill: true, voices: 'single' })
 }

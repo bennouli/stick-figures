@@ -2,11 +2,11 @@
  * Everything a device holds, and the steps that are made to all of it.
  *
  * Beside its records a device remembers a few things, which IndexedDB keeps in `meta`: the counter that
- * arrival numbers come from, the account the device is connected to, what it knows of its session with
- * that account, and how far it has received what the account holds. A step that needs more than the
- * records, as every step of a sync run does, is a `DeviceStep`: it is handed all of this as IndexedDB holds
- * it at that moment, says what is to be held from then on, and gives something back to whoever asked for it
- * (rule D11).
+ * arrival numbers come from, how often an account's data was removed from the device, the account the device
+ * is connected to, what it knows of its session with that account, and how far it has received what the
+ * account holds. A step that needs more than the records, as every step of a sync run does, is a
+ * `DeviceStep`: it is handed all of this as IndexedDB holds it at that moment, says what is to be held from
+ * then on, and gives something back to whoever asked for it (rule D11).
  *
  * Whose the records are is said in one place: the account that `meta` names. Everything a device holds
  * that came from an account, or is on its way to one, belongs to that account. So a device that is
@@ -31,6 +31,8 @@ export const CURSOR = 'cursor'
 export const SESSION = 'session'
 export const WAITING = 'waiting'
 export const WAITING_EMAIL = 'waiting-email'
+/** The name under which `meta` counts how often an account's data was removed from the device. It belongs to no account. */
+export const REMOVALS = 'removals'
 
 /** An account as the server names it: its id, and the email address it belongs to. */
 export interface Account {
@@ -149,10 +151,24 @@ export function rememberedWrites(stored: ReadonlyMap<string, unknown>, after: Re
   return asStored(after).filter(([name, value]) => stored.get(name) !== value)
 }
 
+/**
+ * How often an account's data was removed from the device: how often a step has cleared it. The store counts
+ * that itself with every such step, so none can forget to. The count only goes up, and no step takes it away.
+ * Whoever finds it higher than before knows that what was there then is gone, whatever has happened since. A
+ * device that forgets its account keeps what it holds, which does not count. Nothing is stored for 0, as on
+ * a device from before there was a count.
+ */
+export function removalsIn(meta: ReadonlyMap<string, unknown>): number {
+  const removals = meta.get(REMOVALS)
+  return isCount(removals) ? removals : 0
+}
+
 /** Everything a device holds, as IndexedDB holds it at one moment. */
 export interface Device {
   held: Held
   remembered: Remembered
+  /** How often an account's data was removed from it (`removalsIn`). A step can read it and not change it. */
+  removals: number
   /**
    * The names (`nameOf`) of stored records that this version of the app cannot read. They are not among
    * `held`, they stay stored as they are, and nothing is written in their place (rule D10).
@@ -164,7 +180,7 @@ export interface Device {
 export interface Done<T> {
   /**
    * Nothing that is stored as a record stays, also what this version of the app cannot read. `changes` are
-   * then made to a device that holds nothing.
+   * then made to a device that holds nothing. The store counts it as a removal (`removalsIn`).
    */
   clear?: true
   /** What is to be held under which key from now on. */
