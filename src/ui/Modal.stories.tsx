@@ -29,8 +29,11 @@ const meta = {
   component: Modal,
   // The backdrop covers the screen: on a docs page each story gets its own frame.
   parameters: { docs: { story: { inline: false, height: '28rem' } } },
+  // The stories pass elements, which the object control cannot edit.
+  argTypes: { children: { control: false } },
   args: { open: true, title: 'Exercise settings', onClose: fn(), children: null },
-  render: (args) => <ModalWithTrigger {...args} />,
+  // Keyed, so the `open` control restarts the story's own state.
+  render: (args) => <ModalWithTrigger key={String(args.open)} {...args} />,
 } satisfies Meta<typeof Modal>
 
 export default meta

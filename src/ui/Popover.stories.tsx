@@ -29,7 +29,8 @@ const meta = {
   component: Popover,
   // Its backdrop covers the screen: on a docs page each story gets its own frame.
   parameters: { docs: { story: { inline: false, height: '14rem' } } },
-  argTypes: { align: { control: 'inline-radio', options: ['start', 'center'] } },
+  // The stories pass elements as children, which the object control cannot edit.
+  argTypes: { align: { control: 'inline-radio', options: ['start', 'center'] }, children: { control: false } },
   args: {
     open: true,
     onClose: fn(),
@@ -41,7 +42,8 @@ const meta = {
       </Button>
     )),
   },
-  render: (args) => <PopoverWithTrigger {...args} />,
+  // Keyed, so the `open` control restarts the story's own state.
+  render: (args) => <PopoverWithTrigger key={String(args.open)} {...args} />,
 } satisfies Meta<typeof Popover>
 
 export default meta
@@ -57,7 +59,7 @@ export const AtScreenEdge: Story = {
   args: { align: 'center' },
   render: (args) => (
     <div className="flex justify-end">
-      <PopoverWithTrigger {...args} />
+      <PopoverWithTrigger key={String(args.open)} {...args} />
     </div>
   ),
 }

@@ -33,15 +33,15 @@ function StatefulToggle({ pressed: initial, onPressedChange, ...props }: ToggleP
   )
 }
 
-/** Click to switch it. */
-export const Interactive: Story = { render: (args) => <StatefulToggle {...args} /> }
+/** Click to switch it. Keyed, so the `pressed` control restarts the story's own state. */
+export const Interactive: Story = { render: (args) => <StatefulToggle key={String(args.pressed)} {...args} /> }
 
 /** The raised look, for a toggle on a surface. */
 export const Raised: Story = {
   args: { variant: 'raised', children: 'On', className: 'min-h-11 min-w-18 px-4 py-2.5 font-semibold' },
   render: (args) => (
     <div className="rounded-2xl border border-border bg-surface p-5">
-      <StatefulToggle {...args} />
+      <StatefulToggle key={String(args.pressed)} {...args} />
     </div>
   ),
 }

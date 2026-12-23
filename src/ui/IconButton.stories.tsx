@@ -6,6 +6,8 @@ import { IconButton } from './IconButton'
 const meta = {
   title: 'UI/IconButton',
   component: IconButton,
+  // One story passes an element, which the control cannot edit.
+  argTypes: { children: { control: false } },
   args: { label: 'Exercise settings', children: '⚙', className: 'min-h-11 px-3 py-1.5 text-xl leading-none', onClick: fn() },
 } satisfies Meta<typeof IconButton>
 
