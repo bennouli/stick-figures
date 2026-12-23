@@ -379,6 +379,68 @@ describe('a change that this tab has not heard of when the data is about to be r
   })
 })
 
+describe('a removal that cannot be stored', () => {
+  const NOT_REMOVED = 'Your exercises and routines could not be removed from this device. Open the app again and remove them here.'
+  /** From now on nothing can be stored in this browser. */
+  const storesNothing = () =>
+    void vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(() => {
+      throw new DOMException('No room', 'QuotaExceededError')
+    })
+  /** What IndexedDB holds, read past what `storesNothing` does. */
+  const reallyStored = () => {
+    vi.restoreAllMocks()
+    return inIndexedDB()
+  }
+
+  it('A14: signing out says that the exercises are still there, and the app opened again finds the session ended and offers to remove them', async () => {
+    const { app, network } = await annasDevice()
+    network.whileNextIsOnItsWay(storesNothing)
+    await tap('Sign out')
+
+    await waitFor(() => expect(said()).toBe('You are signed out, but your exercises and routines could not be removed from this device. Open the app again and remove them here.'))
+    expect((await reallyStored()).records).toHaveLength(3)
+    expect(await whoIsSignedIn()).toBeNull()
+
+    await app.reload()
+    expect(await screen.findByText('Your session has ended. Everything on this device is still here.')).toBeTruthy()
+    await tap('Remove from this device')
+    await waitFor(() => expect(connectedNow()).toBeUndefined())
+    await whenStored()
+    await expectNothingLeft()
+  })
+
+  it('P5: removing from the device says so, and does it once the app is opened again', async () => {
+    const { app } = await annasDevice()
+    await act(() => deviceStore().carryOut(withSession('ended')))
+    expect(said()).toBeNull()
+    storesNothing()
+    await tap('Remove from this device')
+
+    await waitFor(() => expect(screen.getAllByRole('alert').map(({ textContent }) => textContent)).toContain(NOT_REMOVED))
+    expect((await reallyStored()).records).toHaveLength(3)
+
+    await app.reload()
+    await tap('Remove from this device')
+    await waitFor(() => expect(connectedNow()).toBeUndefined())
+  })
+
+  it('A10: letting another account take the device over says so in the question, which is there again when the app is opened again', async () => {
+    const { app, server } = await annasDevice()
+    const { account: ben } = server.signedIn('ben@example.com')
+    await act(() => deviceStore().carryOut(withSession({ waiting: ben })))
+    await screen.findByRole('dialog')
+    storesNothing()
+    await tap('Remove and sign in')
+
+    await waitFor(() => expect(within(screen.getByRole('dialog')).getByRole('alert').textContent).toBe(NOT_REMOVED))
+    expect((await reallyStored()).records).toHaveLength(3)
+
+    await app.reload()
+    await tap('Remove and sign in')
+    await waitFor(() => expect(connectedNow()).toMatchObject({ email: 'ben@example.com' }))
+  })
+})
+
 describe('the other open tabs when an account’s data goes from the device', () => {
   /** Another tab of the browser carries out what `step` says, and this tab hears of it. */
   const elsewhereInTheBrowser = async (step: DeviceStep<unknown>) => {

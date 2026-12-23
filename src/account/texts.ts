@@ -6,7 +6,7 @@
  */
 
 import type { RejectReason } from '../sync/protocol'
-import type { SignedIn } from './account'
+import type { RemovedHere, SignedIn } from './account'
 import type { Asked, Unanswered } from './server'
 
 /** `3 changes`, `1 change`. */
@@ -44,8 +44,19 @@ export const WHAT_FOR = 'An account keeps your exercises and routines in sync be
 export const codeSentTo = (address: string, again: boolean) => `We sent a ${again ? 'new' : 'six-digit'} code to ${address}. It is valid for 5 minutes.`
 
 export const SIGN_OUT_NEEDS_NETWORK = 'Signing out needs a network connection.'
-/** What the page says when the server did not end a session it was asked to end (rules A12 and A10). */
-export const notSignedOut = (why: Unanswered) => (why === 'no-answer' ? SIGN_OUT_NEEDS_NETWORK : WHY[why])
+/** Why an account's data is still on the device. */
+export type NotRemoved = Extract<RemovedHere, { ok: false }>['why']
+/** What the page says when the account's data was not removed (rules A14 and P5). Nothing, when more would have been lost than the user was told: that is asked again. */
+export const notRemoved = (why: NotRemoved) => (why === 'more' ? undefined : 'Your exercises and routines could not be removed from this device. Open the app again and remove them here.')
+/**
+ * What the page says when signing out did not do all it was to do: the server did not end the session (rules
+ * A12 and A10), or the account's data was not removed (rule A14).
+ */
+export const notSignedOut = (why: Unanswered | NotRemoved) => {
+  if (why === 'more') return undefined
+  if (why === 'not-removed') return 'You are signed out, but your exercises and routines could not be removed from this device. Open the app again and remove them here.'
+  return why === 'no-answer' ? SIGN_OUT_NEEDS_NETWORK : WHY[why]
+}
 /** What the page says when the account was not deleted (rule A19). */
 export const NOT_DELETED = 'Your account was not deleted. Try again.'
 /** Nor has the table a text for an account that is deleted while the device cannot store that. */

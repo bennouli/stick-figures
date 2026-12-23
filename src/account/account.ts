@@ -127,20 +127,23 @@ let removals = 0
 /** How often this tab itself has removed an account's data from the device. Any other tab has to follow when that happens (rule A14). */
 export const removalsHere = () => removals
 
-/** How removing an account's data from the device went. `more`: nothing was removed, as more would have been lost than the user was told (rule A13). */
-export type RemovedHere = { ok: true } | { ok: false; why: 'more' }
+/**
+ * How removing an account's data from the device went. When it did not, everything is still there. `more`: more
+ * would have been lost than the user was told (rule A13). `not-removed`: it could not be stored (rule A14).
+ */
+export type RemovedHere = { ok: true } | { ok: false; why: 'more' | 'not-removed' }
 
-/** Carries out a step that removes an account's data from the device, and says what it did. Nothing comes back when it could not be stored. */
-async function removed(step: DeviceStep<Removal>): Promise<Removal | undefined> {
+/** Carries out a step that removes an account's data from the device, and says what it did. */
+async function removed(step: DeviceStep<Removal>): Promise<Removal | 'not-removed'> {
   // Counted before the store shows it: whoever looks then has to know whose doing it was.
   removals += 1
-  const did = await carried(step)
+  const did = (await carried(step)) ?? 'not-removed'
   // Nothing was removed here: the next removal is not this tab's doing for that.
   if (did !== 'removed') removals -= 1
   return did
 }
 
-const cameOf = (did: Removal | undefined): RemovedHere => (did === 'more' ? { ok: false, why: did } : { ok: true })
+const cameOf = (did: Removal | 'not-removed'): RemovedHere => (did === 'more' || did === 'not-removed' ? { ok: false, why: did } : { ok: true })
 
 /** Removes the account's data from the device without asking the server (rule P5). `told` is how many changes the user was told are lost with it. */
 export const removeFromDevice = async (told: number): Promise<RemovedHere> => cameOf(await removed(removingData(told)))
@@ -149,7 +152,8 @@ export const removeFromDevice = async (told: number): Promise<RemovedHere> => ca
  * Signs out (rules A12 to A14): the server ends the session, and then the account's data is removed from
  * the device. If the server does not say that it ended the session, nothing is removed. `told` is how many
  * changes the user was told are lost. If there are more when the server has answered, nothing is removed
- * either: the session has ended, which the account page says.
+ * either: the session has ended, which the account page says. A device that cannot store the removal finds the
+ * session ended with its first sync run once the app is opened again (rule A8).
  */
 export function signOut(told: number): Promise<SignedOut | RemovedHere> {
   const over = accountRoutes()

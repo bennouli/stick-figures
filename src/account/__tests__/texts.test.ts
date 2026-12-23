@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addedNotice, confirmWithCode, deletingAccount, keptNotice, notDeleted, notSentYet, notSignedOut, otherAccountQuestion, REJECTED, removeWarning, signOutWarning, swapsLine, WHY } from '../texts'
+import { addedNotice, confirmWithCode, deletingAccount, keptNotice, notDeleted, notRemoved, notSentYet, notSignedOut, otherAccountQuestion, REJECTED, removeWarning, signOutWarning, swapsLine, WHY } from '../texts'
 
 // The texts the user reads on the account page and in its notices, as rule P9 writes them. The table
 // gives each for one number; for 1 the same sentence is said of one thing.
@@ -21,6 +21,15 @@ describe('the texts for what a request brought', () => {
     expect(notSignedOut('no-answer')).toBe('Signing out needs a network connection.')
     expect(notSignedOut('not-available')).toBe('Signing in is not available at the moment.')
     expect(notSignedOut('too-many')).toBe('Too many attempts. Try again later.')
+  })
+
+  it('A14: a removal that could not be stored says so, and after signing out also that the user is signed out', () => {
+    expect(notRemoved('not-removed')).toBe('Your exercises and routines could not be removed from this device. Open the app again and remove them here.')
+    expect(notSignedOut('not-removed')).toBe('You are signed out, but your exercises and routines could not be removed from this device. Open the app again and remove them here.')
+  })
+
+  it('A13: that more would be lost has no text of its own: the user is asked again, or the page says that the session has ended', () => {
+    expect([notRemoved('more'), notSignedOut('more')]).toEqual([undefined, undefined])
   })
 })
 

@@ -1,14 +1,13 @@
 import { type Connected, holds } from '../store/device'
 import { useConnected, useRecords } from '../store/useRecords'
-import { removeFromDevice } from './account'
 import { DeleteAccount } from './DeleteAccount'
-import { LosingButton } from './LosingButton'
 import { OtherAccountQuestion } from './OtherAccountQuestion'
+import { RemoveFromDevice } from './RemoveFromDevice'
 import { SignIn } from './SignIn'
 import { SignOut } from './SignOut'
 import { neverSent, statusOf } from './status'
 import { SyncStatus } from './SyncStatus'
-import { removeWarning, SESSION_ENDED, WHAT_FOR } from './texts'
+import { SESSION_ENDED, WHAT_FOR } from './texts'
 
 /** The device is connected to no account (rule P2). */
 function NotSignedIn() {
@@ -47,9 +46,7 @@ function SessionEnded({ email, session }: Connected) {
       ) : (
         <>
           <SignIn address={email} />
-          <LosingButton neverSent={lost} warning={removeWarning} anyway="Remove anyway" onPress={removeFromDevice}>
-            Remove from this device
-          </LosingButton>
+          <RemoveFromDevice neverSent={lost} />
         </>
       )}
     </>
