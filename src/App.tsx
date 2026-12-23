@@ -8,6 +8,7 @@ import { Metronome } from './components/Metronome'
 import { AnalyticsConsent } from './consent/AnalyticsConsent'
 import { HEADER_SLOT_ID } from './editor/HeaderActions'
 import { copyExercise, newExerciseId, newSheetExercise } from './editor/sheet'
+import type { Exercise } from './exercise/model'
 import { type ExerciseStore, useExercises } from './exercise/store'
 import { Notices } from './notices/Notices'
 import { useDeleteExercise } from './routines/DeleteExerciseWarning'
@@ -191,16 +192,30 @@ function EditorPage({ exerciseStore, routines }: { exerciseStore: ExerciseStore;
 }
 
 /**
+ * What the editor opens for an id: the saved exercise, or else a new one under that id, which is a copy
+ * of `original` when there is one. Nothing, when a new exercise may not be made under the id because the
+ * id belongs to something else (rule E11). This is the one place that makes an exercise for an address.
+ */
+const opening = (exerciseStore: ExerciseStore, id: string, original: Exercise | undefined) =>
+  exerciseStore.find(id) ?? (exerciseStore.mayMake(id) ? (original ? copyExercise(original, id) : newSheetExercise(id)) : undefined)
+
+/**
  * Edits the saved exercise with this id. An id not saved yet is a new exercise, or a copy of `?copyOf`.
+ * An id that belongs to something else gets neither: its address is replaced by that of a new exercise
+ * with a fresh id, so that reload and Back do not return to it (rule E11).
  * Every saved exercise opens in the sheet editor, including ones the removed grid editor made: their
  * compiled exercise is complete, and saving replaces the grid source with the sheet's.
  */
 function EditExercise({ id, exerciseStore, ...editor }: { id: string; exerciseStore: ExerciseStore } & Pick<ComponentProps<typeof SheetEditor>, 'usedBy' | 'justSaved' | 'onSavedCopy'>) {
   const [params] = useSearchParams()
   const { setBeats } = useMetronomeContext()
-  const original = exerciseStore.find(params.get('copyOf') ?? '')
+  const copyOf = params.get('copyOf') ?? undefined
+  const original = exerciseStore.find(copyOf ?? '')
   const navigate = useNavigate()
-  const [initial] = useState(() => exerciseStore.find(id) ?? (original ? copyExercise(original, id) : newSheetExercise(id)))
+  // Decided once, when the editor opens. An exercise that is deleted elsewhere while it is being edited
+  // keeps its editor and its id, and saving brings it back.
+  const [initial] = useState(() => opening(exerciseStore, id, original))
+  if (!initial) return <NewExercise copyOf={copyOf} />
 
   /** Back to the exercise, or to what an unsaved copy was made from. */
   const close = () => {
