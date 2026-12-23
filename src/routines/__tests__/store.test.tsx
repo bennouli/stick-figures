@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { newExerciseId } from '../../editor/sheet'
 import { useExercises } from '../../exercise/store'
 import { deviceStore } from '../../store/deviceStore'
+import { UNOPENED } from '../../store/editing'
 import { contentAt, heldAt } from '../../store/held'
 import { elsewhere, own, routine as named, store, stored, storedOwn, storeOwn, unheard, whenStored } from '../../test/routines'
 import { inIndexedDB, startAgain, storeAsItIs } from '../../test/tabs'
@@ -42,7 +43,7 @@ describe('the exercises and the routines, kept in the device store', () => {
     const app = stores()
     act(() => {
       app.current.exercises.save(own('own-1', 'Own'))
-      app.current.routines.save(routine('r1', 'own-1', 'shuffle'))
+      app.current.routines.save(routine('r1', 'own-1', 'shuffle'), UNOPENED)
     })
     expect(app.current.exercises.ownThere).toEqual([own('own-1', 'Own')])
     expect(app.current.routines.routines).toEqual([routine('r1', 'own-1', 'shuffle')])
@@ -93,7 +94,7 @@ describe('the exercises and the routines, kept in the device store', () => {
     storeOwn(own('own-1', 'Own'))
     const app = stores()
     act(() => {
-      app.current.routines.save(routine('r1', 'own-1', 'own-2', 'shuffle', 'gone'))
+      app.current.routines.save(routine('r1', 'own-1', 'own-2', 'shuffle', 'gone'), UNOPENED)
       // Saved a moment too late for its item.
       app.current.exercises.save(own('own-2', 'Later'))
     })
@@ -118,7 +119,7 @@ describe('the exercises and the routines, kept in the device store', () => {
     act(() => app.current.exercises.remove('own-1'))
     expect([shownItems(app, 'r1'), shownItems(app, 'r2')]).toEqual([['r1-1'], ['r2-1']])
     // The second routine is saved while the exercise is away.
-    act(() => app.current.routines.save(app.current.routines.routines[1]))
+    act(() => app.current.routines.save(app.current.routines.routines[1], UNOPENED))
     // The exercise is put back under its id, as a sync run will when the account's version returns.
     await elsewhere(() => storeOwn(own('own-1', 'Own')))
     expect([shownItems(app, 'r1'), shownItems(app, 'r2')]).toEqual([['r1-0', 'r1-1'], ['r2-1']])
@@ -157,7 +158,7 @@ describe('the exercises and the routines, kept in the device store', () => {
       await storeAsItIs({ kind: 'exercise', id: 'own-1', arrival: 0, ...record })
       await startAgain()
       const app = stores()
-      act(() => app.current.routines.save(routine('r1', 'own-1', 'shuffle')))
+      act(() => app.current.routines.save(routine('r1', 'own-1', 'shuffle'), UNOPENED))
 
       // At once, and as it is stored.
       expect(app.current.routines.routines).toEqual([routine('r1', 'own-1', 'shuffle')])
@@ -170,7 +171,7 @@ describe('the exercises and the routines, kept in the device store', () => {
       const app = stores()
       await whenStored()
       await storeAsItIs({ kind: 'exercise', id: 'own-1', arrival: 0, state: 'archived' })
-      act(() => app.current.routines.save(routine('r1', 'own-1', 'shuffle')))
+      act(() => app.current.routines.save(routine('r1', 'own-1', 'shuffle'), UNOPENED))
       await whenStored()
       expect(app.current.routines.routines).toEqual([routine('r1', 'own-1', 'shuffle')])
     })
@@ -179,7 +180,7 @@ describe('the exercises and the routines, kept in the device store', () => {
       await storeAsItIs({ kind: 'exercise', id: 'own-1', arrival: 0, ...swapped(null, mine) })
       await startAgain()
       const app = stores()
-      act(() => app.current.routines.save(routine('r1', 'own-1', 'shuffle')))
+      act(() => app.current.routines.save(routine('r1', 'own-1', 'shuffle'), UNOPENED))
       expect(app.current.routines.routines[0].items.map((item) => item.exerciseId)).toEqual(['shuffle'])
     })
   })
@@ -205,8 +206,8 @@ describe('the exercises and the routines, kept in the device store', () => {
     act(() => {
       app.current.exercises.save(own('own-2', 'Second'))
       app.current.exercises.save(own('own-1', 'First'))
-      app.current.routines.save(routine('r2'))
-      app.current.routines.save(routine('r1'))
+      app.current.routines.save(routine('r2'), UNOPENED)
+      app.current.routines.save(routine('r1'), UNOPENED)
       app.current.exercises.save(own('own-2', 'Second, saved again'))
     })
     expect(app.current.exercises.ownThere.map((o) => o.exercise.title)).toEqual(['First', 'Second, saved again'])
@@ -226,7 +227,7 @@ describe('the exercises and the routines, kept in the device store', () => {
     // Saved in another order than they were made in.
     act(() => {
       for (const i of [2, 0, 3, 1]) app.current.exercises.save(own(exerciseIds[i], `Exercise ${i}`))
-      for (const i of [1, 2, 0]) app.current.routines.save(routine(routineIds[i]))
+      for (const i of [1, 2, 0]) app.current.routines.save(routine(routineIds[i]), UNOPENED)
     })
     expect(app.current.exercises.ownThere.map((o) => o.exercise.title)).toEqual(['Exercise 0', 'Exercise 1', 'Exercise 2', 'Exercise 3'])
     expect(app.current.routines.routines.map((r) => r.id)).toEqual(routineIds)
@@ -270,7 +271,7 @@ describe('the exercises and the routines, kept in the device store', () => {
     expect(saved).not.toHaveBeenCalled()
     act(() => app.current.exercises.save(own('own-1', 'Own')))
     expect(saved).toHaveBeenCalledTimes(1)
-    act(() => app.current.routines.save(routine('r1')))
+    act(() => app.current.routines.save(routine('r1'), UNOPENED))
     expect(saved).toHaveBeenCalledTimes(2)
   })
 })
@@ -296,7 +297,7 @@ describe('a swapped routine', () => {
   ])("W2: with no account's version is listed for the catalog only, under the swap: %s", (_, account) => {
     const app = stores()
     swappedWith(account)
-    act(() => app.current.routines.save(routine('r2')))
+    act(() => app.current.routines.save(routine('r2'), UNOPENED))
 
     expect(app.current.routines.listed).toEqual([{ routine: routine('r1', 'paradiddle'), swap: 'alone' }, { routine: routine('r2') }])
     expect(app.current.routines.routines).toEqual([routine('r2')])
@@ -349,7 +350,7 @@ describe('Keep running', () => {
   it('E6: stays as it is when its routine is saved: the routine handed in may be older than the last toggle', () => {
     store({ ...routine('r1', 'shuffle'), keepRunning: false })
     const app = stores()
-    act(() => app.current.routines.save({ ...routine('r1', 'paradiddle'), keepRunning: true }))
+    act(() => app.current.routines.save({ ...routine('r1', 'paradiddle'), keepRunning: true }, UNOPENED))
     expect(app.current.routines.routines).toEqual([{ ...routine('r1', 'paradiddle'), keepRunning: false }])
     expect(contentAt(deviceStore().records(), 'routine', 'r1')).toEqual(routine('r1', 'paradiddle'))
   })
@@ -403,8 +404,8 @@ describe('a change to the routines, made while another tab has stored routines t
   })
 
   it.each<[string, (routines: RoutineStore) => void, Routine[]]>([
-    ['saving a new routine', (routines) => routines.save(routine('r3')), [routine('r1', 'shuffle'), routine('r2', 'shuffle', 'paradiddle'), routine('r3')]],
-    ['saving a stored routine', (routines) => routines.save(routine('r1', 'paradiddle')), [routine('r1', 'paradiddle'), routine('r2', 'shuffle', 'paradiddle')]],
+    ['saving a new routine', (routines) => routines.save(routine('r3'), UNOPENED), [routine('r1', 'shuffle'), routine('r2', 'shuffle', 'paradiddle'), routine('r3')]],
+    ['saving a stored routine', (routines) => routines.save(routine('r1', 'paradiddle'), UNOPENED), [routine('r1', 'paradiddle'), routine('r2', 'shuffle', 'paradiddle')]],
     ['deleting a routine', (routines) => routines.remove('r1'), [routine('r2', 'shuffle', 'paradiddle')]],
   ])('D11: is made to the routines as IndexedDB holds them at that moment: %s', async (_, change, after) => {
     const app = await behindAnotherTab()
@@ -419,7 +420,7 @@ describe('a change to the routines, made while another tab has stored routines t
   it('D11: keeps every change of several made in one go', async () => {
     const app = await behindAnotherTab()
     act(() => {
-      app.current.routines.save(routine('r3'))
+      app.current.routines.save(routine('r3'), UNOPENED)
       app.current.routines.setKeepRunning('r1', false)
       app.current.routines.setKeepRunning('r2', false)
     })
@@ -432,7 +433,7 @@ describe('a change to the routines, made while another tab has stored routines t
     const app = await behindAnotherTab()
     act(() => {
       app.current.exercises.save(own('own-1', 'Own'))
-      app.current.routines.save(routine('r3', 'own-1'))
+      app.current.routines.save(routine('r3', 'own-1'), UNOPENED)
     })
     await whenStored()
     expect(stored()).toEqual([routine('r1', 'shuffle'), routine('r2', 'shuffle', 'paradiddle'), routine('r3', 'own-1')])
@@ -447,7 +448,7 @@ describe('a change to the routines, made while another tab has stored routines t
     const app = stores()
     // Another tab deletes one exercise and stores another, and this tab has not heard of either.
     await unheard(() => storeOwn(own('own-2', 'Stored elsewhere')))
-    act(() => app.current.routines.save(routine('r1', 'own-1', 'own-2', 'shuffle')))
+    act(() => app.current.routines.save(routine('r1', 'own-1', 'own-2', 'shuffle'), UNOPENED))
     // At once this tab stores what it knows of.
     expect(app.current.routines.routines[0].items.map((item) => item.exerciseId)).toEqual(['own-1', 'shuffle'])
     await whenStored()
@@ -466,7 +467,7 @@ describe('a Save from an edit state that has no unsaved changes', () => {
 
   it('Y17: stores nothing for a routine that is there and whose exercises are all there', async () => {
     const app = stores()
-    act(() => app.current.routines.save(routine('r1', 'shuffle')))
+    act(() => app.current.routines.save(routine('r1', 'shuffle'), UNOPENED))
     const before = recordOf('r1')
 
     act(() => void app.current.routines.save({ ...routine('r1', 'shuffle'), name: 'What edit state shows' }, unchanged))
@@ -479,7 +480,7 @@ describe('a Save from an edit state that has no unsaved changes', () => {
     const app = stores()
     act(() => {
       app.current.exercises.save(own('own-1', 'Own'))
-      app.current.routines.save(routine('r1', 'own-1', 'shuffle'))
+      app.current.routines.save(routine('r1', 'own-1', 'shuffle'), UNOPENED)
     })
     act(() => app.current.exercises.remove('own-1'))
     return app
@@ -514,7 +515,7 @@ describe('a Save from an edit state that has no unsaved changes', () => {
   it('Y12: a Save gives what edit state remembers of the routine from then on', async () => {
     const app = stores()
     let remembered: unknown
-    act(() => void (remembered = app.current.routines.save(routine('r1', 'shuffle'))))
+    act(() => void (remembered = app.current.routines.save(routine('r1', 'shuffle'), UNOPENED)))
     expect(remembered).toEqual({ arrival: 0 })
   })
 })

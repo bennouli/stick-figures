@@ -81,7 +81,7 @@ function stepAt(now: number): CodeStep | undefined {
 }
 
 /** The step the device remembers at `now` for that purpose, while its code can still be valid. */
-export function codeStepAt(now: number, purpose: Purpose = 'signing-in'): CodeStep | undefined {
+export function codeStepAt(now: number, purpose: Purpose): CodeStep | undefined {
   const step = stepAt(now)
   return step && purposeOf(step) === purpose ? step : undefined
 }
