@@ -1,0 +1,12 @@
+// What Cloudflare hands the Worker: the bindings of wrangler.jsonc. A binding added there is added here.
+declare namespace Cloudflare {
+  interface Env {
+    /** The built app's static files. */
+    ASSETS: Pick<Fetcher, 'fetch'>
+  }
+
+  /** Lets `exports` of `cloudflare:workers` know the Worker's own exports, for the tests that call it. */
+  interface GlobalProps {
+    mainModule: typeof import('./index')
+  }
+}

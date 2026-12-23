@@ -1,8 +1,8 @@
-/// <reference types="vitest/config" />
 import { fileURLToPath } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
+import { configDefaults } from 'vitest/config'
 import { VitePWA } from 'vite-plugin-pwa'
 
 // https://vite.dev/config/
@@ -45,9 +45,20 @@ export default defineConfig({
     }),
   ],
   test: {
-    environment: 'jsdom',
-    // Lets Testing Library unmount rendered trees after each test on its own.
-    globals: true,
-    setupFiles: ['src/test/setup.ts'],
+    projects: [
+      {
+        // The app's tests: React components and modules, in jsdom, with this file's plugins and aliases.
+        extends: true,
+        test: {
+          name: 'app',
+          environment: 'jsdom',
+          // Lets Testing Library unmount rendered trees after each test on its own.
+          globals: true,
+          setupFiles: ['src/test/setup.ts'],
+          exclude: [...configDefaults.exclude, 'worker/**'],
+        },
+      },
+      './vitest.worker.config.ts',
+    ],
   },
 })

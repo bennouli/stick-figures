@@ -1,13 +1,17 @@
 {
-  // Cloudflare hosting: the built app is served as static files, with no Worker code yet.
+  // Cloudflare hosting: one Worker. It answers /api/ itself and serves the built app as static files.
   // The name must match the Worker's name in the Cloudflare dashboard, or its builds fail.
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "stick-figures",
+  "main": "worker/index.ts",
   "compatibility_date": "2026-12-22",
   "assets": {
-    "directory": "./dist/",
+    // No "directory": the Cloudflare Vite plugin points this at the client build (dist/client).
+    "binding": "ASSETS",
     // Unknown paths get index.html, so client-side routes survive a reload.
-    "not_found_handling": "single-page-application"
+    "not_found_handling": "single-page-application",
+    // Paths under /api/ reach the Worker before any file is looked up.
+    "run_worker_first": ["/api/*"]
   },
   // Lets Cloudflare build a preview for every pull request. Empty: previews use the settings above.
   "previews": {}
