@@ -150,7 +150,7 @@ const parsed = <T>(value: T): Parsed<T> => ({ ok: true, value })
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 /** The fields of what was stored. What is no object has none, so every check of a field fails. */
-const fieldsOf = (value: unknown): Record<string, unknown> => (isObject(value) ? value : {})
+export const fieldsOf = (value: unknown): Record<string, unknown> => (isObject(value) ? value : {})
 
 const isKind = (value: unknown): value is Kind => KINDS.some((kind) => kind === value)
 const isId = (value: unknown): value is string => typeof value === 'string' && value !== ''

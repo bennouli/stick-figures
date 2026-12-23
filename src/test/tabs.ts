@@ -1,0 +1,96 @@
+import { act } from '@testing-library/react'
+import { IDBFactory } from 'fake-indexeddb'
+import { openDatabase } from '../store/database'
+import { createDeviceStore, type DeviceStore, deviceStore, replaceDeviceStore } from '../store/deviceStore'
+
+// The browser around the device store, as a test has it: an IndexedDB in memory, and tabs that hear each
+// other. jsdom has neither. Every test starts with an empty database and with the app's store loaded from
+// it (see `setup.ts`), so a test can put things into the store and open the app without waiting.
+
+const open = new Set<TabChannel>()
+
+/**
+ * A BroadcastChannel between the stores of one test. What one posts, the others of the same name hear at
+ * once, which a browser does a moment later. So a test that waits for the tab that wrote, and then for the
+ * tab that heard, has waited for both.
+ */
+export class TabChannel {
+  onmessage: ((event: MessageEvent) => void) | null = null
+  readonly name: string
+  constructor(name: string) {
+    this.name = name
+    open.add(this)
+  }
+  postMessage(data: unknown) {
+    for (const other of open) if (other !== this && other.name === this.name) other.onmessage?.(new MessageEvent('message', { data }))
+  }
+  close() {
+    open.delete(this)
+  }
+}
+
+/** The other tabs a test has opened. They are closed before the next test, so that it starts alone. */
+const tabs = new Set<DeviceStore>()
+
+/** A browser that has stored nothing, with the app's store loaded from it. Before each test. */
+export async function freshBrowser() {
+  for (const tab of tabs) tab.close()
+  tabs.clear()
+  open.clear()
+  localStorage.clear()
+  globalThis.indexedDB = new IDBFactory()
+  replaceDeviceStore(await loaded())
+}
+
+async function loaded() {
+  const store = createDeviceStore()
+  await store.load()
+  return store
+}
+
+/**
+ * The app closed and started again: what was being written is written, and a new store is loaded from
+ * what IndexedDB holds. What the old store only had in memory is gone.
+ */
+export async function startAgain() {
+  await deviceStore().settled()
+  replaceDeviceStore(await loaded())
+}
+
+/** Another tab of the same browser: a store of its own over the same database, loaded. */
+export async function otherTab(): Promise<DeviceStore> {
+  const tab = await loaded()
+  tabs.add(tab)
+  return tab
+}
+
+/** Waits until `tab` has stored what it was told, and the app has read it and drawn it. */
+export const heardFrom = (tab: DeviceStore) =>
+  act(async () => {
+    await tab.settled()
+    await deviceStore().settled()
+  })
+
+/** Everything IndexedDB holds at this moment, as it holds it. */
+export async function inIndexedDB() {
+  const database = await openDatabase()
+  const stored = await database.read()
+  database.close()
+  return stored
+}
+
+/** Puts `value` among the stored records as it is, the way another version of the app could have. */
+export const storeAsItIs = (value: unknown) =>
+  new Promise<void>((resolve, reject) => {
+    const opening = indexedDB.open('stick-figures')
+    opening.onerror = () => reject(opening.error)
+    opening.onsuccess = () => {
+      const transaction = opening.result.transaction('records', 'readwrite')
+      transaction.objectStore('records').put(value)
+      transaction.onabort = () => reject(transaction.error)
+      transaction.oncomplete = () => {
+        opening.result.close()
+        resolve()
+      }
+    }
+  })

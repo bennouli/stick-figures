@@ -1,0 +1,346 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { inIndexedDB, otherTab, startAgain, storeAsItIs } from '../../test/tabs'
+import { ARRIVAL } from '../database'
+import { createDeviceStore, deviceStore } from '../deviceStore'
+import { contentsOf, heldAt, saving, removing, type Step } from '../held'
+import type { DeviceRecord, RecordKey } from '../record'
+
+// The device store with an IndexedDB in memory. Every test starts with an empty database and the app's
+// store loaded from it. Another store over the same database is another tab of the same browser.
+
+const NOW = 5000
+const own = (id: string, title = id) => ({ exercise: { id, title, tempo: { start: 80 }, timeSignature: { beats: 4, unit: 4 }, measures: [] } })
+const exercise = (id: string): RecordKey => ({ kind: 'exercise', id })
+/** The user saves an exercise that was not there. */
+const save = (id: string, title = id): Step => saving(exercise(id), own(id, title), null, NOW)
+/** The titles of the exercises a store shows. */
+const titles = (store = deviceStore()) => contentsOf(store.records(), 'exercise').map(({ content }) => content.exercise.title)
+/** A record as a device without an account holds it. */
+const unsent = (key: RecordKey, doc: object): DeviceRecord => ({ ...key, arrival: 0, state: 'unsent', doc, savedAt: NOW, base: null })
+
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+describe('the device store', () => {
+  it('D1: keeps exercises, routines, the user settings and Keep running in IndexedDB, one record each under its kind and id', async () => {
+    const records = [
+      unsent({ kind: 'exercise', id: 'r1' }, own('r1')),
+      unsent({ kind: 'routine', id: 'r1' }, { id: 'r1', name: 'Warm-up', items: [] }),
+      unsent({ kind: 'routine-prefs', id: 'r1' }, { keepRunning: false }),
+      unsent({ kind: 'settings', id: 'user' }, { autofill: false, voices: 'separate' }),
+    ]
+    deviceStore().change(() => records.map((record) => [record, record]))
+    await deviceStore().settled()
+    expect((await inIndexedDB()).records).toEqual(records)
+    expect({ ...localStorage }).toEqual({})
+  })
+
+  it("D1: keeps the device's counter of arrivals beside the records, and it starts at 0", async () => {
+    expect((await inIndexedDB()).meta.get(ARRIVAL)).toBe(0)
+    deviceStore().change(save('a'))
+    await startAgain()
+    expect((await inIndexedDB()).meta.get(ARRIVAL)).toBe(0)
+  })
+
+  it('D2: shows nothing before it is loaded, and everything once it is', async () => {
+    deviceStore().change(save('a'))
+    deviceStore().change(save('b'))
+    await deviceStore().settled()
+    const store = createDeviceStore()
+    expect(store.mode()).toBe('starting')
+    expect(titles(store)).toEqual([])
+    await store.load()
+    expect(store.mode()).toBe('stored')
+    expect(titles(store)).toEqual(['a', 'b'])
+    store.close()
+  })
+
+  it('D3: has a change at once, and still has it after the app is started again', async () => {
+    deviceStore().change(save('a'))
+    expect(titles()).toEqual(['a'])
+    await startAgain()
+    expect(titles()).toEqual(['a'])
+    deviceStore().change(removing(exercise('a'), NOW))
+    expect(titles()).toEqual([])
+    await startAgain()
+    expect(titles()).toEqual([])
+  })
+
+  it('D3: shows a record that is saved again as it was saved last, here and in another tab', async () => {
+    const tab = await otherTab()
+    deviceStore().change(save('a', 'First'))
+    deviceStore().change(save('a', 'Second'))
+    expect(titles()).toEqual(['Second'])
+    await deviceStore().settled()
+    await tab.settled()
+    expect(titles(tab)).toEqual(['Second'])
+    tab.change(save('a', 'Third'))
+    await tab.settled()
+    await deviceStore().settled()
+    expect(titles()).toEqual(['Third'])
+  })
+
+  it('D3: tells its listeners of a change once, when it is made, and not again when it is stored', async () => {
+    const told = vi.fn()
+    const stop = deviceStore().subscribe(told)
+    deviceStore().change(save('a'))
+    expect(told).toHaveBeenCalledTimes(1)
+    await deviceStore().settled()
+    expect(told).toHaveBeenCalledTimes(1)
+    stop()
+    deviceStore().change(save('b'))
+    expect(told).toHaveBeenCalledTimes(1)
+  })
+
+  it('D3: keeps showing every change of several made in a row while the first of them is being stored', async () => {
+    const shown: string[][] = []
+    deviceStore().subscribe(() => shown.push(titles()))
+    deviceStore().change(save('a'))
+    deviceStore().change(save('b'))
+    deviceStore().change(removing(exercise('a'), NOW))
+    await deviceStore().settled()
+    // Never a step back to what IndexedDB held in between.
+    expect(shown).toEqual([['a'], ['a', 'b'], ['b']])
+    await startAgain()
+    expect(titles()).toEqual(['b'])
+  })
+
+  it('D3: gives out the same records for as long as nothing changes', async () => {
+    deviceStore().change(save('a'))
+    const records = deviceStore().records()
+    await deviceStore().settled()
+    expect(deviceStore().records()).toBe(records)
+    deviceStore().change(() => [])
+    expect(deviceStore().records()).toBe(records)
+  })
+
+  it('D4: another open tab shows the change without a reload', async () => {
+    const tab = await otherTab()
+    const told = vi.fn()
+    tab.subscribe(told)
+    deviceStore().change(save('a'))
+    await deviceStore().settled()
+    await tab.settled()
+    expect(titles(tab)).toEqual(['a'])
+    expect(told).toHaveBeenCalledTimes(1)
+  })
+
+  it('D4: a record that another tab did not change stays the same object, so nothing that shows it is drawn again', async () => {
+    deviceStore().change(save('a'))
+    await deviceStore().settled()
+    const tab = await otherTab()
+    const before = heldAt(deviceStore().records(), exercise('a'))
+    tab.change(save('b'))
+    await tab.settled()
+    await deviceStore().settled()
+    expect(titles()).toEqual(['a', 'b'])
+    expect(heldAt(deviceStore().records(), exercise('a'))).toBe(before)
+  })
+
+  it('D4: a tab that is closed hears nothing more', async () => {
+    const tab = await otherTab()
+    tab.close()
+    deviceStore().change(save('a'))
+    await deviceStore().settled()
+    await tab.settled()
+    expect(titles(tab)).toEqual([])
+  })
+
+  it('D11: a change is made to the records as IndexedDB holds them, not as the tab remembers them', async () => {
+    deviceStore().change(save('a'))
+    await deviceStore().settled()
+    const tab = await otherTab()
+    // The other tab deletes the exercise, and this tab has not heard of it yet.
+    tab.change(removing(exercise('a'), NOW))
+    await tab.settled()
+    expect(titles()).toEqual(['a'])
+    // A change that depends on the exercise being there: a second one is saved only beside it.
+    deviceStore().change((held) => (heldAt(held, exercise('a')) ? save('b')(held) : []))
+    expect(titles()).toEqual(['a', 'b'])
+    await deviceStore().settled()
+    expect(titles()).toEqual([])
+    await startAgain()
+    expect(titles()).toEqual([])
+  })
+
+  it('D11: a tab that is behind writes its own change and nothing else, and has caught up once that is stored', async () => {
+    const tab = await otherTab()
+    tab.change(save('a', 'From the other tab'))
+    await tab.settled()
+    expect(titles()).toEqual([])
+    deviceStore().change(save('b'))
+    expect(titles()).toEqual(['b'])
+    await deviceStore().settled()
+    expect(titles()).toEqual(['From the other tab', 'b'])
+    await tab.settled()
+    expect(titles(tab)).toEqual(['From the other tab', 'b'])
+  })
+
+  describe('in a browser where tabs cannot tell each other', () => {
+    /** The app's store with no channel to the other tabs, and one other tab that has saved an exercise. */
+    const unheard = async () => {
+      vi.stubGlobal('BroadcastChannel', undefined)
+      await startAgain()
+      const tab = await otherTab()
+      tab.change(save('a'))
+      await tab.settled()
+      await deviceStore().settled()
+    }
+    const becomes = async (state: DocumentVisibilityState) => {
+      vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state)
+      document.dispatchEvent(new Event('visibilitychange'))
+      await deviceStore().settled()
+    }
+
+    it('D11: a tab that was asleep reads the store when it is shown again', async () => {
+      await unheard()
+      expect(titles()).toEqual([])
+      await becomes('visible')
+      expect(titles()).toEqual(['a'])
+    })
+
+    it('D11: a tab that goes to sleep reads nothing', async () => {
+      await unheard()
+      await becomes('hidden')
+      expect(titles()).toEqual([])
+    })
+
+    it('D11: a store that is closed does not read when its tab is shown again', async () => {
+      await unheard()
+      const closed = deviceStore()
+      closed.close()
+      await becomes('visible')
+      expect(titles(closed)).toEqual([])
+    })
+  })
+
+  it('D10: a record whose content the app cannot read stays stored as it is, and is not shown', async () => {
+    const newer = unsent(exercise('n'), { exercise: { id: 'n', title: 'From a newer version', bars: [] } })
+    await storeAsItIs(newer)
+    await startAgain()
+    expect(titles()).toEqual([])
+    deviceStore().change(save('a'))
+    await startAgain()
+    expect(titles()).toEqual(['a'])
+    expect((await inIndexedDB()).records).toContainEqual(newer)
+  })
+
+  it('D10: what is stored and is no record this version knows stays as it is, also when something is saved under its id', async () => {
+    const unknown = { kind: 'exercise', id: 'n', arrival: 3, state: 'merging', theirs: own('n') }
+    await storeAsItIs(unknown)
+    await startAgain()
+    expect(titles()).toEqual([])
+    deviceStore().change(save('n'))
+    deviceStore().change(save('a'))
+    await deviceStore().settled()
+    expect(titles()).toEqual(['a'])
+    expect((await inIndexedDB()).records).toContainEqual(unknown)
+    deviceStore().change(removing(exercise('n'), NOW))
+    await deviceStore().settled()
+    expect((await inIndexedDB()).records).toContainEqual(unknown)
+  })
+})
+
+describe('without a usable IndexedDB', () => {
+  it.each<[string, () => void]>([
+    ['the browser has none', () => vi.stubGlobal('indexedDB', undefined)],
+    [
+      'the browser refuses to open it',
+      () =>
+        vi.spyOn(indexedDB, 'open').mockImplementation(() => {
+          throw new DOMException('The operation is insecure.', 'SecurityError')
+        }),
+    ],
+    [
+      'opening it fails',
+      () =>
+        vi.spyOn(indexedDB, 'open').mockImplementation(() => {
+          const request = { error: new DOMException('No room', 'QuotaExceededError') } as IDBOpenDBRequest
+          queueMicrotask(() => request.onerror?.(new Event('error')))
+          return request
+        }),
+    ],
+    ['what it holds cannot be read', () => vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(() => { throw new DOMException('Gone', 'InvalidStateError') })], // prettier-ignore
+  ])('D8: the store runs from memory for this visit: %s', async (_, breakIt) => {
+    breakIt()
+    const store = createDeviceStore()
+    const told = vi.fn()
+    store.subscribe(told)
+    await store.load()
+    expect(store.mode()).toBe('memory')
+    expect(told).toHaveBeenCalledTimes(1)
+    store.change(save('a'))
+    store.change(save('b'))
+    expect(titles(store)).toEqual(['a', 'b'])
+    await store.settled()
+    expect(titles(store)).toEqual(['a', 'b'])
+  })
+
+  it('D8: a change that cannot be written stays shown, and the store runs from memory from then on', async () => {
+    deviceStore().change(save('a'))
+    await deviceStore().settled()
+    const told = vi.fn()
+    deviceStore().subscribe(told)
+    // IndexedDB cannot store a function.
+    deviceStore().change(() => [[exercise('b'), unsent(exercise('b'), { ...own('b'), play: () => {} })]])
+    deviceStore().change(save('c'))
+    await deviceStore().settled()
+    expect(deviceStore().mode()).toBe('memory')
+    expect(titles()).toEqual(['a', 'b', 'c'])
+    expect(told).toHaveBeenCalledTimes(3)
+    deviceStore().change(save('d'))
+    expect(titles()).toEqual(['a', 'b', 'c', 'd'])
+    // Nothing of the change that failed is stored.
+    expect((await inIndexedDB()).records).not.toContainEqual(expect.objectContaining({ id: 'b' }))
+  })
+
+  it('D8: a store that cannot be read again runs from memory with what it shows', async () => {
+    deviceStore().change(save('a'))
+    await deviceStore().settled()
+    const tab = await otherTab()
+    vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementationOnce(() => {
+      throw new DOMException('Gone', 'InvalidStateError')
+    })
+    document.dispatchEvent(new Event('visibilitychange'))
+    await deviceStore().settled()
+    expect(deviceStore().mode()).toBe('memory')
+    expect(titles()).toEqual(['a'])
+    expect(tab.mode()).toBe('stored')
+  })
+})
+
+describe("asking the browser to keep the app's data", () => {
+  const browserThatCanKeep = (answer: Promise<boolean>) => {
+    const persist = vi.fn(() => answer)
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { storage: { persist } }))
+    return persist
+  }
+
+  it("D9: is done after the user's first own save of a visit, once, and never before a save", async () => {
+    const persist = browserThatCanKeep(Promise.resolve(true))
+    await startAgain()
+    deviceStore().change(removing(exercise('a'), NOW))
+    await deviceStore().settled()
+    expect(persist).not.toHaveBeenCalled()
+    deviceStore().saved()
+    expect(persist).toHaveBeenCalledTimes(1)
+    deviceStore().saved()
+    expect(persist).toHaveBeenCalledTimes(1)
+  })
+
+  it('D9: ignores the answer, also when the browser fails to give one', async () => {
+    const persist = browserThatCanKeep(Promise.reject(new Error('not allowed')))
+    deviceStore().saved()
+    await Promise.resolve()
+    expect(persist).toHaveBeenCalledTimes(1)
+  })
+
+  it('D9: is left out without a word in a browser that cannot be asked', () => {
+    expect(navigator.storage).toBeUndefined()
+    expect(() => deviceStore().saved()).not.toThrow()
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { storage: {} }))
+    expect(() => createDeviceStore().saved()).not.toThrow()
+  })
+})

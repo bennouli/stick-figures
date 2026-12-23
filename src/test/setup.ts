@@ -1,4 +1,6 @@
-import { vi } from 'vitest'
+import 'fake-indexeddb/auto'
+import { beforeEach, vi } from 'vitest'
+import { freshBrowser, TabChannel } from './tabs'
 
 // alphaTab does not run in jsdom, so no notation can be measured there: none has a least width, and that
 // is known at once. A test about least widths stands in for this module itself, with its own `vi.mock`.
@@ -18,3 +20,8 @@ globalThis.ResizeObserver ??= ResizeObserverStub
 
 /** Nothing scrolls: jsdom has no layout to scroll in. */
 Element.prototype.scrollIntoView ??= () => {}
+
+// The device store needs an IndexedDB and a way for tabs to hear each other. Every test gets a browser
+// that has stored nothing, in IndexedDB and in localStorage, and the app's store already loaded from it.
+Object.assign(globalThis, { BroadcastChannel: TabChannel })
+beforeEach(freshBrowser)
