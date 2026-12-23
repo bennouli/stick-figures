@@ -92,20 +92,19 @@ export const signOutWarning = (count: number) => `${neverSentFromHere(count)} If
 /** The warning before removing an account's data from the device with changes that were never sent (rule P5). */
 export const removeWarning = (count: number) => `${neverSentFromHere(count)} If you remove ${oneOrMore(count, 'it', 'them')} now, ${areLost(count)}`
 
-/**
- * The question before another account takes the device over (rule A10), as its paragraphs: whose data
- * the device holds and who signs in, and, when there are any, how many changes were never sent.
- */
-export const otherAccountQuestion = (earlier: string, signingIn: string, neverSent: number): string[] => [
-  `This device still holds the exercises and routines of ${earlier}. Signing in as ${signingIn} removes them from this device.`,
-  ...(neverSent > 0 ? [`${counted(neverSent, 'change')} ${oneOrMore(neverSent, 'was', 'were')} never sent and will be lost.`] : []),
-]
+/** A question as its paragraphs: what it is about, and, when there are any, what is lost of so many things. */
+const asking = (about: string, count: number, lost: (were: string) => string) => (count > 0 ? [about, lost(oneOrMore(count, 'was', 'were'))] : [about])
 
-/** What deleting the account does (rule A15), as the paragraphs of its dialog. `swaps` is how many are discarded with it. */
-export const deletingAccount = (swaps: number): string[] => [
-  'This deletes your account and the exercises, routines and settings stored for it on the server. They stay on this device. This cannot be undone.',
-  ...(swaps > 0 ? [`${counted(swaps, 'version')} that ${oneOrMore(swaps, 'was', 'were')} never sent will be discarded.`] : []),
-]
+/**
+ * The question before another account takes the device over (rule A10): whose data the device holds and who
+ * signs in, and how many changes were never sent.
+ */
+export const otherAccountQuestion = (earlier: string, signingIn: string, neverSent: number) =>
+  asking(`This device still holds the exercises and routines of ${earlier}. Signing in as ${signingIn} removes them from this device.`, neverSent, (were) => `${counted(neverSent, 'change')} ${were} never sent and will be lost.`)
+
+const DELETES = 'This deletes your account and the exercises, routines and settings stored for it on the server. They stay on this device. This cannot be undone.'
+/** What the dialog says that deleting the account does (rule A15), and how many swaps are discarded with it. */
+export const deletingAccount = (swaps: number) => asking(DELETES, swaps, (were) => `${counted(swaps, 'version')} that ${were} never sent will be discarded.`)
 
 /** What the code before deleting the account is for, and where it went (rule A16). `again`: another one had been sent before. */
 export const confirmWithCode = (address: string, again: boolean) => `To delete your account, confirm that it is you. We sent a ${again ? 'new code' : 'code'} to ${address}.`
