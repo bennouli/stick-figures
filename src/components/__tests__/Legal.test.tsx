@@ -96,6 +96,34 @@ const SAID_OF_ACCOUNTS: Array<[point: string, de: RegExp, en: RegExp]> = [
   ],
 ]
 
+/** What the code does beyond the rule's list. The text says so, because it has to be true of the code. */
+const SAID_BESIDES: Array<[point: string, de: RegExp, en: RegExp]> = [
+  ['Keep running is stored with a routine', /zu jeder Routine, ob sie weiterläuft/, /for each routine whether it keeps running/],
+  ['each is stored with the time it was saved', /jeweils mit dem Zeitpunkt, zu dem sie gespeichert wurden/, /each with the time it was saved/],
+  [
+    'the limit per network address counts every request about an account, not only sign-in attempts',
+    /oder eine andere Anfrage zu einem Konto gestellt wurde/,
+    /or made another request about an account/,
+  ],
+  ['the app sets no other cookie', /ein weiteres Cookie setzt die App nicht/, /the app sets no other cookie/],
+  ['the mail service is given the address and the code', /der dafür deine E-Mail-Adresse und den Code erhält/, /which is given your email address and the code for that/],
+  [
+    'a session goes at sign-out, and at the latest 90 days after its last use',
+    /eine Sitzung, wenn du dich abmeldest, und sonst spätestens 90 Tage nach ihrer letzten Benutzung/,
+    /a session when you sign out, and otherwise at the latest 90 days after it was last used/,
+  ],
+  [
+    'a deleted record’s content goes at once, and the note of an applied change is kept 30 days like the mark',
+    /\(ihr Inhalt wird sofort gelöscht\), und der Vermerk, dass eine Änderung übernommen wurde/,
+    /\(its content is deleted at once\), and the note that a change was applied/,
+  ],
+  [
+    'the cleanup runs once a day, so what goes after a set time can stay up to a day longer',
+    /entfernt ein Aufräumen, das einmal am Tag läuft\. Es kann deshalb jeweils bis zu einem Tag länger dauern/,
+    /removed by a cleanup that runs once a day, so each can take up to a day longer/,
+  ],
+]
+
 describe.each<[string, Lang]>([
   ['German', 'de'],
   ['English', 'en'],
@@ -109,6 +137,10 @@ describe.each<[string, Lang]>([
   })
 
   it.each(SAID_OF_ACCOUNTS)('P8: it says that %s', (...said) => {
+    expect(section(lang, ACCOUNT[lang])).toMatch(said[at])
+  })
+
+  it.each(SAID_BESIDES)('P8: it says what the code does besides: %s', (...said) => {
     expect(section(lang, ACCOUNT[lang])).toMatch(said[at])
   })
 
@@ -145,6 +177,15 @@ describe.each<[string, Lang]>([
       {
         de: /Mit einem Konto überträgt die App deine Übungen, deine Routinen und die Einstellungen des Editors an unseren Server/,
         en: /With an account, the app sends your exercises, your routines and the editor's settings to our server/,
+      }[lang],
+    )
+  })
+
+  it('P8: it says that clearing the device loses exercises and routines only where no account stores them', () => {
+    expect(section(lang, DEVICE[lang])).toMatch(
+      {
+        de: /Deine eigenen Übungen und Routinen gehen dabei verloren, soweit sie nicht in einem Konto gespeichert sind\./,
+        en: /Your own exercises and routines are lost when you do, unless they are stored in an account\./,
       }[lang],
     )
   })
