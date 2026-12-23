@@ -243,6 +243,26 @@ export function syncContract(connect: () => SyncServer | Promise<SyncServer>): v
       expect(await pull(device)).toEqual({ cursor: version, changed: [leftBy(made, version)], live: [['exercise', 'paradiddle']] })
     })
 
+    it('S8: a routine and its Keep running share an id and are two records: each is created, and saving one leaves the other', async () => {
+      const device = await (await connect()).signInToNewAccount()
+      const routine = create('routine', 'warm-up', { id: 'warm-up', name: 'Warm-up', items: [] })
+      const keepRunning = create('routine-prefs', 'warm-up', { keepRunning: true })
+      const first = versionIn((await push(device, [routine]))[0])
+      const second = versionIn((await push(device, [keepRunning]))[0])
+      const renamed = edit('routine', 'warm-up', first, { id: 'warm-up', name: 'Warm-up, slower', items: [] })
+
+      const third = versionIn((await push(device, [renamed]))[0])
+
+      expect(await pull(device)).toEqual({
+        cursor: third,
+        changed: [leftBy(renamed, third), leftBy(keepRunning, second)],
+        live: [
+          ['routine', 'warm-up'],
+          ['routine-prefs', 'warm-up'],
+        ],
+      })
+    })
+
     it('S8: a mutation without a base for a record that was deleted creates the record again', async () => {
       const device = await (await connect()).signInToNewAccount()
       const { version: first } = await createdIn(device)

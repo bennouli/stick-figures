@@ -64,12 +64,13 @@ const LOG = `
 
 /**
  * Writes the record of a mutation that this push has noted as applied, and of no other: the note has to
- * carry the mutation's id, its record and this push's version.
+ * carry the mutation's id and this push's version. Which record it is, the note says: a push holds a
+ * mutation id once (`parsePushBody`), so a note of this push with that id is this mutation's.
  */
 const WRITE = `
   INSERT INTO record (user_id, kind, id, version, doc, saved_at, deleted_at)
-  SELECT user_id, kind, id, version, ?5, ?6, ?7 FROM applied_mutation
-  WHERE user_id = ?1 AND mutation_id = ?2 AND kind = ?3 AND id = ?4 AND version = ${VERSION}
+  SELECT user_id, kind, id, version, ?3, ?4, ?5 FROM applied_mutation
+  WHERE user_id = ?1 AND mutation_id = ?2 AND version = ${VERSION}
   ON CONFLICT (user_id, kind, id) DO UPDATE
   SET version = excluded.version, doc = excluded.doc, saved_at = excluded.saved_at, deleted_at = excluded.deleted_at`
 
@@ -88,7 +89,7 @@ function judged(database: D1Database, user: string, { mutationId, kind, id, base
   const mutation = [user, mutationId, kind, id, base, doc === null ? 0 : 1, MAX_LIVE_RECORDS]
   return [
     database.prepare(LOG).bind(...mutation, now),
-    database.prepare(WRITE).bind(user, mutationId, kind, id, doc === null ? null : JSON.stringify(doc), savedAt, doc === null ? now : null),
+    database.prepare(WRITE).bind(user, mutationId, doc === null ? null : JSON.stringify(doc), savedAt, doc === null ? now : null),
     database.prepare(READ).bind(...mutation),
   ]
 }

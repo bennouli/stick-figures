@@ -66,12 +66,15 @@ test.each([
   expect(await answer.json()).toEqual({ error: 'bad-request' })
 })
 
-test('S7: a mutation whose id was applied to another record is rejected as invalid, and that record stays as it is', async () => {
+test.each([
+  ['another record of its kind', create('exercise', 'flam', paradiddle('Flam'))],
+  ['the record of another kind that has the same id', create('routine', 'paradiddle', { name: 'Warm-up' })],
+])('S7: a mutation whose id was applied to another record (%s) is rejected as invalid, and both records stay as they are', async (_, other) => {
   const account = await device(await signIn(server()))
   const made = create('exercise', 'paradiddle', paradiddle())
   const [version] = (await push(account, [made])).map(versionIn)
 
-  const answers = await push(account, [{ ...create('exercise', 'flam', paradiddle('Flam')), mutationId: made.mutationId }])
+  const answers = await push(account, [{ ...other, mutationId: made.mutationId }])
 
   expect(answers).toEqual([{ status: 'rejected', reason: 'invalid' }])
   expect((await pull(account)).changed).toEqual([leftBy(made, version)])
