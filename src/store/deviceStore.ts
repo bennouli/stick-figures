@@ -16,7 +16,7 @@ import { type Database, OPEN_LIMIT, openDatabase, type Stored, type Writes } fro
 import { type Connected, type DeviceStep, onRecords, readRemembered, rememberedWrites } from './device'
 import { applied, type Held, nameOf, type Step } from './held'
 import { type DeviceRecord, fieldsOf, parseDeviceRecord } from './record'
-import { createWork } from './work'
+import { createWork, type Job } from './work'
 
 /**
  * Where the store keeps what it shows.
@@ -205,6 +205,21 @@ const sameAccount = (before: Connected | undefined, after: Connected | undefined
 /** `after`, or `before` when it holds the same names. */
 const sameNames = (before: ReadonlySet<string>, after: ReadonlySet<string>) => (before.size === after.size && [...after].every((name) => before.has(name)) ? before : after)
 
+/** Those who want to be told of something each time it happens. */
+function createListeners() {
+  const listeners = new Set<() => void>()
+  return {
+    /** Tells `listener` from now on. Gives back what stops that. */
+    add(listener: () => void) {
+      listeners.add(listener)
+      return () => void listeners.delete(listener)
+    },
+    tell() {
+      for (const listener of [...listeners]) listener()
+    },
+  }
+}
+
 /**
  * What a store shows: the records IndexedDB last held, with this tab's steps that are not confirmed yet
  * made to them again, and the account IndexedDB last named. Whoever listens is told only when one of
@@ -222,7 +237,7 @@ function createShown() {
   let account: Connected | undefined
   /** The names of what this version of the app could not read when this tab last looked. */
   let unread: ReadonlySet<string> = new Set()
-  const listeners = new Set<() => void>()
+  const listeners = createListeners()
 
   /** Shows what there is to show now, in the mode `next`, with the account `connected`, which may be none, and with the names of what is `unreadable`. */
   function show(next: Mode, { connected, unreadable }: Pick<Holds, 'connected' | 'unreadable'> = { connected: account, unreadable: unread }) {
@@ -237,14 +252,11 @@ function createShown() {
     mode = next
     account = named
     unread = names
-    for (const listener of [...listeners]) listener()
+    listeners.tell()
   }
 
   return {
-    subscribe(listener: () => void) {
-      listeners.add(listener)
-      return () => void listeners.delete(listener)
-    },
+    subscribe: listeners.add,
     records: () => showing,
     unreadable: () => unread,
     connected: () => account,
@@ -304,7 +316,9 @@ function createTabs({ changed, removed }: { changed: () => void; removed: () => 
     if (document.visibilityState === 'visible') changed()
   }
   return {
+    /** Hears the other tabs from now on. A second time changes nothing. */
     listen() {
+      if (channel) return
       // A browser without the channel still has a store: its tabs catch up when they are shown again.
       if (typeof BroadcastChannel !== 'undefined') {
         channel = new BroadcastChannel(CHANNEL)
@@ -322,6 +336,15 @@ function createTabs({ changed, removed }: { changed: () => void; removed: () => 
   }
 }
 
+/** Reads what IndexedDB holds and hands it to `then`, or calls `dropped` when it cannot be read. */
+const reading = (then: (holds: Holds) => void, dropped = () => {}): Job => ({
+  async with(database) {
+    const holds = holdsOf(await database.read())
+    return () => then(holds)
+  },
+  dropped,
+})
+
 /**
  * A device store. `openLimit` is how long, in ms, it waits for the browser to open IndexedDB before it
  * runs from memory (rule D8): the app's own store waits `OPEN_LIMIT`.
@@ -331,11 +354,11 @@ export function createDeviceStore(openLimit: number = OPEN_LIMIT): DeviceStore {
   const work = createWork(() => openDatabase(openLimit, letNewer), shown.fail)
   const tabs = createTabs({
     changed() {
-      if (behind) read()
+      if (behind) work.add(reading(shown.take))
     },
     // Whoever can read what is left shows that. Whoever cannot would go on showing what is gone.
     removed() {
-      if (behind) read({ dropped: forget })
+      if (behind) work.add(reading(shown.take, forget))
       else forget()
     },
   })
@@ -346,28 +369,14 @@ export function createDeviceStore(openLimit: number = OPEN_LIMIT): DeviceStore {
   let behind = false
   let closed = false
 
-  /** Takes over what IndexedDB holds now. `first` is done before anybody hears of it, and `dropped` when it cannot be read. */
-  function read({ first = () => {}, dropped = () => {} } = {}) {
-    work.add({
-      async with(database) {
-        const holds = holdsOf(await database.read())
-        return () => {
-          first()
-          shown.take(holds)
-        }
-      },
-      dropped,
-    })
-  }
-
   async function load() {
-    read({
-      first() {
-        if (closed) return
-        behind = true
-        tabs.listen()
-      },
-    })
+    const loaded = (holds: Holds) => {
+      // Before anybody hears of it: whoever does can ask for something at once.
+      behind = !closed
+      if (behind) tabs.listen()
+      shown.take(holds)
+    }
+    work.add(reading(loaded))
     await work.settled()
   }
 
@@ -386,7 +395,8 @@ export function createDeviceStore(openLimit: number = OPEN_LIMIT): DeviceStore {
   function letNewer() {
     work.close(() => {
       if (closed) return
-      if (!behind) tabs.listen()
+      // One that is outdated from its start does not hear them yet.
+      tabs.listen()
       behind = false
       shown.settleForThis('outdated')
     })
@@ -416,21 +426,13 @@ export function createDeviceStore(openLimit: number = OPEN_LIMIT): DeviceStore {
   }
 
   /** Who is told after each change of this tab's that is stored. */
-  const whenStored = new Set<() => void>()
-  const tellThatItIsStored = () => {
-    for (const listener of [...whenStored]) listener()
-  }
+  const whenStored = createListeners()
 
   function change(step: Step) {
     const made = shown.make(step)
     // Whether it could be stored shows in the store's mode: whoever made the change does not wait for it.
-    if (behind) work.add({ with: carrying(changeUnder(shown.connected()?.account, step), tellThatItIsStored, made) })
+    if (behind) work.add({ with: carrying(changeUnder(shown.connected()?.account, step), whenStored.tell, made) })
     else shown.settleForThis()
-  }
-
-  function whenChanged(listener: () => void) {
-    whenStored.add(listener)
-    return () => void whenStored.delete(listener)
   }
 
   function carryOut<T>(step: DeviceStep<T>): Promise<T> {
@@ -447,7 +449,7 @@ export function createDeviceStore(openLimit: number = OPEN_LIMIT): DeviceStore {
     mode: shown.mode,
     change,
     carryOut,
-    whenChanged,
+    whenChanged: whenStored.add,
     saved: createKeeper(),
     settled: work.settled,
     close,
