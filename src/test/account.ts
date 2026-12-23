@@ -147,24 +147,19 @@ export function saveOwn(id: string, title: string, tab: DeviceStore = deviceStor
 /** The field with that label, once it is there. */
 export const field = (label: string) => screen.findByLabelText<HTMLInputElement>(label)
 
-/** Puts `text` into the field with that label, in place of what is there. */
-async function fill(label: string, text: string) {
+/** Puts `text` into the field with that label, in place of what is there, and presses the button that sends it. */
+async function send(label: string, text: string, button: string) {
   const input = await field(label)
   await userEvent.clear(input)
   await userEvent.type(input, text)
+  await tap(button)
 }
 
 /** Has a code sent to an address. */
-export async function sendCode(address: string) {
-  await fill('Email address', address)
-  await tap('Send code')
-}
+export const sendCode = (address: string) => send('Email address', address, 'Send code')
 
 /** Enters a code and presses Sign in. */
-export async function enterCode(code: string) {
-  await fill('Code', code)
-  await tap('Sign in')
-}
+export const enterCode = (code: string) => send('Code', code, 'Sign in')
 
 /** Signs in on the open account page: has a code sent to the address, and enters it. */
 export async function signInOnThePage(server: StandInServer, address: string) {

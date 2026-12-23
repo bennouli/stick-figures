@@ -1,7 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { takeOver } from '../account/account'
+import { signOut, takeOver } from '../account/account'
 import { takingOver } from '../account/decision'
 import { connecting, type DeviceStep, removingAccountData } from '../store/device'
 import { type DeviceStore, deviceStore } from '../store/deviceStore'
@@ -340,6 +340,11 @@ describe('signing out while it is not known what came of a request to delete the
     expect(stored().map(({ name }) => name)).toEqual(['Warm-up'])
     expect(userSettings(deviceStore().records())).toEqual({ autofill: false, voices: 'separate' })
     expect([...(await inIndexedDB()).meta.keys()]).toEqual(['arrival'])
+  })
+
+  it('A19: the account is gone: signing out has done all it was to do, and does not count as failed', async () => {
+    await asked({ gone: true })
+    expect(await act(() => signOut(0))).toEqual({ ok: true })
   })
 
   it('A19: the account is gone, and the user was warned of a change that was never sent: it stays, too', async () => {
