@@ -46,6 +46,12 @@ export const codeSentTo = (address: string, again: boolean) => `We sent a ${agai
 export const SIGN_OUT_NEEDS_NETWORK = 'Signing out needs a network connection.'
 /** What the page says when the server did not end a session it was asked to end (rules A12 and A10). */
 export const notSignedOut = (why: Unanswered) => (why === 'no-answer' ? SIGN_OUT_NEEDS_NETWORK : WHY[why])
+/** What the page says when the account was not deleted (rule A19). */
+export const NOT_DELETED = 'Your account was not deleted. Try again.'
+/** Nor has the table a text for an account that is deleted while the device cannot store that. */
+export const NOT_FORGOTTEN = 'Your account was deleted, but this device could not store that. Open the app again.'
+/** What the page says when asking for the account to be deleted did not end with that (rules A15 and A16). */
+export const notDeleted = (why: Why) => (why === 'not-available' ? NOT_DELETED : WHY[why])
 export const SESSION_ENDED = 'Your session has ended. Everything on this device is still here.'
 export const SESSION_ENDED_NOTICE = 'Your session has ended. Sign in again to keep syncing.'
 export const ALL_SYNCED = 'All synced'
@@ -83,6 +89,15 @@ export const otherAccountQuestion = (earlier: string, signingIn: string, neverSe
   `This device still holds the exercises and routines of ${earlier}. Signing in as ${signingIn} removes them from this device.`,
   ...(neverSent > 0 ? [`${counted(neverSent, 'change')} ${oneOrMore(neverSent, 'was', 'were')} never sent and will be lost.`] : []),
 ]
+
+/** What deleting the account does (rule A15), as the paragraphs of its dialog. `swaps` is how many are discarded with it. */
+export const deletingAccount = (swaps: number): string[] => [
+  'This deletes your account and the exercises, routines and settings stored for it on the server. They stay on this device. This cannot be undone.',
+  ...(swaps > 0 ? [`${counted(swaps, 'version')} that ${oneOrMore(swaps, 'was', 'were')} never sent will be discarded.`] : []),
+]
+
+/** What the code before deleting the account is for, and where it went (rule A16). `again`: another one had been sent before. */
+export const confirmWithCode = (address: string, again: boolean) => `To delete your account, confirm that it is you. We sent a ${again ? 'new code' : 'code'} to ${address}.`
 
 /** The notice of what the first sync run after signing in added to the account (rule A11). Nothing: it added nothing, and nothing is said. */
 export function addedNotice({ exercises, routines }: { exercises: number; routines: number }): string | undefined {

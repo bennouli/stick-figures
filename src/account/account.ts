@@ -8,13 +8,14 @@
  */
 
 import { toast } from 'sonner'
-import { type DeviceStep, removingAccountData } from '../store/device'
+import { type Connected, type DeviceStep, removingAccountData } from '../store/device'
 import { deviceStore } from '../store/deviceStore'
 import type { RecordKey } from '../store/record'
 import type { Outcome } from '../sync/run'
 import { requestSync } from '../sync/sync'
-import { declining, hearing, takingOver } from './decision'
-import { accountRoutes, type Entered, type SignedOut } from './server'
+import { askedFor, type CodeStep, type Deleting } from './codeStep'
+import { askingToDelete, declining, hearing, lettingBe, type Said, takingOver } from './decision'
+import { accountRoutes, type Asked, type Deleted, type Entered, type SignedOut, type Unanswered } from './server'
 import { addedTo, nameAt } from './status'
 import { addedNotice, keptNotice, SESSION_ENDED_NOTICE } from './texts'
 
@@ -40,7 +41,7 @@ let leaving: Promise<unknown> = Promise.resolve()
  * That is so too when another account is signed in instead: the device's own session is over, and what
  * the other account waits for is asked on the account page (rule A10).
  */
-async function refused(said: Parameters<typeof hearing>[0], about: string | undefined) {
+async function refused(said: Said, about: string | undefined) {
   await leaving
   const heard = await carried(hearing(said, about))
   if (heard?.did === 'end' || heard?.did === 'ask') toast.warning(SESSION_ENDED_NOTICE)
@@ -48,17 +49,20 @@ async function refused(said: Parameters<typeof hearing>[0], about: string | unde
 
 /**
  * What follows from how a run ended. `about` is the account the device was connected to when the run was
- * asked for.
+ * asked for, and what it knew of its session then.
  * - A delete that was dropped is told (rule Y6).
  * - No session: the session has ended (rule A8).
  * - The session is another account's: the server is asked who is signed in, and the device goes on as
  *   after a sign-in (rule Y3).
+ * - The run went through, and the device had asked for the account to be deleted before it: the session holds,
+ *   so the request never arrived (rule A19).
  * - Anything else, no answer among it, changes nothing (rules A8 and Y13).
  */
-async function followed({ ended, kept }: Outcome, about: string | undefined) {
+async function followed({ ended, kept }: Outcome, about: Connected | undefined) {
   for (const key of kept) toast.info(keptNotice(nameAt(deviceStore().records(), key)))
-  if (ended === 'not-signed-in') await refused('no-session', about)
-  if (ended === 'wrong-account') await refused(await accountRoutes().session(), about)
+  if (ended === 'not-signed-in') await refused('no-session', about?.account)
+  if (ended === 'wrong-account') await refused(await accountRoutes().session(), about?.account)
+  if (ended === 'synced' && about?.session === 'asked') await carried(hearing({ account: { id: about.account, email: about.email } }, about.account))
 }
 
 /** The outcomes that were followed up. Whoever asked for the same run gets the same outcome, as one object, and it is followed up once. */
@@ -69,11 +73,21 @@ const followedUp = new WeakSet<Outcome>()
  * run. It always resolves, once the run has ended and nothing of it is left to do.
  */
 export async function sync(): Promise<void> {
-  const about = deviceStore().connected()?.account
+  const about = deviceStore().connected()
   const outcome = await requestSync()
   if (followedUp.has(outcome)) return
   followedUp.add(outcome)
   await followed(outcome, about)
+}
+
+/**
+ * Asks for a code to be sent to an address (rule A1). Gives the step that follows, when it was sent. `deleting`
+ * is given when it is entered to delete an account (rule A16).
+ */
+export async function requestCode(email: string, deleting?: Deleting): Promise<{ ok: true; step: CodeStep } | Extract<Asked, { ok: false }>> {
+  const now = Date.now()
+  const asked = await accountRoutes().askForCode(email)
+  return asked.ok ? { ok: true, step: askedFor(email, now, deleting) } : asked
 }
 
 /** The first sync run after signing in, and the notice of how many of the records `made` without an account it added to the account (rule A11). */
@@ -158,3 +172,40 @@ export async function turnAway(): Promise<SignedOut> {
   if (answer.ok) await carried(declining)
   return answer
 }
+
+/**
+ * How asking for the account to be deleted went, on this device. `ok`: the account is gone, and the device has
+ * forgotten it. `old-session`: a new code has to be entered first (rule A16). `more-swaps`: the user has to
+ * be told first that more is discarded. `not-forgotten`: the account is gone, and the device could not store
+ * that. It learns it again with its next sync run (rule A19). With any other reason the device is as it was,
+ * and with `no-answer` it does not know what became of the account.
+ */
+export type DeletedHere = { ok: true } | { ok: false; why: Unanswered | 'old-session' | 'more-swaps' | 'not-forgotten' }
+
+/** What the answer to a request to delete the account says of it. */
+function saidBy(answer: Deleted): Said {
+  if (answer.ok) return 'deleted'
+  return answer.why === 'no-session' || answer.why === 'no-answer' ? answer.why : 'not-deleted'
+}
+
+/**
+ * Deletes the account at the server, and makes the device forget it (rules A15 to A17). `told` is how many
+ * swaps the user was told are discarded with it.
+ *
+ * The device remembers that it has asked before it asks, and does not ask when it cannot remember that. So a
+ * lost answer is found out with the next word of the server's on the session (rule A19). No session is
+ * such a word here, too: the account is gone.
+ */
+export async function deleteAccount(account: string, told: number): Promise<DeletedHere> {
+  const asking = await carried(askingToDelete(account, told))
+  if (asking !== 'asked') return { ok: false, why: asking === 'more' ? 'more-swaps' : 'not-available' }
+  const answer = await accountRoutes().deleteAccount()
+  // A run that the server answered before this request may have said meanwhile that it never arrived.
+  await carried(askingToDelete(account))
+  const heard = await carried(hearing(saidBy(answer), account))
+  if (!answer.ok && answer.why !== 'no-session') return { ok: false, why: answer.why }
+  return heard ? { ok: true } : { ok: false, why: 'not-forgotten' }
+}
+
+/** The user has read that the account was not deleted, and does not ask again (rule A19). */
+export const letBe = (): Promise<void> => carried(lettingBe)

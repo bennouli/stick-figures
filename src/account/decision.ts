@@ -12,6 +12,7 @@
 import { type Account, type Connected, connecting, type Device, type DeviceStep, type Done, forgettingAccount, type Session, syncing } from '../store/device'
 import { applied } from '../store/held'
 import { type DeviceRecord, ofNoAccount, type RecordKey } from '../store/record'
+import { swapsDiscarded } from './status'
 
 /**
  * What the server says about the session of this browser: the account that is signed in, or that there is
@@ -179,14 +180,25 @@ export const declining: DeviceStep<Account | undefined> = (device) => {
 }
 
 /**
+ * Whether the server may be asked to delete the account.
+ * - `asked`: it may, and the device remembers it.
+ * - `more`: more swaps would be discarded than the user was told. The user is told first.
+ * - `cannot`: the device is not signed in to this account, as far as it knows.
+ */
+export type Asking = 'asked' | 'more' | 'cannot'
+
+/**
  * The user has asked for the account to be deleted (rule A19). The device remembers that before the server is
- * asked, so that it knows what to make of having no session if the answer is lost. Gives back whether it
- * may be asked: only a device whose session with this account is believed to hold has something to ask.
+ * asked, so that it knows what to make of having no session if the answer is lost. `told` is how many
+ * swaps the user was told are discarded with it (rule A15). Left out: that is not asked about.
  */
 export const askingToDelete =
-  (account: string): DeviceStep<boolean> =>
-  (device) =>
-    typeof syncing(device.remembered.connected, account) === 'string' ? { changes: [], answer: false } : { ...sessionBecomes(device, 'asked'), answer: true }
+  (account: string, told = Number.POSITIVE_INFINITY): DeviceStep<Asking> =>
+  (device) => {
+    if (typeof syncing(device.remembered.connected, account) === 'string') return { changes: [], answer: 'cannot' }
+    if (swapsDiscarded(device.held) > told) return { changes: [], answer: 'more' }
+    return { ...sessionBecomes(device, 'asked'), answer: 'asked' }
+  }
 
 /** The user has read that the account was not deleted and lets it be: there is nothing left to say of that (rule A19). */
 export const lettingBe: DeviceStep<void> = (device) =>

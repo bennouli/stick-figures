@@ -1,6 +1,7 @@
 import { type Connected, holds } from '../store/device'
 import { useConnected, useRecords } from '../store/useRecords'
 import { removeFromDevice } from './account'
+import { DeleteAccount } from './DeleteAccount'
 import { LosingButton } from './LosingButton'
 import { OtherAccountQuestion } from './OtherAccountQuestion'
 import { SignIn } from './SignIn'
@@ -20,14 +21,14 @@ function NotSignedIn() {
 }
 
 /** The device is signed in (rule P4). */
-function SignedIn({ email }: Connected) {
+function SignedIn(connected: Connected) {
   const status = statusOf(useRecords())
   return (
     <>
-      <p className="font-semibold break-words">{email}</p>
+      <p className="font-semibold break-words">{connected.email}</p>
       <SyncStatus {...status} />
-      {/* Deleting the account (rule A15) has its place below signing out. */}
       <SignOut neverSent={neverSent(status)} />
+      <DeleteAccount key={connected.account} connected={connected} />
     </>
   )
 }

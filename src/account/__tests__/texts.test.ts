@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addedNotice, keptNotice, notSentYet, notSignedOut, otherAccountQuestion, REJECTED, removeWarning, signOutWarning, swapsLine, WHY } from '../texts'
+import { addedNotice, confirmWithCode, deletingAccount, keptNotice, notDeleted, notSentYet, notSignedOut, otherAccountQuestion, REJECTED, removeWarning, signOutWarning, swapsLine, WHY } from '../texts'
 
 // The texts the user reads on the account page and in its notices, as rule P9 writes them. The table
 // gives each for one number; for 1 the same sentence is said of one thing.
@@ -51,6 +51,24 @@ describe('the warnings', () => {
   it('P5: the warning before removing from the device says how many changes are lost', () => {
     expect(removeWarning(3)).toBe('3 changes on this device were never sent to your account. If you remove them now, they are lost.')
     expect(removeWarning(1)).toBe('1 change on this device was never sent to your account. If you remove it now, it is lost.')
+  })
+
+  it('A15: what deleting the account does, and how many swaps are discarded only when there are some', () => {
+    const does = 'This deletes your account and the exercises, routines and settings stored for it on the server. They stay on this device. This cannot be undone.'
+    expect(deletingAccount(0)).toEqual([does])
+    expect(deletingAccount(2)).toEqual([does, '2 versions that were never sent will be discarded.'])
+    expect(deletingAccount(1)).toEqual([does, '1 version that was never sent will be discarded.'])
+  })
+
+  it('A16: the code before deleting says what it is for and where it went, and a new one that it is new', () => {
+    expect(confirmWithCode('anna@example.com', false)).toBe('To delete your account, confirm that it is you. We sent a code to anna@example.com.')
+    expect(confirmWithCode('anna@example.com', true)).toBe('To delete your account, confirm that it is you. We sent a new code to anna@example.com.')
+  })
+
+  it('A19: an account that was not deleted is said not to be, a missing answer needs a network connection, and too many attempts have the text they have everywhere', () => {
+    expect(notDeleted('not-available')).toBe('Your account was not deleted. Try again.')
+    expect(notDeleted('no-answer')).toBe('This needs a network connection.')
+    expect(notDeleted('too-many')).toBe('Too many attempts. Try again later.')
   })
 
   it('A10: the question names both addresses, and the changes that were never sent only when there are some', () => {

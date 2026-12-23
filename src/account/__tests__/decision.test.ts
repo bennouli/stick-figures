@@ -235,7 +235,7 @@ describe('asking for the account to be deleted', () => {
     await annasDevice()
     const { records } = await inIndexedDB()
 
-    expect(await deviceStore().carryOut(askingToDelete('anna'))).toBe(true)
+    expect(await deviceStore().carryOut(askingToDelete('anna', 0))).toBe('asked')
 
     expect(await connectedNow()).toEqual(annas('asked', { cursor: 40 }))
     expect((await inIndexedDB()).records).toEqual(records)
@@ -250,9 +250,20 @@ describe('asking for the account to be deleted', () => {
     if (session) await annasDevice(session)
     const before = await inIndexedDB()
 
-    expect(await deviceStore().carryOut(askingToDelete(account))).toBe(false)
+    expect(await deviceStore().carryOut(askingToDelete(account, 0))).toBe('cannot')
 
     expect(await inIndexedDB()).toEqual(before)
+  })
+
+  it('A15: a device with more swaps to discard than the user was told of does not ask: nothing changes until the user has been told', async () => {
+    await annasDevice()
+    await storeAsItIs({ ...exercise('s'), arrival: 3, state: 'swapped', account: { version: 9, doc: { title: 'account' }, savedAt: 2 }, swap: { doc: { title: 'swap' }, savedAt: 3 } })
+    const before = await inIndexedDB()
+
+    expect(await deviceStore().carryOut(askingToDelete('anna', 0))).toBe('more')
+    expect(await inIndexedDB()).toEqual(before)
+
+    expect(await deviceStore().carryOut(askingToDelete('anna', 1))).toBe('asked')
   })
 
   it('A19: a device that has asked and is told that its session holds counts as having asked no longer, and remembers that the request never arrived', async () => {
