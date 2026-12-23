@@ -2,14 +2,16 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { declining } from '../account/decision'
+import { connecting } from '../store/device'
 import { deviceStore } from '../store/deviceStore'
-import { comesToTheFront, connectedNow, enterCode, field, networkIsBack, saveOwn, sendCode, signedInAs, signInOnThePage } from '../test/account'
+import { comesToTheFront, connectedNow, enterCode, field, networkIsBack, online, saveOwn, sendCode, signedInAs, signInOnThePage } from '../test/account'
 import { aMoment, notices, open, tap } from '../test/app'
 import { everythingStored, own, routine, store, stored, storedOwn, storeOwn, whenStored } from '../test/routines'
 import { sessionOf } from '../test/signIn.contract'
+import { standInServer } from '../test/standInServer'
 import { withSession } from '../test/sync'
 import { create, edit, pull, push } from '../test/sync.contract'
-import { heardFrom, inIndexedDB, otherTab } from '../test/tabs'
+import { behindTab, heardFrom, inIndexedDB, otherTab } from '../test/tabs'
 
 // The account page of a device that is signed in, or whose session has ended, against the stand-in server.
 // alphaTab does not run in jsdom, so the notation and the editor are left out.
@@ -21,6 +23,7 @@ afterEach(() => vi.restoreAllMocks())
 const ANNA = 'anna@example.com'
 const BEN = 'ben@example.com'
 const ENDED = 'Your session has ended. Everything on this device is still here.'
+const ENDED_NOTICE = 'Your session has ended. Sign in again to keep syncing.'
 const page = () => screen.getByRole('main').textContent ?? ''
 /** The question before another account takes the device over, once it is there. */
 const question = () => screen.findByRole('dialog')
@@ -102,6 +105,40 @@ describe('the account page of a device that is signed in', () => {
     open('/account')
     expect(await screen.findByText(text)).toBeTruthy()
     expect(screen.getByText('1 change not sent yet')).toBeTruthy()
+  })
+})
+
+describe('a tab that has not heard that another one connected the device', () => {
+  /** This tab is open on a device nobody has signed in on. Another connects it to Anna's account, and only the browser says something here. */
+  async function connectedBehindThisTab(signedInNow?: string) {
+    const server = standInServer()
+    const { account, browser } = server.signedIn(ANNA)
+    const network = online(signedInNow === ANNA ? browser : signedInNow ? server.signedIn(signedInNow).browser : server.browser())
+    open('/account')
+    await network.atRest()
+    await behindTab((tab) => void tab.carryOut(connecting(account)))
+    expect(connectedNow()).toBeUndefined()
+    networkIsBack()
+    await network.atRest()
+    expect(network.requests).toContain('GET /api/sync')
+  }
+
+  it('A8: says that the session has ended when a run of its own finds that out', async () => {
+    await connectedBehindThisTab()
+    expect(notices()).toEqual([ENDED_NOTICE])
+    expect(connectedNow()?.session).toBe('ended')
+  })
+
+  it('A10: asks when a run of its own finds another account signed in', async () => {
+    await connectedBehindThisTab(BEN)
+    expect(notices()).toEqual([ENDED_NOTICE])
+    expect((await question()).textContent).toContain(BEN)
+  })
+
+  it('Y14: shows that everything is synced after a run of its own', async () => {
+    await connectedBehindThisTab(ANNA)
+    expect(screen.getByText('All synced')).toBeTruthy()
+    expect(notices()).toEqual([])
   })
 })
 

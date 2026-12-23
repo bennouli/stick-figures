@@ -2,7 +2,6 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { hearing } from '../account/decision'
-import { useConfirmLeave } from '../lib/useConfirmLeave'
 import { type DeviceStep, forgettingAccount } from '../store/device'
 import { deviceStore } from '../store/deviceStore'
 import { removing } from '../store/held'
@@ -19,16 +18,11 @@ import { behindTab, heardFrom, inIndexedDB, otherTab } from '../test/tabs'
 // jsdom: the notation is left out, the editor is one that always has unsaved changes, and the metronome's
 // engine makes no sound.
 vi.mock('../components/LazyScore', () => ({ LazyScore: () => null }))
-vi.mock('../editor/SheetEditor', () => ({ default: EditorWithChanges }))
+vi.mock('../editor/SheetEditor', () => import('../test/EditorWithChanges'))
 vi.mock('../audio/metronome', async (original) => ({
   ...(await original<typeof import('../audio/metronome')>()),
   Metronome: (await import('../test/metronomeEngine')).SilentEngine,
 }))
-
-function EditorWithChanges() {
-  const leaving = useConfirmLeave(true)
-  return <p>{leaving.asking ? 'Leave without saving?' : 'The editor, with unsaved changes'}</p>
-}
 
 beforeEach(resetEngine)
 afterEach(() => vi.restoreAllMocks())
