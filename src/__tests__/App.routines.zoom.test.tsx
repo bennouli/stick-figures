@@ -170,7 +170,7 @@ describe.each([
 
   it('scales the sheet as a whole and does not zoom it: WebKit draws no zoomed text smaller than 9 px, so names and notes would not shrink with the notation', () => {
     store(warmUp())
-    // 300 / 1074.86 = 27 %: text of 14 px would be under 4 px on screen.
+    // 300 / 1074.86 = 28 %: text of 14 px would be under 4 px on screen.
     resizeTo(1132, 300)
     open(url)
     expect(scaledPage().style.transform).toBe('scale(0.279)')

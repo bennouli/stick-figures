@@ -469,6 +469,32 @@ describe('reordering by drag', () => {
     expect(titles()).toEqual(['1. Rock beat – eighths', '2. Single paradiddle', '3. Single paradiddle'])
   })
 
+  it('a row dragged past the last place stays there while the list scrolls under it, as a list longer than the sidebar does', async () => {
+    open('/routines/r1/edit')
+    const sidebar = rows()[0].closest('ol')!.parentElement!
+    sidebar.style.overflowY = 'auto'
+    fireEvent.mouseDown(within(rows()[0]).getByRole('button', { name: 'Drag to reorder' }), { button: 0, clientX: 20, clientY: 45 })
+    await settle()
+    fireEvent.mouseMove(document, { clientX: 20, clientY: 195 })
+    await settle()
+    expect(movedDown(rows()[0])).toBe(150)
+    const scrollTo = async (y: number) => {
+      sidebar.scrollTop = y
+      fireEvent.scroll(sidebar)
+      await settle()
+    }
+    // The pointer stays where it is. What is scrolled is added to the way the row has gone, up to the last place.
+    await scrollTo(30)
+    expect(movedDown(rows()[0])).toBe(180)
+    await scrollTo(100)
+    expect(movedDown(rows()[0])).toBe(200)
+    await scrollTo(300)
+    expect(movedDown(rows()[0])).toBe(200)
+    fireEvent.mouseUp(document)
+    await settle()
+    expect(titles()).toEqual(['1. Rock beat – eighths', '2. Single paradiddle', '3. Single paradiddle'])
+  })
+
   it('a row dragged past the first place stays there', async () => {
     open('/routines/r1/edit')
     const handle = within(rows()[2]).getByRole('button', { name: 'Drag to reorder' })
