@@ -213,6 +213,17 @@ describe('the step after asking for a code', () => {
     expect(document.activeElement).toBe(await field('Code'))
   })
 
+  it('P3: a user who leaves the page before the new code is sent finds the code step when coming back', async () => {
+    const { page: app, network } = await atTheCodeStep()
+    network.whileNextIsOnItsWay(() => app.goTo('/exercises'))
+    await tap('Send a new code')
+    await network.atRest()
+    expect(app.path()).toBe('/exercises')
+
+    await app.goTo('/account')
+    expect(await field('Code')).toBeTruthy()
+  })
+
   it('P3: another address can be used: the page asks for one again, also after a reload', async () => {
     const { server, page } = await atTheCodeStep()
     await tap('Use a different address')
