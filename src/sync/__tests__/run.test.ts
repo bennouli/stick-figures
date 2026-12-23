@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { ARRIVAL } from '../../store/database'
+import { connecting, type Session } from '../../store/device'
 import { deviceStore } from '../../store/deviceStore'
 import { removing, saving } from '../../store/held'
 import type { DeviceRecord, RecordKey } from '../../store/record'
 import { standInServer, unreliable } from '../../test/standInServer'
-import { newAccount, pulls, pushes, signedIn } from '../../test/sync'
+import { accountOf, connectedTo, newAccount, pulls, pushes, signedIn, withSession } from '../../test/sync'
 import { create, deletion, edit, exercises, filled, pull, push, type SyncServer } from '../../test/sync.contract'
 import { inIndexedDB, storeAsItIs } from '../../test/tabs'
 import { contentSize, MAX_LIVE_RECORDS, type Mutation, type PullAnswer } from '../protocol'
@@ -286,7 +287,7 @@ describe('receiving', () => {
     expect(await held(exercise('a'))).toEqual({ ...exercise('a'), arrival: 1, state: 'synced', doc: own('a'), savedAt: a.savedAt, base: 1 })
     expect(await held(routine('r'))).toEqual({ ...routine('r'), arrival: 2, state: 'synced', doc: warmUp('r'), savedAt: b.savedAt, base: 2 })
     expect((await inIndexedDB()).meta.get(ARRIVAL)).toBe(2)
-    expect(await connected()).toEqual({ account: account.account, cursor: 2 })
+    expect(await connected()).toEqual(connectedTo(account.account, 2))
   })
 
   it('Y9: a synced record is replaced by the account’s newer version and removed by a deleted one, and the next pull asks from the cursor', async () => {
@@ -324,7 +325,7 @@ describe('receiving', () => {
 
     expect(pulls(line)).toEqual([undefined, 1, 2])
     expect(store.records().size).toBe(120)
-    expect(await connected()).toEqual({ account: account.account, cursor: 3 })
+    expect(await connected()).toEqual(connectedTo(account.account, 3))
   })
 
   it('Y11: a run that is cut off between two parts has stored the first with its cursor, and the next run goes on from there', async () => {
@@ -334,7 +335,7 @@ describe('receiving', () => {
 
     expect(await sync()).toEqual({ ended: 'no-answer', kept: [] })
     expect(store.records().size).toBe(50)
-    expect(await connected()).toEqual({ account: account.account, cursor: 1 })
+    expect(await connected()).toEqual(connectedTo(account.account, 1))
 
     line.mend()
     await sync()
@@ -349,11 +350,11 @@ describe('receiving', () => {
     const before = [...store.records().values()]
 
     // The same pull again, as after a cut: the cursor is put back to where the pull started.
-    await store.carryOut(({ remembered }) => ({ changes: [], remembered: { ...remembered, connected: { account: account.account } }, answer: undefined }))
+    await store.carryOut(({ remembered }) => ({ changes: [], remembered: { ...remembered, connected: connectedTo(account.account) }, answer: undefined }))
     await sync()
 
     expect([...store.records().values()]).toEqual(before)
-    expect(await connected()).toEqual({ account: account.account, cursor: 1 })
+    expect(await connected()).toEqual(connectedTo(account.account, 1))
   })
 
   it('Y10: a part of a pull names no live records, and removes nothing: only the last answer says what the account no longer has', async () => {
@@ -419,12 +420,12 @@ describe('receiving', () => {
 
     await sync()
     expect(await held(exercise('a'))).toBeUndefined()
-    expect(await connected()).toEqual({ account: account.account })
+    expect(await connected()).toEqual(connectedTo(account.account))
 
     await sync()
     expect(pulls(line)).toEqual([undefined, 1, undefined])
     expect(await held(exercise('a'))).toMatchObject({ state: 'synced', base: 1 })
-    expect(await connected()).toEqual({ account: account.account, cursor: 1 })
+    expect(await connected()).toEqual(connectedTo(account.account, 1))
   })
 
   it('Y10: a live record that is stored in a form this version cannot read counts as held: it forces no complete pull', async () => {
@@ -437,7 +438,7 @@ describe('receiving', () => {
     await sync()
 
     expect(pulls(line)).toEqual([undefined, 1, 1])
-    expect(await connected()).toEqual({ account: account.account, cursor: 1 })
+    expect(await connected()).toEqual(connectedTo(account.account, 1))
     expect(await storedNow(exercise('a'))).toEqual({ ...exercise('a'), arrival: 4, state: 'from-a-newer-version' })
   })
 })
@@ -454,7 +455,7 @@ describe('when it does not work', () => {
 
     expect(await held(exercise('a'))).toMatchObject({ state: 'unsent', doc: own('a'), base: null })
     expect(line.requests).toHaveLength(1)
-    expect(await connected()).toEqual({ account: 'account-1' })
+    expect(await connected()).toEqual(connectedTo('account-1'))
     // The next trigger tries again, and gets through.
     expect(await sync()).toEqual(synced)
     expect(await held(exercise('a'))).toMatchObject({ state: 'synced' })
@@ -470,7 +471,7 @@ describe('when it does not work', () => {
 
     expect(await held(exercise('mine'))).toMatchObject({ state: 'synced' })
     expect(store.records().size).toBe(1)
-    expect(await connected()).toEqual({ account: account.account })
+    expect(await connected()).toEqual(connectedTo(account.account))
     expect(await sync()).toEqual(synced)
     expect(store.records().size).toBe(2)
   })
@@ -500,13 +501,13 @@ describe('when it does not work', () => {
         return { ok: true, value: stuck }
       },
     }
-    await store.carryOut(({ remembered }) => ({ changes: [], remembered: { ...remembered, connected: { account: account.account, cursor: 3 } }, answer: undefined }))
+    await store.carryOut(({ remembered }) => ({ changes: [], remembered: { ...remembered, connected: connectedTo(account.account, 3) }, answer: undefined }))
 
     expect(await runOnce(store, server)).toEqual({ ended: 'no-answer', kept: [] })
 
     expect(asked).toEqual([3])
     expect(store.records().size).toBe(0)
-    expect(await connected()).toEqual({ account: account.account, cursor: 3 })
+    expect(await connected()).toEqual(connectedTo(account.account, 3))
   })
 })
 
@@ -519,6 +520,59 @@ describe('a device that cannot sync', () => {
 
     expect(line.requests).toEqual([])
     expect((await inIndexedDB()).records).toEqual([{ ...exercise('a'), arrival: 0, state: 'unsent', doc: own('a'), savedAt: 1000, base: null }])
+  })
+
+  it.each<[string, Session]>([
+    ['whose session has ended', 'ended'],
+    ['on which another account waits for the user’s answer', { waiting: { id: 'account-2', email: 'account-2@example.com' } }],
+  ])('Y3: a device %s does not run: nothing is sent, and nothing it holds changes', async (_, session) => {
+    const { line, sync, save, store } = await device()
+    save(exercise('a'), own('a'))
+    await store.carryOut(withSession(session))
+    const before = await inIndexedDB()
+
+    expect(await sync()).toEqual({ ended: 'session-ended', kept: [] })
+
+    expect(line.requests).toEqual([])
+    expect(await inIndexedDB()).toEqual(before)
+  })
+
+  it('Y3: a session that ends while a push is on its way: its answer is still stored, and the run neither sends the next push nor receives', async () => {
+    const { account, line, sync, save, held, store, connected } = await device()
+    for (const id of exercises(51)) save(exercise(id), own(id))
+    line.whileOnItsWay(() => store.carryOut(withSession('ended')))
+
+    expect(await sync()).toEqual({ ended: 'session-ended', kept: [] })
+
+    expect(line.requests.map((request) => Object.keys(request)[0])).toEqual(['push'])
+    expect([...store.records().values()].map((record) => record.state).sort()).toEqual([...Array.from({ length: 50 }, () => 'synced'), 'unsent'])
+    expect(await held(exercise(exercises(51)[50]))).toMatchObject({ state: 'unsent', base: null })
+    expect(await connected()).toEqual(connectedTo(account.account, undefined, 'ended'))
+  })
+
+  it('Y3: a session that ends while a pull is on its way: what the pull answered is still stored, and the run does not ask for the rest', async () => {
+    const { account, line, sync, store, connected } = await device()
+    await filled(account, 120)
+    line.whileOnItsWay(() => store.carryOut(withSession('ended')))
+
+    expect(await sync()).toEqual({ ended: 'session-ended', kept: [] })
+
+    expect(pulls(line)).toEqual([undefined])
+    expect(store.records().size).toBe(50)
+    expect(await connected()).toMatchObject({ session: 'ended', cursor: expect.any(Number) })
+  })
+
+  it('A9: a device whose session holds again runs again, and sends what waited', async () => {
+    const { account, line, sync, save, store, held } = await device()
+    save(exercise('a'), own('a'))
+    await store.carryOut(withSession('ended'))
+    await sync()
+
+    await store.carryOut(connecting(accountOf(account)))
+
+    expect(await sync()).toEqual(synced)
+    expect(line.requests.map((request) => Object.keys(request)[0])).toEqual(['push', 'pull'])
+    expect(await held(exercise('a'))).toMatchObject({ state: 'synced' })
   })
 
   it('D8: a device whose store runs from memory does not run: nothing could be stored', async () => {

@@ -3,7 +3,7 @@ import { connecting } from '../../store/device'
 import { type DeviceStore, deviceStore } from '../../store/deviceStore'
 import { contentsOf, saving } from '../../store/held'
 import { unreliable } from '../../test/standInServer'
-import { newAccount, pulls } from '../../test/sync'
+import { accountOf, newAccount, pulls } from '../../test/sync'
 import { create, pull, push } from '../../test/sync.contract'
 import { otherTab } from '../../test/tabs'
 import type { SyncRoutes } from '../server'
@@ -22,7 +22,7 @@ const sentOver = (line: { requests: object[] }) => line.requests.map((request) =
 async function tab(connect = true) {
   const account = await newAccount()
   const [line, locks] = [unreliable(account), tabLocks()]
-  if (connect) await deviceStore().carryOut(connecting(account.account))
+  if (connect) await deviceStore().carryOut(connecting(accountOf(account)))
   return { account, line, locks, sync: createSync({ store: deviceStore, server: line, locks }) }
 }
 
@@ -217,7 +217,7 @@ describe('the lock that a run takes', () => {
 describe('the app’s own sync', () => {
   it('Y2: syncs the app’s device store with the server over the network', async () => {
     const account = await newAccount()
-    await deviceStore().carryOut(connecting(account.account))
+    await deviceStore().carryOut(connecting(accountOf(account)))
     save('a')
     const asked = vi.fn<typeof fetch>(async (url, request) => {
       const reply = request ? await account.push(JSON.parse(String(request.body))) : await account.pull({ account: new URL(String(url), 'http://localhost').searchParams.get('account') ?? '' })

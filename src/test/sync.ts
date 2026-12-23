@@ -1,4 +1,4 @@
-import { type Connected, connecting, connection } from '../store/device'
+import { type Account, type Connected, connecting, connection, type DeviceStep, type Session } from '../store/device'
 import { type DeviceStore, deviceStore } from '../store/deviceStore'
 import { heldAt, saving } from '../store/held'
 import { type DeviceRecord, type RecordKey, seen } from '../store/record'
@@ -24,6 +24,17 @@ export interface SyncingDevice {
   save(key: RecordKey, doc: Content, now?: number): void
 }
 
+/** The account that a device of the stand-in server is signed in to, as the device remembers it: under its id, with an address made of it. */
+export const accountOf = ({ account }: Pick<SignedInDevice, 'account'>): Account => ({ id: account, email: `${account}@example.com` })
+
+/** What a device remembers of the account `id` that it is connected to: its session holds unless said otherwise, and it has stored a pull up to `cursor`, or none. */
+export const connectedTo = (id: string, cursor?: number, session: Session = 'holds'): Connected => ({ account: id, email: `${id}@example.com`, session, ...(cursor !== undefined && { cursor }) })
+
+/** A step that says what the device knows of its session with the account it is connected to, as the app does when the server has said so. */
+export const withSession =
+  (session: Session): DeviceStep<void> =>
+  ({ remembered }) => ({ changes: [], remembered: { ...remembered, ...(remembered.connected && { connected: { ...remembered.connected, session } }) }, answer: undefined })
+
 /** A new account on a stand-in server of its own, as the server knows it: what a test pushes to and pulls from as another device would. */
 export const newAccount = (): Promise<SignedInDevice> => standInServer().signInToNewAccount()
 
@@ -33,7 +44,7 @@ export const newAccount = (): Promise<SignedInDevice> => standInServer().signInT
  */
 export async function signedIn(account: SignedInDevice, store: DeviceStore = deviceStore(), connect = true): Promise<SyncingDevice> {
   const line = unreliable(account)
-  if (connect && (await store.carryOut(connecting(account.account))) === 'holds-another') throw new Error('The device holds the data of another account')
+  if (connect && (await store.carryOut(connecting(accountOf(account)))) === 'holds-another') throw new Error('The device holds the data of another account')
   return {
     store,
     line,
