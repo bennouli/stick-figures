@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RoutineItem } from '../routines/model'
-import { aMoment, notices, open, tap } from '../test/app'
+import { aMoment, notices, open, sheetRows, tap } from '../test/app'
 import { elsewhere, everythingStored, own, routine, store, stored, storedOwn as storedExercises, storeOwn, unheard, whenStored } from '../test/routines'
 import { shownAgain } from '../test/tabs'
 
@@ -130,8 +130,6 @@ describe('deleting an exercise', () => {
 })
 
 const tile = (name: RegExp) => screen.getByRole('link', { name })
-/** The rows of the routine sheet in the read view. */
-const sheetRows = () => within(screen.getByRole('article')).getAllByRole('listitem').map((row) => row.textContent)
 
 describe('an item whose exercise cannot be found', () => {
   // Before rule E2 such an item was dropped from its stored routine when the app started.
@@ -241,7 +239,7 @@ describe('an item whose exercise cannot be found', () => {
     expect(sheetRows()).toEqual(['1. Shuffle[notation: Shuffle at 60]'])
   })
 
-  it('E5: is shown again when its exercise comes back, in every routine that was not saved since', async () => {
+  it('E5: is shown again when its exercise comes back, in every routine that was not saved with a change since', async () => {
     storeOwn(own('own-1', 'My fill'))
     store(routine('r1', 'Warm-up', item('i1', 'own-1'), item('i2', 'shuffle')), routine('r2', 'Fills', item('i3', 'own-1'), item('i4', 'shuffle')))
     open('/routines')

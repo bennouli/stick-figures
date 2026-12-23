@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { open, tap } from '../test/app'
+import { open, sheetRows, tap } from '../test/app'
 import { elsewhere, own, routine, store, stored, storedOwn, storeOwn } from '../test/routines'
 
 // Working on a routine's items in edit state, inside the app. alphaTab does not run in jsdom, so the
@@ -20,12 +20,6 @@ const titles = () => rows().map(titleOf)
 const row = (title: string) => within(itemList()).getByRole('listitem', { name: title })
 /** A control inside one row. */
 const inRow = (title: string, name: string | RegExp, role = 'button') => within(row(title)).getByRole(role, { name })
-
-/** The rows of the routine sheet on screen, as their text. */
-const sheetRows = () =>
-  within(screen.getByRole('article'))
-    .queryAllByRole('listitem')
-    .map((r) => r.textContent)
 
 /** Warm-up: the paradiddle twice with another exercise between, the first with a note. */
 const warmUp = () =>

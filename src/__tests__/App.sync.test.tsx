@@ -5,7 +5,7 @@ import type { RoutineItem } from '../routines/model'
 import { deviceStore } from '../store/deviceStore'
 import { heldAt, removing } from '../store/held'
 import type { RecordKey } from '../store/record'
-import { open, tap } from '../test/app'
+import { open, sheetRows, tap } from '../test/app'
 import { engine, resetEngine } from '../test/metronomeEngine'
 import { own, routine, stored } from '../test/routines'
 import { newAccount, signedIn } from '../test/sync'
@@ -32,7 +32,6 @@ const item = (id: string, exerciseId: string, tempo = 60): RoutineItem => ({ id,
 const tile = (name: RegExp) => screen.getByRole('link', { name })
 const paper = () => screen.getByRole('article')
 const place = () => screen.getByRole('heading', { level: 1 }).textContent
-const sheetRows = () => within(screen.getByRole('article')).getAllByRole('listitem').map((row) => row.textContent)
 
 /**
  * The app's device, signed in to an account that holds these records, which it has received. `run` is a
@@ -53,7 +52,7 @@ async function signedInWith(...records: ReturnType<typeof create>[]) {
 }
 
 describe('an exercise that a sync run brings back', () => {
-  it('E5: is shown again in every routine that was not saved since', async () => {
+  it('E5: is shown again in every routine that was not saved with a change since', async () => {
     const { account, run, versionOf } = await signedInWith(
       create('exercise', 'own-1', own('own-1', 'My fill')),
       create('routine', 'r1', routine('r1', 'Warm-up', item('i1', 'own-1'), item('i2', 'shuffle'))),

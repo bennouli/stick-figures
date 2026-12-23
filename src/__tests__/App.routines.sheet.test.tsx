@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { open, tap } from '../test/app'
+import { open, sheetRows, tap } from '../test/app'
 import { elsewhere, own, routine, store, stored, storeOwn } from '../test/routines'
 
 // The routine sheet and the exercise picker inside the app. alphaTab does not run in jsdom, so the
@@ -10,12 +10,6 @@ vi.mock('../components/LazyScore', async () => ({ LazyScore: (await import('../t
 vi.mock('../editor/SheetEditor', () => ({ default: () => null }))
 
 beforeEach(() => localStorage.clear())
-
-/** The rows of the routine sheet on screen, as their text. */
-const sheetRows = () =>
-  within(screen.getByRole('article'))
-    .queryAllByRole('listitem')
-    .map((row) => row.textContent)
 
 describe('the routine sheet', () => {
   it('shows the name, then each item in order: its number and exercise name, its note, then its notation at the item tempo', () => {

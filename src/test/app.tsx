@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import App from '../App'
@@ -29,6 +29,12 @@ export function open(url: string) {
 }
 
 /** Taps the control with that name, once it is there. */
+/** The rows of the routine sheet on screen, as their text. */
+export const sheetRows = () =>
+  within(screen.getByRole('article'))
+    .queryAllByRole('listitem')
+    .map((row) => row.textContent)
+
 export const tap = async (name: string | RegExp, role = 'button') => userEvent.click(await screen.findByRole(role, { name }))
 
 /** The notices that are shown at this moment, as their texts. */
