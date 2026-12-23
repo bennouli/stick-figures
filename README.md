@@ -31,6 +31,22 @@ overlay of `dialog` and `alert-dialog` is `bg-scrim`, where shadcn writes a pale
 - App code uses the app's token names (`bg-brand`, `text-fg-muted`), not shadcn's; `lint:tokens` checks that too.
 - The older primitives in `src/ui` stay until the existing screens move to shadcn.
 
+## Storybook
+
+The UI primitives in `src/ui` have stories next to them (`*.stories.tsx`).
+
+```sh
+npm run storybook         # http://localhost:6006
+npm run build-storybook   # static build in storybook-static/
+```
+
+Storybook builds with `vite.config.ts`, minus the PWA plugin, and loads `src/index.css`, so stories
+use the same Tailwind theme tokens as the app. Stories are under `src`, so `lint:tokens` checks them too.
+
+For screenshot tests: the static build lists every story in `storybook-static/index.json`, and
+`/iframe.html?id=<story id>&viewMode=story` renders one story alone. While a story suspends, the preview
+shows a fallback with the test id `story-loading`; a screenshot taken while it is on screen shows a loading state.
+
 ## Deploy
 
 Cloudflare builds and deploys every push to `main`, and gives each pull request a preview address. The hosting config is

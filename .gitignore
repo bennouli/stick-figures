@@ -26,3 +26,6 @@ dist-ssr
 
 # Wrangler local state (emulated storage for wrangler dev)
 .wrangler
+
+# Storybook's static build (npm run build-storybook)
+storybook-static
