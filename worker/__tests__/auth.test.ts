@@ -160,12 +160,6 @@ describe('the hosts the server answers on', () => {
     expect(await whoAmI(browser)).toMatchObject({ email })
   })
 
-  test('told which hosts are local, it answers on those alone', async () => {
-    const asked = await server(LOCAL).browser().askForCode(newAddress())
-
-    expect(asked.ok).toBe(false)
-  })
-
   test('it does not answer on a local host unless told so', async () => {
     const asked = await server().browser(DEV_SERVER).askForCode(newAddress())
 

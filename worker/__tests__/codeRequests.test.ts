@@ -240,6 +240,15 @@ test('A4: the sixth request for a code within 10 minutes from one network addres
   expect(await askFrom(browser)).toBe(200)
 })
 
+test('A4: the requests of a network address are counted in the database, where every instance of the Worker sees them', async () => {
+  const counted = async () => (await env.DB?.prepare('SELECT count(*) AS addresses FROM rateLimit').first('addresses')) as number
+
+  const before = await counted()
+  await server().browser().askForCode(newAddress())
+
+  expect(await counted()).toBe(before + 1)
+})
+
 test('A4: a request that its network address is refused for uses up none of the email address’s codes', async () => {
   const on = server()
   const email = newAddress()

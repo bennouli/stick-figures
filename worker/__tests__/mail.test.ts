@@ -80,13 +80,12 @@ test.each<[string, (mail: EmailMessageBuilder) => unknown, string]>([
   expect(refused).toHaveLength(1)
 })
 
-test('A5: a Worker marked as local hands out no code over https, so a deployed one never logs any', async () => {
+test('A5: a deployed Worker marked local by mistake, with a developer’s hosts, hands out no code and logs none', async () => {
   const written = terminal()
-  const on = server({ AUTH_LOCAL_HOSTS: new URL(PRODUCTION).host })
+  const email = newAddress()
 
-  const asked = await on.browser(PRODUCTION).askForCode(newAddress())
+  const asked = await server(LOCAL).browser(PRODUCTION).askForCode(email)
 
-  expect(asked.status).toBe(403)
-  await signIn(server())
-  expect(written().filter((line) => /\d{6}/.test(line))).toEqual([])
+  expect(asked.ok).toBe(false)
+  expect(written().filter((line) => line.includes(email))).toEqual([])
 })

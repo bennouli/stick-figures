@@ -30,8 +30,11 @@ const DEPLOYED_HOSTS: ServedHosts = {
  *   way to get a code to anyone, and there is no sign-in (null): it must never fall back to the log, which
  *   on Cloudflare is kept and can be read by more people than the mailbox's owner.
  * - Local, it answers on the hosts the variable names, over plain http, and writes its codes to the terminal.
- *   Marked local by mistake, a deployed Worker still writes no code to its log: it refuses every post from
- *   an https page as coming from another origin, so nobody can ask it for a code.
+ *
+ * The variable is the only thing that tells the two apart, so it must never be set at Cloudflare. Set there
+ * to the hosts of a developer's machine, as in .dev.vars.example, it does no harm to the log: the deployed
+ * host is then not on the list, and no request for a code is answered. Set there to the deployed host
+ * itself, the Worker would write codes to its log for any request that is not from an https page.
  */
 function surroundings(env: Cloudflare.Env): Surroundings | null {
   if (env.AUTH_LOCAL_HOSTS) {
