@@ -82,6 +82,21 @@ describe('signing out', () => {
     expect((await pull(elsewhere)).live).toHaveLength(3)
   })
 
+  it('A14: a tab that has not heard that another one removed the account ends the session nonetheless', async () => {
+    const { app, network } = await annasDevice()
+    const tab = await behindTab((other) => void other.carryOut(removingAccountData))
+    expect(connectedNow()).toMatchObject({ email: ANNA })
+    await tap('Sign out')
+    await heardFrom(tab)
+
+    // The other tab removed it, so this one goes back to the Exercises list like every other.
+    await waitFor(() => expect(app.path()).toBe('/exercises'))
+    await network.atRest()
+    expect(network.requests).toEqual(['POST /api/auth/sign-out'])
+    expect(said()).toBeNull()
+    await expectNothingLeft()
+  })
+
   it('A14: the exercises that ship with the app remain, and so do the device settings', async () => {
     localStorage.setItem('stick-figures.metronome', JSON.stringify({ bpm: 123 }))
     localStorage.setItem('stick-figures.analytics-consent', 'denied')
