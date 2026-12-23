@@ -30,3 +30,9 @@ export function open(url: string) {
 
 /** Taps the control with that name, once it is there. */
 export const tap = async (name: string | RegExp, role = 'button') => userEvent.click(await screen.findByRole(role, { name }))
+
+/** The notices that are shown at this moment, as their texts. */
+export const notices = () => [...document.querySelectorAll('[data-sonner-toast]')].map((notice) => notice.textContent)
+
+/** Lets a moment pass: a notice appears a moment after it is asked for. */
+export const aMoment = () => act(() => new Promise<void>((resolve) => void setTimeout(resolve, 20)))

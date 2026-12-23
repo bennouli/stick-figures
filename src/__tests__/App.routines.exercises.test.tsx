@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RoutineItem } from '../routines/model'
-import { open, tap } from '../test/app'
+import { aMoment, notices, open, tap } from '../test/app'
 import { elsewhere, own, routine, store, stored, storedOwn as storedExercises, storeOwn, unheard, whenStored } from '../test/routines'
 import { shownAgain } from '../test/tabs'
 
@@ -149,7 +149,7 @@ describe('an item whose exercise cannot be found', () => {
     expect((await screen.findByRole('alertdialog', { name: 'Delete "Warm-up"?' })).textContent).toContain('The routine and its 2 exercises go.')
   })
 
-  it('goes without a word: nothing is shown, logged or sent', () => {
+  it('goes without a word: nothing is shown, logged or sent', async () => {
     const logged = (['log', 'info', 'warn', 'error', 'debug'] as const).map((level) => vi.spyOn(console, level))
     // The two ways a page sends something by itself. jsdom has no sendBeacon of its own.
     const sent = [vi.fn(), vi.fn()]
@@ -161,6 +161,10 @@ describe('an item whose exercise cannot be found', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull()
     expect(screen.queryByRole('alert')).toBeNull()
     expect(screen.queryByRole('status')).toBeNull()
+    // Nor does a notice follow, once the routine is written back.
+    await whenStored()
+    await aMoment()
+    expect(notices()).toEqual([])
     for (const call of [...logged, ...sent]) expect(call).not.toHaveBeenCalled()
   })
 

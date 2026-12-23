@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto'
+import { toast } from 'sonner'
 import { beforeEach, vi } from 'vitest'
 import { freshBrowser, TabChannel } from './tabs'
 
@@ -25,3 +26,7 @@ Element.prototype.scrollIntoView ??= () => {}
 // that has stored nothing, in IndexedDB and in localStorage, and the app's store already loaded from it.
 Object.assign(globalThis, { BroadcastChannel: TabChannel })
 beforeEach(freshBrowser)
+
+// sonner keeps its notices for the whole page and shows those that are still up to whatever draws notices
+// next. A test starts with none.
+beforeEach(() => void toast.dismiss())

@@ -9,6 +9,7 @@ import { AnalyticsConsent } from './consent/AnalyticsConsent'
 import { HEADER_SLOT_ID } from './editor/HeaderActions'
 import { copyExercise, newExerciseId, newSheetExercise } from './editor/sheet'
 import { type ExerciseStore, useExercises } from './exercise/store'
+import { Notices } from './notices/Notices'
 import { useDeleteExercise } from './routines/DeleteExerciseWarning'
 import { type Routine, routinesUsing } from './routines/model'
 import { CATALOG_PATH, ROUTINES_ROUTE } from './routines/paths'
@@ -27,7 +28,6 @@ const CLOSED_EDITOR = { closedEditor: true }
 /** The app shell. Needs a data router around it, since the editor blocks navigation while it has unsaved changes. */
 export default function App() {
   const exerciseStore = useExercises()
-  // After the exercises, so that routines are also written after them: see useRoutines.
   const routineStore = useRoutines()
   const { active, paths } = useTabs()
   // Practising takes the whole screen: the header, the analytics question and the footer are not shown around it.
@@ -72,6 +72,7 @@ export default function App() {
           </Routes>
         </main>
         <AnalyticsConsent hidden={practising} />
+        <Notices />
         {!practising && <LegalFooter />}
       </div>
     </MetronomeProvider>

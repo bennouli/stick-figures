@@ -94,6 +94,10 @@
 :root {
   --foreground: var(--color-foreground);
   --secondary: var(--color-secondary);
+  --popover: var(--color-popover);
+  --popover-foreground: var(--color-popover-foreground);
+  --border: var(--color-border);
+  --radius: var(--radius-lg);
 }
 
 /* shadcn/ui's dark: variants follow the class on <html>, not the system setting: the app is dark for everyone. */
