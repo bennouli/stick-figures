@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applied, type Change, contentAt, contentsOf, type Held, heldAt, nameOf, removing, saving, setting, type Step, together } from '../held'
+import { applied, type Change, contentAt, contentsOf, discarding, type Held, heldAt, nameOf, removing, saving, setting, type Step, together } from '../held'
 import type { DeviceRecord } from '../record'
 
 const NOW = 5000
@@ -97,6 +97,16 @@ describe('a step', () => {
   it('removing takes away a record the account never had, and leaves a delete to send for one it has', () => {
     expect(after(holding(unsent('exercise', 'a', own('a'))), removing(key, NOW)).size).toBe(0)
     expect(heldAt(after(holding(synced('exercise', 'a', own('a'), 4)), removing(key, NOW)), key)).toMatchObject({ state: 'unsent', doc: null, base: 3, savedAt: NOW })
+  })
+
+  it("W8: discarding ends the swap of a record, which then shows the account's version as a synced record", () => {
+    const swapped: DeviceRecord = { ...key, arrival: 4, state: 'swapped', account: { version: 3, doc: own('a', 'Theirs'), savedAt: 1000 }, swap: { doc: own('a', 'Mine'), savedAt: 2000 } }
+    expect([...after(holding(swapped, unsent('exercise', 'b', own('b'))), discarding(key)).values()]).toEqual([synced('exercise', 'a', own('a', 'Theirs'), 4), unsent('exercise', 'b', own('b'))])
+  })
+
+  it("W9: discarding a swap with no account's version removes the record", () => {
+    const swapped: DeviceRecord = { ...key, arrival: 4, state: 'swapped', account: null, swap: { doc: own('a', 'Mine'), savedAt: 2000 } }
+    expect(after(holding(swapped), discarding(key)).size).toBe(0)
   })
 
   it('made of several is made one after the other: each sees what the ones before it left', () => {

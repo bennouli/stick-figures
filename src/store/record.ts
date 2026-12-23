@@ -2,9 +2,9 @@
  * What a device holds for one record, and what the user's own actions make of it.
  *
  * Everything here is a pure function over `DeviceRecord`: it reads no clock, no storage and no network.
- * The device store carries these functions out on what IndexedDB holds (rule D11). `save` and `remove` are the
- * two transitions a user causes. A sync run causes the others: `send`, `answer`, `receive` and `notInLive`.
- * None of them makes a mutation id or an arrival number: both are handed in.
+ * The device store carries these functions out on what IndexedDB holds (rule D11). `save`, `remove` and
+ * `discard` are the transitions a user causes. A sync run causes the others: `send`, `answer`, `receive` and
+ * `notInLive`. None of them makes a mutation id or an arrival number: both are handed in.
  */
 
 import {
@@ -155,6 +155,21 @@ export function remove(held: DeviceRecord | undefined, now: number): DeviceRecor
 }
 
 const deleteFrom = (held: DeviceRecord, base: number | null, now: number) => (base === null ? undefined : unsent(held, null, now, base))
+
+/**
+ * The record after the user discarded its swap (rules W8 and W9), or undefined when nothing of it is left
+ * on the device.
+ *
+ * - The swap ends: the record is synced at the account's version. That version was shown before, so the
+ *   record keeps its arrival.
+ * - A swap with no account's version was all there was of the record: it is removed.
+ * - A record without a swap stays as it is.
+ */
+export function discard(held: DeviceRecord | undefined): DeviceRecord | undefined {
+  if (held?.state !== 'swapped') return held
+  const live = withContent(held.account)
+  return live && syncedAt(held, live, held.arrival)
+}
 
 // What a sync run makes of a record.
 

@@ -8,7 +8,7 @@
 
 import type { Content, Kind } from '../sync/protocol'
 import { type Contents, parseContent } from './content'
-import { type DeviceRecord, type Opened, type RecordKey, remove, save, seen, shown } from './record'
+import { type DeviceRecord, discard, type Opened, type RecordKey, remove, save, seen, shown } from './record'
 
 /** The records a device holds, each under the name `nameOf` gives its key. */
 export type Held = ReadonlyMap<string, DeviceRecord>
@@ -74,6 +74,11 @@ export const setting =
 export const removing =
   (key: RecordKey, now: number): Step =>
   (held) => [[key, remove(heldAt(held, key), now)]]
+
+/** The user discards the swap of the record `key` (rules W8 and W9). */
+export const discarding =
+  (key: RecordKey): Step =>
+  (held) => [[key, discard(heldAt(held, key))]]
 
 /** What the record `key` shows, when it is there and its content passes the parser of its kind (rule D10). */
 export function contentAt<K extends Kind>(held: Held, kind: K, id: string): Contents[K] | undefined {
