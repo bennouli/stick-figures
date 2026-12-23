@@ -83,7 +83,7 @@ export function useRoutines() {
    * Stores a routine from its edit state, without the items whose exercise is not there at that moment
    * (rule E4). `edited` is what the edit state says with the save: see `savingRoutine`.
    */
-  const save = useCallback((routine: Routine, edited: Edited = UNOPENED) => saveEdited(keyOf(routine.id), savingRoutine(routine, edited, Date.now())), [])
+  const save = useCallback((routine: Routine, edited: Edited = UNOPENED) => saveEdited(keyOf(routine.id), edited.opened, savingRoutine(routine, edited, Date.now())), [])
 
   /** Sets a stored routine's Keep running, at once and on its own: it is not part of what edit state saves. */
   const setKeepRunning = useCallback((id: string, keepRunning: boolean) => deviceStore().change(settingKeepRunning(id, keepRunning, Date.now())), [])

@@ -72,7 +72,7 @@ export function useExercises() {
    * that comes from no editor of that exercise, as a copy does, says nothing. Gives what the editor
    * remembers of the record from now on.
    */
-  const save = useCallback((item: StoredExercise, { opened, changed }: Edited = UNOPENED) => saveEdited(keyOf(item.exercise.id), saving(keyOf(item.exercise.id), item, opened, Date.now(), changed)), [])
+  const save = useCallback((item: StoredExercise, { opened, changed }: Edited = UNOPENED) => saveEdited(keyOf(item.exercise.id), opened, saving(keyOf(item.exercise.id), item, opened, Date.now(), changed)), [])
 
   const remove = useCallback((id: string) => deviceStore().change(removing(keyOf(id), Date.now())), [])
 

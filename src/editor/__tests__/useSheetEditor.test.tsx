@@ -127,6 +127,7 @@ describe('useSheetEditor', () => {
 
   it('Y17: says with each save whether it has unsaved changes, and still marks the exercise saved when it has none', () => {
     const { result, onSave } = setup()
+    expect(result.current.state.justSaved).toBe(false)
     act(() => result.current.save())
     expect(result.current.state.justSaved).toBe(true)
     act(() => result.current.dispatch({ type: 'enter', drum: 'snare', chord: false }))

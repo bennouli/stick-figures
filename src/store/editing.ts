@@ -24,14 +24,17 @@ export const UNOPENED: Edited = { opened: null, changed: true }
 const openedNow = (key: RecordKey): Opened => seen(heldAt(deviceStore().records(), key))
 
 /**
- * Carries out the save of an editor or an edit state, which is `step`, and gives what the editor
- * remembers of the record `key` from then on: after each of its own saves it remembers the record anew
- * (rule Y12).
+ * Carries out the save of an editor or an edit state that remembers `opened`, which is `step`, and gives
+ * what the editor remembers of the record `key` from then on. After each of its own saves it remembers
+ * the record anew (rule Y12). A save that stored nothing is none of its own (rule Y17): what has arrived
+ * since the editor opened is still something it has not seen, so it remembers what it remembered.
  */
-export function saveEdited(key: RecordKey, step: Step): Opened {
+export function saveEdited(key: RecordKey, opened: Opened, step: Step): Opened {
+  const before = heldAt(deviceStore().records(), key)
   deviceStore().change(step)
   deviceStore().saved()
-  return openedNow(key)
+  const after = heldAt(deviceStore().records(), key)
+  return after === before ? opened : seen(after)
 }
 
 /**

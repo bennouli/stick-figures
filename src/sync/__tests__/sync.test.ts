@@ -183,6 +183,19 @@ describe('the lock that a run takes', () => {
     expect(pulls(line)).toEqual([undefined, 0])
   })
 
+  it('Tabs: a browser that refuses its lock is like one without: the run still runs, under the tab’s own lock, and the tab can ask again', async () => {
+    const { line } = await tab()
+    const refusing = vi.fn(() => Promise.reject(new DOMException('The lock is refused', 'SecurityError')))
+    vi.stubGlobal('navigator', { locks: { request: refusing } })
+    const sync = createSync({ store: deviceStore, server: line })
+
+    expect(await sync.request()).toEqual(synced)
+    expect(await sync.request()).toEqual(synced)
+
+    expect(refusing).toHaveBeenCalledTimes(2)
+    expect(pulls(line)).toEqual([undefined, 0])
+  })
+
   it('Tabs: a lock that is given back after a run that failed is given to the next run', async () => {
     const locks = tabLocks()
     await expect(locks.request('a', () => Promise.reject(new Error('failed')))).rejects.toThrow('failed')

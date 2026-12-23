@@ -101,6 +101,58 @@ describe('the exercise editor', () => {
     expect(held(exercise)).toMatchObject({ state: 'synced', base: 3 })
   })
 
+  it('Y17: a Save that stores nothing is no save of the editor’s: its next save onto a record that arrived meanwhile is still a swap', async () => {
+    await arrives(exercise, own('own-1', 'As opened'), 3)
+    open('/editor/own-1')
+    await arrives(exercise, own('own-1', 'Changed elsewhere'), 7)
+    // Nothing is stored by this Save, so the editor still remembers the record it opened.
+    await tap('Save')
+    expect(held(exercise)).toMatchObject({ state: 'synced', doc: own('own-1', 'Changed elsewhere') })
+
+    await tap('Kick')
+    await tap('Save')
+
+    expect(held(exercise)).toMatchObject({ state: 'swapped', arrival: 7, account: { doc: own('own-1', 'Changed elsewhere') }, swap: { doc: { exercise: { title: 'As opened' } } } })
+  })
+
+  it('Y17: a change of the title alone is an unsaved change: Save stores it', async () => {
+    await arrives(exercise, own('own-1', 'As opened'), 3)
+    open('/editor/own-1')
+    await tap('Exercise settings')
+    await userEvent.type(await screen.findByDisplayValue('As opened'), ', renamed')
+    await tap('Done')
+
+    await tap('Save')
+
+    expect(held(exercise)).toMatchObject({ state: 'unsent', base: 3, doc: { exercise: { title: 'As opened, renamed' } } })
+  })
+
+  it('Y17: a change of the time signature alone is an unsaved change: Save stores it', async () => {
+    await arrives(exercise, own('own-1', 'As opened'), 3)
+    open('/editor/own-1')
+    await tap('Exercise settings')
+    await tap('Fewer beats')
+    await tap('Done')
+
+    await tap('Save')
+
+    expect(held(exercise)).toMatchObject({ state: 'unsent', base: 3, doc: { exercise: { timeSignature: { beats: 3 } } } })
+  })
+
+  it('Y17: a change of the start tempo alone is an unsaved change: Save stores it', async () => {
+    await arrives(exercise, own('own-1', 'As opened'), 3)
+    open('/editor/own-1')
+    await tap('Exercise settings')
+    const tempo = await screen.findByRole('spinbutton', { name: 'Start tempo (BPM)' })
+    await userEvent.clear(tempo)
+    await userEvent.type(tempo, '132')
+    await tap('Done')
+
+    await tap('Save')
+
+    expect(held(exercise)).toMatchObject({ state: 'unsent', base: 3, doc: { exercise: { tempo: { start: 132 } } } })
+  })
+
   it('Y17: Save without unsaved changes ends no swap', async () => {
     const swapped: DeviceRecord = { ...exercise, arrival: 7, state: 'swapped', account: { version: 7, doc: own('own-1', 'Changed elsewhere'), savedAt: 5000 }, swap: { doc: own('own-1', 'Mine'), savedAt: 6000 } }
     await stored(() => deviceStore().change(() => [[exercise, swapped]]))

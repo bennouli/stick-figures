@@ -35,20 +35,32 @@ describe('what an editor remembers of the record it edits', () => {
     arrives(synced('Arrived while the editor was open', 9))
 
     // The editor had opened no record and there is one now: its save is a swap, and what it remembers from then on is that record.
-    act(() => result.current[1](saveEdited(key, saving(key, own('Mine'), result.current[0], 2000))))
+    act(() => result.current[1](saveEdited(key, result.current[0], saving(key, own('Mine'), result.current[0], 2000))))
 
     expect(heldAt(deviceStore().records(), key)?.state).toBe('swapped')
     expect(result.current[0]).toEqual({ arrival: 9 })
   })
 
   it('Y12: a save gives what the record is from then on, also when the save made it', () => {
-    expect(saveEdited(key, saving(key, own('Mine'), null, 2000))).toEqual({ arrival: 0 })
+    expect(saveEdited(key, null, saving(key, own('Mine'), null, 2000))).toEqual({ arrival: 0 })
     expect(heldAt(deviceStore().records(), key)).toMatchObject({ state: 'unsent', doc: own('Mine') })
+  })
+
+  it('Y17: a save that stored nothing is no save of the editor’s: it remembers what it remembered, not the record that has arrived since', () => {
+    arrives(synced('Theirs', 4))
+    const opened = { arrival: 4 }
+    arrives(synced('Changed elsewhere', 9))
+
+    expect(saveEdited(key, opened, saving(key, own('Theirs'), opened, 2000, false))).toBe(opened)
+
+    // A save that stores does remember anew, also when what it stored is a swap.
+    expect(saveEdited(key, opened, saving(key, own('Mine'), opened, 3000))).toEqual({ arrival: 9 })
+    expect(heldAt(deviceStore().records(), key)?.state).toBe('swapped')
   })
 
   it('D9: a save asks the browser to keep the app’s data, as every save does', () => {
     const saved = vi.spyOn(deviceStore(), 'saved')
-    saveEdited(key, saving(key, own('Mine'), null, 2000))
+    saveEdited(key, null, saving(key, own('Mine'), null, 2000))
     expect(saved).toHaveBeenCalledOnce()
   })
 

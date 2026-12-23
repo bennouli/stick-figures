@@ -168,11 +168,10 @@ const isSurrogate = (unit: number) => unit >= 0xd800 && unit <= 0xdfff
  * of every object in the order of their names. A field that says nothing (`undefined`) is left out, as it is
  * on the way to the account. Where there is no content the text is that of null, which no content has.
  */
-const inOneOrder = (doc: Content | null): string =>
-  JSON.stringify(doc, (_name, value: unknown) => (isObject(value) && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(byName)) : value))
+const inOneOrder = (doc: Content | null): string => JSON.stringify(doc, (_name, value: unknown) => (isObject(value) && !Array.isArray(value) ? byName(value) : value))
 
-/** The order of two fields of one object by their names, which are never the same. */
-const byName = ([one]: [string, unknown], [other]: [string, unknown]) => (one < other ? -1 : 1)
+/** The same fields in the order of their names. */
+const byName = (fields: Record<string, unknown>) => Object.fromEntries(Object.keys(fields).sort().map((name) => [name, fields[name]]))
 
 /**
  * Whether two versions have the same content: their documents are equal as JSON values, the order of keys

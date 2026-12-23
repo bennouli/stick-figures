@@ -59,9 +59,12 @@ export function createSync({ store, server, locks }: { store: () => DeviceStore;
   /** The run that has been asked for and has not started: it waits for the lock. It covers every request until it starts. */
   let waiting: Promise<Outcome> | undefined
 
+  /** Carries a run out under the lock. A browser that refuses its lock is like one that has none: the run takes the tab's own. */
+  const underLock = (run: () => Promise<Outcome>) => (locks ?? browsersLocks() ?? own).request(LOCK, run).catch(() => own.request(LOCK, run))
+
   return {
     request() {
-      waiting ??= (locks ?? browsersLocks() ?? own).request(LOCK, () => {
+      waiting ??= underLock(() => {
         // From here on the run reads what the device holds. What changes after this needs another run.
         waiting = undefined
         return runOnce(store(), server)
