@@ -292,6 +292,11 @@ describe('asking for the account to be deleted', () => {
     await deviceStore().carryOut(lettingBe)
     expect(await connectedNow()).toEqual(annas(session, { cursor: 40 }))
   })
+
+  it('A19: on a device that has forgotten the account by then there is nothing to let be', async () => {
+    await deviceStore().carryOut(lettingBe)
+    expect(await connectedNow()).toBeUndefined()
+  })
 })
 
 describe('the user’s answer to the account that waits', () => {
