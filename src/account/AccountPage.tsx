@@ -1,3 +1,4 @@
+import { FieldError } from '@/components/ui/field'
 import { type Connected, holds } from '../store/device'
 import { useConnected, useRecords } from '../store/useRecords'
 import { DeleteAccount } from './DeleteAccount'
@@ -7,7 +8,7 @@ import { SignIn } from './SignIn'
 import { SignOut } from './SignOut'
 import { neverSent, statusOf } from './status'
 import { SyncStatus } from './SyncStatus'
-import { SESSION_ENDED, WHAT_FOR } from './texts'
+import { NOT_DELETED_SESSION_ENDED, SESSION_ENDED, WHAT_FOR } from './texts'
 
 /** The device is connected to no account (rule P2). */
 function NotSignedIn() {
@@ -33,7 +34,7 @@ function SignedIn(connected: Connected) {
 }
 
 /**
- * The device's session has ended (rule P5). While another account waits to take the device over, its question
+ * The device's session has ended (rule P5), which can be why the account was not deleted (rule A19). While another account waits to take the device over, its question
  * takes the place of the form: it comes before anybody else signs in, and before the data is removed (rule A10).
  */
 function SessionEnded({ email, session }: Connected) {
@@ -41,6 +42,7 @@ function SessionEnded({ email, session }: Connected) {
   return (
     <>
       <p>{SESSION_ENDED}</p>
+      {session === 'ended-undeleted' && <FieldError>{NOT_DELETED_SESSION_ENDED}</FieldError>}
       {typeof session === 'object' ? (
         <OtherAccountQuestion earlier={email} signingIn={session.waiting.email} neverSent={lost} />
       ) : (

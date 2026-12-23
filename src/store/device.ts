@@ -47,13 +47,15 @@ export interface Account {
  *   until the user asks again or lets the account be (rule A19).
  * - `ended`: the server has said that there is no session (rule A8). The device stays connected to the
  *   account and keeps everything, until the user signs in again or removes the account's data.
+ * - `ended-undeleted`: the session has ended, which the device learned from asking for the account to be
+ *   deleted: the account was not deleted. The account page says so until the user signs in again (rule A19).
  * - `waiting`: the session has ended, and the user has signed in to another account since. That account
  *   waits for the user's answer: it takes the device over, or it is signed out again (rule A10).
  */
-export type Session = 'holds' | 'asked' | 'missed' | 'ended' | { waiting: Account }
+export type Session = 'holds' | 'asked' | 'missed' | 'ended' | 'ended-undeleted' | { waiting: Account }
 
 /** Whether a session is believed to hold. Only a device whose session is syncs (rule Y3), and only it is shown as signed in. */
-export const holds = (session: Session): boolean => session !== 'ended' && typeof session !== 'object'
+export const holds = (session: Session): boolean => session === 'holds' || session === 'asked' || session === 'missed'
 
 /** The account a device is connected to, and how far the device has received what the account holds. */
 export interface Connected {
@@ -96,7 +98,7 @@ const accountAt = (id: unknown, email: unknown): Account | undefined => (isText(
  */
 function readSession(meta: ReadonlyMap<string, unknown>): Session {
   const said = meta.get(SESSION)
-  if (said === 'asked' || said === 'missed' || said === 'ended') return said
+  if (said === 'asked' || said === 'missed' || said === 'ended' || said === 'ended-undeleted') return said
   if (said !== 'waiting') return 'holds'
   const waiting = accountAt(meta.get(WAITING), meta.get(WAITING_EMAIL))
   return waiting ? { waiting } : 'ended'

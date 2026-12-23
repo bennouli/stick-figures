@@ -32,6 +32,7 @@ const DOES = 'This deletes your account and the exercises, routines and settings
 const CONFIRM = `To delete your account, confirm that it is you. We sent a code to ${ANNA}.`
 const NOT_DELETED = 'Your account was not deleted. Try again.'
 const NEEDS_NETWORK = 'This needs a network connection.'
+const SESSION_WAS_OVER = 'Your account was not deleted: your session has ended. Sign in again, then delete it.'
 const DAY = 24 * 60
 
 /** The dialog, once it is there. */
@@ -398,6 +399,82 @@ describe('deleting the account with a sign-in that is older than 24 hours', () =
   })
 })
 
+describe('deleting the account when the session has ended and the device does not know it yet', () => {
+  /** Anna's device, whose session has ended at the server. Her account and all it holds are still there. */
+  async function sessionOver() {
+    const device = await annasDevice()
+    device.server.endSessionsOf(device.account.id)
+    return device
+  }
+  /** Nothing was removed and no version number forgotten, and the page says that the session has ended and the account was not deleted. */
+  async function expectNotDeleted({ elsewhere }: { elsewhere: SignedInDevice }, before: Awaited<ReturnType<typeof inIndexedDB>>) {
+    expect(await screen.findByText(SESSION_WAS_OVER)).toBeTruthy()
+    expect(screen.getByText(/^Your session has ended. Everything/)).toBeTruthy()
+    await noDialog()
+    const now = await inIndexedDB()
+    expect(now.records).toEqual(before.records)
+    expect(now.meta.get('cursor')).toBe(before.meta.get('cursor'))
+    expect(connectedNow()).toMatchObject({ email: ANNA, session: 'ended-undeleted' })
+    expect((await pull(elsewhere)).live).toHaveLength(2)
+  }
+
+  it('A19: the account is not deleted: the session has ended, nothing is removed, and the page says both, also after a reload', async () => {
+    const device = await sessionOver()
+    const before = await inIndexedDB()
+    await confirmDeleting()
+    await expectNotDeleted(device, before)
+
+    await device.app.reload()
+    await device.network.atRest()
+    await expectNotDeleted(device, before)
+  })
+
+  it('A19: that an earlier request never arrived is no request whose answer is still open', async () => {
+    const device = await sessionOver()
+    await act(() => deviceStore().carryOut(withSession('missed')))
+    const before = await inIndexedDB()
+    await confirmDeleting()
+    await expectNotDeleted(device, before)
+  })
+
+  it('A19: a run that finds no session while the request is on its way does not take the account for deleted either', async () => {
+    const device = await sessionOver()
+    const before = await inIndexedDB()
+    device.network.whileNextIsOnItsWay(async () => {
+      networkIsBack()
+      await new Promise((resolve) => void setTimeout(resolve, 50))
+    })
+    await confirmDeleting()
+    await expectNotDeleted(device, before)
+    await device.network.atRest()
+    await expectNotDeleted(device, before)
+    expect(device.network.requests).toEqual(['POST /api/auth/delete-user', 'GET /api/sync'])
+  })
+
+  it('A19: after signing in again the page says it no more, and the account can be deleted', async () => {
+    const { server, network } = await sessionOver()
+    await confirmDeleting()
+    await screen.findByText(SESSION_WAS_OVER)
+    await signInOnThePage(server, ANNA)
+
+    expect(await screen.findByText('All synced')).toBeTruthy()
+    await network.atRest()
+    expect(screen.queryByText(SESSION_WAS_OVER)).toBeNull()
+    await confirmDeleting()
+    await expectForgotten(['My fill'])
+  })
+
+  it('A19: a device that cannot store it says so nonetheless', async () => {
+    const { network } = await sessionOver()
+    network.whileNextIsOnItsWay(() => void storesNothing())
+    await confirmDeleting()
+
+    await waitFor(() => expect(said()).toBe(SESSION_WAS_OVER))
+    await noDialog()
+    expect(titles()).toEqual(['My fill'])
+  })
+})
+
 describe('a request to delete the account whose answer is lost', () => {
   /** The request arrives, and its answer does not. */
   const loseTheAnswer = (network: Network) =>
@@ -497,7 +574,7 @@ describe('a request to delete the account whose answer is lost', () => {
     expect(connectedNow()).toMatchObject({ email: ANNA, session: 'ended' })
   })
 
-  it('A17: a run that finds no session while the answer is on its way forgets the account first: it is done once, and nothing is said', async () => {
+  it('A17: a run that finds no session while the answer is on its way waits for that answer: the account is forgotten once', async () => {
     const { network } = await annasDevice()
     network.whileNextIsOnItsWay(async () => {
       networkIsBack()

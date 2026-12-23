@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addedNotice, confirmWithCode, deletingAccount, keptNotice, notDeleted, notRemoved, notSentYet, notSignedOut, otherAccountQuestion, REJECTED, removeWarning, signOutWarning, swapsLine, WHY } from '../texts'
+import { addedNotice, confirmWithCode, deletingAccount, keptNotice, NOT_DELETED_SESSION_ENDED, notDeleted, notRemoved, notSentYet, notSignedOut, otherAccountQuestion, REJECTED, removeWarning, signOutWarning, swapsLine, WHY } from '../texts'
 
 // The texts the user reads on the account page and in its notices, as rule P9 writes them. The table
 // gives each for one number; for 1 the same sentence is said of one thing.
@@ -78,6 +78,10 @@ describe('the warnings', () => {
     expect(notDeleted('not-available')).toBe('Your account was not deleted. Try again.')
     expect(notDeleted('no-answer')).toBe('This needs a network connection.')
     expect(notDeleted('too-many')).toBe('Too many attempts. Try again later.')
+  })
+
+  it('A19: an account that was not deleted for want of a session says so and what to do', () => {
+    expect(NOT_DELETED_SESSION_ENDED).toBe('Your account was not deleted: your session has ended. Sign in again, then delete it.')
   })
 
   it('A10: the question names both addresses, and the changes that were never sent only when there are some', () => {

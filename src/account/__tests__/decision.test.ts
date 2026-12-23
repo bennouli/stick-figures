@@ -60,6 +60,20 @@ describe('what to do with what the server says about the session', () => {
     ['A17', 'has another account waiting', annas({ waiting: BEN }), 'that the account was deleted', 'deleted', 'forget'],
     ['A16', 'has another account waiting', annas({ waiting: BEN }), 'that the account was not deleted', 'not-deleted', 'nothing'],
     ['A8', 'has another account waiting', annas({ waiting: BEN }), 'nothing', 'no-answer', 'nothing'],
+    ['A19', 'is connected to no account', undefined, 'that there is no session to delete the account with', 'no-session-to-delete', 'nothing'],
+    ['A19', 'believes its session to hold', annas(), 'that there is no session to delete the account with', 'no-session-to-delete', 'end-undeleted'],
+    ['A19', 'has asked for its account to be deleted', annas('asked'), 'that there is no session to delete the account with', 'no-session-to-delete', 'end-undeleted'],
+    ['A19', 'knows that its request to delete the account never arrived', annas('missed'), 'that there is no session to delete the account with', 'no-session-to-delete', 'end-undeleted'],
+    ['A19', 'knows that its session has ended', annas('ended'), 'that there is no session to delete the account with', 'no-session-to-delete', 'end-undeleted'],
+    ['A19', 'has another account waiting', annas({ waiting: BEN }), 'that there is no session to delete the account with', 'no-session-to-delete', 'end-undeleted'],
+    ['A9', 'knows that its account was not deleted because its session had ended', annas('ended-undeleted'), 'that its account is signed in', signedInAs(ANNA), 'resume'],
+    ['A18', 'knows that its account was not deleted because its session had ended', annas('ended-undeleted'), 'that its address is signed in as another account', signedInAs(ANNA_AGAIN), 'renew'],
+    ['A10', 'knows that its account was not deleted because its session had ended', annas('ended-undeleted'), 'that another account is signed in', signedInAs(BEN), 'ask'],
+    ['A8', 'knows that its account was not deleted because its session had ended', annas('ended-undeleted'), 'that there is no session', 'no-session', 'nothing'],
+    ['A17', 'knows that its account was not deleted because its session had ended', annas('ended-undeleted'), 'that the account was deleted', 'deleted', 'forget'],
+    ['A16', 'knows that its account was not deleted because its session had ended', annas('ended-undeleted'), 'that the account was not deleted', 'not-deleted', 'nothing'],
+    ['A19', 'knows that its account was not deleted because its session had ended', annas('ended-undeleted'), 'that there is no session to delete the account with', 'no-session-to-delete', 'end-undeleted'],
+    ['A8', 'knows that its account was not deleted because its session had ended', annas('ended-undeleted'), 'nothing', 'no-answer', 'nothing'],
   ])('%s: a device that %s, told %5$s: %6$s', (_rule, _remembers, connected, _says, said, decision) => {
     expect(decide(connected, said)).toBe(decision)
   })
@@ -270,6 +284,28 @@ describe('asking for the account to be deleted', () => {
     await annasDevice('asked')
     expect(await hear(signedInAs(ANNA), 'anna')).toEqual({ did: 'miss' })
     expect(await connectedNow()).toEqual(annas('missed', { cursor: 40 }))
+  })
+
+  it.each<[string, Session]>([
+    ['believes its session to hold', 'holds'],
+    ['knows that an earlier request never arrived', 'missed'],
+    ['had asked before and does not know what came of it', 'asked'],
+  ])('A19: the step that remembers it says whether an earlier request can have deleted the account: a device that %s', async (_, session) => {
+    await annasDevice(session)
+    expect(await deviceStore().carryOut(askingToDelete('anna', 0))).toBe(session === 'asked' ? 'asked-again' : 'asked')
+    expect(await connectedNow()).toEqual(annas('asked', { cursor: 40 }))
+  })
+
+  it('A19: a device that asks for the first time and has no session keeps everything, version numbers and cursor too: its session has ended, and the account was not deleted', async () => {
+    await annasDevice('asked')
+    await storeAsItIs({ ...exercise('synced'), arrival: 3, state: 'synced', doc: { title: 'synced' }, savedAt: 2, base: 8 })
+    const { records } = await inIndexedDB()
+
+    expect(await hear('no-session-to-delete', 'anna')).toEqual({ did: 'end-undeleted' })
+    expect(await hear('no-session', 'anna')).toEqual({ did: 'nothing' })
+
+    expect(await connectedNow()).toEqual(annas('ended-undeleted', { cursor: 40 }))
+    expect((await inIndexedDB()).records).toEqual(records)
   })
 
   it('A16: a device whose request was refused counts as having asked no longer: its session holds, and there is nothing to say of a request that never arrived', async () => {

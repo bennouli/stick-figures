@@ -17,10 +17,12 @@ import { neverSent, statusOf, swapsDiscarded } from './status'
 /**
  * What the server says about the session of this browser: the account that is signed in, or that there is
  * no session. Asked to delete the account, it says that it is `deleted`, that there is no session, or, with
- * any refusal, that it is `not-deleted`. `no-answer` is not the server's word: nothing came back that could
- * be read (no network, a server error, a 503).
+ * any refusal, that it is `not-deleted`. `no-session-to-delete`: it was asked to delete the account for the
+ * first time and there was no session to do it with, so it deleted nothing. After an earlier request whose
+ * answer was lost it says `no-session` instead, as that one can be why there is none. `no-answer` is not the
+ * server's word: nothing came back that could be read (no network, a server error, a 503).
  */
-export type Said = { account: Account } | 'no-session' | 'deleted' | 'not-deleted' | 'no-answer'
+export type Said = { account: Account } | 'no-session' | 'no-session-to-delete' | 'deleted' | 'not-deleted' | 'no-answer'
 
 /**
  * What to do with what the server said.
@@ -33,6 +35,8 @@ export type Said = { account: Account } | 'no-session' | 'deleted' | 'not-delete
  * - `ask`: an account with another address is signed in than the one whose data the device holds. It waits for the user's
  *   answer, and no sync run starts before it (rule A10).
  * - `end`: the session has ended. Sync stops, the user is told once, and nothing is removed (rule A8).
+ * - `end-undeleted`: the session has ended as with `end`, and the account was not deleted for that reason,
+ *   which the account page says (rule A19).
  * - `forget`: the account is gone. The device forgets it and keeps what it holds (rule A17). A device that has
  *   asked for its account to be deleted learns that from having no session, too (rule A19).
  * - `miss`: the device has asked for its account to be deleted, and its session holds: the request never
@@ -41,9 +45,12 @@ export type Said = { account: Account } | 'no-session' | 'deleted' | 'not-delete
  * - `withdraw`: the account that waited for the user's answer is signed in no longer. Nobody waits.
  * - `nothing`: nothing changes.
  */
-export type Decision = 'connect' | 'resume' | 'renew' | 'ask' | 'end' | 'forget' | 'miss' | 'keep' | 'withdraw' | 'nothing'
+export type Decision = 'connect' | 'resume' | 'renew' | 'ask' | 'end' | 'end-undeleted' | 'forget' | 'miss' | 'keep' | 'withdraw' | 'nothing'
 
-/** What a device remembers, as far as the decision depends on it. That a request to delete the account never arrived makes no difference to it: the session holds. */
+/**
+ * What a device remembers, as far as the decision depends on it. What came of a request to delete the account
+ * makes no difference to it once it is known: the session holds, or it has ended.
+ */
 type Remembers = 'no-account' | 'holds' | 'asked' | 'ended' | 'waiting'
 
 /** What the server said, as far as the decision depends on it. An account is the device's own, the one that came after it, or somebody else's. */
@@ -51,17 +58,20 @@ type Says = 'its-account' | 'its-next-account' | 'another-account' | Extract<Sai
 
 /** The decision for everything a device can remember and everything it can be told. */
 const DECISIONS: Record<Remembers, Record<Says, Decision>> = {
-  'no-account': { 'its-account': 'connect', 'its-next-account': 'connect', 'another-account': 'connect', 'no-session': 'nothing', deleted: 'nothing', 'not-deleted': 'nothing', 'no-answer': 'nothing' },
-  holds: { 'its-account': 'resume', 'its-next-account': 'renew', 'another-account': 'ask', 'no-session': 'end', deleted: 'forget', 'not-deleted': 'nothing', 'no-answer': 'nothing' },
-  asked: { 'its-account': 'miss', 'its-next-account': 'renew', 'another-account': 'ask', 'no-session': 'forget', deleted: 'forget', 'not-deleted': 'keep', 'no-answer': 'nothing' },
-  ended: { 'its-account': 'resume', 'its-next-account': 'renew', 'another-account': 'ask', 'no-session': 'nothing', deleted: 'forget', 'not-deleted': 'nothing', 'no-answer': 'nothing' },
-  waiting: { 'its-account': 'resume', 'its-next-account': 'renew', 'another-account': 'ask', 'no-session': 'withdraw', deleted: 'forget', 'not-deleted': 'nothing', 'no-answer': 'nothing' },
+  'no-account': { 'its-account': 'connect', 'its-next-account': 'connect', 'another-account': 'connect', 'no-session': 'nothing', 'no-session-to-delete': 'nothing', deleted: 'nothing', 'not-deleted': 'nothing', 'no-answer': 'nothing' },
+  holds: { 'its-account': 'resume', 'its-next-account': 'renew', 'another-account': 'ask', 'no-session': 'end', 'no-session-to-delete': 'end-undeleted', deleted: 'forget', 'not-deleted': 'nothing', 'no-answer': 'nothing' },
+  asked: { 'its-account': 'miss', 'its-next-account': 'renew', 'another-account': 'ask', 'no-session': 'forget', 'no-session-to-delete': 'end-undeleted', deleted: 'forget', 'not-deleted': 'keep', 'no-answer': 'nothing' },
+  ended: { 'its-account': 'resume', 'its-next-account': 'renew', 'another-account': 'ask', 'no-session': 'nothing', 'no-session-to-delete': 'end-undeleted', deleted: 'forget', 'not-deleted': 'nothing', 'no-answer': 'nothing' },
+  waiting: { 'its-account': 'resume', 'its-next-account': 'renew', 'another-account': 'ask', 'no-session': 'withdraw', 'no-session-to-delete': 'end-undeleted', deleted: 'forget', 'not-deleted': 'nothing', 'no-answer': 'nothing' },
 }
+
+/** What a session that nobody waits on counts as. */
+const SAME_AS = { holds: 'holds', missed: 'holds', asked: 'asked', ended: 'ended', 'ended-undeleted': 'ended' } as const
 
 const remembers = (connected: Connected | undefined): Remembers => {
   if (!connected) return 'no-account'
   if (typeof connected.session === 'object') return 'waiting'
-  return connected.session === 'missed' ? 'holds' : connected.session
+  return SAME_AS[connected.session]
 }
 
 /**
@@ -125,7 +135,7 @@ const WITH_ACCOUNT: Partial<Record<Decision, (account: Account, device: Device) 
 }
 
 /** What the session with the device's account is after a decision that changes nothing else. */
-const SESSION_AFTER = { end: 'ended', withdraw: 'ended', miss: 'missed', keep: 'holds' } as const
+const SESSION_AFTER = { end: 'ended', 'end-undeleted': 'ended-undeleted', withdraw: 'ended', miss: 'missed', keep: 'holds' } as const
 
 const changesTheSession = (decision: Decision): decision is keyof typeof SESSION_AFTER => Object.hasOwn(SESSION_AFTER, decision)
 
@@ -219,11 +229,12 @@ export const declining: DeviceStep<Account | undefined> = (device) => {
 
 /**
  * Whether the server may be asked to delete the account.
- * - `asked`: it may, and the device remembers it.
+ * - `asked`: it may, and the device remembers it. No request before this one can have deleted the account.
+ * - `asked-again`: it may, and the device had asked before and does not know what came of that.
  * - `more`: more swaps would be discarded than the user was told. The user is told first.
  * - `cannot`: the device is not signed in to this account, as far as it knows.
  */
-export type Asking = 'asked' | 'more' | 'cannot'
+export type Asking = 'asked' | 'asked-again' | 'more' | 'cannot'
 
 /**
  * The user has asked for the account to be deleted (rule A19). The device remembers that before the server is
@@ -233,9 +244,10 @@ export type Asking = 'asked' | 'more' | 'cannot'
 export const askingToDelete =
   (account: string, told = Number.POSITIVE_INFINITY): DeviceStep<Asking> =>
   (device) => {
-    if (typeof syncing(device.remembered.connected, account) === 'string') return { changes: [], answer: 'cannot' }
+    const connected = syncing(device.remembered.connected, account)
+    if (typeof connected === 'string') return { changes: [], answer: 'cannot' }
     if (swapsDiscarded(device.held) > told) return { changes: [], answer: 'more' }
-    return { ...sessionBecomes(device, 'asked'), answer: 'asked' }
+    return { ...sessionBecomes(device, 'asked'), answer: connected.session === 'asked' ? 'asked-again' : 'asked' }
   }
 
 /** The user has read that the account was not deleted and lets it be: there is nothing left to say of that (rule A19). */

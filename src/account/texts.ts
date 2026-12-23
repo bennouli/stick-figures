@@ -59,7 +59,9 @@ export const notSignedOut = (why: Unanswered | NotRemoved) => {
 }
 /** What the page says when the account was not deleted (rule A19). */
 export const NOT_DELETED = 'Your account was not deleted. Try again.'
-/** Nor has the table a text for an account that is deleted while the device cannot store that. */
+/** What the page says, beside that the session has ended, when that is why the account was not deleted (rule A19). */
+export const NOT_DELETED_SESSION_ENDED = 'Your account was not deleted: your session has ended. Sign in again, then delete it.'
+/** The table has no text for an account that is deleted while the device cannot store that. */
 export const NOT_FORGOTTEN = 'Your account was deleted, but this device could not store that. Open the app again.'
 /** What the page says when asking for the account to be deleted did not end with that (rules A15 and A16). */
 export const notDeleted = (why: Why) => (why === 'not-available' ? NOT_DELETED : WHY[why])

@@ -29,9 +29,10 @@ const carried = <T>(step: DeviceStep<T>): Promise<T | undefined> =>
     .catch(() => undefined)
 
 /**
- * The sign-out that this tab has asked for last, settled once it is over. Between the server ending the
- * session and the device forgetting the account, a run finds no session. That is no ending to tell the user
- * of, so what the server says of the session waits for the sign-out.
+ * The sign-out or the request to delete the account that this tab has asked for last, settled once it is over.
+ * Between the server ending the session and the device forgetting the account, a run finds no session. That is
+ * no ending to tell the user of. Nor does it say that the account is gone, before the request to delete it was
+ * answered itself (rule A19). So what the server says of the session waits.
  */
 let leaving: Promise<unknown> = Promise.resolve()
 
@@ -189,15 +190,33 @@ export async function turnAway(): Promise<SignedOut> {
  * How asking for the account to be deleted went, on this device. `ok`: the account is gone, and the device has
  * forgotten it. `old-session`: a new code has to be entered first (rule A16). `more-swaps`: the user has to
  * be told first that more is discarded. `not-forgotten`: the account is gone, and the device could not store
- * that. It learns it again with its next sync run (rule A19). With any other reason the device is as it was,
- * and with `no-answer` it does not know what became of the account.
+ * that. It learns it again with its next sync run (rule A19). `no-session`: the session has ended, so the
+ * account was not deleted. With any other reason the device is as it was, and with `no-answer` it does not
+ * know what became of the account.
  */
-export type DeletedHere = { ok: true } | { ok: false; why: Unanswered | 'old-session' | 'more-swaps' | 'not-forgotten' }
+export type DeletedHere = { ok: true } | { ok: false; why: Unanswered | 'old-session' | 'more-swaps' | 'not-forgotten' | 'no-session' }
 
-/** What the answer to a request to delete the account says of it. */
-function saidBy(answer: Deleted): Said {
+/**
+ * What the answer to a request to delete the account says of it. Whether the device had `asked` before makes a
+ * difference to having no session: only an earlier request can be why there is none (rule A19).
+ */
+function saidBy(answer: Deleted, asked: 'asked' | 'asked-again'): Said {
   if (answer.ok) return 'deleted'
-  return answer.why === 'no-session' || answer.why === 'no-answer' ? answer.why : 'not-deleted'
+  if (answer.why === 'no-session') return asked === 'asked-again' ? 'no-session' : 'no-session-to-delete'
+  return answer.why === 'no-answer' ? 'no-answer' : 'not-deleted'
+}
+
+async function deleted(account: string, told: number): Promise<DeletedHere> {
+  const asking = await carried(askingToDelete(account, told))
+  if (asking !== 'asked' && asking !== 'asked-again') return { ok: false, why: asking === 'more' ? 'more-swaps' : 'not-available' }
+  const answer = await accountRoutes().deleteAccount()
+  // A run that the server answered before this request may have said meanwhile that it never arrived. What this
+  // step answers says nothing: the device has asked by now in any case.
+  await carried(askingToDelete(account))
+  const said = saidBy(answer, asking)
+  const heard = await carried(hearing(said, account))
+  if (!answer.ok && said !== 'no-session') return { ok: false, why: answer.why }
+  return heard ? { ok: true } : { ok: false, why: 'not-forgotten' }
 }
 
 /**
@@ -205,18 +224,13 @@ function saidBy(answer: Deleted): Said {
  * swaps the user was told are discarded with it.
  *
  * The device remembers that it has asked before it asks, and does not ask when it cannot remember that. So a
- * lost answer is found out with the next word of the server's on the session (rule A19). No session is
- * such a word here, too: the account is gone.
+ * lost answer is found out with the next word of the server's on the session (rule A19). No session is such a
+ * word here, too, when an earlier answer was lost. Otherwise nothing was deleted, and the session has ended.
  */
-export async function deleteAccount(account: string, told: number): Promise<DeletedHere> {
-  const asking = await carried(askingToDelete(account, told))
-  if (asking !== 'asked') return { ok: false, why: asking === 'more' ? 'more-swaps' : 'not-available' }
-  const answer = await accountRoutes().deleteAccount()
-  // A run that the server answered before this request may have said meanwhile that it never arrived.
-  await carried(askingToDelete(account))
-  const heard = await carried(hearing(saidBy(answer), account))
-  if (!answer.ok && answer.why !== 'no-session') return { ok: false, why: answer.why }
-  return heard ? { ok: true } : { ok: false, why: 'not-forgotten' }
+export function deleteAccount(account: string, told: number): Promise<DeletedHere> {
+  const over = deleted(account, told)
+  leaving = over
+  return over
 }
 
 /** The user has read that the account was not deleted, and does not ask again (rule A19). */

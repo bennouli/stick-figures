@@ -83,6 +83,7 @@ describe('what a device remembers', () => {
     ['has ended, and another account waits for the user’s answer', { session: 'waiting', waiting: 'ben', 'waiting-email': 'ben@example.com' }, { waiting: BEN }],
     ['is believed to hold, and the device has asked for the account to be deleted', { session: 'asked' }, 'asked'],
     ['holds, as a request to delete the account never arrived', { session: 'missed' }, 'missed'],
+    ['has ended, as a request to delete the account found out', { session: 'ended-undeleted' }, 'ended-undeleted'],
   ])('A8: the session of the account %s', (_, held, session) => {
     expect(readRemembered(meta({ arrival: 1, ...ANNAS, ...held }))).toEqual({ arrival: 1, connected: annas({ session }) })
   })
@@ -155,7 +156,7 @@ describe('what a device remembers', () => {
     ])
   })
 
-  it.each(['asked', 'missed'] as const)('A19: that the account was asked to be deleted, and what came of it, is part of what is remembered of the account, and goes with it: %s', (session) => {
+  it.each(['asked', 'missed', 'ended-undeleted'] as const)('A19: that the account was asked to be deleted, and what came of it, is part of what is remembered of the account, and goes with it: %s', (session) => {
     const written = rememberedWrites(meta({ arrival: 3, ...ANNAS }), { arrival: 3, connected: annas({ session }) })
     expect(written).toEqual([[SESSION, session]])
     const held = meta({ arrival: 3, ...ANNAS, ...Object.fromEntries(written) })
@@ -232,6 +233,7 @@ describe('connecting a device to an account', () => {
     ['has ended, with another account waiting', { waiting: BEN }],
     ['is believed to hold and it has asked for the account to be deleted', 'asked'],
     ['holds as that request never arrived', 'missed'],
+    ['has ended, and that the account was not deleted for it', 'ended-undeleted'],
   ])('A8: that its session %s is still known after a restart', async (_, session) => {
     await deviceStore().carryOut(connecting(ANNA))
     await deviceStore().carryOut(withSession(session))
@@ -335,6 +337,7 @@ describe('whether a device syncs with an account', () => {
     ['a device whose session has ended does not, with the account it is connected to', annas({ session: 'ended' }), undefined, 'session-ended'],
     ['a device that has asked for its account to be deleted does: that is how it finds out what came of it', annas({ session: 'asked' }), 'anna', annas({ session: 'asked' })],
     ['a device whose request to delete the account never arrived does', annas({ session: 'missed' }), 'anna', annas({ session: 'missed' })],
+    ['a device that learned from such a request that its session has ended does not', annas({ session: 'ended-undeleted' }), 'anna', 'session-ended'],
     ['a device on which another account waits for the user’s answer does not', annas({ session: { waiting: BEN } }), 'anna', 'session-ended'],
     ['a device on which another account waits does not sync with that one either', annas({ session: { waiting: BEN } }), 'ben', 'not-connected'],
   ])('Y3: %s', (_, connected, account, standing) => {
