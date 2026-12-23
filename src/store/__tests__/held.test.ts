@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applied, type Change, contentAt, contentsOf, discarding, type Held, heldAt, nameOf, removing, saving, setting, type Step, together } from '../held'
+import { applied, type Change, contentAt, contentsOf, discarding, type Held, heldAt, listedOf, nameOf, removing, saving, setting, type Step, swapAt, together } from '../held'
 import type { DeviceRecord } from '../record'
 
 const NOW = 5000
@@ -152,8 +152,63 @@ describe('what the records show', () => {
     expect(contentsOf(holding(waiting), 'exercise')).toEqual([])
   })
 
+  const swapped: DeviceRecord = { kind: 'exercise', id: 'a', arrival: 4, state: 'swapped', account: { version: 3, doc: own('a', 'Account'), savedAt: 1 }, swap: { doc: own('a', 'Swap'), savedAt: 2 } }
+  const deletedInAccount: DeviceRecord = { ...swapped, account: { version: 3, doc: null, savedAt: 1 } }
+  const noTrace: DeviceRecord = { ...swapped, account: null }
+
   it("W1: is the account's version of a swapped record, never the swap", () => {
-    const swapped: DeviceRecord = { kind: 'exercise', id: 'a', arrival: 4, state: 'swapped', account: { version: 3, doc: own('a', 'Account'), savedAt: 1 }, swap: { doc: own('a', 'Swap'), savedAt: 2 } }
     expect(contentAt(holding(swapped), 'exercise', 'a')).toEqual(own('a', 'Account'))
+    expect(contentsOf(holding(swapped), 'exercise')).toEqual([{ id: 'a', content: own('a', 'Account') }])
+  })
+
+  it("W2: is nothing for a swapped record with no account's version, which only its own catalog lists, under the swap", () => {
+    const held = holding(deletedInAccount, unsent('exercise', 'b', own('b')))
+    expect(contentsOf(held, 'exercise')).toEqual([{ id: 'b', content: own('b') }])
+    expect(contentAt(held, 'exercise', 'a')).toBeUndefined()
+    expect(listedOf(held, 'exercise')).toEqual([
+      { id: 'a', content: own('a', 'Swap'), swap: 'alone' },
+      { id: 'b', content: own('b') },
+    ])
+    expect(listedOf(holding(noTrace), 'exercise')).toEqual([{ id: 'a', content: own('a', 'Swap'), swap: 'alone' }])
+  })
+
+  it("W3: a catalog lists a swapped record under the account's version, and says that it has a swap beside it", () => {
+    expect(listedOf(holding(unsent('exercise', 'b', own('b')), swapped), 'exercise')).toEqual([
+      { id: 'a', content: own('a', 'Account'), swap: 'beside' },
+      { id: 'b', content: own('b') },
+    ])
+    expect(listedOf(holding(swapped), 'routine')).toEqual([])
+  })
+
+  it('D10: a catalog leaves out a record whose content does not pass the parser of its kind, also when that content is a swap', () => {
+    const unreadable: DeviceRecord = { ...noTrace, swap: { doc: { exercise: { id: 'a', title: 'From a newer version', bars: [] } }, savedAt: 2 } }
+    expect(listedOf(holding(unreadable, unsent('exercise', 'b', { exercise: {} })), 'exercise')).toEqual([])
+  })
+})
+
+describe('what the swap question asks about', () => {
+  const swapped: DeviceRecord = { kind: 'exercise', id: 'a', arrival: 4, state: 'swapped', account: { version: 3, doc: own('a', 'Account'), savedAt: 1111 }, swap: { doc: own('a', 'Swap'), savedAt: 2222 } }
+
+  it("W4: is this device's version and the account's, each with the time it was saved", () => {
+    expect(swapAt(holding(swapped), 'exercise', 'a')).toEqual({ device: { content: own('a', 'Swap'), savedAt: 2222 }, account: { content: own('a', 'Account'), savedAt: 1111 } })
+  })
+
+  it("W9: is this device's version alone when the account deleted the record, with the time of that when it is known", () => {
+    const deletedInAccount: DeviceRecord = { ...swapped, account: { version: 3, doc: null, savedAt: 1111 } }
+    expect(swapAt(holding(deletedInAccount), 'exercise', 'a')).toEqual({ device: { content: own('a', 'Swap'), savedAt: 2222 }, account: null, deletedAt: 1111 })
+    expect(swapAt(holding({ ...swapped, account: null }), 'exercise', 'a')).toEqual({ device: { content: own('a', 'Swap'), savedAt: 2222 }, account: null, deletedAt: null })
+  })
+
+  it('W4: is nothing for a record that is not swapped, or that is not there', () => {
+    expect(swapAt(holding(unsent('exercise', 'a', own('a'))), 'exercise', 'a')).toBeUndefined()
+    expect(swapAt(holding(synced('exercise', 'a', own('a'), 4)), 'exercise', 'a')).toBeUndefined()
+    expect(swapAt(holding(swapped), 'exercise', 'b')).toBeUndefined()
+    expect(swapAt(holding(swapped), 'routine', 'a')).toBeUndefined()
+  })
+
+  it('D10: is nothing when this version of the app cannot read one of the two versions', () => {
+    const fromNewer = { exercise: { id: 'a', title: 'From a newer version', bars: [] } }
+    expect(swapAt(holding({ ...swapped, swap: { doc: fromNewer, savedAt: 2222 } }), 'exercise', 'a')).toBeUndefined()
+    expect(swapAt(holding({ ...swapped, account: { version: 3, doc: fromNewer, savedAt: 1111 } }), 'exercise', 'a')).toBeUndefined()
   })
 })

@@ -84,9 +84,32 @@ export const seen = (record: DeviceRecord | undefined): Opened => (record ? { ar
  */
 export const ofNoAccount = (record: DeviceRecord) => record.state === 'unsent' && record.base === null && !record.sent
 
-/** What a record shows. null: nothing, because its delete waits to be sent or the account has no version of it. */
+/**
+ * What the user sees of a record outside the swap question, and where (rules W1 to W3).
+ *
+ * - No `swap`: its content, wherever records are shown. null: nothing, because its delete waits to be sent.
+ * - `swap` is `beside`: the account's version, wherever records are shown. The swap is set aside beside
+ *   it, so the record's entry in its own catalog carries the mark.
+ * - `swap` is `alone`: the account has no version, so all there is to show is the swap. It is shown in the
+ *   record's own catalog only, with the mark: in no picker and in no routine.
+ */
+export type Showing = { doc: Content | null; swap?: undefined } | { doc: Content; swap: 'beside' | 'alone' }
+
+/** What a record shows, where, and whether its entry carries the mark. This is the one place that decides it. */
+export function showing(record: DeviceRecord): Showing {
+  if (record.state !== 'swapped') return { doc: record.doc }
+  const account = record.account?.doc ?? null
+  return account === null ? { doc: record.swap.doc, swap: 'alone' } : { doc: account, swap: 'beside' }
+}
+
+/**
+ * What a record shows wherever records are shown: in the lists, the catalogs, the exercise picker, the
+ * routine sheet and practising (rule W1). null: nothing, because its delete waits to be sent or the account
+ * has no version of it.
+ */
 export function shown(record: DeviceRecord): Content | null {
-  return record.state === 'swapped' ? (record.account?.doc ?? null) : record.doc
+  const { doc, swap } = showing(record)
+  return swap === 'alone' ? null : doc
 }
 
 /** The same record with a change of this device's, made from `base`, in place of whatever it held. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AccountVersion, Mutation } from '@/sync/protocol'
-import { type DeviceRecord, discard, type Opened, parseDeviceRecord, remove, save, seen, shown } from '../record'
+import { type DeviceRecord, discard, type Opened, parseDeviceRecord, remove, save, seen, showing, shown } from '../record'
 
 // The records of one exercise, `ex`, in every state a device can hold it in. Their numbers are all
 // different, so a test that expects one of them cannot pass with another.
@@ -166,6 +166,24 @@ describe('what a record shows', () => {
     expect(shown(swapped)).toEqual({ title: 'account' })
     expect(shown(deletedInAccount)).toBeNull()
     expect(shown(noTrace)).toBeNull()
+  })
+
+  it('W1: carries no mark while it has no swap', () => {
+    expect(showing(synced)).toEqual({ doc: { title: 'account' } })
+    expect(showing(unsent)).toEqual({ doc: { title: 'device' } })
+    expect(showing({ ...unsent, doc: null })).toEqual({ doc: null })
+  })
+
+  it("W3: is the account's version, with the mark for the swap that is set aside beside it", () => {
+    expect(showing(swapped)).toEqual({ doc: { title: 'account' }, swap: 'beside' })
+  })
+
+  it.each<[string, DeviceRecord]>([
+    ["the account's version is a deleted one", deletedInAccount],
+    ['the account has no trace of the record', noTrace],
+  ])("W2: is the swap alone, with the mark and for its own catalog only, when %s", (_, record) => {
+    expect(showing(record)).toEqual({ doc: { title: 'swap' }, swap: 'alone' })
+    expect(shown(record)).toBeNull()
   })
 
   it('is its content also when that is a value which counts as false', () => {

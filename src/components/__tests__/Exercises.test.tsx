@@ -1,10 +1,10 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { type ComponentProps, useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MetronomeProvider, useMetronomeContext } from '../../audio/MetronomeContext'
 import { defaultExercises } from '../../exercise/defaults'
-import type { StoredExercise } from '../../exercise/store'
+import type { ListedExercise, StoredExercise } from '../../exercise/store'
 import { Exercises } from '../Exercises'
 
 // alphaTab does not run in jsdom; the notation itself is not under test here.
@@ -24,11 +24,12 @@ function Page(props: Omit<ComponentProps<typeof Exercises>, 'selectedId' | 'onSe
   return <Exercises {...props} selectedId={selectedId} onSelect={setSelectedId} />
 }
 
-function renderExercises(own: StoredExercise[] = [], builtIn = defaultExercises) {
+/** The list with these own exercises. `swap` is what the entry of each of them says of its swap, if it has one. */
+function renderExercises(own: StoredExercise[] = [], builtIn = defaultExercises, swap?: ListedExercise['swap']) {
   const handlers = { onEdit: vi.fn(), onEditCopy: vi.fn(), onDelete: vi.fn() }
   const ui = (own: StoredExercise[]) => (
     <MetronomeProvider>
-      <Page builtIn={builtIn} own={own} {...handlers} />
+      <Page builtIn={builtIn} own={own.map((content) => ({ id: content.exercise.id, content, swap }))} {...handlers} />
       <BeatsProbe />
     </MetronomeProvider>
   )
@@ -85,6 +86,43 @@ describe('Exercises', () => {
     setOwn([])
     expect(screen.getByRole('heading', { name: defaultExercises[0].title })).toBeTruthy()
     expect(item(defaultExercises[0].title).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('W3: an own exercise with a swap carries the mark on its entry, and is selected and edited like any other', async () => {
+    const { onEdit } = renderExercises([mine], defaultExercises, 'beside')
+    const entry = item('My groove Unsent version on this device')
+    expect(within(entry).getByRole('img', { name: 'Unsent version on this device' })).toBeTruthy()
+    await userEvent.click(entry)
+    expect(entry.getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('heading', { name: 'My groove' })).toBeTruthy()
+    await userEvent.click(item('Edit'))
+    expect(onEdit).toHaveBeenCalledWith(mine)
+  })
+
+  it('W3: an entry without a swap carries no mark', () => {
+    renderExercises([mine])
+    expect(screen.queryByRole('img', { name: 'Unsent version on this device' })).toBeNull()
+  })
+
+  it('W11: an own exercise with a swap and no account’s version has nothing to look at: its entry carries the mark and opens it instead', async () => {
+    const { onEdit } = renderExercises([mine], defaultExercises, 'alone')
+    const entry = item('My groove Unsent version on this device')
+    await userEvent.click(entry)
+    expect(onEdit).toHaveBeenCalledWith(mine)
+    expect(entry.getAttribute('aria-pressed')).toBe('false')
+    expect(screen.getByRole('heading', { name: defaultExercises[0].title })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'My groove' })).toBeNull()
+  })
+
+  it('W11: the address of an exercise with no account’s version shows the first exercise, as for an id that is unknown', () => {
+    const handlers = { onEdit: vi.fn(), onEditCopy: vi.fn(), onDelete: vi.fn() }
+    render(
+      <MetronomeProvider>
+        <Exercises builtIn={defaultExercises} own={[{ id: 'own-1', content: mine, swap: 'alone' }]} selectedId="own-1" onSelect={vi.fn()} {...handlers} />
+      </MetronomeProvider>,
+    )
+    expect(screen.getByRole('heading', { name: defaultExercises[0].title })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull()
   })
 
   it('shows only the empty hint when there are no exercises at all', () => {

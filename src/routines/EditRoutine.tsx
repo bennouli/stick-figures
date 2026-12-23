@@ -126,7 +126,7 @@ export function EditRoutine({ initial, exerciseStore, isNew, onSave, onDelete, o
         sidebar={
           <>
             <ItemList items={items} onEdit={setDraft} />
-            <ExercisePicker routine={draft} builtIn={exerciseStore.builtIn} own={exerciseStore.own.map((o) => o.exercise)} onAdd={(exercise) => setDraft((d) => addItem(d, exercise))} />
+            <ExercisePicker routine={draft} builtIn={exerciseStore.builtIn} own={exerciseStore.ownThere.map((o) => o.exercise)} onAdd={(exercise) => setDraft((d) => addItem(d, exercise))} />
           </>
         }
       >

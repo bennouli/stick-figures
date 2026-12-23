@@ -39,7 +39,7 @@ export function Routines({ routineStore, exerciseStore, practised }: Props) {
 
   return (
     <Routes>
-      <Route index element={<Catalog routines={routineStore.routines} find={exerciseStore.find} onCreate={create} />} />
+      <Route index element={<Catalog routines={routineStore.listed} find={exerciseStore.find} onCreate={create} />} />
       <Route path={inTab(routinePath(':id'))} element={<ReadPage routineStore={routineStore} exerciseStore={exerciseStore} />} />
       <Route path={inTab(editPath(':id'))} element={<EditPage routineStore={routineStore} exerciseStore={exerciseStore} started={started} onLeave={() => setStarted(undefined)} />} />
       <Route path={inTab(practisePath(':id'))} element={<PractisePage routineStore={routineStore} practised={practised} />} />
