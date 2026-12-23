@@ -4,7 +4,7 @@ import { Link } from 'react-router'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { type FindExercise, itemCountText, type Routine, routineName } from './model'
 import { routinePath } from './paths'
-import { A4 } from './RoutineSheet'
+import { A4 } from './sheetLayout'
 import { RoutineSheetThumbnail } from './RoutineSheetThumbnail'
 
 /** The width of a tile's page. */

@@ -55,7 +55,7 @@ const fake = vi.hoisted(() => {
 })
 
 vi.mock('@coderline/alphatab', () => ({ AlphaTabApi: fake.AlphaTabApi, NotationElement: {} }))
-vi.mock('../alphaTabSettings', () => ({ alphaTabSettings: () => ({}) }))
+vi.mock('../alphaTabSettings', () => ({ alphaTabSettings: () => ({}), SCORE_HIDDEN: [] }))
 vi.mock('../../exercise/toAlphaTex', () => ({ toAlphaTex: (exercise: Exercise) => `tex of ${exercise.title}` }))
 
 const exercise = (title: string): Exercise => ({ id: 'test', title, tempo: { start: 80 }, timeSignature: { beats: 4, unit: 4 }, measures: [] })
@@ -109,6 +109,23 @@ describe('Score', () => {
     fake.fonts.checked = true
     render(<Score exercise={exercise('Paradiddle')} />)
     expect(alphaTab().drawings).toEqual(['tex of Paradiddle'])
+  })
+
+  it('gives its notation a least width before it is handed to alphaTab, and lets it reach out of its card', () => {
+    const { container } = render(<Score exercise={exercise('Paradiddle')} leastWidth={640} />)
+    const host = container.querySelector<HTMLElement>('[style]')!
+    // There before alphaTab can draw: its first drawing is laid out for it.
+    expect(alphaTab().drawings).toEqual([])
+    expect(host.style.minWidth).toBe('640px')
+    expect(host.parentElement!.className).not.toContain('overflow-x-auto')
+    fontReports()
+    expect(alphaTab().drawings).toEqual(['tex of Paradiddle'])
+  })
+
+  it('without a least width takes the room it is given, and scrolls in its card where alphaTab makes it wider', () => {
+    const { container } = render(<Score exercise={exercise('Paradiddle')} />)
+    expect(container.querySelector('[style]')).toBeNull()
+    expect(container.firstElementChild!.className).toContain('overflow-x-auto')
   })
 
   it('at another scale draws once on a new alphaTab, and asks nothing more of the one it destroyed', () => {

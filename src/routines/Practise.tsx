@@ -1,14 +1,17 @@
 import { ArrowLeftIcon, ArrowRightIcon, XIcon } from 'lucide-react'
-import { type RefObject, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { useLeastWidth } from '../components/leastWidths'
 import { ItemScore } from './ItemScore'
 import { type FindExercise, type FoundItem, foundItems, keepsRunning, type Routine, routineName } from './model'
-import { notationScale } from './notationScale'
 import { PractiseList } from './PractiseList'
 import { PractiseMetronome } from './PractiseMetronome'
 import { SidebarLayout, SidebarToggle } from './Sidebar'
 import { usePractice } from './usePractice'
+import { useRoom } from './useRoom'
 import { useStaffInset } from './useStaffInset'
+import type { ZoomLevel } from './zoom'
+import { OverCorner, ScrollbarProbe, ZoomControl } from './ZoomControl'
 
 interface Props {
   routine: Routine
@@ -23,6 +26,8 @@ interface Props {
 const LIST_WIDTH = 288
 /** The least width the paper needs with the sidebar standing beside it. With less, the sidebar floats over it. */
 const PAPER_MIN_WIDTH = 640
+/** The scale the notation is drawn at on the paper at 100 %. */
+const SCALE = 1.5
 
 /**
  * Practising a routine: one exercise at a time on paper, moved through by hand. It takes the whole
@@ -111,46 +116,52 @@ function UpNext({ number, title, tempo }: { number: number; title: string; tempo
 
 /**
  * The item being practised, on paper as on the routine sheet: its number and name, its note, then its
- * notation with `tempo` as the tempo mark. An exercise longer than the screen scrolls inside the paper.
+ * notation with `tempo` as the tempo mark. The paper fills its area, with the zoom control over the
+ * area's bottom right corner.
+ *
+ * - The notation is drawn at its own size and takes the width it needs: where the paper is narrower,
+ *   as on a phone, the paper scrolls sideways. An exercise longer than the paper scrolls in it as well.
+ * - Zooming scales the name, the note and the notation together. The notation is laid out for the room
+ *   the paper has at that zoom, so zooming out puts more bars on a line and zooming in fewer.
+ * - It starts at 100 % on every entry into practice and keeps its zoom from item to item. Nothing is stored.
  */
 function Paper({ number, item, exercise, tempo }: FoundItem & { number: number; tempo: number }) {
+  const area = useRef<HTMLDivElement>(null)
+  const scrollbars = useRef<HTMLDivElement>(null)
+  const { scrollbar } = useRoom(area, scrollbars)
   const paper = useRef<HTMLElement>(null)
   const text = useRef<HTMLDivElement>(null)
-  const inset = useStaffInset(paper, text)
-  const scale = notationScale(useInsideWidth(paper))
-  // Each item is shown from its top, wherever the one before it was scrolled to.
+  const [zoom, setZoom] = useState<ZoomLevel>(100)
+  const inset = useStaffInset(paper, text, zoom)
+  const leastWidth = useLeastWidth([exercise], SCALE)
+  // Each item is shown from its top left corner, wherever the one before it was scrolled to.
   useLayoutEffect(() => {
     paper.current!.scrollTop = 0
+    paper.current!.scrollLeft = 0
   }, [item.id])
   return (
-    <article ref={paper} className="min-h-0 min-w-0 flex-1 overflow-auto rounded-lg bg-paper p-5 text-paper-fg">
-      <div ref={text} style={{ paddingLeft: inset }}>
-        <h2 className="text-3xl font-bold">
-          {number}. {exercise.title}
-        </h2>
-        {item.note && <p className="mt-1 text-lg text-paper-fg-muted italic">{item.note}</p>}
-      </div>
-      <ItemScore exercise={exercise} tempo={tempo} scale={scale} />
-    </article>
+    <div ref={area} className="relative min-h-0 min-w-0 flex-1">
+      <ScrollbarProbe ref={scrollbars} />
+      {/*
+        Isolated: the notation stacks its parts, and none of them may come to lie over the zoom control.
+        The room below the content lets the last line be scrolled out from under the control.
+      */}
+      <article ref={paper} className="absolute inset-0 isolate overflow-auto rounded-lg bg-paper p-5 pb-16 text-paper-fg">
+        {/* zoom, unlike a transform, also scales the room the content takes: the notation's host is the paper's width divided by it. */}
+        <div style={{ zoom: zoom / 100 }}>
+          {/* The text keeps to the paper's width where the notation is wider, and long words break. */}
+          <div ref={text} className="wrap-anywhere" style={{ paddingLeft: inset }}>
+            <h2 className="text-3xl font-bold">
+              {number}. {exercise.title}
+            </h2>
+            {item.note && <p className="mt-1 text-lg text-paper-fg-muted italic">{item.note}</p>}
+          </div>
+          <ItemScore exercise={exercise} tempo={tempo} scale={SCALE} leastWidth={leastWidth} />
+        </div>
+      </article>
+      <OverCorner scrollbar={scrollbar}>
+        <ZoomControl shown={zoom} level={zoom} onLevel={setZoom} />
+      </OverCorner>
+    </div>
   )
-}
-
-/**
- * How wide the inside of `box` is, in px, and 0 until it is measured: its width without its paddings.
- * A scrollbar does not count, so that a scale chosen from this width cannot bring one and lose it in turns.
- */
-function useInsideWidth(box: RefObject<HTMLElement | null>) {
-  const [width, setWidth] = useState(0)
-  useLayoutEffect(() => {
-    const el = box.current!
-    const measure = () => {
-      const style = getComputedStyle(el)
-      setWidth(Math.max(0, el.offsetWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0)))
-    }
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [box])
-  return width
 }
