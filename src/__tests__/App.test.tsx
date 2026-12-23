@@ -201,8 +201,8 @@ describe('editor', () => {
 // An editor address makes a new exercise under its id when no exercise has that id. Rule E11: never under
 // an id that belongs to something else, or saving the new exercise would take over what belongs to it.
 describe('an editor address whose id belongs to something else', () => {
-  /** The address of a new exercise: an id that was just made. */
-  const FRESH = /^\/editor\/own-[0-9a-z]{12,14}$/
+  /** The address of a new exercise: an id that was just made. The E1 test pins the id's exact form. */
+  const FRESH = /^\/editor\/own-\w{12,14}$/
   const ownIds = () => storedOwn().map((o) => o.exercise.id)
   const usedInWarmUp = () => store(routine('r1', 'Warm-up', { id: 'i1', exerciseId: 'own-1', tempo: 80 }))
   /** Puts a record into the store as it is, in a state that nothing on this device can bring about yet. */
@@ -252,7 +252,7 @@ describe('an editor address whose id belongs to something else', () => {
     usedInWarmUp()
     const { address } = open('/editor/own-1?copyOf=shuffle')
     expect(await screen.findByText('Editing Shuffle (copy)')).toBeTruthy()
-    expect(address()).toMatch(/^\/editor\/own-[0-9a-z]{12,14}\?copyOf=shuffle$/)
+    expect(address()).toMatch(/^\/editor\/own-\w{12,14}\?copyOf=shuffle$/)
   })
 
   it('E11: is asked when the editor opens and not again: an editor whose exercise is deleted in another tab keeps its id, and saving brings the exercise back', async () => {
