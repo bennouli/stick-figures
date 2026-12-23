@@ -21,8 +21,13 @@ export async function openStory(page: Page, id: string) {
     if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`)
   })
   await page.clock.setFixedTime(NOW)
+  // Before the page's own scripts: a story that measures itself as it mounts must see the font it is shot in.
+  await page.addInitScript((css) => {
+    const sheet = new CSSStyleSheet()
+    sheet.replaceSync(css)
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]
+  }, TEST_FONT)
   await page.goto(`/iframe.html?id=${encodeURIComponent(id)}&viewMode=story`)
-  await page.addStyleTag({ content: TEST_FONT })
   await expectFinishedStory(page)
 }
 
