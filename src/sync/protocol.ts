@@ -64,9 +64,13 @@ export interface PushAnswers {
   answers: PushAnswer[]
 }
 
-/** The query of `GET /api/sync`. Without `since` the pull is a complete one. */
+/** The query of `GET /api/sync`. */
 export interface PullQuery {
   account: string
+  /**
+   * The cursor that the records are asked from: of the last pull, or of the part before. Without it the
+   * answer starts with the first record the account has, which is how a complete pull begins.
+   */
   since?: number
 }
 
