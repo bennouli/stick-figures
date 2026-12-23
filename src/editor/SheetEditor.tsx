@@ -1,7 +1,6 @@
 import { clsx } from 'clsx'
 import { useState } from 'react'
 import type { Exercise } from '../exercise/model'
-import type { StoredExercise } from '../exercise/store'
 import { useConfirmLeave } from '../lib/useConfirmLeave'
 import type { Routine } from '../routines/model'
 import { Dock } from './Dock'
@@ -11,11 +10,11 @@ import { SaveWarning } from './SaveWarning'
 import { newExerciseId } from './sheet'
 import { SheetSurface } from './SheetSurface'
 import { Toolbar } from './Toolbar'
-import { useSheetEditor } from './useSheetEditor'
+import { type OnSave, useSheetEditor } from './useSheetEditor'
 
 interface Props {
   initial: Exercise
-  onSave: (item: StoredExercise) => void
+  onSave: OnSave
   onClose: () => void
   /** `initial` was saved on the way here, so Save starts out saying so. */
   justSaved?: boolean

@@ -8,6 +8,7 @@ import { Metronome } from './components/Metronome'
 import { AnalyticsConsent } from './consent/AnalyticsConsent'
 import { HEADER_SLOT_ID } from './editor/HeaderActions'
 import { copyExercise, newExerciseId, newSheetExercise } from './editor/sheet'
+import type { OnSave } from './editor/useSheetEditor'
 import type { Exercise } from './exercise/model'
 import { type ExerciseStore, useExercises } from './exercise/store'
 import { Notices } from './notices/Notices'
@@ -17,6 +18,7 @@ import { CATALOG_PATH, ROUTINES_ROUTE } from './routines/paths'
 import { usePractisedAt } from './routines/practising'
 import { Routines } from './routines/Routines'
 import { type RoutineStore, useRoutines } from './routines/store'
+import { useOpened } from './store/editing'
 import { buttonBase, buttonVariant } from './ui/buttonStyles'
 
 // alphaTab is large; load the sheet editor on demand.
@@ -216,7 +218,16 @@ function EditExercise({ id, exerciseStore, ...editor }: { id: string; exerciseSt
   // Decided once, when the editor opens. An exercise that is deleted elsewhere while it is being edited
   // keeps its editor and its id, and saving brings it back.
   const [initial] = useState(() => opening(exerciseStore, id, original))
+  // What the editor remembers of the record it edits: as it was when it opened, and after each of its
+  // own saves anew. A save onto a record that has arrived since is a conflict (rule Y12).
+  const [opened, remember] = useOpened('exercise', id)
   if (!initial) return <NewExercise copyOf={copyOf} />
+
+  /** Stores what the editor saves: the exercise it edits, or a copy, which is an exercise of its own that no editor has opened. */
+  const save: OnSave = (item, changed) => {
+    if (item.exercise.id === id) remember(exerciseStore.save(item, { opened, changed }))
+    else exerciseStore.save(item)
+  }
 
   /** Back to the exercise, or to what an unsaved copy was made from. */
   const close = () => {
@@ -228,7 +239,7 @@ function EditExercise({ id, exerciseStore, ...editor }: { id: string; exerciseSt
 
   return (
     <Suspense fallback={<p className="page-pad">Loading editor…</p>}>
-      <SheetEditor initial={initial} onSave={exerciseStore.save} onClose={close} {...editor} />
+      <SheetEditor initial={initial} onSave={save} onClose={close} {...editor} />
     </Suspense>
   )
 }

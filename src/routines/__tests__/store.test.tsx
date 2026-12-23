@@ -383,3 +383,45 @@ describe('a change to the routines, made while another tab has stored routines t
     expect(await inIndexedDBOf('routine')).toEqual([['r1', { id: 'r1', name: 'r1', items: kept }]])
   })
 })
+
+describe('a Save from an edit state that has no unsaved changes', () => {
+  const unchanged = { opened: { arrival: 0 }, changed: false }
+
+  it('Y17: stores nothing for a routine that is there and whose exercises are all there', async () => {
+    const app = stores()
+    act(() => app.current.routines.save(routine('r1', 'shuffle')))
+    const before = recordOf('r1')
+
+    act(() => void app.current.routines.save({ ...routine('r1', 'shuffle'), name: 'What edit state shows' }, unchanged))
+
+    expect(recordOf('r1')).toBe(before)
+  })
+
+  it('E4: still drops the items whose exercise is not there: that is what a Save does, whatever else it stores', async () => {
+    const app = stores()
+    act(() => {
+      app.current.exercises.save(own('own-1', 'Own'))
+      app.current.routines.save(routine('r1', 'own-1', 'shuffle'))
+    })
+    act(() => app.current.exercises.remove('own-1'))
+
+    act(() => void app.current.routines.save(routine('r1', 'own-1', 'shuffle'), unchanged))
+
+    expect(app.current.routines.routines).toEqual([{ id: 'r1', name: 'r1', items: [{ id: 'r1-1', exerciseId: 'shuffle', tempo: 60 }] }])
+  })
+
+  it('Y17: stores a routine that is not there yet', async () => {
+    const app = stores()
+
+    act(() => void app.current.routines.save(routine('r1', 'shuffle'), { opened: null, changed: false }))
+
+    expect(app.current.routines.routines).toEqual([routine('r1', 'shuffle')])
+  })
+
+  it('Y12: a Save gives what edit state remembers of the routine from then on', async () => {
+    const app = stores()
+    let remembered: unknown
+    act(() => void (remembered = app.current.routines.save(routine('r1', 'shuffle'))))
+    expect(remembered).toEqual({ arrival: 0 })
+  })
+})

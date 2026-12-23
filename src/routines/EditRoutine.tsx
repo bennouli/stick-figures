@@ -30,7 +30,8 @@ interface Props {
   /** The routine was never saved. */
   isNew: boolean
   /** Stores the routine and leaves. */
-  onSave: (routine: Routine) => void
+  /** Save was pressed. `changed` is whether edit state has unsaved changes, the same as for its warning on leaving (rule Y17). */
+  onSave: (routine: Routine, changed: boolean) => void
   /** Removes the routine and leaves. */
   onDelete: () => void
   /** Leaves without saving. With unsaved changes the leave waits for the answer to the Discard question. */
@@ -54,7 +55,8 @@ const editedKey = (routine: Routine) => JSON.stringify([routine.name, routine.it
  */
 export function EditRoutine({ initial, exerciseStore, isNew, onSave, onDelete, onCancel }: Props) {
   const [draft, setDraft] = useState(initial)
-  const leaving = useConfirmLeave(editedKey(draft) !== editedKey(initial))
+  const changed = editedKey(draft) !== editedKey(initial)
+  const leaving = useConfirmLeave(changed)
   const nameId = useId()
   // Open on every entry into edit state, and kept only as long as this edit state lasts.
   const [listOpen, setListOpen] = useState(true)
@@ -93,7 +95,7 @@ export function EditRoutine({ initial, exerciseStore, isNew, onSave, onDelete, o
         <Button variant="secondary" onClick={onCancel}>
           Cancel
         </Button>
-        <Button onClick={() => leaving.pass(() => onSave(draft))}>Save</Button>
+        <Button onClick={() => leaving.pass(() => onSave(draft, changed))}>Save</Button>
       </div>
 
       {/* Cancel, a tab and the browser's back button all end here when there are unsaved changes. */}

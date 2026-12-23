@@ -52,6 +52,34 @@ describe('a step', () => {
     expect(heldAt(after(held, saving(key, own('a', 'Mine'), { arrival: 4 }, NOW)), key)?.state).toBe('unsent')
   })
 
+  it.each<[string, DeviceRecord]>([
+    ['an unsent record', unsent('exercise', 'a', own('a'))],
+    ['a synced record', synced('exercise', 'a', own('a'), 4)],
+    ['a synced record that has changed since it was opened', synced('exercise', 'a', own('a', 'Changed'), 9)],
+    ['a swapped record', { ...key, arrival: 4, state: 'swapped', account: { version: 3, doc: own('a', 'Theirs'), savedAt: 1000 }, swap: { doc: own('a', 'Mine'), savedAt: 2000 } }],
+  ])('Y17: a save without unsaved changes stores nothing for a record that is there: %s stays as it is', (_, record) => {
+    const held = holding(record)
+    expect(saving(key, own('a', 'Shown in the editor'), { arrival: 4 }, NOW, false)(held)).toEqual([])
+    expect(after(held, saving(key, own('a', 'Shown in the editor'), { arrival: 4 }, NOW, false))).toBe(held)
+  })
+
+  it.each<[string, DeviceRecord[]]>([
+    ['there is no record', []],
+    ['its delete waits to be sent', [{ ...key, arrival: 4, state: 'unsent', doc: null, savedAt: 1000, base: 3 }]],
+    ['the account deleted it and only a swap is left', [{ ...key, arrival: 4, state: 'swapped', account: { version: 3, doc: null, savedAt: 1000 }, swap: { doc: own('a', 'Mine'), savedAt: 2000 } }]],
+  ])('Y17: a save without unsaved changes stores like any other when the record is not there: %s', (_, records) => {
+    const held = holding(...records)
+    const [unchanged, changed] = [saving(key, own('a'), { arrival: 4 }, NOW, false), saving(key, own('a'), { arrival: 4 }, NOW)]
+    expect(unchanged(held)).toEqual(changed(held))
+    expect(heldAt(after(held, unchanged), key)).toMatchObject({ state: 'unsent', doc: own('a'), savedAt: NOW })
+  })
+
+  it('Y17: a save says that it has unsaved changes unless it is told otherwise', () => {
+    const held = holding(synced('exercise', 'a', own('a'), 4))
+    expect(saving(key, own('a', 'Mine'), { arrival: 4 }, NOW)(held)).toEqual(saving(key, own('a', 'Mine'), { arrival: 4 }, NOW, true)(held))
+    expect(heldAt(after(held, saving(key, own('a', 'Mine'), { arrival: 4 }, NOW)), key)?.state).toBe('unsent')
+  })
+
   it('setting saves over whatever the record holds: the last save counts, and nothing is swapped', () => {
     const settings = { kind: 'settings', id: 'user' } as const
     const held = holding(synced('settings', 'user', { autofill: true, voices: 'single' }, 4))

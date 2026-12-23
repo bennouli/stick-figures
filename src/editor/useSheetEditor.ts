@@ -36,7 +36,13 @@ function historyKey(e: KeyboardEvent): 'undo' | 'redo' | null {
 }
 
 /** All sheet editor state and actions; the UI parts only render it and dispatch. */
-export function useSheetEditor(initial: Exercise, onSave: (item: StoredExercise) => void, justSaved = false) {
+/**
+ * What the editor hands over to be stored: the exercise, and whether the editor has unsaved changes at
+ * that moment, as it says itself. What to make of a Save without any is for the store (rule Y17).
+ */
+export type OnSave = (item: StoredExercise, changed: boolean) => void
+
+export function useSheetEditor(initial: Exercise, onSave: OnSave, justSaved = false) {
   // The user settings are read once, when the editor opens. What changes them elsewhere after that does
   // not reach this editor (rule E8).
   const [state, dispatch] = useReducer(editorReducer, initial, (ex) => initEditor(ex, userSettings(deviceStore().records()), justSaved))
@@ -57,10 +63,10 @@ export function useSheetEditor(initial: Exercise, onSave: (item: StoredExercise)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const store = (doc: Exercise) => onSave({ exercise: normalize(doc), source: { editor: 'sheet', doc } })
+  const store = (doc: Exercise, changed: boolean) => onSave({ exercise: normalize(doc), source: { editor: 'sheet', doc } }, changed)
 
   const save = () => {
-    store(state.ex)
+    store(state.ex, isDirty(state))
     dispatch({ type: 'saved' })
   }
 
@@ -70,7 +76,8 @@ export function useSheetEditor(initial: Exercise, onSave: (item: StoredExercise)
    */
   const saveCopy = (id: string) => {
     const copy = copyExercise(state.ex, id)
-    store(state.ex.title === state.saved.title ? copy : { ...copy, title: state.ex.title })
+    // A copy is a new exercise: there is always something to save.
+    store(state.ex.title === state.saved.title ? copy : { ...copy, title: state.ex.title }, true)
   }
 
   return {

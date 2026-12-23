@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router'
 import type { ExerciseStore } from '../exercise/store'
+import { useOpened } from '../store/editing'
 import { Catalog } from './Catalog'
 import { EditRoutine } from './EditRoutine'
 import { newRoutine, newRoutineId, type Routine } from './model'
@@ -93,14 +94,16 @@ function EditState({ id, routineStore, exerciseStore, started, onLeave }: EditPa
   // As it was when edit state began: a change from another tab does not reach into the editing.
   const [stored] = useState(() => routineStore.find(id))
   const [initial] = useState(() => stored ?? (id === started ? newRoutine(id) : undefined))
+  // The record as it was then, too: a save onto one that has arrived since is a conflict (rule Y12).
+  const [opened] = useOpened('routine', id)
   if (!initial) return toCatalog
 
   const leave = (to: string) => {
     onLeave()
     navigate(to)
   }
-  const save = (routine: Routine) => {
-    routineStore.save(routine)
+  const save = (routine: Routine, changed: boolean) => {
+    routineStore.save(routine, { opened, changed })
     leave(routinePath(id))
   }
   const remove = () => {

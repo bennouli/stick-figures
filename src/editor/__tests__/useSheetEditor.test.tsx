@@ -124,4 +124,20 @@ describe('useSheetEditor', () => {
     expect(result.current.dirty).toBe(false)
     expect(result.current.state.justSaved).toBe(true)
   })
+
+  it('Y17: says with each save whether it has unsaved changes, and still marks the exercise saved when it has none', () => {
+    const { result, onSave } = setup()
+    act(() => result.current.save())
+    expect(result.current.state.justSaved).toBe(true)
+    act(() => result.current.dispatch({ type: 'enter', drum: 'snare', chord: false }))
+    act(() => result.current.save())
+    act(() => result.current.save())
+    expect(onSave.mock.calls.map(([, changed]) => changed)).toEqual([false, true, false])
+  })
+
+  it('Y17: a copy is a new exercise, so it always has something to save', () => {
+    const { result, onSave } = setup()
+    act(() => result.current.saveCopy('own-copy'))
+    expect(onSave.mock.calls.map(([item, changed]) => [item.exercise.id, changed])).toEqual([['own-copy', true]])
+  })
 })

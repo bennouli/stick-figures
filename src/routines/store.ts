@@ -2,7 +2,8 @@ import { useCallback, useMemo } from 'react'
 import { hasExercise } from '../exercise/store'
 import type { RoutinePrefs, StoredRoutine } from '../store/content'
 import { deviceStore } from '../store/deviceStore'
-import { contentAt, contentsOf, type Held, removing, setting, type Step, together } from '../store/held'
+import { type Edited, saveEdited, UNOPENED } from '../store/editing'
+import { contentAt, contentsOf, type Held, removing, saving, setting, type Step, together } from '../store/held'
 import type { RecordKey } from '../store/record'
 import { useRecords } from '../store/useRecords'
 import type { Routine } from './model'
@@ -35,18 +36,26 @@ export const routinesOf = (held: Held): Routine[] => storedRoutines(held).map((r
 
 /**
  * The user saves a routine from its edit state: a new one is stored, one that is there is replaced.
+ * `edited` is what the edit state remembers of the record and whether it has unsaved changes (rules Y12
+ * and Y17).
  *
  * It is stored with the items whose exercise is there at that moment, as the records the step is made to
  * have it. This is the only place an item goes because its exercise is missing (rule E4): everywhere else
  * such an item is hidden and stays (rule E2). An exercise this version of the app cannot read is there.
  *
+ * A Save from an edit state without unsaved changes stores nothing for a routine that is there (rule Y17),
+ * unless an item goes with it: dropping it is what a Save does, whatever else it stores.
+ *
  * Only the routine itself is stored, never its Keep running, which stays as it is: the routine handed in
  * may be older than the last toggle.
  */
 export const savingRoutine =
-  ({ id, name, items }: Routine, now: number): Step =>
-  (held) =>
-    setting(keyOf(id), { id, name, items: items.filter((item) => hasExercise(held, item.exerciseId)) }, now)(held)
+  ({ id, name, items }: Routine, { opened, changed }: Edited, now: number): Step =>
+  (held) => {
+    const there = items.filter((item) => hasExercise(held, item.exerciseId))
+    // An item that goes is a change that the Save makes itself, also when edit state has none.
+    return saving(keyOf(id), { id, name, items: there }, opened, now, changed || there.length < items.length)(held)
+  }
 
 /**
  * The user toggles a routine's Keep running. It is stored at once and on its own, and never makes the
@@ -70,11 +79,11 @@ export function useRoutines() {
   const records = useRecords()
   const routines = useMemo(() => routinesOf(records), [records])
 
-  /** Stores a routine from its edit state, without the items whose exercise is not there at that moment (rule E4). */
-  const save = useCallback((routine: Routine) => {
-    deviceStore().change(savingRoutine(routine, Date.now()))
-    deviceStore().saved()
-  }, [])
+  /**
+   * Stores a routine from its edit state, without the items whose exercise is not there at that moment
+   * (rule E4). `edited` is what the edit state says with the save: see `savingRoutine`.
+   */
+  const save = useCallback((routine: Routine, edited: Edited = UNOPENED) => saveEdited(keyOf(routine.id), savingRoutine(routine, edited, Date.now())), [])
 
   /** Sets a stored routine's Keep running, at once and on its own: it is not part of what edit state saves. */
   const setKeepRunning = useCallback((id: string, keepRunning: boolean) => deviceStore().change(settingKeepRunning(id, keepRunning, Date.now())), [])

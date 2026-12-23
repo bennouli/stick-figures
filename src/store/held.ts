@@ -46,13 +46,21 @@ export const together =
     return changes
   }
 
+/** Whether the record is there for the user: it is held, and it shows something. */
+const isThere = (record: DeviceRecord | undefined) => record !== undefined && shown(record) !== null
+
 /**
  * The user saves `doc` as the record `key`, from an editor or an edit state that remembers `opened` (rule
  * Y12). `now` is the device's clock at the save.
+ *
+ * `changed` is whether the editor has unsaved changes, as it says itself. A save without any stores
+ * nothing for a record that is there: no unsent change is made, and no swap is ended (rule Y17). A record
+ * that is not there is made by it like by any save.
  */
 export const saving =
-  (key: RecordKey, doc: Content, opened: Opened, now: number): Step =>
-  (held) => [[key, save(heldAt(held, key), key, doc, opened, now)]]
+  (key: RecordKey, doc: Content, opened: Opened, now: number, changed = true): Step =>
+  (held) =>
+    changed || !isThere(heldAt(held, key)) ? [[key, save(heldAt(held, key), key, doc, opened, now)]] : []
 
 /**
  * `doc` becomes the content of the record `key`, whatever the record holds: the save of something that has

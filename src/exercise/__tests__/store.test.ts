@@ -30,6 +30,29 @@ describe('whether a new exercise may be made under an id', () => {
     expect(mayMakeExercise(held, 'own-1')).toBe(false)
   })
 
+  it('E11: it may not under an id that the set-aside version of a swapped routine names: its items come back if the user saves that version', () => {
+    const routine = (account: object | null, setAside: object): DeviceRecord => ({
+      kind: 'routine',
+      id: 'r1',
+      arrival: 4,
+      state: 'swapped',
+      account: account && { version: 3, doc: account, savedAt: 1 },
+      swap: { doc: setAside, savedAt: 2 },
+    })
+    // Only what was set aside names the exercise: the account's version does not, or the account has none.
+    expect(mayMakeExercise(holding(routine(routineWith('r1', 'own-2'), routineWith('r1', 'own-1'))), 'own-1')).toBe(false)
+    expect(mayMakeExercise(holding(routine(null, routineWith('r1', 'own-1'))), 'own-1')).toBe(false)
+    // What the routine shows counts as before.
+    expect(mayMakeExercise(holding(routine(routineWith('r1', 'own-1'), routineWith('r1', 'own-2'))), 'own-1')).toBe(false)
+    expect(mayMakeExercise(holding(routine(routineWith('r1', 'own-2'), routineWith('r1', 'own-3'))), 'own-1')).toBe(true)
+  })
+
+  it('E11: what is set aside counts for a routine only, and only when this version of the app can read it', () => {
+    const setAside = (kind: DeviceRecord['kind'], doc: object): DeviceRecord => ({ kind, id: 'r1', arrival: 4, state: 'swapped', account: null, swap: { doc, savedAt: 2 } })
+    expect(mayMakeExercise(holding(setAside('routine', { items: [{ exerciseId: 'own-1' }] })), 'own-1')).toBe(true)
+    expect(mayMakeExercise(holding(setAside('settings', routineWith('r1', 'own-1'))), 'own-1')).toBe(true)
+  })
+
   it('E11: a swapped exercise is not asked about here, also when a routine item names it: its address asks the question of rule W4', () => {
     const held = holding(swapped('own-1'), unsent('routine', 'r1', routineWith('r1', 'own-1')))
     expect(mayMakeExercise(held, 'own-1')).toBe(true)
