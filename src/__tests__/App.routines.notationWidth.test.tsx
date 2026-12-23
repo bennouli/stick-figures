@@ -4,6 +4,7 @@ import type { Exercise } from '../exercise/model'
 import { open, tap } from '../test/app'
 import { resizeTo, watchSizes } from '../test/room'
 import { routine, store } from '../test/routines'
+import { pageBox } from '../test/zoom'
 
 // The room notation is given on the papers of the Routines tab, inside the app. alphaTab does not run in
 // jsdom: the notation is a line that says which least width its score was handed, and the least width of
@@ -20,8 +21,8 @@ vi.mock('../components/leastWidths', () => ({
   },
 }))
 vi.mock('../components/LazyScore', () => ({
-  LazyScore: ({ exercise, scale, leastWidth }: { exercise: Exercise; scale?: number; leastWidth?: number | null }) => (
-    <span data-score>{`[${exercise.title}: scale ${scale ?? 'default'}, least width ${leastWidth ?? 'none'}]`}</span>
+  LazyScore: ({ exercise, scale, leastWidth, paintInView }: { exercise: Exercise; scale?: number; leastWidth?: number | null; paintInView?: boolean }) => (
+    <span data-score data-painted={paintInView ? 'in view' : 'at once'}>{`[${exercise.title}: scale ${scale ?? 'default'}, least width ${leastWidth ?? 'none'}]`}</span>
   ),
 }))
 vi.mock('../editor/SheetEditor', () => ({ default: () => null }))
@@ -93,6 +94,8 @@ describe.each([
     // And where the width decides: 588 / 1176 = 0.5.
     resizeTo(588, 2000)
     expect(screen.getByRole('button', { name: /^Zoom \d+ %, change$/ }).textContent?.replace(/\s/g, ' ')).toBe('50 %')
+    // The sheet is then as wide as the room.
+    expect(pageBox().style.width).toBe('588px')
   })
 })
 
@@ -157,6 +160,18 @@ describe('the exercises beside the sheet in edit state', () => {
     expect(scores(picker)).toContain('[Rock beat – eighths: scale 0.9, least width none]')
     expect(scores(picker)).toContain('[Single drag tap & buzz: scale 0.9, least width none]')
   })
+
+  // A picker shows every exercise there is, and most of them out of view.
+  it('have their notation painted only once it is in view, in the list and in the picker, unlike the sheet', async () => {
+    store(wide())
+    open('/routines/r2/edit')
+    const painted = (inside: HTMLElement) => [...new Set([...inside.querySelectorAll<HTMLElement>('[data-score]')].map((score) => score.dataset.painted))]
+    expect(painted(screen.getByRole('list', { name: 'Exercises in this routine' }))).toEqual(['in view'])
+    expect(painted(sheet())).toEqual(['at once'])
+
+    await tap('Add exercises')
+    expect(painted(await screen.findByRole('dialog'))).toEqual(['in view'])
+  })
 })
 
 describe('practising', () => {
@@ -198,5 +213,10 @@ describe('the Exercises page', () => {
   it('hands its score no least width: it is drawn into the room there is', async () => {
     open('/exercises/drag-buzz')
     expect((await screen.findByText(/least width/)).textContent).toBe('[Single drag tap & buzz: scale default, least width none]')
+  })
+
+  it('has all of its score painted at once', async () => {
+    open('/exercises/drag-buzz')
+    expect((await screen.findByText(/least width/)).dataset.painted).toBe('at once')
   })
 })

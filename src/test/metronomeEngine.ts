@@ -1,5 +1,8 @@
 import type { MetronomeSettings } from '../audio/metronome'
 
+/** Where the metronome's own settings are in the browser's storage. */
+export const METRONOME = 'stick-figures.metronome'
+
 /** What the metronome's engine was last told, and whether it is clicking. */
 export const engine = { settings: undefined as MetronomeSettings | undefined, running: false }
 
@@ -24,6 +27,7 @@ export class SilentEngine {
   }
   async start() {
     engine.running = true
+    return true
   }
   stop() {
     engine.running = false

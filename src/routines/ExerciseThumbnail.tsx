@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import type { Exercise } from '../exercise/model'
 import { ItemScore } from './ItemScore'
 import { ScaledPaper } from './ScaledPaper'
@@ -24,21 +24,38 @@ interface Props {
  * It is a picture to know the exercise by, not paper to play from: the notation is drawn in a fixed
  * width and breaks its lines there, so that it stays as large as the tile allows. The rule of the papers,
  * that notation takes the width it needs, would shrink a wide exercise until nothing could be made out.
+ *
+ * The notation is laid out at once, which gives the thumbnail its height, and painted only once it is in
+ * view: the exercise picker shows every exercise there is, and painting them all held up its opening.
+ *
+ * The height is written to the paper itself, the moment the browser reports the notation's. A state
+ * would be drawn a moment later, and WebKit paints in between: a thumbnail was seen with its notation at
+ * its least height, and then grew and moved the ones below it.
  */
 export function ExerciseThumbnail({ exercise, width, tempo = exercise.tempo.start }: Props) {
+  const paper = useRef<HTMLDivElement>(null)
   const drawn = useRef<HTMLDivElement>(null)
   // Known only once the notation is drawn: until then the thumbnail has its least height.
-  const [drawnHeight, setDrawnHeight] = useState(0)
-  useEffect(() => {
-    const observer = new ResizeObserver(([entry]) => setDrawnHeight(entry.contentRect.height))
+  const drawnHeight = useRef(0)
+  useLayoutEffect(() => {
+    const fit = () => {
+      const height = Math.min(width * HEIGHT.max, Math.max(width * HEIGHT.min, drawnHeight.current * (width / DRAWN_WIDTH)))
+      paper.current!.style.height = `${height}px`
+    }
+    // Before the first paint, and from the height last reported: nothing is read here, since reading a
+    // size between two writes makes the browser lay the whole list out anew for every thumbnail in it.
+    fit()
+    const observer = new ResizeObserver(([entry]) => {
+      drawnHeight.current = entry.contentRect.height
+      fit()
+    })
     observer.observe(drawn.current!)
     return () => observer.disconnect()
-  }, [])
+  }, [width])
 
-  const height = Math.min(width * HEIGHT.max, Math.max(width * HEIGHT.min, drawnHeight * (width / DRAWN_WIDTH)))
   return (
-    <ScaledPaper width={width} height={height} drawnWidth={DRAWN_WIDTH} drawnRef={drawn}>
-      <ItemScore exercise={exercise} tempo={tempo} scale={SCALE} leastWidth={null} />
+    <ScaledPaper ref={paper} width={width} drawnWidth={DRAWN_WIDTH} drawnRef={drawn}>
+      <ItemScore exercise={exercise} tempo={tempo} scale={SCALE} leastWidth={null} paintInView />
     </ScaledPaper>
   )
 }

@@ -3,10 +3,14 @@ import type { ReactNode, Ref } from 'react'
 interface Props {
   /** The picture's size on screen. */
   width: number
-  height: number
+  /**
+   * Left out by a picture that is as tall as what it shows: that is known only once it is drawn, so the
+   * picture writes its height to the paper itself, through `ref`. Drawing this again leaves it there.
+   */
+  height?: number
   /** The width its content is laid out at, before it is shrunk to `width`. */
   drawnWidth: number
-  /** The paper as it is on screen: to tell whether it is in view. */
+  /** The paper as it is on screen: to tell whether it is in view, or to give it its height. */
   ref?: Ref<HTMLDivElement>
   /** The content at the size it is laid out at: to measure it. */
   drawnRef?: Ref<HTMLDivElement>

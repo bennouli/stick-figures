@@ -38,7 +38,8 @@ interface Props {
  *   it is. Nothing is stored: every entry starts fitted.
  * - A page smaller than the area is centred. A larger one is scrolled, in both directions.
  * - The page is always laid out at its own size and only then scaled, so the notation's lines break the
- *   same way at every scale.
+ *   same way at every scale, and so do the lines of its text. What is on the page keeps its relation to
+ *   the page at every scale.
  * - Zooming keeps the place.
  *
  * It fills its parent, a flex container with a height.
@@ -52,6 +53,8 @@ export function PageViewer({ width, fit, fitLabel, showing, children }: Props) {
   // A page wider than the area brings the scrollbar for that, which takes its room from the area's height.
   // The area is the room and what the room leaves an upright scrollbar.
   const height = Math.max(0, room.height - (width * scale > room.width + scrollbar ? scrollbar : 0))
+  // Before `usePlace`: a place is found again in a box that already has its new size.
+  const [box, page] = useHeightOnScreen()
   const [scroller, keepInView] = usePlace(showing)
   const change = (next: Zoom) => {
     // Only before a change that draws the page again: the place noted is put back by that drawing.
@@ -64,11 +67,23 @@ export function PageViewer({ width, fit, fitLabel, showing, children }: Props) {
       <ScrollbarProbe ref={scrollbars} />
       {/* Isolated: the notation stacks its parts, and none of them may come to lie over the zoom control. */}
       <div ref={scroller} className="absolute inset-0 isolate flex overflow-auto">
-        {/* Auto margins centre the page while it is smaller than the area and let go once it is larger. */}
-        <div className="m-auto shrink-0 overflow-hidden rounded-lg">
-          {/* zoom, unlike a transform, also scales the room the page takes, so the area can scroll. */}
+        {/*
+          The page is scaled by a transform, which changes how large it is seen and not the room it takes.
+          So it is in a box that takes the room of the scaled page, and the area scrolls over that. Its
+          height is `useHeightOnScreen`'s.
+          Not by `zoom`, which would scale the room as well: WebKit draws no zoomed text smaller than 9 px,
+          so at a small scale a sheet's names and notes would stay large beside its notation, and wrap
+          differently at every level.
+          Not in a `ScaledPaper` either, which is a picture: cut at a height it is told, and not read out.
+          Auto margins centre the box while it is smaller than the area and let go once it is larger.
+          It clips and does not hide: below a scale of one the page as it is laid out is larger than the box,
+          and a box that hides what overflows it can still be scrolled there.
+        */}
+        <div ref={box} className="m-auto shrink-0 overflow-clip rounded-lg" style={{ width: width * scale }}>
           {/* The height is cut to a whole px, so that scaled it is never a hair more than the area's. */}
-          <div style={{ zoom: scale }}>{children({ height: Math.floor(height / scale), below: ROOM_FOR_ZOOM_CONTROL / scale })}</div>
+          <div ref={page} className="origin-top-left" style={{ width, transform: `scale(${scale})` }}>
+            {children({ height: Math.floor(height / scale), below: ROOM_FOR_ZOOM_CONTROL / scale })}
+          </div>
         </div>
       </div>
       <OverCorner scrollbar={scrollbar}>
@@ -76,6 +91,30 @@ export function PageViewer({ width, fit, fitLabel, showing, children }: Props) {
       </OverCorner>
     </div>
   )
+}
+
+/**
+ * Keeps a box as high as the page inside it is on screen, scaled as it is. Gives the refs for the two.
+ *
+ * How high a page is depends on what is on it, and that changes without anything being drawn here: a
+ * notation is drawn a moment after its row, and a row grows with it. So the height is read from the page:
+ * after every drawing here, which is where the scale changes, and whenever the page's own height changes.
+ * Both are before the next paint, so the box is never seen at another height than its page's.
+ */
+function useHeightOnScreen() {
+  const box = useRef<HTMLDivElement>(null)
+  const page = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => fitHeight(box.current, page.current))
+  useLayoutEffect(() => {
+    const observer = new ResizeObserver(() => fitHeight(box.current, page.current))
+    observer.observe(page.current!)
+    return () => observer.disconnect()
+  }, [])
+  return [box, page] as const
+}
+
+function fitHeight(box: HTMLElement | null, page: HTMLElement | null) {
+  if (box && page) box.style.height = `${page.getBoundingClientRect().height}px`
 }
 
 /**

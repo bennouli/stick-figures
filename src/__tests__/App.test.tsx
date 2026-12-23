@@ -1,14 +1,13 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import App from '../App'
 import type { Exercise } from '../exercise/model'
 import type { StoredExercise } from '../exercise/store'
 import { deviceStore } from '../store/deviceStore'
 import { heldAt } from '../store/held'
 import type { DeviceRecord } from '../store/record'
-import { elsewhere, routine, store, storedOwn, storeOwn } from '../test/routines'
+import { button, heading, open } from '../test/app'
+import { elsewhere, own, routine, store, storedOwn, storeOwn } from '../test/routines'
 import { inIndexedDB, startAgain, storeAsItIs } from '../test/tabs'
 
 // Stand-ins for the alphaTab-based views, which do not run in jsdom.
@@ -25,34 +24,7 @@ vi.mock('../editor/SheetEditor', () => ({
 
 const tab = (name: string) => screen.getByRole('link', { name })
 const current = (name: string) => tab(name).getAttribute('aria-current') === 'page'
-const button = (name: string) => screen.getByRole('button', { name })
-const heading = (name: string) => screen.findByRole('heading', { name })
 const editor = () => screen.findByRole('region', { name: 'Sheet editor' })
-
-/** The app opened at `url`, with the browser's back button, reload and address bar. */
-function open(url = '/') {
-  const start = (entry: string) => {
-    const router = createMemoryRouter([{ path: '*', Component: App }], { initialEntries: [entry] })
-    return { router, ...render(<RouterProvider router={router} />) }
-  }
-  let page = start(url)
-  const address = () => page.router.state.location.pathname + page.router.state.location.search
-  return {
-    address,
-    back: () => act(() => page.router.navigate(-1)),
-    forward: () => act(() => page.router.navigate(1)),
-    reload: async () => {
-      const here = address()
-      page.unmount()
-      await startAgain()
-      page = start(here)
-    },
-  }
-}
-
-const grooveOf = (id: string, title: string): StoredExercise => ({
-  exercise: { id, title, tempo: { start: 80 }, timeSignature: { beats: 4, unit: 4 }, measures: [] },
-})
 
 // Metronome settings and own exercises persist in localStorage; start each test fresh.
 beforeEach(() => localStorage.clear())
@@ -122,7 +94,7 @@ describe('routes', () => {
   })
 
   it('a tab returns to what it last showed', async () => {
-    storeOwn(grooveOf('own-1', 'First groove'))
+    storeOwn(own('own-1', 'First groove'))
     open('/editor/own-1')
     await screen.findByText('Editing First groove')
     await userEvent.click(tab('Exercises'))
@@ -137,7 +109,7 @@ describe('routes', () => {
 
 describe('editor', () => {
   it('opens a new exercise and closes to the exercises; the tab then starts another', async () => {
-    storeOwn(grooveOf('own-1', 'First groove'))
+    storeOwn(own('own-1', 'First groove'))
     const { address } = open('/editor/own-1')
     await userEvent.click(await screen.findByRole('button', { name: 'Close editor' }))
     expect(address()).toBe('/exercises/own-1')
@@ -190,7 +162,7 @@ describe('editor', () => {
   })
 
   it('opens an exercise the old grid editor saved in the sheet editor', async () => {
-    storeOwn({ ...grooveOf('own-grid', 'Grid groove'), source: { editor: 'grid', doc: { rows: [] } } })
+    storeOwn({ ...own('own-grid', 'Grid groove'), source: { editor: 'grid', doc: { rows: [] } } })
     open()
     await userEvent.click(screen.getByRole('button', { name: 'Grid groove' }))
     await userEvent.click(screen.getByRole('button', { name: 'Edit' }))
@@ -209,7 +181,7 @@ describe('an editor address whose id belongs to something else', () => {
   const hold = (record: DeviceRecord) => deviceStore().change(() => [[record, record]])
 
   it('E11: of a deleted exercise that a stored routine item still names, opens a new exercise under a fresh id, in place of the address', async () => {
-    storeOwn(grooveOf('own-1', 'First groove'))
+    storeOwn(own('own-1', 'First groove'))
     usedInWarmUp()
     const { address, back, forward, reload } = open('/metronome')
     await userEvent.click(tab('Exercises'))
@@ -256,7 +228,7 @@ describe('an editor address whose id belongs to something else', () => {
   })
 
   it('E11: is asked when the editor opens and not again: an editor whose exercise is deleted in another tab keeps its id, and saving brings the exercise back', async () => {
-    storeOwn(grooveOf('own-1', 'First groove'))
+    storeOwn(own('own-1', 'First groove'))
     usedInWarmUp()
     const { address } = open('/editor/own-1')
     expect(await screen.findByText('Editing First groove')).toBeTruthy()
@@ -268,7 +240,7 @@ describe('an editor address whose id belongs to something else', () => {
   })
 
   it('E11: an id that nothing holds and no routine item names is no such case: a new exercise is made under it', async () => {
-    storeOwn(grooveOf('own-2', 'Another groove'))
+    storeOwn(own('own-2', 'Another groove'))
     store(routine('r1', 'Warm-up', { id: 'i1', exerciseId: 'own-2', tempo: 80 }))
     const { address } = open('/editor/own-1')
     expect(await screen.findByText('Editing New exercise')).toBeTruthy()
@@ -280,7 +252,7 @@ describe('an editor address whose id belongs to something else', () => {
   // What this address opens is the question of rule W4, which a later ticket asks. Until then it is as it was.
   it('E11: the address of a swapped exercise is no such case either, also when a routine item names it', async () => {
     usedInWarmUp()
-    hold({ kind: 'exercise', id: 'own-1', arrival: 4, state: 'swapped', account: null, swap: { doc: grooveOf('own-1', 'Set aside'), savedAt: 1 } })
+    hold({ kind: 'exercise', id: 'own-1', arrival: 4, state: 'swapped', account: null, swap: { doc: own('own-1', 'Set aside'), savedAt: 1 } })
     const { address } = open('/editor/own-1')
     await editor()
     expect(address()).toBe('/editor/own-1')

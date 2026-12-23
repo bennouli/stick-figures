@@ -1,10 +1,12 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import type { Exercise } from '../exercise/model'
 import { toAlphaTex } from '../exercise/toAlphaTex'
+import { loadScore } from './scoreCode'
 
 // The least widths of notations, each measured once and then known for as long as the app runs.
 // alphaTab does the measuring, so it is loaded only when a width is first asked for. It does it on the
-// main thread, so the notations are measured one after the other, each in a turn of its own.
+// main thread, so the notations are measured one after the other, each in a turn of its own, and a long
+// one in several.
 
 /** A notation at a scale. */
 interface Notation {
@@ -60,10 +62,13 @@ function learn(notations: readonly Notation[], width: (notation: Notation) => nu
  * Measures the notations that wait, one after the other. A thumbnail that comes into view asks for every
  * notation of its routine at once, and a catalog for those of every routine in view: measured in one go,
  * dozens of own exercises held the main thread for half a second on a slow device. So each is measured
- * in a turn of its own, and the page can answer a tap or draw in between.
+ * in a turn of its own, a long one in several, and the page can answer a tap or draw in between.
  */
 async function measureWaiting() {
   measuring = true
+  // What waits for a width is a score. Its code is loaded meanwhile, so that it is shown the moment the
+  // width is known (see `loadScore`). A failure is the score's to tell, when it is shown.
+  void loadScore().catch(() => {})
   while (waiting.length > 0) {
     const notation = waiting.shift()!
     try {

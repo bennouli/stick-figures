@@ -2,6 +2,7 @@ import { act, fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { open, sheetRows, tap } from '../test/app'
+import { itemList } from '../test/routineScreens'
 import { elsewhere, own, routine, store, stored, storedOwn, storeOwn } from '../test/routines'
 
 // Working on a routine's items in edit state, inside the app. alphaTab does not run in jsdom, so the
@@ -13,7 +14,6 @@ vi.mock('../editor/SheetEditor', () => ({ default: () => null }))
 beforeEach(() => localStorage.clear())
 
 /** The rows of the item list beside the preview, and each by its title "{n}. {exercise name}". */
-const itemList = () => screen.getByRole('list', { name: 'Exercises in this routine' })
 const rows = () => within(itemList()).queryAllByRole('listitem')
 const titleOf = (row: HTMLElement) => document.getElementById(row.getAttribute('aria-labelledby') ?? '')?.textContent
 const titles = () => rows().map(titleOf)
@@ -279,15 +279,23 @@ describe("an item's note", () => {
 
 /**
  * jsdom lays nothing out, and a drag goes by where the rows are. So each row is given a place: 300 wide,
- * 90 high, one under the other in the order they are in the list at that moment.
+ * 90 high, one under the other with 10 between, in the order they are in the list at that moment. The
+ * list is the box around them. `heights` makes the rows at the first places as high as it says instead.
  */
-function layOutRows() {
+function layOutRows(heights: number[] = []) {
+  const isList = (el: Element | null) => el?.getAttribute('aria-label') === 'Exercises in this routine'
+  const height = (place: number) => heights[place] ?? 90
+  /** Where the row at a place begins: under the rows before it. */
+  const top = (place: number): number => (place === 0 ? 0 : top(place - 1) + height(place - 1) + 10)
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    if (isList(this)) return new DOMRect(0, 0, 300, top(this.children.length) - 10)
     const list = this.parentElement
-    const place = this.tagName === 'LI' && list?.getAttribute('aria-label') === 'Exercises in this routine' ? [...list.children].indexOf(this) : -1
-    return place === -1 ? new DOMRect() : new DOMRect(0, place * 100, 300, 90)
+    const place = this.tagName === 'LI' && isList(list) ? [...list!.children].indexOf(this) : -1
+    return place === -1 ? new DOMRect() : new DOMRect(0, top(place), 300, height(place))
   })
 }
+/** How far down a row is moved from its place while it is dragged, in px. */
+const movedDown = (row: HTMLElement) => Number(/^translate3d\(0px, (-?[\d.]+)px, 0px\)/.exec(row.style.transform)?.[1])
 /** The drag library takes its measurements and listens for the next key a moment after each step. */
 const settle = () => act(() => new Promise<void>((done) => setTimeout(done, 20)))
 const press = async (key: string) => {
@@ -436,6 +444,77 @@ describe('reordering by drag', () => {
     await settle()
     expect(titles()).toEqual(['1. Rock beat – eighths', '2. Single paradiddle', '3. Single paradiddle'])
     expect(sheetRows()[2]).toBe('3. Single paradiddleSlow and even.[notation: Single paradiddle at 66]')
+  })
+
+  it('a row dragged past the last place stays there: further down it would be more of the sidebar to scroll to, and held at the edge the list would scroll on after it without end', async () => {
+    open('/routines/r1/edit')
+    fireEvent.mouseDown(within(rows()[0]).getByRole('button', { name: 'Drag to reorder' }), { button: 0, clientX: 20, clientY: 45 })
+    await settle()
+    // The pointer goes 1000 px down. The list ends at 290, so the row, 90 high, goes down by 200 and no further.
+    fireEvent.mouseMove(document, { clientX: 20, clientY: 1045 })
+    await settle()
+    expect(movedDown(rows()[0])).toBe(200)
+    expect(titles()).toEqual(['3. Single paradiddle', '1. Rock beat – eighths', '2. Single paradiddle'])
+    fireEvent.mouseUp(document)
+    await settle()
+    expect(titles()).toEqual(['1. Rock beat – eighths', '2. Single paradiddle', '3. Single paradiddle'])
+  })
+
+  it('a row dragged past the last place stays there while the list scrolls under it, as a list longer than the sidebar does', async () => {
+    open('/routines/r1/edit')
+    const sidebar = rows()[0].closest('ol')!.parentElement!
+    sidebar.style.overflowY = 'auto'
+    fireEvent.mouseDown(within(rows()[0]).getByRole('button', { name: 'Drag to reorder' }), { button: 0, clientX: 20, clientY: 45 })
+    await settle()
+    fireEvent.mouseMove(document, { clientX: 20, clientY: 195 })
+    await settle()
+    expect(movedDown(rows()[0])).toBe(150)
+    const scrollTo = async (y: number) => {
+      sidebar.scrollTop = y
+      fireEvent.scroll(sidebar)
+      await settle()
+    }
+    // The pointer stays where it is. What is scrolled is added to the way the row has gone, up to the last place.
+    await scrollTo(30)
+    expect(movedDown(rows()[0])).toBe(180)
+    await scrollTo(100)
+    expect(movedDown(rows()[0])).toBe(200)
+    await scrollTo(300)
+    expect(movedDown(rows()[0])).toBe(200)
+    fireEvent.mouseUp(document)
+    await settle()
+    expect(titles()).toEqual(['1. Rock beat – eighths', '2. Single paradiddle', '3. Single paradiddle'])
+  })
+
+  it('a row dragged past the first place stays there', async () => {
+    open('/routines/r1/edit')
+    const handle = within(rows()[2]).getByRole('button', { name: 'Drag to reorder' })
+    fireEvent.touchStart(handle, { touches: [{ clientX: 20, clientY: 245 }] })
+    await settle()
+    fireEvent.touchMove(handle, { touches: [{ clientX: 20, clientY: -755 }] })
+    await settle()
+    expect(movedDown(rows()[2])).toBe(-200)
+    fireEvent.touchEnd(handle, { changedTouches: [{ clientX: 20, clientY: -755 }] })
+    await settle()
+    expect(titles()).toEqual(['1. Single paradiddle', '2. Single paradiddle', '3. Rock beat – eighths'])
+  })
+
+  it('a row held over a row of another height is moved there and keeps its own height: it is not stretched to the other', async () => {
+    // The first row is 120 high and lies at 0 to 120, the third is 90 high and lies at 230 to 320.
+    layOutRows([120])
+    open('/routines/r1/edit')
+    fireEvent.mouseDown(within(rows()[2]).getByRole('button', { name: 'Drag to reorder' }), { button: 0, clientX: 20, clientY: 275 })
+    await settle()
+    fireEvent.mouseMove(document, { clientX: 20, clientY: 60 })
+    await settle()
+    expect(titles()).toEqual(['2. Single paradiddle', '3. Rock beat – eighths', '1. Single paradiddle'])
+    // The rows it passed make room for a row of its height, 90 and the 10 between two rows.
+    expect(rows().map(movedDown)).toEqual([100, 100, -215])
+    // Scaled to the row it is over, it would be drawn 120 high.
+    expect(rows()[2].style.transform).not.toContain('scale')
+    fireEvent.mouseUp(document)
+    await settle()
+    expect(titles()).toEqual(['1. Single paradiddle', '2. Single paradiddle', '3. Rock beat – eighths'])
   })
 
   it('with a finger: the handle is touched, the row is moved over another place and let go there', async () => {

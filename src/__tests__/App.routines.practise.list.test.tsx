@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { open, tap } from '../test/app'
 import { engine, resetEngine } from '../test/metronomeEngine'
 import { LANDSCAPE, PORTRAIT, resizeTo, watchSizes } from '../test/room'
+import { paper, place, placement, sidebar } from '../test/routineScreens'
 import { everythingStored, store, warmUpOfThree as warmUp } from '../test/routines'
 
 // The sidebar with the list of items while practising, inside the app (tests 11 and 15 of the spec, for
@@ -29,14 +30,6 @@ afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
-
-const sidebar = () => screen.queryByRole('complementary', { name: 'Exercise list' })
-/** Whether the sidebar stands beside the paper or floats over it. */
-const placement = () => sidebar()?.getAttribute('data-placement')
-/** The paper with the exercise being practised. */
-const paper = () => screen.getByRole('article')
-/** The top bar's line: the routine's name and where practice is in it. */
-const place = () => screen.getByRole('heading', { level: 1 }).textContent
 
 /** The rows of the sidebar, as they read. */
 const rows = () => within(within(sidebar()!).getByRole('list', { name: 'Exercises in this routine' })).getAllByRole('button')

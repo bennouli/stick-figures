@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { open, tap } from '../test/app'
 import { LANDSCAPE, PORTRAIT, resizeTo, watchSizes } from '../test/room'
+import { paper, placement, sidebar } from '../test/routineScreens'
 import { everythingStored, store, warmUpOfTwo as warmUp } from '../test/routines'
 
 // The sidebar with the list of items in edit state, inside the app (test 15 of the spec, for edit state).
@@ -17,11 +18,6 @@ afterEach(() => {
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
-
-const sidebar = () => screen.queryByRole('complementary', { name: 'Exercise list' })
-const paper = () => screen.getByRole('article')
-/** Whether the sidebar stands beside the paper or floats over it. */
-const placement = () => sidebar()?.getAttribute('data-placement')
 
 // Beside the sidebar the paper keeps at least 456 px (the 760 px sheet at 60 %), the sidebar is 448 px wide,
 // and 24 px lie between them: side by side they need 928 px.

@@ -20,9 +20,19 @@ vi.mock('../measureNotation', () => ({
   },
 }))
 
+// The score's code needs alphaTab as well. What stands in for loading it counts how often it was asked for.
+const scoreCode = vi.hoisted(() => ({ loads: 0 }))
+vi.mock('../scoreCode', () => ({
+  loadScore: () => {
+    scoreCode.loads++
+    return Promise.resolve()
+  },
+}))
+
 beforeEach(() => {
   measuring.asked.length = 0
   measuring.answer = undefined
+  scoreCode.loads = 0
 })
 
 /** An exercise of one bar with these drums, a quarter each. Every test has drums of its own: what was measured stays known. */
@@ -39,6 +49,18 @@ describe('useLeastWidth', () => {
     const { result } = renderHook(() => useLeastWidth([exercise('One', ['snare', 'kick'])], 1))
     expect(result.current).toBeUndefined()
     await waitFor(() => expect(result.current).toBe(200))
+  })
+
+  // The score that waits for the width is then shown the moment the width is known: see `loadScore`.
+  it('has the score\'s code loaded by the time a notation is measured, before its width is known', async () => {
+    let loadsWhenMeasured = 0
+    measuring.answer = (_, scale) => {
+      loadsWhenMeasured = scoreCode.loads
+      return Promise.resolve(200 * scale)
+    }
+    const { result } = renderHook(() => useLeastWidth([exercise('Awaited', ['crash', 'kick'])], 1))
+    await waitFor(() => expect(result.current).toBe(200))
+    expect(loadsWhenMeasured).toBe(1)
   })
 
   it('is the widest of several notations, and not known before each of them is', async () => {

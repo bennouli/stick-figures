@@ -4,8 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Exercise } from '../exercise/model'
 import { open, tap } from '../test/app'
 import { resizeTo, watchSizes } from '../test/room'
+import { paper } from '../test/routineScreens'
 import { everythingStored, store, warmUpOfThree } from '../test/routines'
-import { drawnAt, keptClearOnTheRight, shownScale, texts, zoomControl, zoomIn, zoomOut } from '../test/zoom'
+import { drawnAt, keptClearOnTheRight, pageBox, shownScale, texts, zoomControl, zoomIn, zoomOut } from '../test/zoom'
 
 // The zoom of the paper while practising, inside the app. alphaTab does not run in jsdom, so the notation
 // is a line that says what was asked for.
@@ -36,8 +37,6 @@ const warmUp = () => {
   return routine
 }
 
-const paper = () => screen.getByRole('article')
-
 describe('the paper while practising', () => {
   it('starts fitted to the width of its area, with the item drawn at the scale of the routine sheet', async () => {
     store(warmUp())
@@ -46,6 +45,7 @@ describe('the paper while practising', () => {
     // 380 / 760: the page is as wide as the area. That it is then 537 px high in 500 plays no part.
     expect(shownScale()).toBe('50 %')
     expect(drawnAt()).toBe('0.5')
+    expect(pageBox().style.width).toBe('380px')
     expect(await within(paper()).findByText(/\[notation/)).toHaveProperty('textContent', '[notation: Single paradiddle at scale 1.2]')
   })
 

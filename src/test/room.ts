@@ -38,12 +38,17 @@ export function watchSizes() {
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => room.height)
 }
 
-/** The room becomes this size. Before the app is opened, it is the size the app starts in. */
-export const resizeTo = (width: number, height = 0) =>
+/** Tells whoever watches a size that sizes have changed, as when something on a page grew. */
+export const sizesChanged = () =>
   act(() => {
-    room = { width, height }
     for (const changed of watchers) changed()
   })
+
+/** The room becomes this size. Before the app is opened, it is the size the app starts in. */
+export const resizeTo = (width: number, height = 0) => {
+  room = { width, height }
+  return sizesChanged()
+}
 
 /** What a 1180 px and a 820 px wide window leave between the page's paddings. */
 export const LANDSCAPE = 1132

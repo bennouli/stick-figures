@@ -28,7 +28,10 @@ const fake = vi.hoisted(() => {
     renderFinished = emitter()
     postRenderFinished = emitter()
     uiFacade = { canRender: fonts.checked, canRenderChanged: emitter() }
-    constructor() {
+    /** The settings it was made with. */
+    settings: { core: { enableLazyLoading: boolean } }
+    constructor(_host: HTMLElement, settings: AlphaTabApi['settings']) {
+      this.settings = settings
       instances.push(this)
     }
     tex(text: string) {
@@ -55,7 +58,8 @@ const fake = vi.hoisted(() => {
 })
 
 vi.mock('@coderline/alphatab', () => ({ AlphaTabApi: fake.AlphaTabApi, NotationElement: {} }))
-vi.mock('../alphaTabSettings', () => ({ alphaTabSettings: () => ({}), SCORE_HIDDEN: [] }))
+// As the app's settings are: alphaTab paints all of a score at once.
+vi.mock('../alphaTabSettings', () => ({ alphaTabSettings: () => ({ core: { enableLazyLoading: false } }), SCORE_HIDDEN: [] }))
 vi.mock('../../exercise/toAlphaTex', () => ({ toAlphaTex: (exercise: Exercise) => `tex of ${exercise.title}` }))
 
 const exercise = (title: string): Exercise => ({ id: 'test', title, tempo: { start: 80 }, timeSignature: { beats: 4, unit: 4 }, measures: [] })
@@ -103,6 +107,16 @@ describe('Score', () => {
     render(<Score exercise={exercise('Broken')} onDrawn={onDrawn} />)
     fontReports()
     expect(onDrawn).toHaveBeenCalledTimes(1)
+  })
+
+  it('has alphaTab paint all of the notation at once, in view or not', () => {
+    render(<Score exercise={exercise('Paradiddle')} />)
+    expect(alphaTab().settings.core.enableLazyLoading).toBe(false)
+  })
+
+  it('has alphaTab paint only what is in view where it is asked to, as for a list of many small scores', () => {
+    render(<Score exercise={exercise('Paradiddle')} paintInView />)
+    expect(alphaTab().settings.core.enableLazyLoading).toBe(true)
   })
 
   it('draws the notation once where alphaTab can draw from the start', () => {

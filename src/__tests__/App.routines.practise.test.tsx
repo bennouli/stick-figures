@@ -1,8 +1,9 @@
 import { screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Exercise } from '../exercise/model'
-import { open, tap } from '../test/app'
-import { engine, resetEngine } from '../test/metronomeEngine'
+import { button, open, tap } from '../test/app'
+import { engine, METRONOME, resetEngine } from '../test/metronomeEngine'
+import { paper, place } from '../test/routineScreens'
 import { elsewhere, everythingStored, own, routine, store, stored, storeOwn } from '../test/routines'
 import { pageScroller } from '../test/zoom'
 
@@ -18,8 +19,6 @@ vi.mock('../audio/metronome', async (original) => ({
   ...(await original<typeof import('../audio/metronome')>()),
   Metronome: (await import('../test/metronomeEngine')).SilentEngine,
 }))
-
-const METRONOME = 'stick-figures.metronome'
 
 /** Three items: the paradiddle twice, at its own tempo each time, around a built-in exercise in 6/8. */
 const warmUp = () =>
@@ -37,12 +36,6 @@ beforeEach(() => {
 })
 
 afterEach(() => vi.restoreAllMocks())
-
-const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>('button', { name })
-/** The paper with the exercise being practised. */
-const paper = () => screen.getByRole('article')
-/** The top bar's line: the routine's name and where practice is in it. */
-const place = () => screen.getByRole('heading', { level: 1 }).textContent
 
 describe('the read view', () => {
   it('has a Practise button that starts practising at the first item', async () => {

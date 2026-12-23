@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { open, tap } from '../test/app'
+import { heading, open, tap } from '../test/app'
 import { elsewhere, own, routine, store, stored, storeOwn, whenStored } from '../test/routines'
 import { inIndexedDB, startAgain, storeAsItIs } from '../test/tabs'
 
@@ -220,8 +220,9 @@ describe('edit state', () => {
     expect(path()).toBe('/routines/r1/edit')
     await tap('Discard')
     expect(path()).toBe('/routines/r1')
-    // The sheet is drawn a moment after the address changes: wait for it, as a user would.
-    await screen.findByRole('heading', { name: 'Warm-up' })
+    // Waited for, unlike after Cancel: a step back that was held is taken again only after the tap, so
+    // the address is the read view's before the read view is drawn. On a busy machine the tap can be done first.
+    expect(await heading('Warm-up')).toBeTruthy()
   })
 
   it("a reload or closing the tab gets the browser's own warning only with unsaved changes", async () => {

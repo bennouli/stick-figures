@@ -408,7 +408,8 @@ describe('header', () => {
     expect(beats()[0]).toBe('1:snare')
     await back()
     await tap('Discard')
-    expect(screen.getByText('Page before')).toBeTruthy()
+    // Waited for: the held step back is taken again only after the tap, so the page before is drawn later.
+    expect(await screen.findByText('Page before')).toBeTruthy()
   })
 
   it('saved changes leave without asking', async () => {
