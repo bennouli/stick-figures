@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, type ReactNode, useState } from 'react'
 import { Navigate, Route, Routes, useLocation, useMatch, useNavigate, useParams } from 'react-router'
 import type { ExerciseStore } from '../exercise/store'
 import { useOpened } from '../store/editing'
@@ -54,8 +54,11 @@ export function Routines({ routineStore, exerciseStore, practised }: Props) {
   return (
     <Routes>
       <Route index element={<Catalog routines={routineStore.listed} find={exerciseStore.find} onCreate={create} />} />
-      <Route path={inTab(routinePath(':id'))} element={<ReadPage routineStore={routineStore} exerciseStore={exerciseStore} {...answering} />} />
-      <Route path={inTab(editPath(':id'))} element={<EditPage routineStore={routineStore} exerciseStore={exerciseStore} started={started} onLeave={() => setStarted(undefined)} {...answering} />} />
+      <Route path={inTab(routinePath(':id'))} element={<EachRoutine draw={(id) => <ReadView id={id} routineStore={routineStore} exerciseStore={exerciseStore} {...answering} />} />} />
+      <Route
+        path={inTab(editPath(':id'))}
+        element={<EachRoutine draw={(id) => <EditState id={id} routineStore={routineStore} exerciseStore={exerciseStore} started={started} onLeave={() => setStarted(undefined)} {...answering} />} />}
+      />
       <Route path={inTab(practisePath(':id'))} element={<PractisePage routineStore={routineStore} practised={practised} />} />
       <Route path="*" element={toCatalog} />
     </Routes>
@@ -71,12 +74,14 @@ interface Answering {
 /** What a swapped routine is called in the question about its swap: the name its tile shows (rule W2). */
 const nameInCatalog = ({ account, device }: Swap<Routine>) => routineName((account ?? device).content)
 
-type ReadPageProps = Pick<Props, 'routineStore' | 'exerciseStore'> & Answering
-
-/** Each routine gets a read view of its own. */
-function ReadPage(props: ReadPageProps) {
+/** Each routine gets a read view and an edit state of its own: going from one routine's to another's starts anew. */
+function EachRoutine({ draw }: { draw: (id: string) => ReactNode }) {
   const { id = '' } = useParams()
-  return <ReadView key={id} id={id} {...props} />
+  return <Fragment key={id}>{draw(id)}</Fragment>
+}
+
+interface ReadViewProps extends Pick<Props, 'routineStore' | 'exerciseStore'>, Answering {
+  id: string
 }
 
 /**
@@ -88,7 +93,7 @@ function ReadPage(props: ReadPageProps) {
  * asks again. A swap that arrives while the read view is open is asked about when the routine is opened
  * again.
  */
-function ReadView({ id, routineStore, exerciseStore, answer, onAnswer }: ReadPageProps & { id: string }) {
+function ReadView({ id, routineStore, exerciseStore, answer, onAnswer }: ReadViewProps) {
   const navigate = useNavigate()
   const { asked, discard } = useSwapQuestion('routine', id, answer?.open === 'accounts' ? answer : undefined)
   const [opening, setOpening] = useState(true)
@@ -126,18 +131,10 @@ function PractisePage({ routineStore, practised }: Pick<Props, 'routineStore' | 
   return routineStore.find(id) ? <Navigate to={routinePath(id)} replace /> : toCatalog
 }
 
-interface EditPageProps extends Answering {
-  routineStore: RoutineStore
-  exerciseStore: ExerciseStore
+interface EditStateProps extends ReadViewProps {
   started: string | undefined
   /** Edit state is being left by one of its own buttons. */
   onLeave: () => void
-}
-
-/** Each routine gets an edit state of its own. */
-function EditPage(props: EditPageProps) {
-  const { id = '' } = useParams()
-  return <EditState key={id} id={id} {...props} />
 }
 
 /**
@@ -146,7 +143,7 @@ function EditPage(props: EditPageProps) {
  * A swapped routine asks first which version to open, unless its read view has asked, and a routine that
  * becomes swapped while its edit state is open asks there at once (rules W12 and W13: `useSwapEditing`).
  */
-function EditState({ id, routineStore, exerciseStore, started, onLeave, answer, onAnswer }: EditPageProps & { id: string }) {
+function EditState({ id, routineStore, exerciseStore, started, onLeave, answer, onAnswer }: EditStateProps) {
   const navigate = useNavigate()
   // The record as it was when edit state began: a save onto one that has arrived since is a conflict (rule Y12).
   const [opened, remember] = useOpened('routine', id)

@@ -45,6 +45,33 @@ interface Options<K extends SwapKind, T> {
   onAnswer: (answer: SwapAnswer) => void
 }
 
+/** What is shown: a document, or why there is none. The words are those of `SwapEditing`. */
+type Shown<T> = Editing<T> | 'asking' | 'left' | 'nothing'
+
+/** The account's version of a swap as the editor shows it. null: the account has none. */
+const accountsOf = <C, T>({ account }: Swap<C>, from: (content: C) => T): T | null => account && from(account.content)
+
+/** This device's version of a swap, as unsaved changes on top of the account's (rules W6 and W9). */
+const devicesOf = <C, T>(swap: Swap<C>, from: (content: C) => T) => ({ initial: from(swap.device.content), onTopOf: { saved: accountsOf(swap, from) } })
+
+/** What an editor shows as it opens. A swap that is not asked about was answered for on the way here, with `answer`. */
+function opening<K extends SwapKind, T>({ swap, asked }: { swap?: Swap<Contents[K]>; asked?: Swap<Contents[K]> }, { open, from, answer }: Options<K, T>): Shown<T> {
+  if (asked) return 'asking'
+  if (swap && answer?.open === 'devices') return { ...devicesOf(swap, from), round: 0 }
+  const initial = open()
+  return initial ? { initial, round: 0 } : 'nothing'
+}
+
+/** What is shown after “Open the account’s”: that version, in an editor that starts anew. With none, the editor is left. */
+function withTheAccounts<C, T>(before: Editing<T> | undefined, swap: Swap<C>, from: (content: C) => T): Shown<T> {
+  const theirs = accountsOf(swap, from)
+  return theirs ? { initial: theirs, round: before ? before.round + 1 : 0 } : 'left'
+}
+
+/** What is shown after “Open this device’s”: that version, or what an open editor shows already, on top of the account's version from now on. */
+const withTheDevices = <C, T>(before: Editing<T> | undefined, swap: Swap<C>, from: (content: C) => T): Editing<T> =>
+  before ? { ...before, onTopOf: { saved: accountsOf(swap, from) } } : { ...devicesOf(swap, from), round: 0 }
+
 /**
  * An editor or an edit state on a record that may be swapped (rules W4 to W13). It says what to show and
  * which question to draw, and carries out the answers:
@@ -60,44 +87,24 @@ interface Options<K extends SwapKind, T> {
  * After every answer the editor remembers the record as it is then, so its next save is an ordinary one.
  * An `answer` that was given on the way here, on a routine's read view, is carried out as the editor opens.
  */
-export function useSwapEditing<K extends SwapKind, T>(kind: K, id: string, { open, from, remember, answer, onAnswer }: Options<K, T>): SwapEditing<K, T> {
-  const { swap, asked, discard } = useSwapQuestion(kind, id, answer)
-  /** The account's version of a swap, as the editor shows it. null: the account has none. */
-  const accounts = (of: Swap<Contents[K]>) => of.account && from(of.account.content)
-  /** This device's version of a swap as unsaved changes on top of the account's. */
-  const devices = (of: Swap<Contents[K]>) => ({ initial: from(of.device.content), onTopOf: { saved: accounts(of) } })
+export function useSwapEditing<K extends SwapKind, T>(kind: K, id: string, options: Options<K, T>): SwapEditing<K, T> {
+  const { from, remember, onAnswer } = options
+  const { swap, asked, discard } = useSwapQuestion(kind, id, options.answer)
+  // Decided once, when the editor opens, and after that by the answers alone.
+  const [shown, setShown] = useState(() => opening({ swap, asked }, options))
 
-  // Decided once, when the editor opens.
-  const [editing, setEditing] = useState<Editing<T> | undefined>(() => {
-    if (asked) return undefined
-    if (swap && answer?.open === 'devices') return { ...devices(swap), round: 0 }
-    const initial = open()
-    return initial && { initial, round: 0 }
-  })
-  const [askedAtOpening] = useState(asked !== undefined)
-  const [left, setLeft] = useState(false)
-
-  if (left) return { stage: 'left' }
+  if (shown === 'left' || shown === 'nothing') return { stage: shown }
+  const editing = shown === 'asking' ? undefined : shown
   // A question that went away unanswered, because the swap ended elsewhere, leaves like one that was closed.
-  if (!asked) return editing ? { stage: 'editing', editing } : { stage: askedAtOpening ? 'left' : 'nothing' }
+  if (!asked) return editing ? { stage: 'editing', editing } : { stage: 'left' }
 
-  const show = (shown: Omit<Editing<T>, 'round'>) => setEditing({ ...shown, round: (editing?.round ?? 0) + 1 })
-  const settled = (chosen: SwapAnswer['open']) => {
+  const answered = (chosen: SwapAnswer['open'], next: Shown<T>) => {
+    setShown(next)
     remember(openedNow({ kind, id }))
     onAnswer({ device: asked.device, open: chosen })
   }
-  const openTheDevices = () => {
-    if (editing) setEditing({ ...editing, onTopOf: { saved: accounts(asked) } })
-    else show(devices(asked))
-    settled('devices')
-  }
-  /** Shows the account's version. Without one there is nothing to show, and the editor is left. */
-  const openTheAccounts = () => {
-    const theirs = accounts(asked)
-    if (theirs) show({ initial: theirs })
-    else setLeft(true)
-    settled('accounts')
-  }
+  const openTheAccounts = () => answered('accounts', withTheAccounts(editing, asked, from))
+  const openTheDevices = () => answered('devices', withTheDevices(editing, asked, from))
   const question: Question<K> = {
     swap: asked,
     onOpenAccounts: openTheAccounts,
@@ -106,7 +113,7 @@ export function useSwapEditing<K extends SwapKind, T>(kind: K, id: string, { ope
       discard()
       openTheAccounts()
     },
-    onClose: () => (editing ? openTheDevices() : setLeft(true)),
+    onClose: editing ? openTheDevices : () => setShown('left'),
   }
   return editing ? { stage: 'editing', editing, question } : { stage: 'asking', question }
 }

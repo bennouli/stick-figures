@@ -10,7 +10,7 @@ import { HEADER_SLOT_ID } from './editor/HeaderActions'
 import { copyExercise, newExerciseId, newSheetExercise } from './editor/sheet'
 import type { OnSave } from './editor/useSheetEditor'
 import type { Exercise } from './exercise/model'
-import { type ExerciseStore, useExercises } from './exercise/store'
+import { type ExerciseStore, type StoredExercise, useExercises } from './exercise/store'
 import { Notices } from './notices/Notices'
 import { useDeleteExercise } from './routines/DeleteExerciseWarning'
 import { type Routine, routinesUsing } from './routines/model'
@@ -19,6 +19,7 @@ import { usePractisedAt } from './routines/practising'
 import { Routines } from './routines/Routines'
 import { type RoutineStore, useRoutines } from './routines/store'
 import { useOpened } from './store/editing'
+import type { Swap } from './store/held'
 import { SwapQuestion } from './swap/SwapQuestion'
 import { useSwapEditing } from './swap/useSwapEditing'
 import type { SwapAnswer } from './swap/useSwapQuestion'
@@ -205,6 +206,16 @@ function EditorPage({ exerciseStore, routines }: { exerciseStore: ExerciseStore;
 const opening = (exerciseStore: ExerciseStore, id: string, original: Exercise | undefined) =>
   exerciseStore.find(id) ?? (exerciseStore.mayMake(id) ? (original ? copyExercise(original, id) : newSheetExercise(id)) : undefined)
 
+/** What the address names as the exercise that a new one is a copy of: its id, and the exercise when it is there. */
+function useCopyOf(exerciseStore: ExerciseStore) {
+  const [params] = useSearchParams()
+  const copyOf = params.get('copyOf') ?? undefined
+  return { copyOf, original: copyOf === undefined ? undefined : exerciseStore.find(copyOf) }
+}
+
+/** What a swapped exercise is called in the question about its swap: the title its entry in the list shows (rule W2). */
+const titleInList = ({ account, device }: Swap<StoredExercise>) => (account ?? device).content.exercise.title
+
 /**
  * Edits the saved exercise with this id. An id not saved yet is a new exercise, or a copy of `?copyOf`.
  * An id that belongs to something else gets neither: its address is replaced by that of a new exercise
@@ -216,10 +227,8 @@ const opening = (exerciseStore: ExerciseStore, id: string, original: Exercise | 
  * that becomes swapped while its editor is open asks there at once (rules W4 and W12: `useSwapEditing`).
  */
 function EditExercise({ id, exerciseStore, ...editor }: { id: string; exerciseStore: ExerciseStore } & Pick<ComponentProps<typeof SheetEditor>, 'usedBy' | 'justSaved' | 'onSavedCopy'>) {
-  const [params] = useSearchParams()
   const { setBeats } = useMetronomeContext()
-  const copyOf = params.get('copyOf') ?? undefined
-  const original = exerciseStore.find(copyOf ?? '')
+  const { copyOf, original } = useCopyOf(exerciseStore)
   const navigate = useNavigate()
   // What the editor remembers of the record it edits: as it was when it opened, and after each of its
   // own saves and each answer to the swap question anew. A save onto a record that has arrived since is
@@ -250,7 +259,7 @@ function EditExercise({ id, exerciseStore, ...editor }: { id: string; exerciseSt
   const { question } = swap
   return (
     <>
-      {question && <SwapQuestion name={(question.swap.account ?? question.swap.device).content.exercise.title} {...question} />}
+      {question && <SwapQuestion name={titleInList(question.swap)} {...question} />}
       {swap.stage === 'editing' && (
         <Suspense fallback={<p className="page-pad">Loading editor…</p>}>
           {/* Keyed, so the editor starts anew when it is told to show another version. */}
