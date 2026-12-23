@@ -1,11 +1,11 @@
 import { CODE_VALID_FOR, WRONG_TRIES } from '../account/codeStep'
+import { fieldsOf } from '../sync/protocol'
 import type { Answer } from './signIn.contract'
 
 // Sign-in on the stand-in server: asking for a code, entering it, the session, signing out and deleting the
 // account, in memory. It is a model of the rules A1 to A4, A6, A16, A20 and S16 as the Worker answers them
 // with Better Auth in it, and it passes the contract suite that the Worker passes (`signIn.contract.ts`).
-// How long a code is good for and how often it may be guessed are the app's own numbers: the suite holds
-// them to the Worker's, too.
+// How long a code is good for and how often it may be guessed are the Worker's own numbers, as the app has them.
 
 const MINUTE = 60 * 1000
 /** One network address may ask this often, and enter a code this often, until ten minutes have passed without a request that was allowed (rule A4). */
@@ -56,7 +56,6 @@ const DONE: Answer = { status: 200, body: { success: true } }
 const DELETED: Answer = { status: 200, body: { success: true, message: 'User deleted' } }
 
 const isEmail = (text: string) => text.length <= LONGEST_ADDRESS && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text)
-const fieldsOf = (body: unknown): Record<string, unknown> => (typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {})
 
 /**
  * Sign-in in memory. `now` is the server's clock, `newUser` makes the account of an address that signs in

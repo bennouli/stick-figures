@@ -5,6 +5,7 @@
  * keeps the cursor on something that exists.
  */
 import { type Beat, type Duration, type Exercise, type Instrument, KIT, type Measure, type Note, type Sticking } from '../exercise/model'
+import type { UserSettings } from '../store/content'
 import {
   addBar,
   applyRhythm,
@@ -37,12 +38,7 @@ export interface Snapshot {
   cursor: Cursor
 }
 
-export interface EditorSettings {
-  autofill: boolean
-  voices: VoiceMode
-}
-
-export interface EditorState extends EditorSettings, Snapshot {
+export interface EditorState extends UserSettings, Snapshot {
   /** The value picked last. Shown, and used, only where the cursor beat has no value to show: see selectedValue. */
   palette: Palette
   /** The division picked last; the tuplet button turns it on unless the cursor beat shows another. */
@@ -99,7 +95,7 @@ export type Action =
 // --- shaping and the commit path ---------------------------------------------
 
 /** The document as the settings keep it: bars filled with autofill, a feet voice everywhere when separate. */
-function shapeEx(settings: EditorSettings, ex: Exercise): Exercise {
+function shapeEx(settings: UserSettings, ex: Exercise): Exercise {
   const withFeet = settings.voices === 'separate' ? fitFeet(ex) : ex
   return settings.autofill ? fitAll(withFeet) : withFeet
 }
@@ -131,16 +127,16 @@ function commit(s: EditorState, ex: Exercise, cursor: Cursor = s.cursor): Editor
 }
 
 /** A document as the editor holds it: in the voice mode of the settings, and shaped by them. */
-const shaped = (settings: EditorSettings, ex: Exercise) => shapeEx(settings, toMode(ex, settings.voices))
+const shaped = (settings: UserSettings, ex: Exercise) => shapeEx(settings, toMode(ex, settings.voices))
 /** The saved document as the editor holds it, when there is one. */
-const shapedSaved = (settings: EditorSettings, saved: Exercise | null) => saved && shaped(settings, saved)
+const shapedSaved = (settings: UserSettings, saved: Exercise | null) => saved && shaped(settings, saved)
 
 /**
  * `justSaved` is for an exercise that was saved on the way into the editor. `saved` is the saved document
  * when that is not `initial`: the editor then opens `initial` as unsaved changes on top of it (rule W6), or
  * on top of nothing when it is null (rule W9).
  */
-export function initEditor(initial: Exercise, settings: EditorSettings, justSaved = false, saved: Exercise | null = initial): EditorState {
+export function initEditor(initial: Exercise, settings: UserSettings, justSaved = false, saved: Exercise | null = initial): EditorState {
   const ex = shaped(settings, initial)
   return {
     ...settings,

@@ -1,7 +1,7 @@
 import { act } from '@testing-library/react'
 import { IDBFactory } from 'fake-indexeddb'
 import { vi } from 'vitest'
-import { openDatabase } from '../store/database'
+import { OPEN_LIMIT, openDatabase } from '../store/database'
 import { createDeviceStore, type DeviceStore, deviceStore, replaceDeviceStore } from '../store/deviceStore'
 
 // The browser around the device store, as a test has it: an IndexedDB in memory, and tabs that hear each
@@ -124,7 +124,7 @@ export const shownAgain = () =>
 
 /** Everything IndexedDB holds at this moment, as it holds it. */
 export async function inIndexedDB() {
-  const database = await openDatabase()
+  const database = await openDatabase(OPEN_LIMIT, () => {})
   const stored = await database.read()
   database.close()
   return stored

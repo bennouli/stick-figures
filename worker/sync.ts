@@ -33,14 +33,14 @@ const AS_THE_ACCOUNT_HAS_IT = `
 /**
  * Whether a mutation was made from the record as the account has it. With a base (rule S9): the record is
  * at that version. Without one (rule S8): the account has no content for the record, which is so when it
- * has no row and when the row is the mark of a deleted record. Never NULL.
+ * has no row and when the row is a deletion mark. Never NULL.
  */
 const MADE_FROM_THE_ACCOUNTS_VERSION = 'CASE WHEN ?5 IS NULL THEN r.doc IS NULL ELSE r.version IS ?5 END'
 
 /**
  * Whether applying a mutation would take the account past the records it may hold (rule S13). It would
- * when it gives content to a record that has none, whether the record is new or comes back from its mark,
- * and the account is at the limit. Marks are not counted.
+ * when it gives content to a record that has none, whether the record is new or comes back from its deletion
+ * mark, and the account is at the limit. Deletion marks are not counted.
  */
 const WOULD_FILL_THE_ACCOUNT = '?6 AND r.doc IS NULL AND (SELECT count(*) FROM record WHERE user_id = ?1 AND deleted_at IS NULL) >= ?7'
 

@@ -9,8 +9,7 @@
  */
 
 import type { Account } from '../store/device'
-import { fieldsOf } from '../store/record'
-import { parseErrorAnswer } from '../sync/protocol'
+import { fieldsOf, isNonEmptyText, parseErrorAnswer } from '../sync/protocol'
 import type { Said } from './decision'
 
 /**
@@ -74,8 +73,6 @@ const DELETING = { SESSION_EXPIRED: 'old-session', UNAUTHORIZED: 'no-session', '
 /** Signing out and the session route get no refusal that means something of its own to them. */
 const NONE: Readonly<Record<string, never>> = {}
 
-const isText = (value: unknown): value is string => typeof value === 'string' && value !== ''
-
 /** The code that the server names for its refusal: the library's, or the Worker's own with the status that belongs to it. */
 function codeIn(status: number, body: unknown): string | undefined {
   const { code } = fieldsOf(body)
@@ -113,7 +110,7 @@ function doneBy<Why>(came: Came<Why>): { ok: true } | { ok: false; why: Unanswer
 /** The account that an answer names as the one that is signed in, when it names one. */
 function accountIn(body: unknown): Account | undefined {
   const { id, email } = fieldsOf(fieldsOf(body).user)
-  return isText(id) && isText(email) ? { id, email } : undefined
+  return isNonEmptyText(id) && isNonEmptyText(email) ? { id, email } : undefined
 }
 
 /** The account that entering a code signed the browser in to. */

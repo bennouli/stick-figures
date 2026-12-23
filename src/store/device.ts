@@ -11,12 +11,14 @@
  * Whose the records are is said in one place: the account that `meta` names. Everything a device holds
  * that came from an account, or is on its way to one, belongs to that account. So a device that is
  * connected to no account holds nothing of one: every record is one that no account ever had
- * (`ofNoAccount`), and there is no cursor. The three steps that change the account keep it so: `connecting`
- * connects only a device that holds nothing of an account, and there are two ways to be connected to none
- * again: `removingAccountData`, which removes everything, and `forgettingAccount`, which makes every record
- * one that no account ever had.
+ * (`ofNoAccount`), and there is no cursor. Every step that changes the account keeps it so. `connecting`
+ * connects only a device that holds nothing of an account. There are two ways to be connected to none again:
+ * `removingAccountData`, which removes everything, and `forgettingAccount`, which makes every record one that
+ * no account ever had. And `takingOver` (`src/account/decision.ts`) removes everything and connects the
+ * device to the account that waited, in one step.
  */
 
+import { isCount, isNonEmptyText } from '../sync/protocol'
 import { ARRIVAL } from './database'
 import type { Change, Held, Step } from './held'
 import { forget, ofNoAccount } from './record'
@@ -84,14 +86,8 @@ export interface Remembered {
   connected?: Connected
 }
 
-/** A whole number of at least 0: what a counter and a cursor are. */
-const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
-
-/** A text that says something: what an id and an address are. */
-const isText = (value: unknown): value is string => typeof value === 'string' && value !== ''
-
 /** The account that `meta` names under an id and an address, when it names both. */
-const accountAt = (id: unknown, email: unknown): Account | undefined => (isText(id) && isText(email) ? { id, email } : undefined)
+const accountAt = (id: unknown, email: unknown): Account | undefined => (isNonEmptyText(id) && isNonEmptyText(email) ? { id, email } : undefined)
 
 /**
  * What `meta` says of the session. Anything this version does not write says nothing, and then the session

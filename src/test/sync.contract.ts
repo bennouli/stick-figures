@@ -709,13 +709,13 @@ export function syncContract(connect: () => SyncServer | Promise<SyncServer>): v
       const device = await (await connect()).signInToNewAccount()
       const made: ChangedRecord[] = []
       for (const id of exercises(120)) made.push(...(await pushedTogether(device, [id])))
-      const marks: ChangedRecord[] = []
+      const deletionMarks: ChangedRecord[] = []
       for (const { id, version } of [made[9], made[69]]) {
         const gone = deletion('exercise', id, version)
-        marks.push(leftBy(gone, versionIn((await push(device, [gone]))[0])))
+        deletionMarks.push(leftBy(gone, versionIn((await push(device, [gone]))[0])))
       }
-      const kept = made.filter(({ id }) => marks.every((mark) => mark.id !== id))
-      const inOrder = [...kept, ...marks]
+      const kept = made.filter(({ id }) => deletionMarks.every((gone) => gone.id !== id))
+      const inOrder = [...kept, ...deletionMarks]
 
       const first = await pullAnswer(device)
       const second = await pullAnswer(device, first.cursor)
@@ -723,7 +723,7 @@ export function syncContract(connect: () => SyncServer | Promise<SyncServer>): v
 
       expect(first).toEqual({ more: true, cursor: inOrder[49].version, changed: inOrder.slice(0, 50), live: [] })
       expect(second).toEqual({ more: true, cursor: inOrder[99].version, changed: inOrder.slice(50, 100), live: [] })
-      expect({ ...third, live: third.live.toSorted(byName) }).toEqual({ more: false, cursor: marks[1].version, changed: inOrder.slice(100), live: kept.map(({ kind, id }) => [kind, id]) })
+      expect({ ...third, live: third.live.toSorted(byName) }).toEqual({ more: false, cursor: deletionMarks[1].version, changed: inOrder.slice(100), live: kept.map(({ kind, id }) => [kind, id]) })
     })
 
     it('S14: a version is never split: after a push of 30 records and a push of 50, the first answer holds the 30 and the second the 50', async () => {

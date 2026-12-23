@@ -2,7 +2,7 @@ import { useCallback, useMemo } from 'react'
 import { hasExercise } from '../exercise/store'
 import type { RoutinePrefs, StoredRoutine } from '../store/content'
 import { deviceStore } from '../store/deviceStore'
-import { type Edited, saveEdited, savingEdited, UNOPENED } from '../store/editing'
+import { type Edited, saveEdited, savingEdited } from '../store/editing'
 import { contentAt, type Held, type Listed, listedOf, nameOf, removing, saving, setting, type Step, toEdit, together } from '../store/held'
 import type { RecordKey } from '../store/record'
 import { useRecords } from '../store/useRecords'
@@ -106,7 +106,7 @@ export function useRoutines() {
    * stored and no item goes (rule Y17). See `savingRoutine`. If the routine cannot be read any more, it is
    * stored as a new one (rule D10: `savingEdited`).
    */
-  const save = useCallback((routine: Routine, edited: Edited = UNOPENED) => {
+  const save = useCallback((routine: Routine, edited: Edited) => {
     const key = keyOf(routine.id)
     const now = Date.now()
     return saveEdited(key, edited.opened, savingEdited(key, edited, (id, opened) => savingRoutine({ ...routine, id }, { ...edited, opened }, now)))

@@ -177,14 +177,18 @@ describe('the step after asking for a code', () => {
     await page.reload()
     expect(screen.getByText(/We sent a six-digit code to anna@example\.com/)).toBeTruthy()
 
-    vi.setSystemTime(Date.UTC(2027, 1, 1, 12, 5))
-    await page.reload()
-    expect(await field('Email address')).toBeTruthy()
-
-    vi.setSystemTime(Date.UTC(2027, 1, 1, 12, 2))
-    await page.reload()
     await enterCode(code)
     expect(await screen.findByText(ANNA)).toBeTruthy()
+  })
+
+  it('P3: once the code has expired the page asks for an address again, and the device has forgotten the one the code went to', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2027, 1, 1, 12) })
+    const { page } = await atTheCodeStep()
+
+    vi.setSystemTime(Date.UTC(2027, 1, 1, 12, 5))
+    await page.reload()
+    expect((await field('Email address')).value).toBe('')
+    expect(localStorage.getItem('stick-figures.account.code-step')).toBeNull()
   })
 
   it('P3: a new code can be asked for: it takes the place of the first, which signs in no longer', async () => {

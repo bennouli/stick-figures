@@ -13,15 +13,23 @@ import {
   type ChangedRecord,
   type Content,
   contentSize,
+  failed,
+  fieldsOf,
+  isBase,
+  isCount,
+  isDoc,
+  isKind,
+  isNonEmptyText,
+  isRejectReason,
+  isSavedAt,
   type Kind,
-  KINDS,
   MAX_CONTENT_BYTES,
   type Mutation,
-  type Parsed,
   parseAccountVersion,
+  type Parsed,
+  parsed,
   parseMutation,
   type PushAnswer,
-  REJECT_REASONS,
   type RejectReason,
   sameContent,
 } from '@/sync/protocol'
@@ -366,7 +374,7 @@ export function receive(held: DeviceRecord | undefined, { kind, id, ...account }
 
 /**
  * The record when the account no longer names it among its live ones (rule Y10): the account deleted it,
- * and the mark is already cleaned up.
+ * and the deletion mark is already cleaned up.
  *
  * - A synced record is removed.
  * - A swapped record whose account's version is not a deleted one loses it, and stays as a swap with none.
@@ -379,28 +387,12 @@ export function notInLive(held: DeviceRecord): DeviceRecord | undefined {
 
 // Reading a stored record. IndexedDB is outside: what comes out of it is read here once.
 
-const failed: Parsed<never> = Object.freeze({ ok: false })
-const parsed = <T>(value: T): Parsed<T> => ({ ok: true, value })
-
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
-/** The fields of what was stored. What is no object has none, so every check of a field fails. */
-export const fieldsOf = (value: unknown): Record<string, unknown> => (isObject(value) ? value : {})
-
-const isKind = (value: unknown): value is Kind => KINDS.some((kind) => kind === value)
-const isId = (value: unknown): value is string => typeof value === 'string' && value !== ''
-/** A version or an arrival: a whole number of at least 0. */
-const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
-const isTime = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
 /** A content: anything but null. What was left out is no content. */
 const isContent = (value: unknown): value is Content => value !== undefined && value !== null
-/** A content, or null for a delete. What was left out is neither. */
-const isDoc = (value: unknown): value is Content | null => value !== undefined
-const isBase = (value: unknown): value is number | null => value === null || isCount(value)
-const isRejectReason = (value: unknown): value is RejectReason => REJECT_REASONS.some((reason) => reason === value)
 
 function parseSynced(value: Record<string, unknown>): Parsed<Synced> {
   const { doc, savedAt, base } = value
-  return isContent(doc) && isTime(savedAt) && isCount(base) ? parsed({ state: 'synced', doc, savedAt, base }) : failed
+  return isContent(doc) && isSavedAt(savedAt) && isCount(base) ? parsed({ state: 'synced', doc, savedAt, base }) : failed
 }
 
 /** The mutation that is on its way for the record `key`, when there is one. One for another record is none. */
@@ -413,7 +405,7 @@ function parseSent(value: unknown, key: RecordKey): Parsed<Mutation | undefined>
 function parseUnsent(value: Record<string, unknown>, key: RecordKey): Parsed<Unsent> {
   const { doc, savedAt, base, rejected } = value
   const sent = parseSent(value.sent, key)
-  if (!isDoc(doc) || !isTime(savedAt) || !isBase(base) || !sent.ok) return failed
+  if (!isDoc(doc) || !isSavedAt(savedAt) || !isBase(base) || !sent.ok) return failed
   if (rejected !== undefined && !isRejectReason(rejected)) return failed
   return parsed({ state: 'unsent', doc, savedAt, base, ...(sent.value && { sent: sent.value }), ...(rejected && { rejected }) })
 }
@@ -421,7 +413,7 @@ function parseUnsent(value: Record<string, unknown>, key: RecordKey): Parsed<Uns
 function parseSwapped(value: Record<string, unknown>): Parsed<Swapped> {
   const account = value.account === null ? parsed(null) : parseAccountVersion(value.account)
   const { doc, savedAt } = fieldsOf(value.swap)
-  return account.ok && isContent(doc) && isTime(savedAt) ? parsed({ state: 'swapped', account: account.value, swap: { doc, savedAt } }) : failed
+  return account.ok && isContent(doc) && isSavedAt(savedAt) ? parsed({ state: 'swapped', account: account.value, swap: { doc, savedAt } }) : failed
 }
 
 /** What a record holds in the state it says it is in. */
@@ -434,12 +426,13 @@ function parseState(value: Record<string, unknown>, key: RecordKey): Parsed<Sync
 /**
  * Reads a record as IndexedDB holds it. Its content is taken as it is: whether that can be shown is the
  * question of the parser of its kind (rule D10). What does not parse here was not written by this version
- * of the app, and is left alone.
+ * of the app, and is left alone. Its id may be any text that is not empty: one that no mutation can carry is
+ * held, and never sent (`send`).
  */
 export function parseDeviceRecord(value: unknown): Parsed<DeviceRecord> {
   const fields = fieldsOf(value)
   const { kind, id, arrival } = fields
-  if (!isKind(kind) || !isId(id) || !isCount(arrival)) return failed
+  if (!isKind(kind) || !isNonEmptyText(id) || !isCount(arrival)) return failed
   const state = parseState(fields, { kind, id })
   return state.ok ? parsed({ kind, id, arrival, ...state.value }) : failed
 }

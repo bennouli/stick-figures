@@ -22,8 +22,8 @@ Microphone access and service workers need a secure context, so test on the tabl
 The Worker in `worker/` answers `/api/`: a health check, sign-in with a six-digit code sent by mail
 ([Better Auth](https://www.better-auth.com), users in Cloudflare D1), and sync (`/api/sync`: a push of what a
 device changed, a pull of what its account holds). `npm run dev` runs it beside the app, in Cloudflare's local
-runtime. Accounts are optional: without a secret, a database or (when
-deployed) a mail binding the account routes answer 503 `auth-not-configured`, and the app works as before.
+runtime. Accounts are optional: without a secret, a database or (when deployed) a mail binding the account
+routes and sync answer 503 `auth-not-configured`, and the app works as before.
 
 ```sh
 cp .dev.vars.example .dev.vars                            # the secret and the hosts of your machine
@@ -51,10 +51,11 @@ private-network one. A deployed Worker never writes a code or an address to its 
   tests sync with a server in memory (`src/test/standInServer.ts`), which passes the same contract suites as
   the Worker. A test of the sync run puts a line in front of it that it can cut (`unreliable`), a test
   through the screen puts the app onto it with `src/test/account.ts`.
-- **The daily cleanup** (`worker/cleanup.ts`) removes what the server no longer needs: the marks of records
-  deleted more than 30 days ago, and what sign-in leaves behind. A cron trigger in `wrangler.jsonc` runs it
-  on the live Worker at 03:23 UTC. A preview and your machine have no cron trigger. On your machine, run it
-  with `curl http://localhost:5173/cdn-cgi/handler/scheduled` while `npm run dev` is up.
+- **The daily cleanup** (`worker/cleanup.ts`) removes what the server no longer needs: the deletion marks
+  of records deleted more than 30 days ago, the notes of mutations applied more than 30 days ago, and what
+  sign-in leaves behind. A cron trigger in `wrangler.jsonc` runs it on the live Worker at 03:23 UTC. A preview
+  and your machine have no cron trigger. On your machine, run it with
+  `curl http://localhost:5173/cdn-cgi/handler/scheduled` while `npm run dev` is up.
 - **How long a session lasts.** 90 days from its last use (`session` in `worker/authOptions.ts`). A sync request
   is a use: once a day its answer renews the browser's cookie, also when it refuses the request.
 - **Limits on codes.** The numbers are in `worker/codeLimits.ts`: a code is valid for 5 minutes and for 3 wrong
@@ -83,9 +84,9 @@ private-network one. A deployed Worker never writes a code or an address to its 
   and its host is missing from `AUTH_LOCAL_HOSTS`. Better Auth's own logger is switched off (`logger` in
   `worker/authOptions.ts`); switch it on there while you debug sign-in.
 - **A new table.** `npx wrangler d1 migrations create stick-figures <what it does>` writes the next numbered
-  file into `migrations/`; fill in the SQL. Nothing applies migrations on deploy: `npx wrangler d1 migrations
-  apply stick-figures --remote` does. Until then a request that needs the new table answers 500. A Worker that is
-  already running takes it up as soon as it is there.
+  file into `migrations/`; fill in the SQL. A push to `main` applies it to the live database (see
+  [Deploy](#deploy)); your machine's copy and the previews' database get it by hand. Until then a request that
+  needs the new table answers 500. A Worker that is already running takes it up as soon as it is there.
 - **A change to sign-in** (`worker/authOptions.ts`) that needs other tables or columns: Better Auth writes
   the migration. The command is at the top of `scripts/auth-schema.ts`.
 - `wrangler dev` alone does not work on `wrangler.jsonc`, which leaves the static files' directory to the
@@ -94,8 +95,15 @@ private-network one. A deployed Worker never writes a code or an address to its 
 ## UI components
 
 Controls come from [shadcn/ui](https://ui.shadcn.com) (Base UI, style `base-nova`) and live in `src/components/ui`.
-Add one with `npx shadcn add <name>`; the files are generated, so leave them as they come. One exception: the
-overlay of `dialog` and `alert-dialog` is `bg-scrim`, where shadcn writes a palette color.
+Add one with `npx shadcn add <name>`; the files are generated, so leave them as they come. Three things are
+changed by hand, and have to be changed again when a file is generated anew:
+
+- `dialog` and `alert-dialog`: the overlay is `bg-scrim`, where shadcn writes a palette color.
+- `button`: the size `touch`, as high as a finger needs.
+- `sonner`: always dark, without shadcn's theme switch and its `next-themes`, and what is passed as `style` and
+  `toastOptions` is added to shadcn's own instead of replacing it.
+
+What else to know:
 
 - shadcn's color names (`primary`, `muted`, `destructive`, …) are aliases of the app's tokens in
   `src/styles/theme.css`. There is no second palette, and the radius and font scales are Tailwind's and the app's.
@@ -129,6 +137,13 @@ shows a fallback with the test id `story-loading`; a screenshot taken while it i
 Cloudflare builds and deploys every push to `main`, and gives each pull request a preview address. The hosting config is
 `wrangler.jsonc`; `npm run deploy` deploys by hand. The build writes the app to `dist/client` and the Worker to
 `dist/stick_figures`, with the config that `wrangler deploy` then uses.
+
+**Migrations.** `wrangler deploy` applies none, and neither does `npm run deploy`. For the live Worker the deploy
+command does it before each deploy: `npx wrangler d1 migrations apply stick-figures --remote && npx wrangler
+deploy`. That command is set in the Cloudflare dashboard, in the Worker's build settings, and not in this repo; the
+vault note `Stick Figures/Infrastructure.md` describes it. When you deploy by hand, run its first half yourself
+before. The previews' database, `stick-figures-preview`, gets its migrations by hand whenever a branch adds one;
+the same note says how.
 
 Analytics needs the build variable `VITE_CF_ANALYTICS_TOKEN` (the site token from Cloudflare Web Analytics), set in the Worker's
 build settings. Without it the app loads no analytics script.

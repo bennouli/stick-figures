@@ -1,5 +1,6 @@
 import { act, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { askedFor, rememberCodeStep } from '../account/codeStep'
 import { start } from '../start'
 import { createDeviceStore, deviceStore, replaceDeviceStore } from '../store/deviceStore'
 import { own, storedOwn, storeOwn } from '../test/routines'
@@ -44,7 +45,7 @@ describe('starting the app', () => {
     for (const titles of drawn) expect(titles).toEqual(['My fill', 'My groove'])
   })
 
-  it('D5: has taken over what an older version kept in localStorage before the first screen is drawn', async () => {
+  it('D5: has carried over what an older version kept in localStorage before the first screen is drawn', async () => {
     localStorage.setItem('stick-figures.exercises', JSON.stringify([own('own-1', 'My fill')]))
     await opened()
     for (const titles of drawn) expect(titles).toEqual(['My fill'])
@@ -52,6 +53,18 @@ describe('starting the app', () => {
     // The old key goes once IndexedDB holds the exercise, and nothing waits for that.
     await act(() => deviceStore().settled())
     await vi.waitFor(() => expect(localStorage.getItem('stick-figures.exercises')).toBeNull())
+  })
+
+  it('P3: removes the address a code was asked for once that code has expired, on a device that is connected to no account and wherever the app opens', async () => {
+    rememberCodeStep(askedFor('anna@example.com', Date.now() - 5 * 60 * 1000))
+    await opened()
+    expect(localStorage.getItem('stick-figures.account.code-step')).toBeNull()
+  })
+
+  it('P3: keeps the code step while its code is valid: switching to Mail for the code can make the app start again', async () => {
+    rememberCodeStep(askedFor('anna@example.com', Date.now() - 60 * 1000))
+    await opened()
+    expect(localStorage.getItem('stick-figures.account.code-step')).toContain('anna@example.com')
   })
 
   it('D8: still starts in a browser without a usable IndexedDB', async () => {

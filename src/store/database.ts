@@ -113,7 +113,7 @@ export const OPEN_LIMIT = 3000
  * waits, and its user with it, until this connection is closed too. It is also called when that has
  * happened already: then this version of the app can open the database no more, and opening it fails.
  */
-export function openDatabase(limit: number = OPEN_LIMIT, whenNewer: () => void = () => {}): Promise<Database> {
+export function openDatabase(limit: number, whenNewer: () => void): Promise<Database> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(NAME, VERSION)
     let waiting = true

@@ -63,7 +63,7 @@ const noLargerThan = (bytes: number, refusal: ErrorCode) => bodyLimit({ maxSize:
  * The server: everything under /api/. Any other path is one of the app's static files.
  *
  * Built from the Worker's bindings, so that the app keeps working whatever is missing among them: without a
- * secret or a database only the account routes say no.
+ * secret, a database or a way to get a code to anyone, only the account routes and sync say no.
  */
 export function createApp(env: Cloudflare.Env): Hono {
   const where = surroundings(env)

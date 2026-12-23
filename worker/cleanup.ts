@@ -1,13 +1,13 @@
 const DAY = 24 * 60 * 60 * 1000
 
-/** How long the mark of a deleted record and the note of an applied mutation are kept. */
+/** How long the deletion mark of a record and the note of an applied mutation are kept. */
 const KEPT_FOR = 30 * DAY
 
 /**
  * Removes what the server no longer needs, as of the time `now` (rule S15), and nothing that is younger:
  *
- * - the marks of records deleted more than 30 days ago, and the notes of mutations applied more than 30 days
- *   ago. A device that was away for longer finds the record gone from the list of live ones, and gets a
+ * - the deletion marks of records deleted more than 30 days ago, and the notes of mutations applied more than
+ *   30 days ago. A device that was away for longer finds the record gone from the list of live ones, and gets a
  *   mutation it sends again judged anew.
  * - what sign-in leaves behind: sessions and codes that have run out, and the records of sent codes and of
  *   sign-in attempts that are older than a day, which is as far back as any limit looks.
