@@ -5,7 +5,7 @@ declare namespace Cloudflare {
     ASSETS: Pick<Fetcher, 'fetch'>
     /** Accounts and what they sync. A preview has it only if wrangler.jsonc lists it under `previews`. */
     DB?: D1Database
-    /** Cloudflare's Email Service. A preview has none; a Worker without it logs sign-in codes instead. */
+    /** Cloudflare's Email Service. A deployed Worker without it has no sign-in; it never logs a code instead. */
     EMAIL?: SendEmail
     /**
      * Signs the session cookies. A secret, so not in wrangler.jsonc: `wrangler secret put` on Cloudflare,
@@ -13,8 +13,9 @@ declare namespace Cloudflare {
      */
     BETTER_AUTH_SECRET?: string
     /**
-     * Only in .dev.vars. The hosts the dev server is opened on, separated by commas (`*` for any run of
-     * characters). With it the server answers on these alone, over plain http.
+     * Only in .dev.vars, never on Cloudflare: its presence says that the Worker runs on a developer's
+     * machine. The hosts the dev server is opened on, separated by commas (`*` for any run of characters).
+     * With it the server answers on these alone, over plain http, and writes sign-in codes to the terminal.
      */
     AUTH_LOCAL_HOSTS?: string
   }

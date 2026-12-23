@@ -1,15 +1,10 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { type Browser, newAddress, PRODUCTION, server, signIn } from '../test/server'
+import { type Browser, DEV_SERVER, LOCAL, newAddress, PRODUCTION, server, signIn } from '../test/server'
 
 const SEND_CODE = '/api/auth/email-otp/send-verification-otp'
 
 const WORKERS_DEV = 'https://stick-figures.bennouli-cloudflare.workers.dev'
 const PREVIEW = 'https://accounts-sync-stick-figures.bennouli-cloudflare.workers.dev'
-const DEV_SERVER = 'http://localhost:5173'
-
-/** What .dev.vars adds on a developer's machine. */
-const LOCAL = { AUTH_LOCAL_HOSTS: '127.0.0.1:*, localhost:*' }
-
 const DAY = 24 * 60 * 60 * 1000
 
 async function whoAmI(browser: Browser): Promise<unknown> {

@@ -1,34 +1,90 @@
-import { afterEach, expect, test, vi } from 'vitest'
-import { sendSignInCode } from '../mail'
+import { expect, test, vi } from 'vitest'
+import { DEV_SERVER, LOCAL, newAddress, PRODUCTION, server, signIn } from '../test/server'
+import { terminal } from '../test/terminal'
 
-afterEach(() => vi.restoreAllMocks())
+/** What a mail service might say when it refuses a mail: all it was given, the address and the code included. */
+const complaintAbout = (mail: EmailMessageBuilder) => new Error(`cannot deliver to ${mail.to}: ${mail.text}`)
 
-test('a sign-in code goes to its address through the mail service, as text and as HTML', async () => {
-  const sent: unknown[] = []
+/** A mail service that refuses every mail by throwing what `failure` makes of it. */
+function failingWith(failure: (mail: EmailMessageBuilder) => unknown) {
+  const refused: EmailMessageBuilder[] = []
   const EMAIL: SendEmail = {
-    async send(message) {
-      sent.push(message)
-      return { messageId: 'sent' }
+    async send(mail) {
+      if (!('subject' in mail)) throw new Error('not a mail the server builds')
+      refused.push(mail)
+      throw failure(mail)
     },
   }
+  return { EMAIL, refused }
+}
 
-  await sendSignInCode({ EMAIL }, { email: 'drummer@example.com', code: '123456' })
+test('A5: a sign-in code goes to its address through the mail service, as text and as HTML', async () => {
+  const on = server()
+  const email = newAddress()
 
-  expect(sent).toEqual([
+  await on.browser().askForCode(email)
+  const code = await on.codeFor(email)
+
+  expect(on.mailbox).toEqual([
     {
-      to: 'drummer@example.com',
+      to: email,
       from: { name: 'Stick Figures', email: 'login@stickfigures.online' },
-      subject: expect.stringContaining('123456'),
-      text: expect.stringContaining('123456'),
-      html: expect.stringContaining('123456'),
+      subject: expect.stringContaining(code),
+      text: expect.stringContaining(code),
+      html: expect.stringContaining(code),
     },
   ])
 })
 
-test('a Worker without the mail binding logs the code instead, for the developer to read', async () => {
-  const log = vi.spyOn(console, 'info').mockImplementation(() => {})
+test('A5: on a developer’s machine the code is written to the terminal and no mail is sent', async () => {
+  const on = server(LOCAL)
+  const email = newAddress()
+  const browser = on.browser(DEV_SERVER)
 
-  await sendSignInCode({}, { email: 'drummer@example.com', code: '123456' })
+  await browser.askForCode(email)
+  const code = await on.codeFor(email)
 
-  expect(log).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/drummer@example\.com.*123456/))
+  expect((await browser.enterCode(email, code)).status).toBe(200)
+  expect(on.mailbox).toEqual([])
+})
+
+test('A5: signing in on a deployed Worker writes nothing to the log', async () => {
+  const written = terminal()
+
+  await signIn(server())
+
+  expect(written()).toEqual([])
+})
+
+const FAILED = 'Sending a sign-in code failed'
+
+test.each<[string, (mail: EmailMessageBuilder) => unknown, string]>([
+  [
+    'the service’s name for what went wrong',
+    (mail) => Object.assign(complaintAbout(mail), { code: 'E_DAILY_LIMIT_EXCEEDED' }),
+    `${FAILED}: E_DAILY_LIMIT_EXCEEDED`,
+  ],
+  ['nothing more, when the failure has no such name', complaintAbout, FAILED],
+  ['nothing more, when the address stands where the name would', (mail) => Object.assign(complaintAbout(mail), { code: mail.to }), FAILED],
+  ['nothing more, when the failure is nothing at all', () => null, FAILED],
+])('A5: a mail that cannot be sent is logged without the address and without the code, with %s', async (_, failure, line) => {
+  const { EMAIL, refused } = failingWith(failure)
+  const written = terminal()
+
+  const asked = await server({ EMAIL }).browser().askForCode(newAddress())
+
+  expect(asked.status).toBe(200)
+  await vi.waitFor(() => expect(written()).toEqual([line]))
+  expect(refused).toHaveLength(1)
+})
+
+test('A5: a Worker marked as local hands out no code over https, so a deployed one never logs any', async () => {
+  const written = terminal()
+  const on = server({ AUTH_LOCAL_HOSTS: new URL(PRODUCTION).host })
+
+  const asked = await on.browser(PRODUCTION).askForCode(newAddress())
+
+  expect(asked.status).toBe(403)
+  await signIn(server())
+  expect(written().filter((line) => /\d{6}/.test(line))).toEqual([])
 })

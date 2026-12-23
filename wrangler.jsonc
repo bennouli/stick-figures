@@ -20,19 +20,25 @@
     {
       "binding": "DB",
       "database_name": "stick-figures",
-      // PLACEHOLDER. The database does not exist yet: put the id here that creating it prints. Deploying
-      // with this value fails, which is meant: without an id, Cloudflare would create a database itself.
+      // PLACEHOLDER. The database does not exist yet: put the id here that creating it prints. A deploy
+      // with this value is expected to fail (not tried). That is meant: with no id at all, Cloudflare
+      // would create a database itself.
       "database_id": "PLACEHOLDER-id-of-the-database-stick-figures",
       "migrations_dir": "migrations"
     }
   ],
   // Sends the sign-in codes, through Cloudflare's Email Service. The sender's domain has to be set up for
-  // sending there; on a developer's machine the mail is only written to the terminal.
+  // sending there. A deployed Worker without this binding has no sign-in: every account route answers 503.
+  // On a developer's machine nothing is mailed; the code is written to the terminal.
   "send_email": [{ "name": "EMAIL" }],
   // Lets Cloudflare build a preview for every pull request. A preview takes none of the bindings above, it
   // has only what is listed here: one database of their own that all previews share, so that no preview
   // reads or writes production's rows. A binding that is missing here is missing in a preview.
   "previews": {
+    // The same mail binding as above, so that a preview can be signed in to once mail is switched on.
+    // A preview is public: it gets a code to its address by mail or not at all, and never writes one to
+    // its log, which is what a Worker with no binding would otherwise be left with.
+    "send_email": [{ "name": "EMAIL" }],
     "d1_databases": [
       {
         "binding": "DB",

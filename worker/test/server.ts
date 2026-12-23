@@ -2,9 +2,16 @@ import { env } from 'cloudflare:workers'
 import type { Hono } from 'hono'
 import { vi } from 'vitest'
 import { createApp } from '../app'
+import { terminal } from './terminal'
 
 /** Where the app is served in production. */
 export const PRODUCTION = 'https://www.stickfigures.online'
+
+/** Where `npm run dev` serves the app. */
+export const DEV_SERVER = 'http://localhost:5173'
+
+/** What .dev.vars adds on a developer's machine. A server given these is a local one. */
+export const LOCAL = { AUTH_LOCAL_HOSTS: '127.0.0.1:*, localhost:*' }
 
 export type Server = ReturnType<typeof server>
 export type Browser = ReturnType<typeof browser>
@@ -12,6 +19,9 @@ export type Browser = ReturnType<typeof browser>
 /**
  * The server as it runs on Cloudflare, on the test runtime's bindings (a local D1 with the migrations applied,
  * a secret), changed as the test asks, and with a mailbox in place of the mail service.
+ *
+ * A local server (`server(LOCAL)`) writes its codes to the terminal instead. Its terminal is caught, so that
+ * `codeFor` can read them there.
  */
 export function server(bindings: Partial<Cloudflare.Env> = {}) {
   const mailbox: EmailMessageBuilder[] = []
@@ -21,19 +31,23 @@ export function server(bindings: Partial<Cloudflare.Env> = {}) {
       return { messageId: `test-${mailbox.length}` }
     },
   }
-  const app = createApp({ ...env, EMAIL, ...bindings })
+  const bound = { ...env, EMAIL, ...bindings }
+  const app = createApp(bound)
+  const written = bound.AUTH_LOCAL_HOSTS ? terminal() : () => []
+  /** What the server last let an address know: the text of a mail, or a line on the terminal. */
+  const lastWordTo = (email: string) =>
+    mailbox.findLast((message) => message.to === email)?.text ?? written().findLast((line) => line.includes(email))
 
   return {
     /** A browser with the app open at `origin`. */
     browser: (origin: string = PRODUCTION) => browser(app, origin),
     /** Every mail the server has sent so far. */
     mailbox: mailbox as readonly EmailMessageBuilder[],
-    /** The sign-in code in the last mail to an address. Mail goes out after the response, so this waits for it. */
+    /** The last sign-in code sent to an address. A code goes out after the response, so this waits for it. */
     codeFor: (email: string) =>
       vi.waitFor(() => {
-        const text = mailbox.findLast((message) => message.to === email)?.text
-        const code = text && /\b\d{6}\b/.exec(text)?.[0]
-        if (!code) throw new Error(`No mail with a six-digit code to ${email} yet`)
+        const code = /(?<!\d)\d{6}(?!\d)/.exec(lastWordTo(email)?.replace(email, '') ?? '')?.[0]
+        if (!code) throw new Error(`No six-digit code for ${email} yet`)
         return code
       }),
   }

@@ -1,6 +1,7 @@
 import { exports } from 'cloudflare:workers'
 import { describe, expect, test } from 'vitest'
 import { PRODUCTION, server } from '../test/server'
+import { terminal } from '../test/terminal'
 
 test('the health check says the server is up', async () => {
   const response = await exports.default.fetch(new Request(`${PRODUCTION}/api/health`))
@@ -34,21 +35,25 @@ test('who am I? Nobody, without a session', async () => {
 describe.each([
   ['no secret to sign sessions with', { BETTER_AUTH_SECRET: undefined }],
   ['no database', { DB: undefined }],
-])('a server with %s', (_, missing) => {
+  ['no way to send mail', { EMAIL: undefined }],
+])('S3: a deployed server with %s', (_, missing) => {
   const browser = server(missing).browser()
 
   test.each([
     ['asking who is signed in', () => browser.get('/api/auth/get-session')],
-    ['asking for a sign-in code', () => browser.post('/api/auth/email-otp/send-verification-otp', { email: 'a@example.com', type: 'sign-in' })],
+    ['asking for a sign-in code', () => browser.askForCode('a@example.com')],
     ['asking who I am', () => browser.get('/api/me')],
-  ])('answers %s with: accounts are not set up', async (_, ask) => {
+  ])('S3: answers %s with: accounts are not set up, and logs nothing', async (_, ask) => {
+    const written = terminal()
+
     const response = await ask()
 
     expect(response.status).toBe(503)
     expect(await response.json()).toEqual({ error: 'auth-not-configured' })
+    expect(written()).toEqual([])
   })
 
-  test('still answers the health check', async () => {
+  test('S3: still answers the health check', async () => {
     expect((await browser.get('/api/health')).status).toBe(200)
   })
 })

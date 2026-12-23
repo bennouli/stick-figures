@@ -23,5 +23,7 @@ export default defineConfig(async () => ({
     name: 'worker',
     include: ['worker/**/__tests__/**/*.test.ts'],
     setupFiles: ['./worker/test/applyMigrations.ts'],
+    // A test that catches the log (worker/test/terminal.ts) gives it back when it ends.
+    restoreMocks: true,
   },
 }))
