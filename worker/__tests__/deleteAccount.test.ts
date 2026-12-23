@@ -334,7 +334,7 @@ describe('how fresh the sign-in has to be', () => {
     const answer = await browser.get(`${DELETE}/callback?token=planted-token`)
 
     expect(answer.status).toBe(404)
-    expect(await answer.text()).toBe('Not Found')
+    expect(await answer.json()).toEqual({ error: 'not-found' })
     expect(await rowsOf(account)).toEqual(before)
   })
 })

@@ -139,6 +139,7 @@ describe('signing in with a code sent by mail', () => {
     })
 
     expect(answer.status).toBe(404)
+    expect(await answer.json()).toEqual({ error: 'not-found' })
   })
 
   describe('how long the session lasts', () => {

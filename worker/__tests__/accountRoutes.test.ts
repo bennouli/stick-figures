@@ -1,12 +1,25 @@
-import { expect, test } from 'vitest'
+import { env } from 'cloudflare:workers'
+import { describe, expect, test } from 'vitest'
 import { MAX_ACCOUNT_REQUEST_BYTES } from '../accountRoutes'
+import { createAccounts } from '../auth'
+import { surroundings } from '../surroundings'
 import { database } from '../test/database'
-import { newAddress, server } from '../test/server'
+import { type Browser, newAddress, server, signIn } from '../test/server'
 
 const ASK_FOR_CODE = '/api/auth/email-otp/send-verification-otp'
 const ENTER_CODE = '/api/auth/sign-in/email-otp'
 const SIGN_OUT = '/api/auth/sign-out'
 const DELETE_ACCOUNT = '/api/auth/delete-user'
+const SESSION = '/api/auth/get-session'
+
+/** The routes that the app uses, each with a request to it and what Better Auth answers a browser that nobody is signed in on. */
+const USED = [
+  ['POST', ASK_FOR_CODE, { email: 'someone@example.com', type: 'sign-in' }, 200, { success: true }],
+  ['POST', ENTER_CODE, { email: 'nobody@example.com', otp: '123456' }, 400, { code: 'INVALID_OTP', message: 'Invalid OTP' }],
+  ['POST', SIGN_OUT, {}, 200, { success: true }],
+  ['GET', SESSION, undefined, 200, null],
+  ['POST', DELETE_ACCOUNT, {}, 401, { code: 'UNAUTHORIZED', message: 'Unauthorized' }],
+] as const
 
 /** How many rows the tables have that a request to an account route can add one to, whoever makes it. */
 async function rowsLeft() {
@@ -78,4 +91,88 @@ test('S13: nothing is read of a body that says it is larger than 4 KB', async ()
   await expectTooLarge(await server().browser().postStream(ASK_FOR_CODE, body, MAX_ACCOUNT_REQUEST_BYTES + 1))
 
   expect(read).toBe(0)
+})
+
+/**
+ * Every route that Better Auth has at the installed version, with the options the server gives it: read from
+ * what it hands out as its API, by the rules of its own router. A part of a path that can be anything is filled in.
+ */
+function routesOfTheLibrary(): string[] {
+  const accounts = createAccounts(env, surroundings(env))
+  if (!accounts) throw new Error('The tests need accounts to be set up')
+  const endpoints = Object.values(accounts.auth.api) as Array<{ path?: string; options?: { method?: string | string[]; metadata?: { SERVER_ONLY?: boolean } } }>
+  const routed = endpoints.filter(({ path, options }) => path && options && !options.metadata?.SERVER_ONLY)
+  return [...new Set(routed.flatMap(({ path, options }) => [options?.method].flat().map((method) => `${method} /api/auth${path?.replaceAll(/:\w+/g, 'anything')}`)))]
+}
+
+const used: string[] = USED.map(([method, path]) => `${method} ${path}`)
+const unused = routesOfTheLibrary().filter((route) => !used.includes(route))
+
+/** Expects a request to be answered as one to any unknown path is, and to leave no trace: Better Auth has not seen it. */
+async function expectNotFound(browser: Browser, method: string, path: string) {
+  const before = await rowsLeft()
+
+  const answer = await browser.request(method, path, ['GET', 'HEAD'].includes(method) ? undefined : {})
+
+  expect(answer.status).toBe(404)
+  // The answer to a HEAD has no body, whatever it says.
+  if (method !== 'HEAD') expect(await answer.json()).toEqual({ error: 'not-found' })
+  expect(await rowsLeft()).toEqual(before)
+}
+
+describe('which account routes there are', () => {
+  test.each(USED)('S1: %s %s is a route: Better Auth answers it', async (method, path, body, status, said) => {
+    const answer = await server().browser().request(method, path, body)
+
+    expect(answer.status).toBe(status)
+    expect(await answer.json()).toEqual(said)
+  })
+
+  test('S1: the routes that the library is asked for are its own: the five that the app uses are among them, and so are those that must not be there', () => {
+    expect(routesOfTheLibrary()).toEqual(expect.arrayContaining(used))
+    expect(unused).toEqual(
+      expect.arrayContaining([
+        'POST /api/auth/get-session',
+        'GET /api/auth/delete-user/callback',
+        'POST /api/auth/update-user',
+        'POST /api/auth/update-session',
+        'POST /api/auth/sign-in/email',
+        'POST /api/auth/sign-up/email',
+        'POST /api/auth/email-otp/reset-password',
+      ]),
+    )
+  })
+
+  test.each(unused)('S1: %s, which the library has and the app does not use, is not found, also by a browser that is signed in', async (route) => {
+    const [method, path] = route.split(' ')
+
+    await expectNotFound(await signIn(server()), method, path)
+  })
+
+  test('S1: requests to 300 paths that nobody has heard of are not found, and leave no row', async () => {
+    const browser = server().browser()
+    const before = await rowsLeft()
+
+    const answers = await Promise.all(Array.from({ length: 300 }, (_, nth) => browser.get(`/api/auth/invented-${nth}`)))
+
+    expect(answers.map((answer) => answer.status)).toEqual(Array(300).fill(404))
+    expect(await rowsLeft()).toEqual(before)
+  })
+
+  const variants = USED.flatMap(([method, path]) => {
+    const [name] = path.split('/').slice(-1)
+    const above = path.slice(0, -name.length)
+    return [
+      [method, 'with a slash after it', `${path}/`],
+      [method, 'with two slashes in it', `${above}/${name}`],
+      [method, 'in upper case', path.replace(/[^/]+$/, (last) => last.toUpperCase())],
+      [method, 'with a letter encoded', `${above}%${name.charCodeAt(0).toString(16)}${name.slice(1)}`],
+      [method, 'with a slash encoded', `${above.slice(0, -1)}%2F${name}`],
+      ...['GET', 'HEAD', 'OPTIONS', 'POST', 'PUT', 'PATCH', 'DELETE'].filter((other) => other !== method).map((other) => [other, 'asked with another method', path]),
+    ]
+  })
+
+  test.each(variants)('S1: %s of a route %s (%s) is not found and does not reach the library', async (method, _, path) => {
+    await expectNotFound(server().browser(), method, path)
+  })
 })

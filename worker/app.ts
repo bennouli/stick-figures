@@ -2,7 +2,7 @@ import { type Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { createMiddleware } from 'hono/factory'
 import { type ErrorCode, MAX_PUSH_BYTES, parsePullQuery, parsePushBody } from '../src/sync/protocol'
-import { MAX_ACCOUNT_REQUEST_BYTES } from './accountRoutes'
+import { accountRoutesOnly, MAX_ACCOUNT_REQUEST_BYTES } from './accountRoutes'
 import { type Accounts, createAccounts } from './auth'
 import { errorAnswer } from './errors'
 import { ownPagesOnly } from './origin'
@@ -72,13 +72,17 @@ export function createApp(env: Cloudflare.Env): Hono {
 
   app.use('/api/*', ownPagesOnly(where.hosts))
   app.get('/api/health', (c) => c.json({ ok: true }))
-  // Better Auth's own routes: asking for a sign-in code, entering it, the session, signing out. Some of its
-  // failures it answers itself, in its own words. To whoever asked they are an error inside the Worker too.
-  app.all('/api/auth/*', noLargerThan(MAX_ACCOUNT_REQUEST_BYTES, 'too-large'), async (c) => {
-    if (!accounts) return errorAnswer('auth-not-configured')
-    const answer = await accounts.auth.handler(c.req.raw)
-    return answer.status < 500 ? answer : serverError(c, `Better Auth answered ${answer.status}`)
-  })
+  if (accounts) {
+    // Better Auth's own routes, as far as the app uses them: asking for a sign-in code, entering it, the
+    // session, signing out, deleting the account. Some of its failures it answers itself, in its own words.
+    // To whoever asked they are an error inside the Worker too.
+    app.all('/api/auth/*', accountRoutesOnly, noLargerThan(MAX_ACCOUNT_REQUEST_BYTES, 'too-large'), async (c) => {
+      const answer = await accounts.auth.handler(c.req.raw)
+      return answer.status < 500 ? answer : serverError(c, `Better Auth answered ${answer.status}`)
+    })
+  } else {
+    app.all('/api/auth/*', () => errorAnswer('auth-not-configured'))
+  }
   // Sync (rules S6 to S18). Every request names the account its device is connected to. A device that has
   // been signed in to another account since is told so, and nothing is done for it (rule S18).
   // A push is read only for someone who is signed in, and only as far as the largest push goes (rule S13).

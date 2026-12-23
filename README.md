@@ -63,16 +63,18 @@ private-network one. A deployed Worker never writes a code or an address to its 
   the answer is 429. A code is for signing in and for nothing else: a request to send one that does not say
   `"type": "sign-in"`, or that names no valid address of at most 254 characters, is answered 400 before a code
   is made, kept or counted.
-- **How large a request may be.** A request to an account route is read up to 4 KB (`worker/accountRoutes.ts`)
-  and answered 413 `too-large` beyond that. The limit of a push is in `src/sync/protocol.ts`.
+- **The account routes** under `/api/auth/` are Better Auth's own, and only the five that the app uses are there.
+  `worker/accountRoutes.ts` lists them by method and path. Any other, such as one the library gains with an
+  update, answers 404 `not-found` before the library sees the request. A request to one of the five is read up
+  to 4 KB and answered 413 `too-large` beyond that.
 - **Deleting an account.** `POST /api/auth/delete-user` with the body `{}` is Better Auth's own route. It needs
   a sign-in from the last 24 hours (`session.freshAge` in `worker/authOptions.ts`): a session that began earlier
   is answered 400 with the code `SESSION_EXPIRED`, and signing in again with a new code makes a fresh one.
   `worker/deleteAccount.ts` removes everything in one D1 batch, so all of it or none: the user's row, which
   takes its sessions, records and applied mutations with it, the record of the codes its address was sent, and
   the address's unused codes. Better Auth's own delete runs after it and finds nothing left; on D1 it has no
-  transaction and could stop halfway. The route a mailed link would open (`/delete-user/callback`) is switched
-  off. The tests are in `worker/__tests__/deleteAccount.test.ts`.
+  transaction and could stop halfway. The route a mailed link would open (`/delete-user/callback`) is not there.
+  The tests are in `worker/__tests__/deleteAccount.test.ts`.
 - **Errors and the log.** An error inside the Worker answers 500 `{ "error": "server-error" }` and writes one
   line: the request and the kind of failure (`POST /api/auth/sign-in/email-otp failed: Error`). A deployed
   Worker never writes the error's own words or the query, which can repeat what the request held. On your

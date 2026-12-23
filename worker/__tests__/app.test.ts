@@ -45,6 +45,7 @@ describe.each([
   test.each([
     ['asking who is signed in', () => browser.get('/api/auth/get-session')],
     ['asking for a sign-in code', () => browser.askForCode('a@example.com')],
+    ['an account route that there is none of', () => browser.get('/api/auth/nothing-here')],
     ['a pull', () => browser.get('/api/sync?account=whoever')],
     ['a push', () => browser.post('/api/sync', { account: 'whoever', mutations: [] })],
   ])('S3: answers %s with: accounts are not set up, and logs nothing', async (_, ask) => {

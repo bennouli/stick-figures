@@ -112,6 +112,8 @@ function browser(app: Hono, origin: string) {
   return {
     get: (path: string) => send('GET', path),
     post: (path: string, body?: unknown) => send('POST', path, body),
+    /** Any other request that a page of the app could make, by its method. */
+    request: (method: string, path: string, body?: unknown) => send(method, path, body, origin),
     /** What the account page does first: asks for a sign-in code to be mailed to an address. */
     askForCode: (email: unknown) => send('POST', '/api/auth/email-otp/send-verification-otp', { email, type: 'sign-in' }),
     /** What it does next: enters the code, which signs this browser in if the code is the right one. */
