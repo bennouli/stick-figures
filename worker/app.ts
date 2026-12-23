@@ -12,6 +12,16 @@ interface SignedIn {
 /** What every route that has to do with accounts answers while accounts are not set up. */
 const notConfigured = (c: Context) => c.json({ error: 'auth-not-configured' }, 503)
 
+/**
+ * What an error inside the Worker is answered with (rule S1), and what the log is told of it: the request
+ * that failed and the kind of failure. Never the failure's own words, and not the query: either can repeat
+ * what the request held, such as an address, a code or a cookie.
+ */
+function serverError(c: Context, failure: string) {
+  console.error(`${c.req.method} ${c.req.path} failed: ${failure}`)
+  return c.json({ error: 'server-error' }, 500)
+}
+
 /** Lets a request through only if its session cookie is a signed-in user's, and tells the route whose. */
 function signedIn(auth: Auth | null) {
   return createMiddleware<SignedIn>(async (c, next) => {
@@ -36,11 +46,17 @@ export function createApp(env: Cloudflare.Env): Hono {
 
   app.use('/api/*', ownPagesOnly(where.hosts))
   app.get('/api/health', (c) => c.json({ ok: true }))
-  // Better Auth's own routes: asking for a sign-in code, entering it, the session, signing out.
-  app.all('/api/auth/*', (c) => (auth ? auth.handler(c.req.raw) : notConfigured(c)))
+  // Better Auth's own routes: asking for a sign-in code, entering it, the session, signing out. Some of its
+  // failures it answers itself, in its own words. To whoever asked they are an error inside the Worker too.
+  app.all('/api/auth/*', async (c) => {
+    if (!auth) return notConfigured(c)
+    const answer = await auth.handler(c.req.raw)
+    return answer.status < 500 ? answer : serverError(c, `Better Auth answered ${answer.status}`)
+  })
   app.get('/api/me', signedIn(auth), (c) => c.json(c.var.user))
   app.all('/api/*', (c) => c.json({ error: 'not-found' }, 404))
   app.all('*', (c) => env.ASSETS.fetch(c.req.raw))
+  app.onError((error, c) => serverError(c, error.name))
 
   return app
 }

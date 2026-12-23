@@ -64,6 +64,12 @@ export function authOptions(setup: AuthSetup) {
       '/email-otp/request-email-change',
       '/email-otp/change-email',
     ],
+    // An error that is none of Better Auth's own answers is thrown on to the Worker, which answers and logs
+    // every error in one place (rule S1). Left to itself Better Auth answers it with an empty 500.
+    onAPIError: { throw: true },
+    // Better Auth writes the errors it meets to the log as they are, and an error's words can repeat the
+    // request's: an address, a code. So it writes nothing, and the Worker says what failed (worker/app.ts).
+    logger: { disabled: true },
     hooks: {
       // The limit per email address. Better Auth has none, and this is where it has to be: after Better
       // Auth's own limit per network address, and before it makes a new code, which replaces the one that was

@@ -40,6 +40,10 @@ private-network one. A deployed Worker never writes a code or an address to its 
   guesses; per network address 5 requests in 10 minutes (Better Auth counts them, for asking and for entering
   alike); per email address 5 codes an hour and 20 a day (counted in the table `codeRequest`). Over a limit
   the answer is 429.
+- **Errors and the log.** An error inside the Worker answers 500 `{ "error": "server-error" }` and writes one
+  line: the request and the kind of failure (`POST /api/auth/sign-in/email-otp failed: Error`), never the
+  error's own words or the query, which can repeat what the request held. Better Auth's own logger is switched
+  off for the same reason (`logger` in `worker/authOptions.ts`); switch it on there while you debug sign-in.
 - **A new table.** `npx wrangler d1 migrations create stick-figures <what it does>` writes the next numbered
   file into `migrations/`; fill in the SQL. Nothing applies migrations on deploy: `npx wrangler d1 migrations
   apply stick-figures --remote` does.
