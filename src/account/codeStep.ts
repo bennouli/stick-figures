@@ -1,9 +1,10 @@
 /**
  * The step after asking for a code, as the device remembers it (rules P3 and A16): the address the code went
  * to, when, and how often it was entered wrong, and whether it is entered to sign in or to go on deleting
- * the account. It is there for as long as the code is valid, across
- * a reload and the app being closed and opened again: on an iPad, switching to Mail for the code can make
- * the installed app start again.
+ * the account. It is there for as long as the code is valid, across a reload and the app being closed and
+ * opened again: on an iPad, switching to Mail for the code can make the installed app start again. After that
+ * the device does not keep it: the address in it may be one that was only typed in. The privacy policy says
+ * what it holds and how long it stays (`src/components/Legal.tsx`).
  *
  * It is kept in localStorage and not in the device store. It is no part of an account's data: a device
  * that is connected to no account can have asked for a code, and the store of such a device holds no
@@ -68,14 +69,31 @@ function parsed(stored: string | null): CodeStep | undefined {
 
 const purposeOf = ({ deleting }: CodeStep): Purpose => (deleting ? 'deleting' : 'signing-in')
 
-/** The step the device remembers at `now` for that purpose, while its code can still be valid. */
-export function codeStepAt(now: number, purpose: Purpose = 'signing-in'): CodeStep | undefined {
-  const step = parsed(localStorage.getItem(KEY))
-  return step && purposeOf(step) === purpose && step.askedAt <= now && now - step.askedAt < CODE_VALID_FOR ? step : undefined
-}
+/** Whether the code of a step can be valid at `now`. One that was asked for later than that cannot: the device's clock was set back. */
+const canBeValid = ({ askedAt }: CodeStep, now: number) => askedAt <= now && now - askedAt < CODE_VALID_FOR
 
 export const rememberCodeStep = (step: CodeStep) => localStorage.setItem(KEY, JSON.stringify(step))
 export const forgetCodeStep = () => localStorage.removeItem(KEY)
+
+/** The step the device remembers at `now`, whatever its code is for. What is stored and is none, or none any more, is removed. */
+function stepAt(now: number): CodeStep | undefined {
+  const step = parsed(localStorage.getItem(KEY))
+  if (step && canBeValid(step, now)) return step
+  forgetCodeStep()
+  return undefined
+}
+
+/** The step the device remembers at `now` for that purpose, while its code can still be valid. */
+export function codeStepAt(now: number, purpose: Purpose = 'signing-in'): CodeStep | undefined {
+  const step = stepAt(now)
+  return step && purposeOf(step) === purpose ? step : undefined
+}
+
+/**
+ * Removes the step whose code has expired at `now`. The app does that at every start, on every device: whoever
+ * asked for a code and never came back to the account page would leave the address there otherwise.
+ */
+export const forgetExpiredCodeStep = (now: number) => void stepAt(now)
 
 /** The step after a code was sent to an address at `now`: for signing in, or for `deleting` an account. */
 export const askedFor = (email: string, now: number, deleting?: Deleting): CodeStep => ({ email, askedAt: now, wrong: 0, ...(deleting && { deleting }) })
