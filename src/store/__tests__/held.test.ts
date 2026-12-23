@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applied, type Change, contentAt, contentsOf, discarding, type Held, heldAt, listedOf, nameOf, removing, saving, setting, type Step, swapAt, together } from '../held'
+import { applied, type Change, contentAt, contentsOf, discarding, hasUnreadableSwap, type Held, heldAt, listedOf, nameOf, removing, saving, setting, type Step, swapAt, together } from '../held'
 import type { DeviceRecord } from '../record'
 
 const NOW = 5000
@@ -212,5 +212,13 @@ describe('what the swap question asks about', () => {
     const fromNewer = { exercise: { id: 'a', title: 'From a newer version', bars: [] } }
     expect(swapAt(holding({ ...swapped, swap: { doc: fromNewer, savedAt: 2222 } }), 'exercise', 'a')).toBeUndefined()
     expect(swapAt(holding({ ...swapped, account: { version: 3, doc: fromNewer, savedAt: 1111 } }), 'exercise', 'a')).toBeUndefined()
+  })
+
+  it('D10: is known to be there and unreadable only for a swapped record, not for one that has no swap or is not there', () => {
+    const unreadable: DeviceRecord = { ...swapped, swap: { doc: { exercise: {} }, savedAt: 2222 } }
+    expect(hasUnreadableSwap(holding(unreadable), unreadable)).toBe(true)
+    expect(hasUnreadableSwap(holding(swapped), swapped)).toBe(false)
+    expect(hasUnreadableSwap(holding(synced('exercise', 'a', own('a'), 4)), swapped)).toBe(false)
+    expect(hasUnreadableSwap(holding(), swapped)).toBe(false)
   })
 })

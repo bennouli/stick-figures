@@ -137,13 +137,14 @@ const carriedOut =
     return { writes: { clear, records, meta }, answer: { holds: { held: after, unreadable, connected }, wrote: after !== read.held || meta.length > 0, clear, answer: done.answer } }
   }
 
-/** Whether IndexedDB holds exactly what was to be written. With nothing to write there is nothing to tell it by. */
+/**
+ * Whether IndexedDB holds exactly what was to be written. A step that clears the device leaves nothing but
+ * its own records. Of a step that writes nothing there is nothing to tell it by.
+ */
 function isWritten({ clear, records, meta }: Writes, stored: Stored) {
   const held = new Map(stored.records.map((value) => [nameOfStored(value), JSON.stringify(value)]))
-  const nothingElse = !clear || held.size === records.length
   return (
-    records.length + meta.length > 0 &&
-    nothingElse &&
+    (clear ? held.size === records.length : records.length + meta.length > 0) &&
     records.every(([key, record]) => held.get(nameOf(key)) === (record && JSON.stringify(record))) &&
     meta.every(([name, value]) => stored.meta.get(name) === value)
   )

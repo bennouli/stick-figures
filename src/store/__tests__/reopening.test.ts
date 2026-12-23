@@ -473,6 +473,64 @@ describe('a step that was stored although the browser said that it was not', () 
   })
 })
 
+describe('what a step gives back when its connection goes', () => {
+  /** Writes one more exercise, and gives back how many there were. */
+  const adding =
+    (id: string): DeviceStep<number> =>
+    ({ held }) => ({ changes: save(id)(held), answer: held.size })
+
+  it('D8: is what it gave back when it was stored, on a device that held something before too', async () => {
+    deviceStore().change(save('a'))
+    await deviceStore().settled()
+    const connection = await breakableConnection()
+    connection.dropDuring('stored and not said')
+    expect(await deviceStore().carryOut(adding('b'))).toBe(1)
+    expect(connection.opened()).toBe(1)
+    expect(await storedTitles()).toEqual(['a', 'b'])
+  })
+
+  it('D11: is about what IndexedDB holds when it can be asked again, when the step only looks and another tab has changed it meanwhile', async () => {
+    const tab = await otherTab()
+    const connection = await breakableConnection()
+    // It has looked once already when the connection goes.
+    connection.dropDuring('stored and not said')
+    connection.hold()
+    const looking = deviceStore().carryOut(({ held }) => ({ changes: [], answer: held.size }))
+    await vi.waitFor(() => expect(connection.opened()).toBe(1))
+    tab.change(save('a'))
+    await tab.settled()
+    connection.answer()
+    expect(await looking).toBe(1)
+  })
+})
+
+describe('the removal of an account’s data that loses its connection', () => {
+  const ofAnAccount: DeviceRecord = { ...exercise('a'), arrival: 1, state: 'synced', doc: own('a'), savedAt: 1, base: 1 }
+
+  // The others are told that the data was removed, and not only that something changed: a tab that cannot
+  // read the database has to know (see `App.removedElsewhere.test.tsx`).
+  it.each<['aborted' | 'stored and not said', string, boolean]>([
+    ['aborted', 'that names its account', true],
+    ['stored and not said', 'that names its account', true],
+    ['aborted', 'that names none and yet holds what came from one', false],
+    ['stored and not said', 'that names none and yet holds what came from one', false],
+  ])('A14: is stored, and the other tabs are told what it was: %s, on a device %s', async (ending, _, names) => {
+    if (names) await deviceStore().carryOut(connecting({ id: 'anna', email: 'anna@example.com' }))
+    deviceStore().change(() => [[ofAnAccount, ofAnAccount]])
+    await deviceStore().settled()
+    const connection = await breakableConnection()
+    const told: unknown[] = []
+    new BroadcastChannel('stick-figures.store').onmessage = ({ data }) => void told.push(data)
+
+    connection.dropDuring(ending)
+    await deviceStore().carryOut(removingAccountData)
+
+    expect(connection.opened()).toBe(1)
+    expect((await inIndexedDB()).records).toEqual([])
+    expect(told).toEqual(['removed'])
+  })
+})
+
 describe('a sync run that loses the connection between or during its steps', () => {
   /**
    * A run in which everything happens that a run can bring: it sends a new exercise, sets one aside that

@@ -184,6 +184,9 @@ describe('moving out of localStorage', () => {
     connection.refuse()
     await moveOutOfLocalStorage(deviceStore(), NOW)
     expect(exercises()).toEqual([own('own-1', 'My fill')])
+    // What else is changed meanwhile waits too, and says nothing about the takeover.
+    deviceStore().change(saving({ kind: 'exercise', id: 'own-2' }, own('own-2'), null, NOW))
+    await deviceStore().settled()
     expect(localStorage.getItem(EXERCISES)).not.toBeNull()
 
     connection.answer()
@@ -192,7 +195,7 @@ describe('moving out of localStorage', () => {
     expect({ ...localStorage }).toEqual({})
     await start()
 
-    expect(exercises()).toEqual([])
+    expect(exercises()).toEqual([own('own-2')])
   })
 
   it('D7: keeps a key that was written again while the takeover was being stored: what is in it now was not taken over', async () => {
