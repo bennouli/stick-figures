@@ -163,7 +163,8 @@ describe('the hosts the server answers on', () => {
   test('S5: it does not answer on a local host unless told so', async () => {
     const asked = await server().browser(DEV_SERVER).askForCode(newAddress())
 
-    expect(asked.ok).toBe(false)
+    expect(asked.status).toBe(403)
+    expect(await asked.json()).toEqual({ error: 'bad-origin' })
   })
 
   test("S5: it refuses a post that another site's page makes with the browser's cookies", async () => {
@@ -172,7 +173,7 @@ describe('the hosts the server answers on', () => {
     const signedOut = await browser.postFrom('https://elsewhere.example', '/api/auth/sign-out')
 
     expect(signedOut.status).toBe(403)
-    expect(await signedOut.json()).toMatchObject({ code: 'INVALID_ORIGIN' })
+    expect(await signedOut.json()).toEqual({ error: 'bad-origin' })
     expect((await browser.get('/api/me')).status).toBe(200)
   })
 
@@ -182,5 +183,7 @@ describe('the hosts the server answers on', () => {
     const signedOut = await browser.postFrom(PRODUCTION.replace('https:', 'http:'), '/api/auth/sign-out')
 
     expect(signedOut.status).toBe(403)
+    expect(await signedOut.json()).toEqual({ error: 'bad-origin' })
+    expect((await browser.get('/api/me')).status).toBe(200)
   })
 })

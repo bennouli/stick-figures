@@ -1,6 +1,7 @@
 import { type Context, Hono } from 'hono'
 import { createMiddleware } from 'hono/factory'
 import { type Auth, createAuth } from './auth'
+import { ownPagesOnly } from './origin'
 import { surroundings } from './surroundings'
 
 /** Who a request comes from, once `signedIn` has let it through. */
@@ -29,9 +30,11 @@ function signedIn(auth: Auth | null) {
  * secret or a database only the account routes say no.
  */
 export function createApp(env: Cloudflare.Env): Hono {
-  const auth = createAuth(env, surroundings(env))
+  const where = surroundings(env)
+  const auth = createAuth(env, where)
   const app = new Hono()
 
+  app.use('/api/*', ownPagesOnly(where.hosts))
   app.get('/api/health', (c) => c.json({ ok: true }))
   // Better Auth's own routes: asking for a sign-in code, entering it, the session, signing out.
   app.all('/api/auth/*', (c) => (auth ? auth.handler(c.req.raw) : notConfigured(c)))

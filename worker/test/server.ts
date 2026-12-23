@@ -73,10 +73,11 @@ function browser(app: Hono, origin: string) {
   /** By name, each cookie as the server set it: `name=value; attributes`. */
   const cookies = new Map<string, string>()
 
-  async function send(method: 'GET' | 'POST', path: string, body?: unknown, page = origin): Promise<Response> {
+  /** `page` is the page that makes the request, which a browser names as its origin. Null: none is named. */
+  async function send(method: string, path: string, body?: unknown, page: string | null = method === 'POST' ? origin : null) {
     const headers = new Headers({ host: new URL(origin).host, 'cf-connecting-ip': address })
     if (cookies.size > 0) headers.set('cookie', [...cookies.values()].map((cookie) => cookie.split(';')[0]).join('; '))
-    if (method === 'POST') headers.set('origin', page)
+    if (page !== null) headers.set('origin', page)
     if (body !== undefined) headers.set('content-type', 'application/json')
 
     const response = await app.fetch(new Request(origin + path, { method, headers, body: JSON.stringify(body) }))
@@ -96,8 +97,13 @@ function browser(app: Hono, origin: string) {
     askForCode: (email: unknown) => send('POST', '/api/auth/email-otp/send-verification-otp', { email, type: 'sign-in' }),
     /** What it does next: enters the code, which signs this browser in if the code is the right one. */
     enterCode: (email: string, code: string) => send('POST', '/api/auth/sign-in/email-otp', { email, otp: code }),
-    /** A post that a page of another site makes. The browser sends its cookies for the server along. */
-    postFrom: (page: string, path: string, body?: unknown) => send('POST', path, body, page),
+    /**
+     * A post that a page of another site makes. The browser sends its cookies for the server along. With null
+     * for the page, a post that names no origin: no browser makes one, a program does.
+     */
+    postFrom: (page: string | null, path: string, body?: unknown) => send('POST', path, body, page),
+    /** A request that only reads, made by a page of another site. */
+    readFrom: (page: string, method: 'GET' | 'HEAD' | 'OPTIONS', path: string) => send(method, path, undefined, page),
     /** The session cookie as the server set it, with its attributes, or undefined while signed out. */
     sessionCookie: () => [...cookies.values()].find((cookie) => /^[^=]*session_token=/.test(cookie)),
   }
