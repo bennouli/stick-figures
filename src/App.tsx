@@ -39,7 +39,9 @@ export default function App() {
         {!practising && (
           <header className="flex flex-wrap items-center gap-4 page-px page-pt pb-4">
             <h1 className="text-xl font-bold">Stick Figures</h1>
-            <nav className="ml-4 flex gap-1.5">
+            {/* Four tabs are wider than a phone. There they take a row of their own, share what room is left
+                over, and scroll inside the row before they would make the page wider than the screen. */}
+            <nav className="order-last flex w-full min-w-0 gap-1 overflow-x-auto sm:order-none sm:ml-4 sm:w-auto sm:gap-1.5 sm:overflow-visible">
               <Tab to={paths.exercises} current={active === 'exercises'}>
                 Exercises
               </Tab>
@@ -96,7 +98,7 @@ function Tab({ current, ...props }: { to: string; current: boolean; children: st
   return (
     <Link
       aria-current={current ? 'page' : undefined}
-      className={clsx(buttonBase, 'rounded-2xl min-h-11 px-4 py-2.5 font-semibold', current ? 'bg-fg text-bg' : buttonVariant('secondary'))}
+      className={clsx(buttonBase, 'rounded-2xl min-h-11 flex-auto shrink-0 px-1.5 py-2.5 text-center text-sm font-semibold sm:flex-none sm:px-4 sm:text-base', current ? 'bg-fg text-bg' : buttonVariant('secondary'))}
       {...props}
     />
   )
