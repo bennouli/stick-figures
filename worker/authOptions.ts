@@ -52,6 +52,18 @@ export function authOptions(setup: AuthSetup) {
     // On by hand, for the same NODE_ENV reason. In the database, because a Worker's memory is neither
     // shared between its instances nor kept.
     rateLimit: { enabled: true, storage: 'database' },
+    // A code does one thing here: it signs in. The plugin's other uses of a code are switched off, because a
+    // code that is never mailed can still be guessed, and the limit per email address covers sign-in alone.
+    // The worst of them sets a password for the account of whoever's address is given.
+    disabledPaths: [
+      '/email-otp/check-verification-otp',
+      '/email-otp/verify-email',
+      '/email-otp/request-password-reset',
+      '/forget-password/email-otp',
+      '/email-otp/reset-password',
+      '/email-otp/request-email-change',
+      '/email-otp/change-email',
+    ],
     hooks: {
       // The limit per email address. Better Auth has none, and this is where it has to be: after Better
       // Auth's own limit per network address, and before it makes a new code, which replaces the one that was

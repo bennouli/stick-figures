@@ -78,6 +78,29 @@ describe('signing in with a code sent by mail', () => {
     },
   )
 
+  test.each([
+    ['check a code without signing in', '/email-otp/check-verification-otp'],
+    ['verify an address', '/email-otp/verify-email'],
+    ['ask for a code to reset a password', '/email-otp/request-password-reset'],
+    ['ask for one the older way', '/forget-password/email-otp'],
+    ['set a password', '/email-otp/reset-password'],
+    ['ask for a code to change the address', '/email-otp/request-email-change'],
+    ['change the address', '/email-otp/change-email'],
+  ])('a code does nothing but sign in: there is no route to %s', async (_, path) => {
+    const email = newAddress()
+    const browser = await signIn(server(), email)
+
+    const answer = await browser.post(`/api/auth${path}`, {
+      email,
+      newEmail: newAddress(),
+      otp: '000000',
+      password: 'a-password-nobody-asked-for',
+      type: 'forget-password',
+    })
+
+    expect(answer.status).toBe(404)
+  })
+
   describe('how long the session lasts', () => {
     const start = new Date('2027-01-01T12:00:00Z').getTime()
 
