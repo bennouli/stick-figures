@@ -44,6 +44,7 @@ describe.each([
     ['asking for a sign-in code', () => browser.askForCode('a@example.com')],
     ['asking who I am', () => browser.get('/api/me')],
     ['a pull', () => browser.get('/api/sync?account=whoever')],
+    ['a push', () => browser.post('/api/sync', { account: 'whoever', mutations: [] })],
   ])('S3: answers %s with: accounts are not set up, and logs nothing', async (_, ask) => {
     const written = terminal()
 

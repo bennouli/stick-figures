@@ -75,12 +75,17 @@ function browser(app: Hono, origin: string) {
 
   /** `page` is the page that makes the request, which a browser names as its origin. Null: none is named. */
   async function send(method: string, path: string, body?: unknown, page: string | null = method === 'POST' ? origin : null) {
+    return sendText(method, path, JSON.stringify(body), page)
+  }
+
+  /** The same with the body as the text it is sent as, which need not be JSON. */
+  async function sendText(method: string, path: string, body: string | undefined, page: string | null) {
     const headers = new Headers({ host: new URL(origin).host, 'cf-connecting-ip': address })
     if (cookies.size > 0) headers.set('cookie', [...cookies.values()].map((cookie) => cookie.split(';')[0]).join('; '))
     if (page !== null) headers.set('origin', page)
     if (body !== undefined) headers.set('content-type', 'application/json')
 
-    const response = await app.fetch(new Request(origin + path, { method, headers, body: JSON.stringify(body) }))
+    const response = await app.fetch(new Request(origin + path, { method, headers, body }))
 
     for (const cookie of response.headers.getSetCookie()) {
       const name = cookie.slice(0, cookie.indexOf('='))
@@ -102,6 +107,8 @@ function browser(app: Hono, origin: string) {
      * for the page, a post that names no origin: no browser makes one, a program does.
      */
     postFrom: (page: string | null, path: string, body?: unknown) => send('POST', path, body, page),
+    /** A post whose body is this text as it stands, said to be JSON whether it is or not. */
+    postText: (path: string, text: string) => sendText('POST', path, text, origin),
     /** A request that only reads, made by a page of another site. */
     readFrom: (page: string, method: 'GET' | 'HEAD' | 'OPTIONS', path: string) => send(method, path, undefined, page),
     /** The session cookie as the server set it, with its attributes, or undefined while signed out. */

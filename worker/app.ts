@@ -1,11 +1,11 @@
 import { type Context, Hono } from 'hono'
 import { createMiddleware } from 'hono/factory'
-import { parsePullQuery } from '../src/sync/protocol'
+import { parsePullQuery, parsePushBody } from '../src/sync/protocol'
 import { type Accounts, createAccounts } from './auth'
 import { errorAnswer } from './errors'
 import { ownPagesOnly } from './origin'
 import { surroundings } from './surroundings'
-import { pull } from './sync'
+import { pull, push } from './sync'
 
 /** Who a request comes from, once `signedIn` has let it through, and the database their rows are in. */
 interface SignedIn {
@@ -57,6 +57,13 @@ export function createApp(env: Cloudflare.Env): Hono {
   app.get('/api/me', signedIn(accounts), (c) => c.json(c.var.user))
   // Sync (rules S6 to S18). Every request names the account its device is connected to. A device that has
   // been signed in to another account since is told so, and nothing is done for it (rule S18).
+  app.post('/api/sync', signedIn(accounts), async (c) => {
+    // A body that is no JSON is read as nothing, which is no push either.
+    const body = parsePushBody(await c.req.json<unknown>().catch(() => undefined))
+    if (!body.ok) return errorAnswer('bad-request')
+    if (body.value.account !== c.var.user.id) return errorAnswer('wrong-account')
+    return c.json(await push(c.var.database, c.var.user.id, body.value.mutations, Date.now()))
+  })
   app.get('/api/sync', signedIn(accounts), async (c) => {
     const query = parsePullQuery(c.req.query())
     if (!query.ok) return errorAnswer('bad-request')
