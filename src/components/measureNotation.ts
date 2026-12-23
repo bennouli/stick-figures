@@ -73,15 +73,19 @@ const onOneLine = (tex: string, scale: number) =>
     settings.display.layoutMode = LayoutMode.Horizontal
   })
 
-/** A bar of eighths on the hi-hat. */
-const EIGHTHS: Exercise['measures'][number] = { voices: [Array.from({ length: 8 }, () => ({ duration: 8, notes: [{ instrument: 'hihat' }] }))] }
-/** Two of them: of all bars tried, the one that grows most when it starts a line, and it grows most after itself. */
-const TWO_BARS = toAlphaTex({ id: '', title: '', tempo: { start: 60 }, timeSignature: { beats: 4, unit: 4 }, measures: [EIGHTHS, EIGHTHS] })
+/**
+ * A bar that is repeated, as most exercises are. How much a bar grows at a line's start depends on the bar
+ * and on the one before it: by 28 to 34 units of the scale for every one of 26 kinds of bar after every
+ * other (checked in a browser against what alphaTab itself needed), and by the most for a bar that opens
+ * a repeat after one that closes one. So this is the bar measured, and no bar is given too little.
+ */
+const REPEATED: Exercise['measures'][number] = { repeatStart: true, repeatEnd: 2, voices: [[1, 2, 3, 4].map(() => ({ duration: 4, notes: [{ instrument: 'snare' }] }))] }
+const TWO_BARS = toAlphaTex({ id: '', title: '', tempo: { start: 60 }, timeSignature: { beats: 4, unit: 4 }, measures: [REPEATED, REPEATED] })
 
 /**
- * What a bar is wider by when it starts a line other than the first, at this scale: its clef. Found once
- * for each scale on two equal bars: the second inside a line, and at the start of a last line, which
- * alphaTab does not stretch.
+ * What a bar is wider by at most when it starts a line other than the first, at this scale: its clef.
+ * Found once for each scale on two equal bars: the second inside a line, and at the start of a last
+ * line, which alphaTab does not stretch.
  */
 const lineStarts = new Map<number, Promise<number | null>>()
 function lineStart(scale: number) {
