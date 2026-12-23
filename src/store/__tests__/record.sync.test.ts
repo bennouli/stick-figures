@@ -213,6 +213,12 @@ describe('the answer conflict for an exercise or a routine', () => {
       expect(answer(of(sending(sent)), 'm1', conflict(applied), NEXT)).toEqual(quietly({ kind, id: 'ex', arrival: ARRIVAL, state: 'synced', doc: { tempo: 80, title: 'sent' }, savedAt: 1700, base: 9 }))
     })
 
+    it.each<Content>([0, '', false])('Y6: a content that counts as false is a content like any other: an account that has %j as it was sent is no conflict', (doc) => {
+      const applied: AccountVersion = { version: 9, doc, savedAt: 1500 }
+      expect(answer(of(sending({ ...edit, doc })), 'm1', conflict(applied), NEXT)).toEqual(quietly({ kind, id: 'ex', arrival: ARRIVAL, state: 'synced', doc, savedAt: 1500, base: 9 }))
+      expect(answer(of(savedAgain({ ...edit, doc })), 'm1', conflict(applied), NEXT)).toEqual(quietly(of({ ...edited, base: 9 })))
+    })
+
     it('Y6: when the account has what the mutation sent and the record was saved again in the meantime, the record stays unsent, made from the account’s version', () => {
       const applied: AccountVersion = { version: 9, doc: { ...SENT }, savedAt: 1500 }
       expect(answer(of(savedAgain(edit)), 'm1', conflict(applied), NEXT)).toEqual(quietly(of({ ...edited, base: 9 })))

@@ -273,8 +273,11 @@ function receivedBySwapped(held: Named & Swapped, account: AccountVersion, arriv
   return { ...held, arrival, account }
 }
 
-/** The version of the account's that the device has for a record with no change of its own. Below every version when it has none. */
-const versionHeld = (held: Named & (Synced | Swapped)) => (held.state === 'synced' ? held.base : (held.account?.version ?? -1))
+/**
+ * Whether a version of the account's is above the one the device has for a record with no change of its
+ * own. Every version is above none: a swapped record whose account has no trace of it.
+ */
+const isAbove = (version: number, held: Named & (Synced | Swapped)) => (held.state === 'synced' ? version > held.base : held.account === null || version > held.account.version)
 
 /**
  * The record after a version of it arrived from the account (the table of rule Y9). `held` is what the
@@ -291,7 +294,7 @@ const versionHeld = (held: Named & (Synced | Swapped)) => (held.state === 'synce
 export function receive(held: DeviceRecord | undefined, { kind, id, ...account }: ChangedRecord, arrival: number): DeviceRecord | undefined {
   const live = withContent(account)
   if (!held) return live && syncedAt({ kind, id }, live, arrival)
-  if (held.state === 'unsent' || account.version <= versionHeld(held)) return held
+  if (held.state === 'unsent' || !isAbove(account.version, held)) return held
   if (held.state === 'swapped') return receivedBySwapped(held, account, arrival)
   return live && syncedAt(held, live, arrival)
 }
