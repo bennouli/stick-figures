@@ -66,14 +66,13 @@ jobs:
     # The one check to require on main: it fails when any shard, or the build, did not succeed.
     name: Story snapshots
     needs: [build, snapshots]
+    # always(): a skipped job would count as passed. If the build failed, this one fails too.
     if: ${{ always() }}
     runs-on: ubuntu-24.04
+    # The shards' image, so that the files a failure names have the paths of this checkout.
+    container: mcr.microsoft.com/playwright:v${{ needs.build.outputs.playwright }}-noble
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
       - run: npm ci
       - uses: actions/download-artifact@v8
         with:
