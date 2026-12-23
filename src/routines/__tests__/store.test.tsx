@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useExercises } from '../../exercise/store'
 import { deviceStore } from '../../store/deviceStore'
 import { contentAt, heldAt } from '../../store/held'
@@ -22,6 +22,8 @@ const inIndexedDBOf = async (kind: string) =>
     const { kind: itsKind, id, doc } = record as { kind: string; id: string; doc: unknown }
     return itsKind === kind ? [[id, doc]] : []
   })
+
+afterEach(() => vi.restoreAllMocks())
 
 describe('the exercises and the routines, kept in the device store', () => {
   // Before the device store the two lists were written under two keys of localStorage, and a test pinned
@@ -133,9 +135,7 @@ describe('the exercises and the routines, kept in the device store', () => {
   })
 
   it('D9: ask the browser to keep the data after a save of an exercise or a routine, and after nothing else', () => {
-    const asked: string[] = []
-    const real = deviceStore().saved
-    deviceStore().saved = () => void asked.push('asked')
+    const saved = vi.spyOn(deviceStore(), 'saved')
     store(routine('r1', 'shuffle'))
     storeOwn(own('own-1', 'Own'))
     const app = stores()
@@ -145,11 +145,11 @@ describe('the exercises and the routines, kept in the device store', () => {
       app.current.exercises.remove('own-1')
       app.current.routines.remove('r1')
     })
-    expect(asked).toEqual([])
+    expect(saved).not.toHaveBeenCalled()
     act(() => app.current.exercises.save(own('own-1', 'Own')))
+    expect(saved).toHaveBeenCalledTimes(1)
     act(() => app.current.routines.save(routine('r1')))
-    expect(asked).toEqual(['asked', 'asked'])
-    deviceStore().saved = real
+    expect(saved).toHaveBeenCalledTimes(2)
   })
 })
 
