@@ -3,21 +3,23 @@
  *
  * Beside its records a device remembers a few things, which IndexedDB keeps in `meta`: the counter that
  * arrival numbers come from, the account the device is connected to, what it knows of its session with
- * that account, and how far it has received what the account holds. A step that needs more than the records, as every step of a sync run does, is a
- * `DeviceStep`: it is handed all of this as IndexedDB holds it at that moment, says what is to be held
- * from then on, and gives something back to whoever asked for it (rule D11).
+ * that account, and how far it has received what the account holds. A step that needs more than the
+ * records, as every step of a sync run does, is a `DeviceStep`: it is handed all of this as IndexedDB holds
+ * it at that moment, says what is to be held from then on, and gives something back to whoever asked for it
+ * (rule D11).
  *
  * Whose the records are is said in one place: the account that `meta` names. Everything a device holds
  * that came from an account, or is on its way to one, belongs to that account. So a device that is
  * connected to no account holds nothing of one: every record is one that no account ever had
- * (`ofNoAccount`), and there is no cursor. The two steps that change the account keep it so: `connecting`
- * connects only a device that holds nothing of an account, and the only way to be connected to none again
- * is `removingAccountData`, which removes everything.
+ * (`ofNoAccount`), and there is no cursor. The three steps that change the account keep it so: `connecting`
+ * connects only a device that holds nothing of an account, and there are two ways to be connected to none
+ * again: `removingAccountData`, which removes everything, and `forgettingAccount`, which makes every record
+ * one that no account ever had.
  */
 
 import { ARRIVAL } from './database'
 import type { Change, Held, Step } from './held'
-import { ofNoAccount } from './record'
+import { forget, ofNoAccount } from './record'
 
 /**
  * The names under which `meta` keeps the account the device is connected to: its id, its email address, the
@@ -38,13 +40,22 @@ export interface Account {
 
 /**
  * What a device knows of its session with the account it is connected to.
- * - `holds`: nothing has said otherwise. Only such a device syncs (rule Y3).
+ * - `holds`: nothing has said otherwise.
+ * - `asked`: nothing has said otherwise, and the user has asked for the account to be deleted. The server has
+ *   not said what came of that. Its next word on the session says it (rule A19).
+ * - `missed`: the session holds, and a request to delete the account never arrived. The account page says so
+ *   until the user asks again or lets the account be (rule A19).
  * - `ended`: the server has said that there is no session (rule A8). The device stays connected to the
  *   account and keeps everything, until the user signs in again or removes the account's data.
+ * - `ended-undeleted`: the session has ended, which the device learned from asking for the account to be
+ *   deleted: the account was not deleted. The account page says so until the user signs in again (rule A19).
  * - `waiting`: the session has ended, and the user has signed in to another account since. That account
  *   waits for the user's answer: it takes the device over, or it is signed out again (rule A10).
  */
-export type Session = 'holds' | 'ended' | { waiting: Account }
+export type Session = 'holds' | 'asked' | 'missed' | 'ended' | 'ended-undeleted' | { waiting: Account }
+
+/** Whether a session is believed to hold. Only a device whose session is syncs (rule Y3), and only it is shown as signed in. */
+export const holds = (session: Session): boolean => session === 'holds' || session === 'asked' || session === 'missed'
 
 /** The account a device is connected to, and how far the device has received what the account holds. */
 export interface Connected {
@@ -87,8 +98,9 @@ const accountAt = (id: unknown, email: unknown): Account | undefined => (isText(
  */
 function readSession(meta: ReadonlyMap<string, unknown>): Session {
   const said = meta.get(SESSION)
-  if (said !== 'ended' && said !== 'waiting') return 'holds'
-  const waiting = said === 'waiting' ? accountAt(meta.get(WAITING), meta.get(WAITING_EMAIL)) : undefined
+  if (said === 'asked' || said === 'missed' || said === 'ended' || said === 'ended-undeleted') return said
+  if (said !== 'waiting') return 'holds'
+  const waiting = accountAt(meta.get(WAITING), meta.get(WAITING_EMAIL))
   return waiting ? { waiting } : 'ended'
 }
 
@@ -109,10 +121,11 @@ export function readRemembered(meta: ReadonlyMap<string, unknown>): Remembered {
 }
 
 /** What `meta` is to hold of a session under each of its names. undefined: nothing. A session that holds leaves nothing. */
-function sessionAsStored(session: Session | undefined): Array<[name: string, value: unknown]> {
+function sessionAsStored(session: Session = 'holds'): Array<[name: string, value: unknown]> {
   const waiting = typeof session === 'object' ? session.waiting : undefined
+  const said = typeof session === 'object' ? 'waiting' : session
   return [
-    [SESSION, waiting ? 'waiting' : session === 'ended' ? 'ended' : undefined],
+    [SESSION, said === 'holds' ? undefined : said],
     [WAITING, waiting?.id],
     [WAITING_EMAIL, waiting?.email],
   ]
@@ -198,7 +211,7 @@ export type NotSyncing = 'not-connected' | 'session-ended'
  */
 export function syncing(connected: Connected | undefined, account: string | undefined = connected?.account): Connected | NotSyncing {
   if (connected === undefined || connected.account !== account) return 'not-connected'
-  return connected.session === 'holds' ? connected : 'session-ended'
+  return holds(connected.session) ? connected : 'session-ended'
 }
 
 /**
@@ -241,8 +254,20 @@ export const connecting =
  * and holds nothing. The counter of arrivals stays, and so does what is not in the device store: the
  * device settings and the exercises that ship with the app.
  *
- * This is the only way for a device to be connected to no account again. A device that holds nothing of
- * an account has no account's data: nothing is removed from it.
+ * A device that holds nothing of an account has no account's data: nothing is removed from it.
  */
 export const removingAccountData: DeviceStep<void> = (device) =>
   holdsOfAnAccount(device) ? { clear: true, changes: [], remembered: { arrival: device.remembered.arrival }, answer: undefined } : { changes: [], answer: undefined }
+
+/**
+ * Makes the device forget its account (rule A17), which is there no more: the account, its session and its
+ * cursor go, and every record becomes one that no account ever had (`forget`), in one transaction. What the
+ * device showed stays, the user settings and Keep running among it. A device that is connected to no
+ * account has none to forget.
+ *
+ * A record that this version of the app cannot read stays stored as it is (rule D10).
+ */
+export const forgettingAccount: DeviceStep<void> = ({ held, remembered }) =>
+  remembered.connected
+    ? { changes: [...held.values()].map((record): Change => [record, forget(record)]), remembered: { arrival: remembered.arrival }, answer: undefined }
+    : { changes: [], answer: undefined }

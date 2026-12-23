@@ -1,5 +1,6 @@
 import { act } from '@testing-library/react'
 import { IDBFactory } from 'fake-indexeddb'
+import { vi } from 'vitest'
 import { openDatabase } from '../store/database'
 import { createDeviceStore, type DeviceStore, deviceStore, replaceDeviceStore } from '../store/deviceStore'
 
@@ -148,3 +149,9 @@ export const storeAsItIs = (value: unknown) => storeIn('records', (records) => r
 
 /** Puts `value` under `name` into what the device remembers beside its records, as it is. */
 export const storeInMeta = (name: string, value: unknown) => storeIn('meta', (meta) => meta.put(value, name))
+
+/** From now on nothing can be stored in this browser, until `vi.restoreAllMocks`. */
+export const storesNothing = () =>
+  void vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(() => {
+    throw new DOMException('No room', 'QuotaExceededError')
+  })

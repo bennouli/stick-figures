@@ -49,6 +49,29 @@ describe('the code step that a device remembers', () => {
   })
 })
 
+describe('the code step before deleting the account', () => {
+  it('A16: is remembered like that of signing in, and is not taken for it: neither is there for the other', () => {
+    rememberCodeStep(askedFor('anna@example.com', NOON, { account: 'anna', told: 0 }))
+    expect(codeStepAt(NOON + 5 * MINUTE - 1, 'deleting')).toEqual({ email: 'anna@example.com', askedAt: NOON, wrong: 0, deleting: { account: 'anna', told: 0 } })
+    expect(codeStepAt(NOON + 5 * MINUTE, 'deleting')).toBeUndefined()
+    expect(codeStepAt(NOON)).toBeUndefined()
+
+    rememberCodeStep(askedFor('anna@example.com', NOON))
+    expect(codeStepAt(NOON)).toBeDefined()
+    expect(codeStepAt(NOON, 'deleting')).toBeUndefined()
+  })
+
+  it('A16: stays that step when the code was entered wrong, and still knows which account it is for and how many swaps the user was told of', () => {
+    const left = afterEntering(askedFor('anna@example.com', NOON, { account: 'anna', told: 2 }), { ok: false, why: 'wrong-code' })
+    expect(left).toEqual({ email: 'anna@example.com', askedAt: NOON, wrong: 1, deleting: { account: 'anna', told: 2 } })
+  })
+
+  it.each(['yes', {}, { account: 'anna' }, { account: '', told: 0 }, { account: 'anna', told: -1 }])('A16: one that does not say for which account it is and how many swaps the user was told of is none: %j', (deleting) => {
+    localStorage.setItem(KEY, JSON.stringify({ email: 'anna@example.com', askedAt: NOON, wrong: 0, deleting }))
+    expect([codeStepAt(NOON), codeStepAt(NOON, 'deleting')]).toEqual([undefined, undefined])
+  })
+})
+
 describe('a code that was entered wrong', () => {
   it('A3: is void after 3 wrong tries, and the device remembers how many there were', () => {
     const asked = askedFor('anna@example.com', NOON)

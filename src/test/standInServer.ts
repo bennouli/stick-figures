@@ -195,14 +195,16 @@ export function standInServer({ startingAt = Date.UTC(2027, 1, 1, 9), setUp = tr
   const accounts = new Map<string, Account>()
   let now = startingAt
   let networkAddresses = 0
+  let made = 0
 
   /** A new account, under the next id, for an address. */
   const newUser = (email: string) => {
-    const id = `account-${accounts.size + 1}`
+    // Counted, so that an account which was deleted never shares its id with a later one.
+    const id = `account-${++made}`
     accounts.set(id, { counter: 0, records: new Map(), applied: new Map() })
     return { id, email }
   }
-  const signIn = standInSignIn(() => now, newUser)
+  const signIn = standInSignIn(() => now, newUser, ({ id }) => accounts.delete(id))
 
   /** The session's user asks for something of the account a request names (rule S18). */
   const asked = <T>(user: string, named: string, answer: (account: Account) => T): Answered<T> => {
@@ -233,13 +235,20 @@ export function standInServer({ startingAt = Date.UTC(2027, 1, 1, 9), setUp = tr
     /** The browser's cookie: the token of its session, while it has one. */
     let cookie = session
 
-    /** What the account routes answer. Entering the right code sets the cookie, signing out clears it. */
+    /** The routes that change whose browser it is, when they answer 200: to the session they give, or to none. */
+    const changing: Record<string, (body: unknown) => Answer & { session?: string }> = {
+      [ROUTES.enterCode]: (body) => signIn.enterCode(networkAddress, body),
+      [ROUTES.signOut]: () => signIn.signOut(cookie),
+      [ROUTES.deleteAccount]: (body) => signIn.deleteAccount(cookie, body),
+    }
+
+    /** What the account routes answer. Entering the right code sets the cookie, signing out and deleting the account clear it. */
     function account(path: string, body: unknown): Answer | undefined {
       if (path === ROUTES.askForCode) return signIn.askForCode(networkAddress, body)
       if (path === ROUTES.session) return signIn.session(cookie)
-      if (path !== ROUTES.enterCode && path !== ROUTES.signOut) return undefined
-      const { session: began, ...answer } = path === ROUTES.enterCode ? signIn.enterCode(networkAddress, body) : { ...signIn.signOut(cookie), session: undefined }
-      if (answer.status === 200) cookie = began
+      if (!Object.hasOwn(changing, path)) return undefined
+      const { session, ...answer } = changing[path](body)
+      if (answer.status === 200) cookie = session
       return answer
     }
 

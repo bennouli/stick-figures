@@ -107,12 +107,59 @@ describe('signing out', () => {
   })
 })
 
+describe('deleting the account', () => {
+  /** A browser that is signed in to Anna's account, with its account routes. */
+  function signedIn() {
+    const server = standInServer()
+    const { browser } = server.signedIn(ANNA)
+    return { server, routes: accountOverTheNetwork(browser.fetch) }
+  }
+
+  it('A15: deletes it at the server, which knows nobody on this browser afterwards', async () => {
+    const { server, routes } = signedIn()
+
+    expect(await routes.deleteAccount()).toEqual({ ok: true })
+
+    expect(await routes.session()).toBe('no-session')
+    expect(server.signedIn(ANNA).account.id).toBe('account-2')
+  })
+
+  it('A16: a sign-in that is 24 hours old is told apart from every other refusal', async () => {
+    const { server, routes } = signedIn()
+    await server.letMinutesPass(24 * 60)
+    expect(await routes.deleteAccount()).toEqual({ ok: false, why: 'old-session' })
+  })
+
+  it('A19: that there is no session is told apart from no answer: the account may be gone already', async () => {
+    const { routes } = signedIn()
+    await routes.deleteAccount()
+    expect(await routes.deleteAccount()).toEqual({ ok: false, why: 'no-session' })
+  })
+
+  it('A19: a failure inside the server is no answer: whether the account is gone, it does not say', async () => {
+    expect(await answeredWith(() => json({ error: 'server-error' }, 500)).deleteAccount()).toEqual({ ok: false, why: 'no-answer' })
+  })
+
+  it('A19: an answer is read by its code and not by its status: 401, 400 or 200 from something on the way say nothing of the account', async () => {
+    for (const answer of [() => json({ message: 'Unauthorized' }, 401), () => json({ message: 'Session expired' }, 400), () => json({}), () => new Response('<html>Sign in to the hotel’s network</html>', { status: 401 })])
+      expect(await answeredWith(answer).deleteAccount()).toEqual({ ok: false, why: 'no-answer' })
+  })
+
+  it.each([
+    ['another site’s origin', { error: 'bad-origin' }, 403],
+    ['a request it cannot read', { code: 'VALIDATION_ERROR', message: '[body] Invalid input' }, 400],
+  ])('A15: a refusal for %s is one: the account was not deleted', async (_, body, status) => {
+    expect(await answeredWith(() => json(body, status)).deleteAccount()).toEqual({ ok: false, why: 'not-available' })
+  })
+})
+
 describe('a request that brought nothing to go on with', () => {
   /** Each request of the account page, by its name. */
   const requests = {
     'asking for a code': (routes: ReturnType<typeof accountOverTheNetwork>) => routes.askForCode(ANNA),
     'entering a code': (routes: ReturnType<typeof accountOverTheNetwork>) => routes.enterCode(ANNA, '123456'),
     'signing out': (routes: ReturnType<typeof accountOverTheNetwork>) => routes.signOut(),
+    'deleting the account': (routes: ReturnType<typeof accountOverTheNetwork>) => routes.deleteAccount(),
   }
   const each = Object.entries(requests)
 
@@ -134,8 +181,12 @@ describe('a request that brought nothing to go on with', () => {
   })
 
   it.each(each)('P9: %s that the server refuses with a code the page has no words for is not available: neither the address nor the code is blamed', async (_, request) => {
-    const refusals = [() => json({ error: 'server-error' }, 500), () => json({ error: 'bad-origin' }, 403), () => json({ code: 'VALIDATION_ERROR', message: '[body.type] Invalid option' }, 400), () => json({ code: 'SOMETHING_NEW' }, 418)]
+    const refusals = [() => json({ error: 'bad-origin' }, 403), () => json({ code: 'VALIDATION_ERROR', message: '[body.type] Invalid option' }, 400), () => json({ code: 'SOMETHING_NEW' }, 418)]
     for (const answer of refusals) expect(await request(answeredWith(answer))).toEqual({ ok: false, why: 'not-available' })
+  })
+
+  it.each(each.filter(([what]) => what !== 'deleting the account'))('P9: %s on a server that fails is not available', async (_, request) => {
+    expect(await request(answeredWith(() => json({ error: 'server-error' }, 500)))).toEqual({ ok: false, why: 'not-available' })
   })
 
   it.each(each)('A4: %s that is answered 429 was one too many, whatever the answer’s words', async (_, request) => {
@@ -174,14 +225,16 @@ describe('what is sent', () => {
     await routes.askForCode(ANNA)
     await routes.enterCode(ANNA, '123456')
     await routes.signOut()
+    await routes.deleteAccount()
     await routes.session()
 
     expect(sent.map(([path, request]) => [path, request?.method, request?.body && JSON.parse(String(request.body))])).toEqual([
       ['/api/auth/email-otp/send-verification-otp', 'POST', { email: ANNA, type: 'sign-in' }],
       ['/api/auth/sign-in/email-otp', 'POST', { email: ANNA, otp: '123456' }],
       ['/api/auth/sign-out', 'POST', {}],
+      ['/api/auth/delete-user', 'POST', {}],
       ['/api/auth/get-session', undefined, undefined],
     ])
-    for (const [, request] of sent.slice(0, 3)) expect(new Headers(request?.headers).get('content-type')).toBe('application/json')
+    for (const [, request] of sent.slice(0, 4)) expect(new Headers(request?.headers).get('content-type')).toBe('application/json')
   })
 })

@@ -1,11 +1,11 @@
 /**
  * The server's account routes as the app asks them: a code for an address, the code entered, the session,
- * and signing out. They are Better Auth's own routes behind the Worker, asked with `fetch`. This is the
+ * signing out, and deleting the account. They are Better Auth's own routes behind the Worker, asked with `fetch`. This is the
  * one place that reads their answers: what the server refuses is told here by the library's `code` or the
  * Worker's `error`, never by a message's wording, and "no answer" is told from "no session" (rule A8).
  *
  * Better Auth's own client for React is not used: it keeps nothing while the device is offline, and all
- * the app needs of it is these four requests.
+ * the app needs of it is these five requests.
  */
 
 import type { Account } from '../store/device'
@@ -35,6 +35,15 @@ export type Entered = { ok: true; account: Account } | { ok: false; why: Unanswe
 /** How signing out went. */
 export type SignedOut = { ok: true } | { ok: false; why: Unanswered }
 
+/**
+ * How asking for the account to be deleted went. `ok`: the account is gone, with everything the server held of
+ * it (rule S16). `no-answer`: the server may have deleted it or not, and does not say, which is so after a
+ * failure inside it, too (rule A19). `old-session`: the sign-in is too long ago (rule A16). `no-session`:
+ * nobody is signed in on this browser, as when the account is gone already. With any other reason the
+ * server has deleted nothing.
+ */
+export type Deleted = { ok: true } | { ok: false; why: Unanswered | 'old-session' | 'no-session' }
+
 /** The account routes. Each resolves whatever happens: a request that fails says why. */
 export interface AccountRoutes {
   /** Asks the server to send a sign-in code to an address. */
@@ -43,6 +52,8 @@ export interface AccountRoutes {
   enterCode(email: string, code: string): Promise<Entered>
   /** Ends the session of this browser at the server. */
   signOut(): Promise<SignedOut>
+  /** Asks the server to delete the account that is signed in on this browser. */
+  deleteAccount(): Promise<Deleted>
   /** Asks the server who is signed in on this browser. */
   session(): Promise<Said>
 }
@@ -52,29 +63,38 @@ const ROUTES = {
   askForCode: '/api/auth/email-otp/send-verification-otp',
   enterCode: '/api/auth/sign-in/email-otp',
   signOut: '/api/auth/sign-out',
+  deleteAccount: '/api/auth/delete-user',
   session: '/api/auth/get-session',
 }
 
-/** The codes of the library's refusals that the page has words for, for each route that can get them. */
+/** The codes of the refusals that mean something of their own to a route, for each route that can get them. */
 const ASKING = { INVALID_EMAIL: 'invalid-address' } as const
 const ENTERING = { INVALID_OTP: 'wrong-code', TOO_MANY_ATTEMPTS: 'void-code', OTP_EXPIRED: 'void-code' } as const
-/** Signing out and the session route get no refusal of the library's that the page has words for. */
+const DELETING = { SESSION_EXPIRED: 'old-session', UNAUTHORIZED: 'no-session', 'server-error': 'no-answer' } as const
+/** Signing out and the session route get no refusal that means something of its own to them. */
 const NONE: Readonly<Record<string, never>> = {}
 
 const isText = (value: unknown): value is string => typeof value === 'string' && value !== ''
 
+/** The code that the server names for its refusal: the library's, or the Worker's own with the status that belongs to it. */
+function codeIn(status: number, body: unknown): string | undefined {
+  const { code } = fieldsOf(body)
+  if (typeof code === 'string') return code
+  const own = parseErrorAnswer(body, status)
+  return own.ok ? own.value : undefined
+}
+
 /**
- * Why the server refused, read from the status and the body of its answer. `codes` are the library's codes
- * that mean something to the route that was asked.
+ * Why the server refused, read from the status and the body of its answer. `codes` are the codes that mean
+ * something of their own to the route that was asked.
  *
  * The library's refusals are `{ code, message }`, the Worker's own are `{ error }` with the status that
  * belongs to the code, and over a limit the answer is a 429 that names neither. Anything else was not
  * written by the server.
  */
 function refusal<Why extends string>(status: number, body: unknown, codes: Readonly<Record<string, Why>>): Unanswered | Why {
-  const { code } = fieldsOf(body)
-  if (typeof code === 'string') return Object.hasOwn(codes, code) ? codes[code] : 'not-available'
-  if (parseErrorAnswer(body, status).ok) return 'not-available'
+  const code = codeIn(status, body)
+  if (code !== undefined) return Object.hasOwn(codes, code) ? codes[code] : 'not-available'
   return status === 429 ? 'too-many' : 'no-answer'
 }
 
@@ -134,6 +154,8 @@ export function accountOverTheNetwork(ask: typeof fetch = (...request) => fetch(
     askForCode: async (email) => doneBy(await came(ROUTES.askForCode, post({ email, type: 'sign-in' }), ASKING)),
     enterCode: async (email, code) => signedInBy(await came(ROUTES.enterCode, post({ email, otp: code }), ENTERING)),
     signOut: async () => doneBy(await came(ROUTES.signOut, post({}), NONE)),
+    // Better Auth refuses the request without a body, so an empty one is sent.
+    deleteAccount: async () => doneBy(await came(ROUTES.deleteAccount, post({}), DELETING)),
     session: async () => saidBy(await came(ROUTES.session, undefined, NONE)),
   }
 }

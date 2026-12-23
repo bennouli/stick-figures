@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { ARRIVAL } from '../../store/database'
-import { ACCOUNT, connecting, removingAccountData } from '../../store/device'
-import { saving } from '../../store/held'
-import type { RecordKey } from '../../store/record'
+import { ACCOUNT, connecting, forgettingAccount, removingAccountData } from '../../store/device'
+import { contentsOf, removing, saving } from '../../store/held'
+import type { DeviceRecord, RecordKey } from '../../store/record'
 import { standInServer, unreliable } from '../../test/standInServer'
 import { accountOf, connectedTo, pulls, pushes, signedIn, withSession } from '../../test/sync'
-import { create, edit, pull, push } from '../../test/sync.contract'
+import { create, deletion, edit, pull, push } from '../../test/sync.contract'
 import { inIndexedDB } from '../../test/tabs'
 import { runOnce } from '../run'
 import { receiving, sending } from '../steps'
@@ -176,6 +176,59 @@ describe('a device that holds the data of one account, and another account', () 
     expect(await connected()).toEqual(connectedTo(ben.account))
   })
 
+  /** The state a record is in, as far as forgetting its account tells one from another. */
+  function stateOf(record: DeviceRecord) {
+    if (record.state === 'synced') return 'synced'
+    if (record.state === 'swapped') return record.account?.doc ? 'swapped' : 'swapped with no account’s version'
+    return `${record.doc === null ? 'delete' : 'unsent'}${record.sent ? ', on its way' : ''}${record.rejected ? ', rejected' : ''}`
+  }
+
+  /** The device of `holdingAnnasData` with a record in every state that one of an account's can be in. */
+  async function holdingEveryState() {
+    const device = await holdingAnnasData()
+    const { anna, line, save, store, sync } = device
+    for (const id of ['deleted', 'deleted, on its way', 'deleted elsewhere', 'edited, on its way', 'edited']) save(exercise(id), own(id))
+    await sync()
+    await push(anna, [deletion('exercise', 'deleted elsewhere', (await pull(anna)).cursor)])
+    save(exercise('deleted elsewhere'), own('deleted elsewhere', 'edited here'), 2000)
+    save(exercise('too large'), { ...own('too large'), source: { editor: 'sheet', doc: 'x'.repeat(300_000) } })
+    await sync()
+    store.change(removing(exercise('deleted, on its way'), 3000))
+    save(exercise('edited, on its way'), own('edited, on its way', 'edited'), 3000)
+    line.loseNextAnswer()
+    await sync()
+    store.change(removing(exercise('deleted'), 3000))
+    save(exercise('edited'), own('edited', 'edited here'), 3000)
+    await store.settled()
+    return device
+  }
+
+  it('A17: a device that has forgotten its account holds nothing of it, whatever state its records were in: what they showed stays, and goes to the next account as new', async () => {
+    const { ben, store, bensLine } = await holdingEveryState()
+    expect(new Set([...store.records().values()].map(stateOf))).toEqual(
+      new Set(['synced', 'unsent', 'unsent, on its way', 'unsent, rejected', 'delete', 'delete, on its way', 'swapped', 'swapped with no account’s version']),
+    )
+
+    await store.carryOut(forgettingAccount)
+
+    expect(await tracesOfAnAccount()).toEqual([])
+    const kept = [
+      ['deleted elsewhere', 'edited here'],
+      ['edited', 'edited here'],
+      ['edited, on its way', 'edited'],
+      ['on its way', 'on its way'],
+      ['swapped', 'edited elsewhere'],
+      ['synced', 'synced'],
+      ['too large', 'too large'],
+      ['unsent', 'unsent'],
+    ]
+    expect(contentsOf(store.records(), 'exercise').map(({ id, content }) => [id, content.exercise.title])).toEqual(kept)
+
+    expect(await store.carryOut(connecting(accountOf(ben)))).toBe('connected')
+    expect(await runOnce(store, bensLine)).toEqual(synced)
+    expect((await pull(ben)).live.map(([, id]) => id)).toEqual(kept.map(([id]) => id).filter((id) => id !== 'too large'))
+  })
+
   it('A14: a device that is connected to no account holds nothing of an account, whatever was done to it before', async () => {
     const server = standInServer()
     const [anna, ben] = [await server.signInToNewAccount(), await server.signInToNewAccount()]
@@ -195,6 +248,9 @@ describe('a device that holds the data of one account, and another account', () 
       ['its session ends', () => store.carryOut(withSession('ended')), `connected to ${anna.account}`],
       ['a run is asked for after that', sync, `connected to ${anna.account}`],
       ['another account waits for the user’s answer', () => store.carryOut(withSession({ waiting: accountOf(ben) })), `connected to ${anna.account}`],
+      ['the account is forgotten', () => store.carryOut(forgettingAccount), []],
+      ['the device is connected to it again', () => store.carryOut(connecting(accountOf(anna))), `connected to ${anna.account}`],
+      ['a run after that', sync, `connected to ${anna.account}`],
       ['the account’s data is removed', () => store.carryOut(removingAccountData), []],
       ['an answer to a pull of that account arrives late', async () => store.carryOut(receiving(anna.account, await everything())), []],
       ['a push for that account is put together late', () => store.carryOut(sending(anna.account, ['late'], new Set())), []],

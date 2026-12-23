@@ -4,7 +4,7 @@ import { nameOf } from '../../store/held'
 import type { DeviceRecord, RecordKey } from '../../store/record'
 import type { Content, Mutation, RejectReason } from '../../sync/protocol'
 import { own, routine } from '../../test/routines'
-import { addedTo, nameAt, neverSent, statusOf } from '../status'
+import { addedTo, nameAt, neverSent, statusOf, swapsDiscarded } from '../status'
 
 // What the account page counts of what a device holds (rules Y14, A13 and A11), on records as a sync run
 // leaves them.
@@ -91,5 +91,14 @@ describe('what the first sync run after signing in added to the account', () => 
   it('A11: does not count one that is still unsent as made, on its way, swapped or gone, nor a record that was not made on the device', () => {
     const held = holding(unsent(exercise('a')), unsent(exercise('c'), 'c', null, { sent: onItsWay }), swapped(aRoutine('r')), synced(exercise('other')))
     expect(addedTo(held, made)).toEqual({ exercises: 0, routines: 0 })
+  })
+})
+
+describe('what is discarded when the account is deleted', () => {
+  it('A15: every swap that stands beside the account’s version, of an exercise or a routine; one that is all there is of its record stays', () => {
+    const alone: DeviceRecord = { ...exercise('c'), arrival: 2, state: 'swapped', account: null, swap: { doc: titled(exercise('c'), 'Mine'), savedAt: 2 } }
+    const deletedThere: DeviceRecord = { ...alone, id: 'd', account: { version: 4, doc: null, savedAt: 1 } }
+    expect(swapsDiscarded(holding(swapped(exercise('a')), swapped(aRoutine('r')), alone, deletedThere, unsent(exercise('b')), synced(exercise('e'))))).toBe(2)
+    expect(swapsDiscarded(holding(alone, unsent(exercise('b'))))).toBe(0)
   })
 })
