@@ -7,6 +7,7 @@ import {
   MAX_ID_LENGTH,
   MAX_LIVE_RECORDS,
   MAX_MUTATIONS_PER_PUSH,
+  MAX_PULL_RECORDS,
   MAX_PUSH_BYTES,
   parseAccountVersion,
   parseMutation,
@@ -554,7 +555,10 @@ describe('parsePushAnswers', () => {
 /** A changed record in a pull's answer: the exercise above. */
 const changed = (changes: Record<string, unknown> = {}) => ({ kind: 'exercise', id: 'paradiddle', ...accountVersion(), ...changes })
 
-/** A pull's answer of one changed record and two live ones. It parses; a bad one is this with one thing changed. */
+/**
+ * The last answer of a pull: one changed record, two live ones, and no more to come. It parses; a bad one is
+ * this with one thing changed.
+ */
 const pull = (changes: Record<string, unknown> = {}) => ({
   cursor: 9,
   changed: [changed()],
@@ -562,16 +566,53 @@ const pull = (changes: Record<string, unknown> = {}) => ({
     ['exercise', 'paradiddle'],
     ['settings', 'user'],
   ],
+  more: false,
   ...changes,
 })
 
+/**
+ * A part of a pull's answer: two changed records, the cursor at the version of the last one, no live records,
+ * and more to come. It parses; a bad one is this with one thing changed.
+ */
+const part = (changes: Record<string, unknown> = {}) => ({
+  cursor: 8,
+  changed: [changed(), changed({ id: 'flam', version: 8 })],
+  live: [],
+  more: true,
+  ...changes,
+})
+
+/** So many changed records, each a different exercise, at versions that go up by one from 1. */
+const changedRecords = (count: number) => Array.from({ length: count }, (_, at) => changed({ id: `exercise-${at}`, version: at + 1 }))
+
 describe('parsePullAnswer', () => {
-  it('S14: a pull answers with the cursor, the changed records and the names of the live ones', () => {
+  it('S14: the last answer of a pull has the cursor, the changed records, the names of the live ones, and says that there is no more', () => {
     expect(parsePullAnswer(pull())).toEqual(good(pull()))
   })
 
-  it('S14: an account without a record answers with a cursor of 0 and two empty lists', () => {
-    expect(parsePullAnswer({ cursor: 0, changed: [], live: [] })).toEqual(good({ cursor: 0, changed: [], live: [] }))
+  it('S14: an account without a record answers with a cursor of 0, two empty lists and no more', () => {
+    const empty = { cursor: 0, changed: [], live: [], more: false }
+    expect(parsePullAnswer(empty)).toEqual(good(empty))
+  })
+
+  it('S14: a part says that there is more, names no live records, and has the version of its last record as its cursor', () => {
+    expect(parsePullAnswer(part())).toEqual(good(part()))
+  })
+
+  it('S14: an answer may hold 50 changed records, a part and the last one alike', () => {
+    const fifty = changedRecords(MAX_PULL_RECORDS)
+    expect(parsePullAnswer(pull({ cursor: 60, changed: fifty }))).toEqual(good(pull({ cursor: 60, changed: fifty })))
+    expect(parsePullAnswer(part({ cursor: 50, changed: fifty }))).toEqual(good(part({ cursor: 50, changed: fifty })))
+  })
+
+  it('S14: an answer has room for everything that one push writes, so that a version never has to be split', () => {
+    expect(MAX_PULL_RECORDS).toBe(50)
+    expect(MAX_PULL_RECORDS).toBeGreaterThanOrEqual(MAX_MUTATIONS_PER_PUSH)
+  })
+
+  it('S14: the records that one push wrote share a version, and are in order with the ones before and after', () => {
+    const answer = pull({ changed: [changed({ id: 'flam', version: 6 }), changed(), changed({ kind: 'routine', id: 'warm-up' }), changed({ id: 'drag', version: 8 })] })
+    expect(parsePullAnswer(answer)).toEqual(good(answer))
   })
 
   it('S14: a changed record with a doc of null is a deleted one', () => {
@@ -581,7 +622,7 @@ describe('parsePullAnswer', () => {
 
   it('S14: the changed records and the live ones keep their order', () => {
     const routine = changed({ kind: 'routine', id: 'warm-up', version: 8 })
-    const answer = pull({ changed: [routine, changed()], live: [['routine', 'warm-up'], ['exercise', 'paradiddle'], ['routine-prefs', 'warm-up']] })
+    const answer = pull({ changed: [changed(), routine], live: [['routine', 'warm-up'], ['exercise', 'paradiddle'], ['routine-prefs', 'warm-up']] })
     expect(parsePullAnswer(answer)).toEqual(good(answer))
   })
 
@@ -619,6 +660,24 @@ describe('parsePullAnswer', () => {
     ['with a live record named by three things', pull({ live: [['exercise', 'paradiddle', 7]] })],
     ['with a live record named by an object', pull({ live: [{ kind: 'exercise', id: 'paradiddle' }] })],
     ['with a live record named by two letters', pull({ live: ['ex'] })],
+    // Read as "no more", an answer out of an old cache would end a pull that has not got everything.
+    ['that does not say whether there is more', without('more', pull())],
+    ['whose more is text', pull({ more: 'false' })],
+    ['whose more is a number', pull({ more: 0 })],
+    ['whose more is null', pull({ more: null })],
+    ['with 51 changed records', pull({ cursor: 60, changed: changedRecords(MAX_PULL_RECORDS + 1) })],
+    ['whose changed records are not in the order of their versions', pull({ changed: [changed({ id: 'flam', version: 8 }), changed()] })],
+    ['whose changed records fall back to a lower version at the end', pull({ changed: [changed(), changed({ id: 'flam', version: 8 }), changed({ id: 'drag', version: 7 })] })],
+    // A device that took the live records of a part for all there are would delete the rest.
+    ['that says there is more and names live records', part({ live: [['exercise', 'paradiddle']] })],
+    ['that says there is more and has no list of live records', without('live', part())],
+    ['that says there is more and whose records do not parse', part({ changed: [changed(), changed({ id: '', version: 8 })] })],
+    // A part that holds nothing, or whose cursor is not where it ends, sends the device round in a circle
+    // or past a record.
+    ['that says there is more and holds no record', part({ changed: [] })],
+    ['that says there is more and holds no record, with a cursor of 0', part({ cursor: 0, changed: [] })],
+    ['that says there is more and whose cursor is before its last record', part({ cursor: 7 })],
+    ['that says there is more and whose cursor is past its last record', part({ cursor: 9 })],
   ])('S14: a pull answer %s does not parse', (_, body) => {
     expect(parsePullAnswer(body)).toEqual(failed)
   })

@@ -1,15 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import {
+  type ChangedRecord,
   type Content,
   contentSize,
   type ErrorCode,
   type Kind,
+  type LastPull,
   MAX_CONTENT_BYTES,
   MAX_ID_LENGTH,
   MAX_LIVE_RECORDS,
   MAX_MUTATIONS_PER_PUSH,
+  MAX_PULL_RECORDS,
   type Mutation,
   type PullAnswer,
+  type PullPart,
   type PullQuery,
   type PushAnswer,
   type PushAnswers,
@@ -105,21 +109,62 @@ function theOneApplied(sent: Mutation[], answers: PushAnswer[]) {
 const byName = ([kind, id]: [Kind, string], [otherKind, otherId]: [Kind, string]) => `${kind} ${id}`.localeCompare(`${otherKind} ${otherId}`)
 
 /**
- * A pull as the account's own device sends it, and its answer. It fails the test if the server refuses.
- * The records and the names come sorted by kind and id: the contract leaves their order to the server.
+ * One answer to a pull as the account's own device sends it, as the server gave it: a part while there is
+ * more, or the last answer. It fails the test if the server refuses.
  */
-export async function pull(device: SignedInDevice, since?: number): Promise<PullAnswer> {
+export async function pullAnswer(device: SignedInDevice, since?: number): Promise<PullAnswer> {
   const answered = await device.pull({ account: device.account, since })
   if (!answered.ok) throw new Error(`The pull was answered ${answered.error}`)
-  const { cursor, changed, live } = answered.value
-  return { cursor, changed: changed.toSorted((one, other) => byName([one.kind, one.id], [other.kind, other.id])), live: live.toSorted(byName) }
+  return answered.value
+}
+
+/** Records sorted by kind and id, for comparing where the server owes no order: within one version. */
+export const byRecord = (records: ChangedRecord[]) => records.toSorted((one, other) => byName([one.kind, one.id], [other.kind, other.id]))
+
+/**
+ * Every answer of a pull that is followed to its end, as a device follows it (rule Y11): from each part's
+ * cursor again, until an answer says that there is no more. The answers are as the server gave them.
+ *
+ * A part whose cursor is not above where its pull started fails the test: a device would pull it for ever.
+ */
+export async function pullParts(device: SignedInDevice, since?: number): Promise<{ parts: PullPart[]; last: LastPull }> {
+  const parts: PullPart[] = []
+  for (let from = since; ; ) {
+    const answer = await pullAnswer(device, from)
+    if (!answer.more) return { parts, last: answer }
+    if (answer.cursor <= (from ?? 0)) throw new Error(`A part of a pull from ${from ?? 0} has the cursor ${answer.cursor}: the pull does not get on`)
+    parts.push(answer)
+    from = answer.cursor
+  }
+}
+
+/** What a device has when it has pulled until there was no more. */
+export interface Pulled {
+  /** The cursor of the last answer: the account's counter. */
+  cursor: number
+  /** The changed records of every answer, sorted by kind and id. */
+  changed: ChangedRecord[]
+  /** The live records that the last answer named, sorted by kind and id. */
+  live: Array<[Kind, string]>
+}
+
+/**
+ * Everything that changed in the account since `since`, however many answers it takes (`pullParts`), and
+ * what the last of them says of the account: its counter and its live records.
+ *
+ * The records and the names come sorted by kind and id, for comparing. The order that the server owes,
+ * lowest versions first, is in its answers: `pullAnswer` and `pullParts`.
+ */
+export async function pull(device: SignedInDevice, since?: number): Promise<Pulled> {
+  const { parts, last } = await pullParts(device, since)
+  return { cursor: last.cursor, changed: byRecord([...parts, last].flatMap((answer) => answer.changed)), live: last.live.toSorted(byName) }
 }
 
 /**
  * Checks rule S14 on a pull that was sent while a push wrote records at one version: the pull holds all of
  * them, changed and live, or none of them, and if none its cursor is below their version.
  */
-export function expectWhollyInOrAfter(snapshot: PullAnswer, pushed: Mutation[], version: number): void {
+export function expectWhollyInOrAfter(snapshot: Pulled, pushed: Mutation[], version: number): void {
   const names = pushed.map(({ id }) => id)
   const expected = snapshot.cursor >= version ? pushed.map((mutation) => leftBy(mutation, version)) : []
   expect(snapshot.changed.filter(({ id }) => names.includes(id))).toEqual(expected)
@@ -147,6 +192,13 @@ export async function filled(device: SignedInDevice, count: number) {
     creates.forEach((made, at) => held.set(made.id, { made, version: versionIn(answers[at]) }))
   }
   return held
+}
+
+/** Creates so many exercises by one push, so at one version. Gives the record that each leaves, in the order of their ids. */
+async function pushedTogether(device: SignedInDevice, ids: string[]): Promise<ChangedRecord[]> {
+  const creates = ids.map((id) => create('exercise', id, { exercise: { title: id } }))
+  const version = versionIn((await push(device, creates))[0])
+  return creates.map((made) => leftBy(made, version))
 }
 
 /** Registers the suite's tests against a server. `connect` is asked once for each test. */
@@ -651,6 +703,125 @@ export function syncContract(connect: () => SyncServer | Promise<SyncServer>): v
       const [answers, snapshot] = await Promise.all([push(device, both), pull(device)])
 
       expectWhollyInOrAfter(snapshot, both, versionIn(answers[0]))
+    })
+
+    it('S14: 120 records that were pushed one by one come back in three answers, each from the cursor of the one before, lowest versions first and deleted ones too, and only the last names the live records and has the counter', async () => {
+      const device = await (await connect()).signInToNewAccount()
+      const made: ChangedRecord[] = []
+      for (const id of exercises(120)) made.push(...(await pushedTogether(device, [id])))
+      const marks: ChangedRecord[] = []
+      for (const { id, version } of [made[9], made[69]]) {
+        const gone = deletion('exercise', id, version)
+        marks.push(leftBy(gone, versionIn((await push(device, [gone]))[0])))
+      }
+      const kept = made.filter(({ id }) => marks.every((mark) => mark.id !== id))
+      const inOrder = [...kept, ...marks]
+
+      const first = await pullAnswer(device)
+      const second = await pullAnswer(device, first.cursor)
+      const third = await pullAnswer(device, second.cursor)
+
+      expect(first).toEqual({ more: true, cursor: inOrder[49].version, changed: inOrder.slice(0, 50), live: [] })
+      expect(second).toEqual({ more: true, cursor: inOrder[99].version, changed: inOrder.slice(50, 100), live: [] })
+      expect({ ...third, live: third.live.toSorted(byName) }).toEqual({ more: false, cursor: marks[1].version, changed: inOrder.slice(100), live: kept.map(({ kind, id }) => [kind, id]) })
+    })
+
+    it('S14: a version is never split: after a push of 30 records and a push of 50, the first answer holds the 30 and the second the 50', async () => {
+      const device = await (await connect()).signInToNewAccount()
+      const thirty = await pushedTogether(device, exercises(30))
+      const fifty = await pushedTogether(device, exercises(50, 30))
+
+      const first = await pullAnswer(device)
+      const second = await pullAnswer(device, first.cursor)
+
+      expect({ ...first, changed: byRecord(first.changed) }).toEqual({ more: true, cursor: thirty[0].version, changed: thirty, live: [] })
+      expect({ ...second, changed: byRecord(second.changed), live: second.live.toSorted(byName) }).toEqual({
+        more: false,
+        cursor: fifty[0].version,
+        changed: fifty,
+        live: [...thirty, ...fifty].map(({ kind, id }) => [kind, id]),
+      })
+    })
+
+    it('S14: a push that lands between two parts is in a later answer, and no record is lost or comes twice', async () => {
+      const device = await (await connect()).signInToNewAccount()
+      const before = [...(await pushedTogether(device, exercises(30))), ...(await pushedTogether(device, exercises(30, 30)))]
+      const first = await pullAnswer(device)
+      expect(first.more).toBe(true)
+
+      const between = await pushedTogether(device, exercises(3, 60))
+      const { parts, last } = await pullParts(device, first.cursor)
+
+      const later = [...parts, last].flatMap((answer) => answer.changed)
+      expect(later).toEqual(expect.arrayContaining(between))
+      expect(byRecord([...first.changed, ...later])).toEqual([...before, ...between])
+      expect(last.cursor).toBe(between[0].version)
+      expect(last.live.toSorted(byName)).toEqual([...before, ...between].map(({ kind, id }) => [kind, id]))
+    })
+
+    it('S14: of two records that are saved again between two parts, the one not yet delivered comes once, at its newer version, and the one already delivered comes again', async () => {
+      const device = await (await connect()).signInToNewAccount()
+      const [early] = await pushedTogether(device, exercises(30))
+      const [late] = await pushedTogether(device, exercises(30, 30))
+      const first = await pullAnswer(device)
+      expect(first.changed).toContainEqual(early)
+      expect(first.changed).not.toContainEqual(late)
+
+      const [lateAgain, earlyAgain] = [edit('exercise', late.id, late.version, paradiddle('Late, saved again')), edit('exercise', early.id, early.version, paradiddle('Early, saved again'))]
+      const newer = versionIn((await push(device, [lateAgain, earlyAgain]))[0])
+      const { parts, last } = await pullParts(device, first.cursor)
+
+      const delivered = [...first.changed, ...parts.flatMap((part) => part.changed), ...last.changed]
+      expect(delivered.filter(({ id }) => id === late.id)).toEqual([leftBy(lateAgain, newer)])
+      expect(delivered.filter(({ id }) => id === early.id)).toEqual([early, leftBy(earlyAgain, newer)])
+      expect(delivered).toHaveLength(61)
+    })
+
+    it('S14: a pull from the counter itself is the last answer at once: it holds no record and names the live ones', async () => {
+      const device = await (await connect()).signInToNewAccount()
+      const made = await pushedTogether(device, exercises(3))
+      const [{ version: counter }] = made
+
+      const answer = await pullAnswer(device, counter)
+
+      expect({ ...answer, live: answer.live.toSorted(byName) }).toEqual({ more: false, cursor: counter, changed: [], live: made.map(({ kind, id }) => [kind, id]) })
+    })
+
+    it('S14: whatever the sizes of the pushes, no answer holds more than 50 records or a part of a version, and together the answers hold every record once', async () => {
+      const device = await (await connect()).signInToNewAccount()
+      const held = new Map<string, ChangedRecord>()
+      const hold = (records: ChangedRecord[]) => records.forEach((record) => held.set(record.id, record))
+      let pushed = 0
+      for (const size of [50, 1, 49, 2, 50, 50, 3, 47, 26, 25, 50, 7, 1, 1, 48]) {
+        hold(await pushedTogether(device, exercises(size, pushed)))
+        pushed += size
+      }
+      // Saved again and deleted here and there, which leaves versions that hold fewer records than their push wrote.
+      const every = (nth: number, from: number) => [...held.values()].filter((_, at) => at % nth === from)
+      const again = every(7, 0).slice(0, MAX_MUTATIONS_PER_PUSH).map(({ id, version }) => edit('exercise', id, version, paradiddle(`${id}, saved again`)))
+      const savedAt = versionIn((await push(device, again))[0])
+      hold(again.map((mutation) => leftBy(mutation, savedAt)))
+      const gone = every(11, 3).map(({ id, version }) => deletion('exercise', id, version))
+      const deletedAt = versionIn((await push(device, gone))[0])
+      hold(gone.map((mutation) => leftBy(mutation, deletedAt)))
+
+      const { parts, last } = await pullParts(device)
+
+      const answers = [...parts, last]
+      for (const { changed } of answers) {
+        expect(changed.length).toBeLessThanOrEqual(MAX_PULL_RECORDS)
+        expect(changed.map(({ version }) => version)).toEqual(changed.map(({ version }) => version).toSorted((one, other) => one - other))
+      }
+      for (const part of parts) expect({ live: part.live, cursor: part.cursor }).toEqual({ live: [], cursor: part.changed.at(-1)?.version })
+      // No part of a version: a version that is in one answer is in no other.
+      const versions = answers.flatMap(({ changed }) => [...new Set(changed.map(({ version }) => version))])
+      expect(new Set(versions).size).toBe(versions.length)
+      expect(byRecord(answers.flatMap(({ changed }) => changed))).toEqual(byRecord([...held.values()]))
+      expect(answers.length).toBeGreaterThanOrEqual(Math.ceil(held.size / MAX_PULL_RECORDS))
+      expect({ cursor: last.cursor, live: last.live.toSorted(byName) }).toEqual({
+        cursor: deletedAt,
+        live: byRecord([...held.values()].filter(({ doc }) => doc !== null)).map(({ kind, id }) => [kind, id]),
+      })
     })
 
     it.each<[string, Content]>([

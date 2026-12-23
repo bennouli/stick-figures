@@ -70,15 +70,36 @@ export interface PullQuery {
   since?: number
 }
 
-/** What a pull answers. */
-export interface PullAnswer {
+/** A record that a pull returns: which one it is, and the account's version of it. */
+export type ChangedRecord = { kind: Kind; id: string } & AccountVersion
+
+/**
+ * A part of what a pull asked for: the answer when more records have changed than one answer holds. The
+ * device stores it and pulls again from its cursor.
+ */
+export interface PullPart {
+  more: true
+  /** The version of the last record in `changed`: where the next pull goes on. */
+  cursor: number
+  /** The next records with a version above `since`, deleted ones included, lowest versions first. Never a part of a version. */
+  changed: ChangedRecord[]
+  /** A part names no live records: which records the account still has, only the last answer says. */
+  live: []
+}
+
+/** The last answer of a pull, and the only one when no more has changed than one answer holds. */
+export interface LastPull {
+  more: false
   /** The account's counter now. */
   cursor: number
-  /** Every record with a version above `since`, deleted ones included. */
-  changed: Array<{ kind: Kind; id: string } & AccountVersion>
+  /** The rest of the records with a version above `since`, deleted ones included, lowest versions first. */
+  changed: ChangedRecord[]
   /** Every record that is not deleted. */
   live: Array<[Kind, string]>
 }
+
+/** What a pull answers (rule S14). */
+export type PullAnswer = PullPart | LastPull
 
 // The limits of rule S13.
 
@@ -90,6 +111,14 @@ export const MAX_LIVE_RECORDS = 2000
 export const MAX_MUTATIONS_PER_PUSH = 50
 /** How long the id of a record or of a mutation may be, in characters as a string's `length` counts them. */
 export const MAX_ID_LENGTH = 128
+/**
+ * How many changed records one answer to a pull may hold (rule S14).
+ *
+ * It may equal `MAX_MUTATIONS_PER_PUSH` and must never be below it. A push writes all its records at one
+ * version, an answer never holds a part of a version, and a part's cursor is a version. So an answer needs
+ * room for everything one push can write: with less, a pull could never get past such a push.
+ */
+export const MAX_PULL_RECORDS = 50
 /**
  * The largest body a push may have, in bytes: as many contents of the largest size as a push may hold, and
  * 128 KB for everything around them. No push that parses is larger when it is written as `JSON.stringify`
@@ -294,28 +323,48 @@ export function parsePushAnswers(body: unknown, sent: number): Parsed<PushAnswer
   return answers.ok && answers.value.length === sent ? parsed({ answers: answers.value }) : failed
 }
 
-function parseChanged(value: unknown): Parsed<PullAnswer['changed'][number]> {
+function parseChanged(value: unknown): Parsed<ChangedRecord> {
   const { kind, id } = fieldsOf(value)
   const version = parseAccountVersion(value)
   if (!isKind(kind) || !isId(id) || !version.ok) return failed
   return parsed({ kind, id, ...version.value })
 }
 
-function parseLive(value: unknown): Parsed<PullAnswer['live'][number]> {
+/** The changed records of one answer: no more than an answer holds, lowest versions first. */
+function parseChangedRecords(value: unknown): Parsed<ChangedRecord[]> {
+  const records = parseList(value, parseChanged)
+  if (!records.ok || records.value.length > MAX_PULL_RECORDS) return failed
+  const ascending = records.value.every(({ version }, at, all) => at === 0 || all[at - 1].version <= version)
+  return ascending ? records : failed
+}
+
+function parseLive(value: unknown): Parsed<LastPull['live'][number]> {
   if (!Array.isArray(value) || value.length !== 2) return failed
   const [kind, id]: unknown[] = value
   return isKind(kind) && isId(id) ? parsed([kind, id]) : failed
 }
 
 /**
+ * An answer that says there is more, if it is a part. It is none when it names live records, which a device
+ * could take for all the account has, or when its cursor is not the version of its last record, which would
+ * send the device past a record or round in a circle. So a part always holds a record.
+ */
+function parsePart(cursor: number, changed: ChangedRecord[], live: Array<[Kind, string]>): Parsed<PullPart> {
+  const endsAtItsCursor = changed.at(-1)?.version === cursor
+  return live.length === 0 && endsAtItsCursor ? parsed({ more: true, cursor, changed, live: [] }) : failed
+}
+
+/**
  * Reads what a pull was answered with, for the app. Like a push's answer it is trusted no more than a
  * request. It fails as a whole when the cursor or one single record does not have the shape: a device that
- * took the rest would store a cursor that is past a record it never got.
+ * took the rest would store a cursor that is past a record it never got. It also fails when the answer does
+ * not say whether there is more: read as the last one, an answer out of an old cache would end a pull that
+ * has not got everything.
  */
 export function parsePullAnswer(body: unknown): Parsed<PullAnswer> {
-  const { cursor, changed, live } = fieldsOf(body)
-  const records = parseList(changed, parseChanged)
+  const { cursor, changed, live, more } = fieldsOf(body)
+  const records = parseChangedRecords(changed)
   const names = parseList(live, parseLive)
-  if (!isCount(cursor) || !records.ok || !names.ok) return failed
-  return parsed({ cursor, changed: records.value, live: names.value })
+  if (!isCount(cursor) || !records.ok || !names.ok || typeof more !== 'boolean') return failed
+  return more ? parsePart(cursor, records.value, names.value) : parsed({ more, cursor, changed: records.value, live: names.value })
 }
