@@ -4,6 +4,7 @@ import type { Exercise } from '../exercise/model'
 import { open, tap } from '../test/app'
 import { resizeTo, watchSizes } from '../test/room'
 import { routine, store } from '../test/routines'
+import { pageBox } from '../test/zoom'
 
 // The room notation is given on the papers of the Routines tab, inside the app. alphaTab does not run in
 // jsdom: the notation is a line that says which least width its score was handed, and the least width of
@@ -93,6 +94,8 @@ describe.each([
     // And where the width decides: 588 / 1176 = 0.5.
     resizeTo(588, 2000)
     expect(screen.getByRole('button', { name: /^Zoom \d+ %, change$/ }).textContent?.replace(/\s/g, ' ')).toBe('50 %')
+    // The sheet is then as wide as the room.
+    expect(pageBox().style.width).toBe('588px')
   })
 })
 

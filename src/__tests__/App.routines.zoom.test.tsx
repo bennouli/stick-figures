@@ -2,9 +2,9 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { open, tap } from '../test/app'
-import { resizeTo, watchSizes } from '../test/room'
+import { resizeTo, sizesChanged, watchSizes } from '../test/room'
 import { store, warmUpOfTwo as warmUp } from '../test/routines'
-import { drawnAt, keptClearOnTheRight, shownScale, texts, zoomIn, zoomOut } from '../test/zoom'
+import { drawnAt, keptClearOnTheRight, pageBox, pageOnScreenIs, scaledPage, shownScale, texts, zoomIn, zoomOut } from '../test/zoom'
 
 // The routine sheet's scale in the read view and in edit state, inside the app: Fit to screen, the zoom
 // control and its selector.
@@ -166,6 +166,43 @@ describe.each([
     expect(drawnAt()).toBe('1')
     await userEvent.click(zoomIn())
     expect(drawnAt()).toBe('1.25')
+  })
+
+  it('scales the sheet as a whole and does not zoom it: WebKit draws no zoomed text smaller than 9 px, so names and notes would not shrink with the notation', () => {
+    store(warmUp())
+    // 300 / 1074.86 = 27 %: text of 14 px would be under 4 px on screen.
+    resizeTo(1132, 300)
+    open(url)
+    expect(scaledPage().style.transform).toBe('scale(0.279)')
+    expect(scaledPage().style.zoom).toBe('')
+    // Laid out at its full width, whatever the scale.
+    expect(scaledPage().style.width).toBe('760px')
+  })
+
+  it('takes the room of the scaled sheet in its area: as wide as the sheet is at that scale, and as high as the sheet is on screen', async () => {
+    store(warmUp())
+    pageOnScreenIs(2100)
+    // The width decides: 380 / 760 = 50 %.
+    resizeTo(380, 1000)
+    open(url)
+    expect(pageBox().style.width).toBe('380px')
+    expect(pageBox().style.height).toBe('2100px')
+    // At another scale the sheet has another height on screen, and other notes below it: read again.
+    pageOnScreenIs(3150)
+    await userEvent.click(zoomIn())
+    expect(pageBox().style.width).toBe('570px')
+    expect(pageBox().style.height).toBe('3150px')
+  })
+
+  it('follows the height of the sheet when that changes with nothing drawn again here, as when a notation is drawn', () => {
+    store(warmUp())
+    pageOnScreenIs(540)
+    resizeTo(380, 1000)
+    open(url)
+    expect(pageBox().style.height).toBe('540px')
+    pageOnScreenIs(2100)
+    sizesChanged()
+    expect(pageBox().style.height).toBe('2100px')
   })
 
   it('has room below what is on the sheet for the zoom control, the same on the screen at every zoom', async () => {
