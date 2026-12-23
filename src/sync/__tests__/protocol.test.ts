@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  type Content,
   contentSize,
   ERROR_STATUS,
   KINDS,
@@ -16,6 +17,7 @@ import {
   parsePushAnswers,
   parsePushBody,
   REJECT_REASONS,
+  sameContent,
 } from '../protocol'
 
 /** A copy of an object from outside without one of its fields. */
@@ -696,5 +698,43 @@ describe('parsePullAnswer', () => {
     ['an error answer', { error: 'not-signed-in' }],
   ])('a body that is %s is no answer to a pull', (_, body) => {
     expect(parsePullAnswer(body)).toEqual(failed)
+  })
+})
+
+describe('sameContent', () => {
+  it('Y6: two contents are the same when they are equal as JSON values, whatever the order of their keys', () => {
+    const one = { exercise: { title: 'Paradiddle', tempo: { start: 80 }, measures: [[1, 2], { a: 1, b: [] }] }, source: 'own' }
+    const other = { source: 'own', exercise: { measures: [[1, 2], { b: [], a: 1 }], tempo: { start: 80 }, title: 'Paradiddle' } }
+    expect(sameContent(one, other)).toBe(true)
+    expect(sameContent('a text', 'a text')).toBe(true)
+    expect(sameContent(0, 0)).toBe(true)
+  })
+
+  it.each<[string, Content, Content]>([
+    ['another value under a key', { a: 1, b: 2 }, { a: 1, b: 3 }],
+    ['a key more', { a: 1 }, { a: 1, b: null }],
+    ['another key', { a: 1 }, { b: 1 }],
+    ['a list in another order', [1, 2], [2, 1]],
+    ['a list that is longer', [1], [1, 1]],
+    ['a list and an object with its numbers as keys', [1], { 0: 1 }],
+    ['a number and its text', 1, '1'],
+    ['a text and the object it is the JSON of', '{"a":1}', { a: 1 }],
+    ['false and 0', false, 0],
+    ['a value deep inside', { a: [{ b: { c: 1 } }] }, { a: [{ b: { c: 2 } }] }],
+  ])('Y6: two contents differ when they have %s', (_, one, other) => {
+    expect(sameContent(one, other)).toBe(false)
+    expect(sameContent(other, one)).toBe(false)
+  })
+
+  it('Y6: a field that says nothing is no field, as on the way to the account and back', () => {
+    expect(sameContent({ exercise: 1, source: undefined }, { exercise: 1 })).toBe(true)
+    expect(sameContent({ exercise: 1, source: undefined }, JSON.parse(JSON.stringify({ exercise: 1, source: undefined })))).toBe(true)
+  })
+
+  it('Y6: no content is the same as no content, and as nothing else', () => {
+    expect(sameContent(null, null)).toBe(true)
+    expect(sameContent(null, 'null')).toBe(false)
+    expect(sameContent({}, null)).toBe(false)
+    expect(sameContent(null, 0)).toBe(false)
   })
 })
