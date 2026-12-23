@@ -1,7 +1,7 @@
-import { act, screen } from '@testing-library/react'
+import { act, cleanup, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { deviceStore } from '../store/deviceStore'
-import { type AppsDevice, comesToTheFront, connectedNow, networkIsBack, online, saveOwn, signedInAs, visiting } from '../test/account'
+import { type AppsDevice, browserIs, comesToTheFront, connectedNow, type Network, networkIsBack, online, saveOwn, signedInAs, visiting } from '../test/account'
 import { aMoment, notices, open, tap } from '../test/app'
 import { breakableConnection } from '../test/connection'
 import { resetEngine } from '../test/metronomeEngine'
@@ -151,6 +151,173 @@ describe('when a sync run starts', () => {
 
     expect(await inTheAccount(device)).toEqual(['exercise/own-1', 'exercise/own-2', 'exercise/own-3'])
     expect(pushed()).toBeLessThanOrEqual(3)
+  })
+})
+
+describe('a run that starts because the network came back, and gets no answer as it cannot be used yet', () => {
+  beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }))
+  afterEach(() => void vi.useRealTimers())
+
+  /** Anna's device, on which nothing waits to be sent, without a network. Every run it starts is one request then. */
+  async function withoutNetwork() {
+    const device = await signedInAs(ANNA)
+    open('/exercises')
+    await device.network.atRest()
+    device.network.cut()
+    device.network.requests.length = 0
+    return device
+  }
+  /** Lets so many seconds pass, and gives how many runs have started in them. */
+  async function runsIn(seconds: number, { requests, atRest }: Network) {
+    const before = requests.length
+    // One by one: a run takes some steps of the store, and only then the wait for the next one begins.
+    for (let second = 0; second < seconds; second++) {
+      await act(() => vi.advanceTimersByTimeAsync(1000))
+      await atRest()
+    }
+    return requests.length - before
+  }
+  /** The browser says that the network is back, and the run that starts then gets no answer. */
+  async function backTooEarly(network: Network) {
+    networkIsBack()
+    await network.atRest()
+    expect(network.requests).toHaveLength(1)
+  }
+
+  it('Y1: is tried again after 5 seconds and then after 15, and not after that', async () => {
+    const { network } = await withoutNetwork()
+    await backTooEarly(network)
+
+    expect(await runsIn(4, network)).toBe(0)
+    expect(await runsIn(1, network)).toBe(1)
+    expect(await runsIn(14, network)).toBe(0)
+    expect(await runsIn(1, network)).toBe(1)
+    expect(await runsIn(60, network)).toBe(0)
+  })
+
+  it.each([
+    ['the first time', 5],
+    ['the second time', 20],
+  ])('Y1: when it goes through %s it is tried again, what changed elsewhere is shown, and nothing is tried after that', async (_, seconds) => {
+    const { network, elsewhere } = await withoutNetwork()
+    await push(elsewhere, [create('exercise', 'own-2', own('own-2', 'From the other device'))])
+    await backTooEarly(network)
+    await runsIn(seconds - 1, network)
+    network.mend()
+
+    expect(await runsIn(1, network)).toBe(1)
+    expect(screen.getByText('From the other device')).toBeTruthy()
+    expect(await runsIn(60, network)).toBe(0)
+  })
+
+  it.each([
+    ['the app comes to the front', comesToTheFront],
+    ['something is saved', () => saveOwn('own-1', 'My fill')],
+  ])('Y1: a run that starts because %s takes its place, and is not tried again itself', async (_, happens) => {
+    const { network } = await withoutNetwork()
+    await backTooEarly(network)
+    await runsIn(3, network)
+
+    act(happens)
+
+    expect(await runsIn(1, network)).toBe(1)
+    expect(await runsIn(60, network)).toBe(0)
+  })
+
+  it('Y1: a run that is asked for while it is under way takes its place, too', async () => {
+    const { network } = await withoutNetwork()
+    network.mend()
+    // The request arrives, and its answer is lost.
+    network.whileNextIsOnItsWay(() => {
+      comesToTheFront()
+      network.cut()
+      throw new TypeError('Failed to fetch')
+    })
+    networkIsBack()
+    await network.atRest()
+
+    expect(network.requests).toHaveLength(2)
+    expect(await runsIn(60, network)).toBe(0)
+  })
+
+  it('Y1: when the app comes to the front in the same moment, it is one run, and is tried again', async () => {
+    const { network } = await withoutNetwork()
+    networkIsBack()
+    comesToTheFront()
+    await network.atRest()
+
+    expect(network.requests).toHaveLength(1)
+    expect(await runsIn(5, network)).toBe(1)
+  })
+
+  it('Y1: when the network comes back again meanwhile, the 5 seconds begin anew', async () => {
+    const { network } = await withoutNetwork()
+    await backTooEarly(network)
+    await runsIn(3, network)
+    networkIsBack()
+    await network.atRest()
+    expect(network.requests).toHaveLength(2)
+
+    expect(await runsIn(4, network)).toBe(0)
+    expect(await runsIn(1, network)).toBe(1)
+    expect(await runsIn(15, network)).toBe(1)
+    expect(await runsIn(60, network)).toBe(0)
+  })
+
+  it.each([
+    ['the browser is offline again', () => browserIs('offline')],
+    ['the tab is hidden', () => void vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')],
+  ])('Y1: nothing is tried again when %s', async (_, happens) => {
+    const { network } = await withoutNetwork()
+    await backTooEarly(network)
+
+    act(happens)
+
+    expect(await runsIn(60, network)).toBe(0)
+  })
+
+  it('Y1: nothing is tried again once the app is closed', async () => {
+    const { network } = await withoutNetwork()
+    await backTooEarly(network)
+    cleanup()
+    expect(await runsIn(60, network)).toBe(0)
+  })
+
+  it('Y1: nor when it is closed while the run is under way', async () => {
+    const { network } = await withoutNetwork()
+    network.mend()
+    let loseTheAnswer = () => {}
+    await new Promise<void>((arrived) => {
+      network.whileNextIsOnItsWay(
+        () =>
+          new Promise((_, reject) => {
+            loseTheAnswer = () => reject(new TypeError('Failed to fetch'))
+            arrived()
+          }),
+      )
+      networkIsBack()
+    })
+    cleanup()
+    loseTheAnswer()
+
+    expect(await runsIn(60, network)).toBe(0)
+  })
+
+  it('Y1: a run that is answered is not tried again, whatever the answer is', async () => {
+    const { network } = await withoutNetwork()
+    network.answerWith(500, { error: 'server-error' })
+    await backTooEarly(network)
+
+    expect(await runsIn(60, network)).toBe(0)
+  })
+
+  it('Y1: a run that starts for any other reason and gets no answer is not tried again', async () => {
+    const { network } = await withoutNetwork()
+    comesToTheFront()
+    await network.atRest()
+    expect(network.requests).toHaveLength(1)
+
+    expect(await runsIn(60, network)).toBe(0)
   })
 })
 

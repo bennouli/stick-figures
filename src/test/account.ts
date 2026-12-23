@@ -36,8 +36,10 @@ export interface Network {
   atRest(): Promise<void>
 }
 
+/** The clock the test really runs by, also in a test that stops the app's. */
+const { setTimeout: inRealTime } = globalThis
 /** A moment in which everything that is ready to go on goes on. */
-const aTurn = () => new Promise<void>((resolve) => void setTimeout(resolve, 1))
+const aTurn = () => new Promise<void>((resolve) => void inRealTime(resolve, 1))
 /** So many turns without a request say that nothing is going on: between two requests of a run lie some steps of the store. */
 const QUIET_TURNS = 5
 

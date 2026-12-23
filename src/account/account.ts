@@ -12,7 +12,7 @@ import type { Connected, DeviceStep, Done, Remembered } from '../store/device'
 import { deviceStore } from '../store/deviceStore'
 import type { RecordKey } from '../store/record'
 import type { Outcome } from '../sync/run'
-import { requestSync } from '../sync/sync'
+import { requestRun } from './again'
 import { askedFor, type CodeStep, type Deleting } from './codeStep'
 import { askingToDelete, declining, type Heard, hearing, lettingBe, type Removal, removingData, type Said, signingOut, takingOver } from './decision'
 import { accountRoutes, type Asked, type Deleted, type Entered, type SignedOut, type Unanswered } from './server'
@@ -101,7 +101,7 @@ const followedUp = new WeakSet<Outcome>()
  */
 export async function sync(): Promise<void> {
   const about = deviceStore().connected()
-  const outcome = await requestSync()
+  const outcome = await requestRun()
   if (followedUp.has(outcome)) return
   followedUp.add(outcome)
   await followed(outcome, about)
