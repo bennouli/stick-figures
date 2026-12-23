@@ -1,16 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { onStorageChange, storedList } from '../lib/storage'
 import { defaultExercises } from './defaults'
-import type { Exercise } from './model'
+import type { StoredExercise } from '../store/content'
 
 export const EXERCISES_KEY = 'stick-figures.exercises'
 
-/** User exercises, kept in localStorage for now (moves to a DB later). */
-export interface StoredExercise {
-  exercise: Exercise
-  /** Editor-specific source document, so the exercise can be re-opened in the editor that made it. */
-  source?: { editor: string; doc: unknown }
-}
+export type { StoredExercise }
 
 /** What is stored, or no exercises when that is not a list. */
 const load = () => storedList<StoredExercise>(EXERCISES_KEY)
