@@ -25,5 +25,8 @@ export default defineConfig(async () => ({
     setupFiles: ['./worker/test/applyMigrations.ts'],
     // A test that catches the log (worker/test/terminal.ts) gives it back when it ends.
     restoreMocks: true,
+    // Some tests fill an account to its limit of live records through real pushes into D1. That takes a third
+    // of a second on an idle machine and has passed five on a loaded one, which is Vitest's default limit.
+    testTimeout: 20_000,
   },
 }))
