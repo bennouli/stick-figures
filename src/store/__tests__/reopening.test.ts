@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { takingOver } from '../../account/decision'
 import type { Mutation } from '../../sync/protocol'
 import { type Connection, breakableConnection } from '../../test/connection'
-import { newAccount, pushes, signedIn } from '../../test/sync'
+import { newAccount, pushes, signedIn, withSession } from '../../test/sync'
 import { create, edit, pull, push } from '../../test/sync.contract'
 import { behindTab, freshBrowser, inIndexedDB, otherTab, startAgain } from '../../test/tabs'
 import { ARRIVAL } from '../database'
@@ -528,6 +529,40 @@ describe('the removal of an account’s data that loses its connection', () => {
     expect(connection.opened()).toBe(1)
     expect((await inIndexedDB()).records).toEqual([])
     expect(told).toEqual(['removed'])
+  })
+})
+
+describe('another account’s taking the device over that loses its connection', () => {
+  const ben = { id: 'ben', email: 'ben@example.com' }
+
+  it.each<['aborted' | 'stored and not said']>([['aborted'], ['stored and not said']])('A10: is stored once, whoever asked hears who took over, and the other tabs that the data was removed: %s', async (ending) => {
+    await deviceStore().carryOut(connecting({ id: 'anna', email: 'anna@example.com' }))
+    deviceStore().change(save('a'))
+    await deviceStore().carryOut(withSession({ waiting: ben }))
+    const connection = await breakableConnection()
+    const told: unknown[] = []
+    new BroadcastChannel('stick-figures.store').onmessage = ({ data }) => void told.push(data)
+
+    connection.dropDuring(ending)
+    expect(await deviceStore().carryOut(takingOver)).toEqual(ben)
+
+    expect(connection.opened()).toBe(1)
+    expect(deviceStore().connected()).toMatchObject({ account: 'ben', session: 'holds' })
+    expect((await inIndexedDB()).records).toEqual([])
+    expect(told).toEqual(['removed'])
+  })
+
+  it('A8: a session that waits for the answer is stored once too, although it is more than a word', async () => {
+    await deviceStore().carryOut(connecting({ id: 'anna', email: 'anna@example.com' }))
+    const connection = await breakableConnection()
+    let times = 0
+    connection.dropDuring('stored and not said')
+    await deviceStore().carryOut((device) => {
+      times += 1
+      return withSession({ waiting: ben })(device)
+    })
+    expect(connection.opened()).toBe(1)
+    expect(times).toBe(1)
   })
 })
 
