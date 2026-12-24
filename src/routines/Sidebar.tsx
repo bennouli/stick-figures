@@ -31,53 +31,68 @@
  * - Floating, it covers the right of the main content. What must stay in reach there asks
  *   `useCoveredBySidebar()` how many px that is and keeps out of them.
  */
-import { cn } from 'cn'
-import { PanelRightCloseIcon, PanelRightOpenIcon } from 'lucide-react'
-import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
-import { Button } from '@/components/ui/button'
-import { CoveredBySidebar } from './coveredBySidebar'
+import { cn } from "cn";
+import { PanelRightCloseIcon, PanelRightOpenIcon } from "lucide-react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { CoveredBySidebar } from "./coveredBySidebar";
 
 /** The room between the main content and the sidebar standing beside it, in px. */
-const GAP = 24
+const GAP = 24;
 
 interface LayoutProps {
   /** Whether the sidebar is shown. The screen owns it. */
-  open: boolean
+  open: boolean;
   /** The sidebar's element id: the same one its `SidebarToggle` gets as `controls`. */
-  id: string
+  id: string;
   /** The sidebar's accessible name. */
-  label: string
+  label: string;
   /** The sidebar's width in px. It never grows past it. */
-  width: number
+  width: number;
   /** The least width in px the main content needs with the sidebar standing beside it. With less, the sidebar floats. */
-  mainMinWidth: number
+  mainMinWidth: number;
   /** What the sidebar holds: the rows, and whatever belongs under them. */
-  sidebar: ReactNode
+  sidebar: ReactNode;
   /** The main content, which the sidebar stands beside or floats over. */
-  children: ReactNode
+  children: ReactNode;
 }
 
 /** The main content with the sidebar at its right: beside it where both fit, over it where they do not. */
-export function SidebarLayout({ open, id, label, width, mainMinWidth, sidebar, children }: LayoutProps) {
-  const layout = useRef<HTMLDivElement>(null)
-  const available = useWidth(layout)
+export function SidebarLayout({
+  open,
+  id,
+  label,
+  width,
+  mainMinWidth,
+  sidebar,
+  children,
+}: LayoutProps) {
+  const layout = useRef<HTMLDivElement>(null);
+  const available = useWidth(layout);
   // Until the width is known the sidebar stands, as it does where nothing is laid out at all.
-  const floating = available > 0 && available < mainMinWidth + GAP + width
+  const floating = available > 0 && available < mainMinWidth + GAP + width;
 
   return (
-    <div ref={layout} className="relative flex min-h-0 min-w-0 flex-1" style={{ gap: GAP }}>
+    <div
+      ref={layout}
+      className="relative flex min-h-0 min-w-0 flex-1"
+      style={{ gap: GAP }}
+    >
       <div className="flex min-h-0 min-w-0 flex-1">
-        <CoveredBySidebar value={open && floating ? width : 0}>{children}</CoveredBySidebar>
+        <CoveredBySidebar value={open && floating ? width : 0}>
+          {children}
+        </CoveredBySidebar>
       </div>
       {open && (
         // One element for both placements: what is open or typed in a row outlives a rotation.
         <aside
           id={id}
           aria-label={label}
-          data-placement={floating ? 'floating' : 'standing'}
+          data-placement={floating ? "floating" : "standing"}
           className={cn(
-            'flex min-h-0 max-w-full shrink-0 flex-col gap-2 overflow-y-auto overscroll-contain',
-            floating && 'absolute inset-y-0 right-0 z-10 rounded-2xl border border-border bg-bg p-2 shadow-xl',
+            "flex min-h-0 max-w-full shrink-0 flex-col gap-2 overflow-y-auto overscroll-contain",
+            floating &&
+              "absolute inset-y-0 right-0 z-10 rounded-xl border border-border bg-bg p-2 shadow-xl",
           )}
           style={{ width }}
         >
@@ -85,30 +100,30 @@ export function SidebarLayout({ open, id, label, width, mainMinWidth, sidebar, c
         </aside>
       )}
     </div>
-  )
+  );
 }
 
 /** The width of an element, kept up to date. 0 until it is known. */
 function useWidth(element: { current: HTMLElement | null }) {
-  const [width, setWidth] = useState(0)
+  const [width, setWidth] = useState(0);
   // Measured before the first paint, so the sidebar never shows in the wrong place first.
   useLayoutEffect(() => {
-    const el = element.current
-    if (!el) return
-    const measure = () => setWidth(el.clientWidth)
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [element])
-  return width
+    const el = element.current;
+    if (!el) return;
+    const measure = () => setWidth(el.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [element]);
+  return width;
 }
 
 interface ToggleProps {
-  open: boolean
-  onOpenChange: (open: boolean) => void
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   /** The `id` given to the `SidebarLayout`. */
-  controls: string
+  controls: string;
 }
 
 /**
@@ -117,9 +132,18 @@ interface ToggleProps {
  */
 export function SidebarToggle({ open, onOpenChange, controls }: ToggleProps) {
   return (
-    <Button variant="secondary" aria-expanded={open} aria-controls={open ? controls : undefined} onClick={() => onOpenChange(!open)}>
-      {open ? <PanelRightCloseIcon aria-hidden /> : <PanelRightOpenIcon aria-hidden />}
-      {open ? 'Hide list' : 'Show list'}
+    <Button
+      variant="secondary"
+      aria-expanded={open}
+      aria-controls={open ? controls : undefined}
+      onClick={() => onOpenChange(!open)}
+    >
+      {open ? (
+        <PanelRightCloseIcon aria-hidden />
+      ) : (
+        <PanelRightOpenIcon aria-hidden />
+      )}
+      {open ? "Hide list" : "Show list"}
     </Button>
-  )
+  );
 }
