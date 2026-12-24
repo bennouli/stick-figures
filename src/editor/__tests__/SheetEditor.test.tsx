@@ -83,6 +83,20 @@ const shiftTap = (name: string) => {
   fireEvent.pointerUp(window, { pointerId: 9 })
 }
 
+describe('an exercise without bars', () => {
+  it('D10: opens with one bar of rests that can be written on, and with nothing to save', async () => {
+    const { back } = setup({ ...newSheetExercise(), measures: [] })
+    expect(beats()).toEqual(['1:-'])
+    await tap('Quarter')
+    await tap('Snare')
+    expect(beats()).toEqual(['4:snare', '2.:-'])
+    await tap('Undo')
+    await tap('Undo')
+    await back()
+    expect(screen.getByText('Page before')).toBeTruthy()
+  })
+})
+
 describe('note buttons', () => {
   it('come in groups, in order: Kick, Snare, Hats, Cymbals, Toms', () => {
     setup()
