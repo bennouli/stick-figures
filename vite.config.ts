@@ -17,13 +17,13 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'favicon.ico', 'apple-touch-icon-180x180.png'],
       manifest: {
-        name: 'Stick Figures – Drum Practice',
-        short_name: 'Stick Figures',
+        name: 'Gruv – Drum Practice',
+        short_name: 'Gruv',
         description: 'Metronom, Übungen und Aufnahmen zum Schlagzeugüben',
         lang: 'de',
-        // The bg token (zinc-950); the manifest needs a literal color.
-        theme_color: '#09090b',
-        background_color: '#09090b',
+        // The dark theme's bg token (mist-950); the manifest needs a literal color and takes only one.
+        theme_color: '#0d0c13',
+        background_color: '#0d0c13',
         display: 'standalone',
         orientation: 'any',
         icons: [
@@ -50,5 +50,6 @@ export default defineConfig({
     globals: true,
     // The Playwright screenshot tests (npm run test:visual).
     exclude: [...configDefaults.exclude, 'visual/**'],
+    setupFiles: ['src/test/setup.ts'],
   },
 })

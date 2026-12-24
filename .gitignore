@@ -1,3 +1,7 @@
+# Claude
+.claude/worktrees
+.claude/open-items.md
+
 # Logs
 logs
 *.log

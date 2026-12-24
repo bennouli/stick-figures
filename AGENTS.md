@@ -8,6 +8,11 @@
 
 - The app is hosted on Cloudflare and every push to `main` is deployed automatically. Where things run, and which settings live outside the repo, is in the vault note `Stick Figures/Infrastructure.md`. Update that note in the same change that alters the setup.
 
+## Tests
+
+- A test file lives in a `__tests__/` directory beside the module it tests: `src/routines/store.ts` is tested by `src/routines/__tests__/store.test.tsx`.
+- Helpers that several test files share live in `src/test/`.
+
 ## Tickets
 
 Tickets live in the Obsidian vault, not in this repo and not in GitHub issues. Read and write them through the obsidian MCP server, under the vault folder `Stick Figures/`.

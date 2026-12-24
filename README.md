@@ -1,4 +1,4 @@
-# Stick Figures
+# Gruv
 
 Drum practice PWA, tablet first.
 
@@ -29,6 +29,9 @@ overlay of `dialog` and `alert-dialog` is `bg-scrim`, where shadcn writes a pale
   palette classes, and no shadcn color name without an alias. A new component that fails needs an alias in
   `theme.css` (for instance `sidebar-*` or `chart-*`).
 - App code uses the app's token names (`bg-brand`, `text-fg-muted`), not shadcn's; `lint:tokens` checks that too.
+- Class names are joined with `cn` from the `cn` package, which generated components and app code import directly.
+  `aliases.utils` in `components.json` names that package and not a file: it is what the CLI writes where a
+  component of another registry imports `cn` from `@/lib/utils`, so no `src/lib/utils.ts` passes it on.
 - The older primitives in `src/ui` stay until the existing screens move to shadcn.
 
 ## Storybook
@@ -46,7 +49,8 @@ use the same Tailwind theme tokens as the app. Stories are under `src`, so `lint
 ### Screenshot tests
 
 Every story has a screenshot test at each target viewport (320, 744, 1024 and 1440 px wide), compared with a
-PNG baseline in `visual/__screenshots__`. No list to keep: `visual/stories.spec.ts` reads
+PNG baseline in `visual/__screenshots__`. Those four show the dark theme; the light theme has one project of its
+own, at 1024 px, because it changes colors and not layout. No list to keep: `visual/stories.spec.ts` reads
 `storybook-static/index.json`, so a new story is a new test. The `*Interactions.spec.ts` files next to it
 drive a story into states it does not start in (a modal opened, a menu closed) and take a screenshot of each.
 

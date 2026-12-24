@@ -1,20 +1,25 @@
 import { Link } from 'react-router'
+import { APP_NAME } from '../appName'
 import { Button } from '../ui/Button'
 import { setAnalyticsConsent, useAnalyticsConsent } from './analyticsConsent'
 import { Beacon } from './Beacon'
 
-/** Loads Cloudflare Web Analytics once the visitor allows it, and asks until they answer. */
-export function AnalyticsConsent() {
+/**
+ * Loads Cloudflare Web Analytics once the visitor allows it, and asks until they answer.
+ * It stays mounted on every screen, since it is also what acts on a withdrawal of consent. A screen that
+ * takes the whole display sets `hidden`, which keeps only the question out of sight for that long.
+ */
+export function AnalyticsConsent({ hidden = false }: { hidden?: boolean }) {
   const consent = useAnalyticsConsent()
   if (consent === 'granted') return <Beacon />
-  if (consent === 'denied') return null
+  if (consent === 'denied' || hidden) return null
   return (
     <section
       aria-label="Analytics consent"
       className="mx-auto flex max-w-prose flex-wrap items-center justify-center gap-3 page-px pt-3 text-sm text-fg-muted"
     >
       <p>
-        May Stick Figures count visits with Cloudflare Web Analytics? No cookies.{' '}
+        May {APP_NAME} count visits with Cloudflare Web Analytics? No cookies.{' '}
         <Link to="/privacy" className="underline">
           Details
         </Link>

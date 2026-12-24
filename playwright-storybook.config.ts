@@ -8,10 +8,13 @@ import { defineConfig, devices } from '@playwright/test'
 
 const ORIGIN = 'http://127.0.0.1:6007'
 
-/** One project per target viewport. Its name ends up in the baseline's file name. */
-const viewport = (name: string, width: number, height: number) => ({
+/**
+ * One project per target viewport. Its name ends up in the baseline's file name. The app follows the system's
+ * dark or light setting, so each project names one: Playwright's own default is light.
+ */
+const viewport = (name: string, width: number, height: number, colorScheme: 'dark' | 'light' = 'dark') => ({
   name,
-  use: { ...devices['Desktop Chrome'], viewport: { width, height }, deviceScaleFactor: 1 },
+  use: { ...devices['Desktop Chrome'], viewport: { width, height }, deviceScaleFactor: 1, colorScheme },
 })
 
 export default defineConfig({
@@ -33,7 +36,9 @@ export default defineConfig({
     viewport('tablet-744', 744, 1133),
     viewport('tablet-1024', 1024, 768),
     viewport('desktop-1440', 1440, 900),
+    // The light theme at one width: it changes colors, not layout.
+    viewport('tablet-1024-light', 1024, 768, 'light'),
     // Bugs that only WebKit has. Tag a test with @safari and it also runs here, with baselines of its own.
-    { name: 'safari-webkit', grep: /@safari/, use: { ...devices['Desktop Safari'] } },
+    { name: 'safari-webkit', grep: /@safari/, use: { ...devices['Desktop Safari'], colorScheme: 'dark' } },
   ],
 })

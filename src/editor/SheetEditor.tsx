@@ -1,11 +1,14 @@
 import { clsx } from 'clsx'
-import { useEffect, useState } from 'react'
-import { useBlocker } from 'react-router'
+import { useState } from 'react'
 import type { Exercise } from '../exercise/model'
 import type { StoredExercise } from '../exercise/store'
+import { useConfirmLeave } from '../lib/useConfirmLeave'
+import type { Routine } from '../routines/model'
 import { Dock } from './Dock'
 import { ConfirmDiscard, SettingsModal } from './EditorModals'
 import { HeaderActions } from './HeaderActions'
+import { SaveWarning } from './SaveWarning'
+import { newExerciseId } from './sheet'
 import { SheetSurface } from './SheetSurface'
 import { Toolbar } from './Toolbar'
 import { useSheetEditor } from './useSheetEditor'
@@ -14,28 +17,34 @@ interface Props {
   initial: Exercise
   onSave: (item: StoredExercise) => void
   onClose: () => void
-}
-
-/**
- * Holds every way off the page while there are unsaved changes: the close button, a tab or the browser's
- * back button wait for an answer; a reload gets the browser's own question.
- */
-function useConfirmLeave(dirty: boolean) {
-  useEffect(() => {
-    if (!dirty) return
-    const ask = (e: BeforeUnloadEvent) => e.preventDefault()
-    window.addEventListener('beforeunload', ask)
-    return () => window.removeEventListener('beforeunload', ask)
-  }, [dirty])
-  return useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname)
+  /** `initial` was saved on the way here, so Save starts out saying so. */
+  justSaved?: boolean
+  /** The routines that use this exercise. Saving it changes them too, so Save asks first. */
+  usedBy?: Routine[]
+  /** The exercise was saved as a new copy with this id, which the editor carries on with. */
+  onSavedCopy?: (id: string) => void
 }
 
 /** Write drum exercises on the rendered sheet: toolbar, sheet and dock fill the screen below the header. */
-export default function SheetEditor({ initial, onSave, onClose }: Props) {
-  const editor = useSheetEditor(initial, onSave)
+export default function SheetEditor({ initial, onSave, onClose, justSaved, usedBy = [], onSavedCopy }: Props) {
+  const editor = useSheetEditor(initial, onSave, justSaved)
   const { state, dispatch } = editor
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [warning, setWarning] = useState(false)
   const leaving = useConfirmLeave(editor.dirty)
+
+  const overwrite = () => {
+    setWarning(false)
+    editor.save()
+  }
+
+  const saveCopy = () => {
+    const id = newExerciseId()
+    setWarning(false)
+    editor.saveCopy(id)
+    // The changes are in the copy now, so going on to it is not a way off the page to ask about.
+    leaving.pass(() => onSavedCopy?.(id))
+  }
 
   return (
     // The page never scrolls; the sheet and the dock do. Without the dock the sheet runs to the bottom padding.
@@ -46,12 +55,13 @@ export default function SheetEditor({ initial, onSave, onClose }: Props) {
         saved={state.justSaved}
         onUndo={() => dispatch({ type: 'undo' })}
         onRedo={() => dispatch({ type: 'redo' })}
-        onSave={editor.save}
+        onSave={usedBy.length > 0 ? () => setWarning(true) : editor.save}
         onSettings={() => setSettingsOpen(true)}
         onClose={onClose}
       />
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} state={state} dispatch={dispatch} />
-      <ConfirmDiscard open={leaving.state === 'blocked'} title={state.ex.title} onCancel={() => leaving.reset?.()} onDiscard={() => leaving.proceed?.()} />
+      <ConfirmDiscard open={leaving.asking} title={state.ex.title} onCancel={leaving.stay} onDiscard={leaving.leave} />
+      <SaveWarning open={warning} usedBy={usedBy} onCancel={() => setWarning(false)} onOverwrite={overwrite} onSaveCopy={saveCopy} />
       <Toolbar state={state} dispatch={dispatch} />
       <SheetSurface
         ex={state.ex}
