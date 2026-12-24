@@ -134,7 +134,7 @@ function saidBy(came: Came): Said {
  */
 export function accountOverTheNetwork(ask: typeof fetch = (...request) => fetch(...request)): AccountRoutes {
   /** One request, read once, here, where its answer enters the app. */
-  async function came<Why extends string>(path: string, request: RequestInit | undefined, codes: Readonly<Record<string, Why>>): Promise<Came<Why>> {
+  async function came<Why extends string>(path: string, request: RequestInit, codes: Readonly<Record<string, Why>>): Promise<Came<Why>> {
     try {
       const response = await ask(path, request)
       const body: unknown = await response.json()
@@ -153,7 +153,8 @@ export function accountOverTheNetwork(ask: typeof fetch = (...request) => fetch(
     signOut: async () => doneBy(await came(ROUTES.signOut, post({}), NONE)),
     // Better Auth refuses the request without a body, so an empty one is sent.
     deleteAccount: async () => doneBy(await came(ROUTES.deleteAccount, post({}), DELETING)),
-    session: async () => saidBy(await came(ROUTES.session, undefined, NONE)),
+    // The answer names the account, so the browser keeps no copy of it (rule A14).
+    session: async () => saidBy(await came(ROUTES.session, { cache: 'no-store' }, NONE)),
   }
 }
 

@@ -220,7 +220,7 @@ describe('the app’s own sync', () => {
     await deviceStore().carryOut(connecting(accountOf(account)))
     save('a')
     const asked = vi.fn<typeof fetch>(async (url, request) => {
-      const reply = request ? await account.push(JSON.parse(String(request.body))) : await account.pull({ account: new URL(String(url), 'http://localhost').searchParams.get('account') ?? '' })
+      const reply = request?.body ? await account.push(JSON.parse(String(request.body))) : await account.pull({ account: new URL(String(url), 'http://localhost').searchParams.get('account') ?? '' })
       return new Response(JSON.stringify(reply.ok ? reply.value : { error: reply.error }), { status: reply.ok ? 200 : 500 })
     })
     vi.stubGlobal('fetch', asked)

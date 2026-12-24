@@ -90,6 +90,15 @@ describe('the session', () => {
     expect(await routes.session()).toBe('no-session')
   })
 
+  it('A14: the browser is told to keep no copy of the answer, which names the account', async () => {
+    const asked: Array<RequestInit | undefined> = []
+    await accountOverTheNetwork(async (_, request) => {
+      asked.push(request)
+      return json(null)
+    }).session()
+    expect(asked).toEqual([{ cache: 'no-store' }])
+  })
+
   it('A8: a session route that answers anything but who is signed in, or that nobody is, has given no answer', async () => {
     const unreadable = [() => json({ error: 'auth-not-configured' }, 503), () => json({ error: 'server-error' }, 500), () => json({ message: 'Too many requests' }, 429), () => json({ user: { id: 'a' } }), () => json({}), () => json(null, 401), () => new Response('<html>Sign in to the hotel’s network</html>')]
     for (const answer of unreadable) expect(await answeredWith(answer).session()).toBe('no-answer')
@@ -97,6 +106,11 @@ describe('the session', () => {
 })
 
 describe('signing out', () => {
+  it('A12: a server that could not end the session says so with a 500, and nobody is taken as signed out', async () => {
+    const refusals = [() => json({ error: 'server-error' }, 500), () => json({ code: 'FAILED_TO_DELETE_SESSION', message: 'Failed' }, 500), () => json({ success: true }, 500), () => new Response(null, { status: 500 })]
+    for (const answer of refusals) expect(await answeredWith(answer).signOut()).toMatchObject({ ok: false })
+  })
+
   it('A12: ends the session at the server', async () => {
     const { routes, code } = await withACode()
     await routes.enterCode(ANNA, code)
