@@ -4,6 +4,7 @@ import { deviceStore, type Removals } from '../store/deviceStore'
 import { useRemovals, useStoreMode } from '../store/useRecords'
 import { sync } from './account'
 import { noMoreTries, syncUntilAnswered } from './again'
+import { forgetCodeStep } from './codeStep'
 import { ACCOUNT_PATH } from './paths'
 
 /**
@@ -35,6 +36,24 @@ function useSyncTriggers() {
       noMoreTries()
     }
   }, [mode])
+}
+
+/**
+ * A code that was asked for goes with the account that the device was connected to then, whether its data was
+ * removed or the device forgot it (rule A14). Every tab sees to that as it learns of it. The store tells its
+ * listeners before React draws what has changed, so a page that is drawn for the device without that account
+ * finds no step to begin with.
+ */
+function useCodeGoesWithAccount() {
+  useEffect(() => {
+    const connectedTo = () => deviceStore().connected()?.account
+    let before = connectedTo()
+    return deviceStore().subscribe(() => {
+      const now = connectedTo()
+      if (before !== undefined && now !== before) forgetCodeStep()
+      before = now
+    })
+  }, [])
 }
 
 /** What the app shell has to know of an account's data that goes from the device. */
@@ -72,10 +91,11 @@ function useAccountsGone(): AccountsGone {
 }
 
 /**
- * The account as the app shell has to do with it: sync is asked for when rule Y1 says so, and the tab
- * follows when an account's data goes from the device. Call it once, in the app shell.
+ * The account as the app shell has to do with it: sync is asked for when rule Y1 says so, a code that was asked
+ * for goes with the account, and the tab follows when an account's data goes from the device. Call it once, in the app shell.
  */
 export function useAccountOnDevice(): AccountsGone {
   useSyncTriggers()
+  useCodeGoesWithAccount()
   return useAccountsGone()
 }

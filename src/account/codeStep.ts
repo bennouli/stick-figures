@@ -3,7 +3,8 @@
  * to, when, and how often it was entered wrong, and whether it is entered to sign in or to go on deleting
  * the account. It is there for as long as the code is valid, across a reload and the app being closed and
  * opened again: on an iPad, switching to Mail for the code can make the installed app start again. After that
- * the device does not keep it: the address in it may be one that was only typed in. The privacy policy says
+ * the device does not keep it: the address in it may be one that was only typed in. Nor does it once the account
+ * that it is connected to goes from it (`useAccountOnDevice.ts`). The privacy policy says
  * what it holds and how long it stays (`src/components/Legal.tsx`).
  *
  * It is kept in localStorage and not in the device store. It is no part of an account's data: a device

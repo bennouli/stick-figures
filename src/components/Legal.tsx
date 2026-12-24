@@ -185,10 +185,12 @@ export function Privacy() {
               Gerät.
             </p>
             <p>
-              Wenn du einen Anmeldecode anforderst, merkt sich die App im lokalen Speicher außerdem die E-Mail-Adresse, an die er geschickt wird,
-              und wie weit du damit bist: wann du ihn angefordert hast, wie oft er falsch eingegeben wurde und, wenn du damit dein Konto löschst,
-              um welches Konto es geht. So kannst du den Code auch dann noch eingeben, wenn die App zwischendurch neu startet. Sie löscht das, sobald der richtige Code eingegeben ist oder du abbrichst. Ein
-              Code gilt 5 Minuten; ist er abgelaufen, löscht sie es spätestens, wenn die App das nächste Mal startet.
+              Wenn du einen Anmeldecode anforderst, merkt sich die App im lokalen Speicher außerdem die E-Mail-Adresse, an die er geschickt
+              wird, und wie weit du damit bist: wann du ihn angefordert hast, wie oft er falsch eingegeben wurde und, wenn du damit dein Konto
+              löschst, um welches Konto es geht. So kannst du den Code auch dann noch eingeben, wenn die App zwischendurch neu startet. Sie
+              löscht das, sobald der richtige Code eingegeben ist, du abbrichst oder dieses Gerät nicht mehr mit seinem Konto verbunden ist
+              (zum Beispiel, weil du dich abgemeldet hast). Ein Code gilt 5 Minuten; ist er abgelaufen, löscht sie es spätestens, wenn die App
+              das nächste Mal startet.
             </p>
             <p>
               Diese Speicherung ist unbedingt erforderlich, damit die App die von dir gewünschten Funktionen bereitstellen kann (§ 25 Abs. 2 Nr.
@@ -330,10 +332,11 @@ export function Privacy() {
               (“Account” says exactly what). This device's settings and your answer about Web Analytics always stay on your device.
             </p>
             <p>
-              When you ask for a sign-in code, the app also remembers in local storage the email address it is sent to, and how far you have got:
-              when you asked for it, how often it was entered wrong and, if you are deleting your account with it, which account that is. That way you can still enter the code if the app starts again in between.
-              It deletes this once the right code has been entered or you cancel. A code is valid for 5 minutes; once it has expired, the app
-              deletes this at the latest when it next starts.
+              When you ask for a sign-in code, the app also remembers in local storage the email address it is sent to, and how far you have
+              got: when you asked for it, how often it was entered wrong and, if you are deleting your account with it, which account that is.
+              That way you can still enter the code if the app starts again in between. It deletes this once the right code has been entered,
+              you cancel, or this device is no longer connected to its account (for example because you signed out). A code is valid for 5
+              minutes; once it has expired, the app deletes this at the latest when it next starts.
             </p>
             <p>
               This storage is strictly necessary to provide the features you ask for (§ 25(2) no. 2 TDDDG). You can delete the data at any time

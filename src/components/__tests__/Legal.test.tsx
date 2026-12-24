@@ -152,9 +152,9 @@ const KEPT_ON_THE_DEVICE: Array<[point: string, de: RegExp, en: RegExp]> = [
     /When you ask for a sign-in code, the app also remembers in local storage the email address it is sent to, .*when you asked for it, how often it was entered wrong and, if you are deleting your account with it, which account that is\./,
   ],
   [
-    'how long it remembers that address: until the code was entered or has expired, and then until the app starts next',
-    new RegExp(`Sie löscht das, sobald der richtige Code eingegeben ist oder du abbrichst\\. Ein Code gilt ${MINUTES} Minuten; ist er abgelaufen, löscht sie es spätestens, wenn die App das nächste Mal startet\\.`),
-    new RegExp(`It deletes this once the right code has been entered or you cancel\\. A code is valid for ${MINUTES} minutes; once it has expired, the app deletes this at the latest when it next starts\\.`),
+    'how long it remembers that address: until the code was entered, or the device’s account goes from it, or the code has expired, and then until the app starts next',
+    new RegExp(`Sie löscht das, sobald der richtige Code eingegeben ist, du abbrichst oder dieses Gerät nicht mehr mit seinem Konto verbunden ist \\(zum Beispiel, weil du dich abgemeldet hast\\)\\. Ein Code gilt ${MINUTES} Minuten; ist er abgelaufen, löscht sie es spätestens, wenn die App das nächste Mal startet\\.`),
+    new RegExp(`It deletes this once the right code has been entered, you cancel, or this device is no longer connected to its account \\(for example because you signed out\\)\\. A code is valid for ${MINUTES} minutes; once it has expired, the app deletes this at the latest when it next starts\\.`),
   ],
 ]
 
