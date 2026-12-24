@@ -243,9 +243,11 @@ function valuesInAac(rate: number, channels: number): number {
   return (1024 * most * HIGHEST_RATE) / AAC_RATES[rate]
 }
 
-/** What a piece of the other things that an MP4 file can have in it becomes at most. */
-const IN_MP4: [name: string, values: number][] = [['fLaC', 65535 * MOST_CHANNELS * 6], ['alac', 16384 * MOST_CHANNELS * 6], ['Opus', 5760 * MOST_CHANNELS]]
+/** What a piece of the other things that an MP4 file can have in it becomes at most. MP3 is refused, which no library has there. */
+const IN_MP4: [name: string, values: number][] = [['.mp3', Infinity], ['fLaC', 65535 * MOST_CHANNELS * 6], ['alac', 16384 * MOST_CHANNELS * 6], ['Opus', 5760 * MOST_CHANNELS]]
 
+/** What a stream of AAC is said to be. With another number it is MP3, whatever comes after it. */
+const AAC_STREAM = 0x40
 /** AAC, and what is added to it for low rates. */
 const PLAIN_AAC = [2, 5, 29]
 
@@ -263,10 +265,11 @@ function valuesInPieceAt(bytes: Uint8Array, esds: number): number {
   const outer = inside(esds + 8, 3)
   // These would put more in between.
   const hasFlags = (bytes[outer + 2] & 0xe0) !== 0
-  const at = inside(inside(outer + 3, 4) + 13, 5)
+  const stream = inside(outer + 3, 4)
+  const at = inside(stream + 13, 5)
   const [first, second] = [bytes[at], bytes[at + 1]]
   const [rate, channels] = [((first & 7) << 1) | (second >> 7), (second >> 3) & 15]
-  const isPlain = !hasFlags && PLAIN_AAC.includes(first >> 3) && rate in AAC_RATES && channels >= 1 && channels <= 7
+  const isPlain = !hasFlags && bytes[stream] === AAC_STREAM && PLAIN_AAC.includes(first >> 3) && rate in AAC_RATES && channels >= 1 && channels <= 7
   return isPlain ? valuesInAac(rate, channels) : Infinity
 }
 

@@ -129,7 +129,7 @@ test('something that looks like a frame does not make an unknown file a known on
 /** An MP4 file of 100 pieces, with this for what is in them. */
 const mp4 = (...entry: Parts): Parts => [zeros(4), 'ftypM4A ', zeros(20), ...entry, zeros(20), 'stsz', zeros(8), [100, 4, true]]
 /** AAC with these numbers for its rate, its channels and its kind. `more` is put into the lengths, as some encoders do. */
-const aac = (rate: number, channels: number, { more = '', kind = 2, flags = 0 } = {}): Parts => ['esds', zeros(4), [3, 1], more, [25, 1], zeros(2), [flags, 1], [4, 1], more, [17, 1], [0x40, 1], zeros(12), [5, 1], more, [2, 1], [(kind << 11) | (rate << 7) | (channels << 3), 2, true]]
+const aac = (rate: number, channels: number, { more = '', kind = 2, flags = 0, stream = 0x40 } = {}): Parts => ['esds', zeros(4), [3, 1], more, [25, 1], zeros(2), [flags, 1], [4, 1], more, [17, 1], [stream, 1], zeros(12), [5, 1], more, [2, 1], [(kind << 11) | (rate << 7) | (channels << 3), 2, true]]
 const aifc = (kind: string, bits: number): Parts => ['FORM', [0, 4], 'AIFCCOMM', [22, 4, true], [2, 2, true], [1000, 4, true], [bits, 2, true], [0x400e, 2, true], [44100 * 2 ** 16, 4, true], [0, 4], kind, zeros(100)]
 
 test.each<[string, Parts]>([
@@ -140,6 +140,8 @@ test.each<[string, Parts]>([
   ['MP4 with a broken description', mp4('esds', zeros(4), 'broken')],
   ['AAC with more fields', mp4(...aac(3, 2, { flags: 0x80 }))],
   ['AAC of another kind', mp4(...aac(3, 2, { kind: 42 }))],
+  ['MP3 described as AAC', mp4(...aac(3, 2, { stream: 0x6b }))],
+  ['MP3 in MP4', mp4('.mp3', ...aac(3, 2))],
   ['AAC with a rate that is written out', mp4(...aac(15, 2))],
   ['AAC with a rate that there is not', mp4(...aac(13, 2))],
   ['AAC with open channels', mp4(...aac(3, 0))],
