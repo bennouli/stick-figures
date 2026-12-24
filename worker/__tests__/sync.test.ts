@@ -1,3 +1,4 @@
+import { env } from 'cloudflare:workers'
 import { expect, test } from 'vitest'
 import { contentSize, MAX_CONTENT_BYTES, MAX_LIVE_RECORDS, MAX_MUTATIONS_PER_DAY, MAX_MUTATIONS_PER_PUSH, MAX_PULL_RECORDS, MAX_PUSH_BYTES, MAX_PUSH_CONTENT_BYTES, parseMutation, parsePushBody } from '../../src/sync/protocol'
 import { create, deletion, edit, exercises, expectWhollyInOrAfter, filled, leftBy, paradiddle, pull, push, versionIn } from '../../src/test/sync.contract'
@@ -9,8 +10,6 @@ import { terminal } from '../test/terminal'
 
 // What only the Worker can show of the sync routes. What any sync server has to do is the contract suite
 // (src/test/sync.contract.ts), which syncContract.test.ts runs against the Worker.
-
-const DAY = 24 * 60 * 60 * 1000
 
 /** A pull as a browser sends it, with whatever query. */
 const PULL = '/api/sync?account=whoever'
@@ -330,7 +329,7 @@ test('S13: a day of 5,000 mutations is a day by UTC: at midnight there is room a
   const account = await device(await signIn(server()))
   const midnight = Date.UTC(2027, 2, 2)
   const applied = async (count: number, at: number) => {
-    await database().prepare('UPDATE account_sync SET applied = ?2, day = ?3 WHERE user_id = ?1').bind(account.account, count, Math.floor(at / DAY)).run()
+    await database().prepare('UPDATE account_sync SET applied = ?2, day = ?3 WHERE user_id = ?1').bind(account.account, count, Math.floor(at / (24 * 60 * 60 * 1000))).run()
   }
   const pushAt = (at: number) => sync.push(database(), account.account, [parseMutation(create('exercise', `made-${at}`, paradiddle()))], at)
   await push(account, [create('exercise', 'paradiddle', paradiddle())])
@@ -421,4 +420,57 @@ test('S9: a save made from the version of a deleted record brings the record bac
   const now = await pull(account, version - 1)
   expect(now.changed).toContainEqual(leftBy(back, version))
   expect(now.live).toHaveLength(MAX_LIVE_RECORDS)
+})
+
+/** A limit that lets each account make `most` requests, and keeps the keys it was asked about. */
+function limitOf(most: number) {
+  const keys: string[] = []
+  const limit: RateLimit = {
+    limit: async ({ key }) => {
+      keys.push(key)
+      return { success: keys.filter((one) => one === key).length <= most }
+    },
+  }
+  return { limit, keys }
+}
+
+test('S13: pulls and pushes count together for an account, whichever device sends them: over the limit both are answered 429 too-many, nothing is applied, and another account goes on', async () => {
+  const { limit, keys } = limitOf(3)
+  const on = server({ SYNC_LIMIT: limit })
+  const email = newAddress()
+  const browsers = [await signIn(on, email), await signIn(on, email)]
+  const [tablet, laptop, other] = [await device(browsers[0]), await device(browsers[1]), await device(await signIn(on))]
+  await pull(tablet)
+  await push(laptop, [create('exercise', 'paradiddle', paradiddle())])
+  await pull(laptop)
+
+  const refused = [
+    await browsers[0].get(`/api/sync?account=${tablet.account}`),
+    await browsers[1].post('/api/sync', { account: laptop.account, mutations: [create('exercise', 'flam', paradiddle('Flam'))] }),
+  ]
+
+  for (const answer of refused) {
+    expect(answer.status).toBe(429)
+    expect(await answer.json()).toEqual({ error: 'too-many' })
+  }
+  expect(await totalsOf(tablet.account)).toMatchObject({ records: 1 })
+  expect(await pull(other)).toMatchObject({ changed: [] })
+  expect(new Set(keys)).toEqual(new Set([tablet.account, other.account]))
+})
+
+test('S13: a request of nobody who is signed in is answered 401 and not counted, and one over the limit is refused before its body is read', async () => {
+  const { limit, keys } = limitOf(0)
+  const on = server({ SYNC_LIMIT: limit })
+
+  expect((await on.browser().get('/api/sync?account=whoever')).status).toBe(401)
+  expect(keys).toEqual([])
+
+  const browser = await signIn(on)
+  expect((await browser.postText('/api/sync', 'no JSON')).status).toBe(429)
+})
+
+test('S13: the limit that wrangler.jsonc sets lets a device sync', async () => {
+  const account = await device(await signIn(server({ SYNC_LIMIT: env.SYNC_LIMIT })))
+  expect(env.SYNC_LIMIT).toBeDefined()
+  expect(await pull(account)).toMatchObject({ changed: [] })
 })

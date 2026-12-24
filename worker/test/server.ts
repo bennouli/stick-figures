@@ -18,7 +18,9 @@ export type Browser = ReturnType<typeof browser>
 
 /**
  * The server as it runs on Cloudflare, on the test runtime's bindings (a local D1 with the migrations applied,
- * a secret), changed as the test asks, and with a mailbox in place of the mail service.
+ * a secret), changed as the test asks, and with a mailbox in place of the mail service. It does not count the sync
+ * requests of a minute, which run by the real clock and which some tests make more of, unless a test gives it a
+ * SYNC_LIMIT.
  *
  * A local server (`server(LOCAL)`) writes its codes to the terminal instead. Its terminal is caught, so that
  * `codeFor` can read them there.
@@ -31,7 +33,7 @@ export function server(bindings: Partial<Cloudflare.Env> = {}) {
       return { messageId: `test-${mailbox.length}` }
     },
   }
-  const bound = { ...env, EMAIL, ...bindings }
+  const bound = { ...env, EMAIL, SYNC_LIMIT: undefined, ...bindings }
   const app = createApp(bound)
   const written = bound.AUTH_LOCAL_HOSTS ? terminal() : () => []
   /** What the server last let an address know: the text of a mail, or a line on the terminal. */
