@@ -27,7 +27,16 @@ describe('the server over the network', () => {
 
     expect(await serverOverTheNetwork(asked).pull({ account: 'anna & co', since: 2 })).toEqual({ ok: true, value: pulled })
 
-    expect(asked).toHaveBeenCalledExactlyOnceWith('/api/sync?account=anna+%26+co&since=2')
+    expect(asked).toHaveBeenCalledExactlyOnceWith('/api/sync?account=anna+%26+co&since=2', { cache: 'no-store' })
+  })
+
+  it('A14: every pull tells the browser to keep no copy of the answer: what an account holds is on the device in one place, from where it can be removed', async () => {
+    const asked = answering(() => json(pulled))
+
+    await serverOverTheNetwork(asked).pull({ account: 'anna' })
+    await serverOverTheNetwork(asked).pull({ account: 'anna', since: 2 })
+
+    expect(asked.mock.calls.map(([, request]) => request?.cache)).toEqual(['no-store', 'no-store'])
   })
 
   it('Y10: a complete pull names no cursor, and one from the very start names 0', async () => {
@@ -36,7 +45,7 @@ describe('the server over the network', () => {
     await serverOverTheNetwork(asked).pull({ account: 'anna' })
     await serverOverTheNetwork(asked).pull({ account: 'anna', since: 0 })
 
-    expect(asked.mock.calls).toEqual([['/api/sync?account=anna'], ['/api/sync?account=anna&since=0']])
+    expect(asked.mock.calls.map(([path]) => path)).toEqual(['/api/sync?account=anna', '/api/sync?account=anna&since=0'])
   })
 
   it.each(Object.entries(ERROR_STATUS) as Array<[ErrorCode, number]>)('Y13: the server’s error answer %s, with its status %i, comes back as that code', async (error, status) => {

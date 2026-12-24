@@ -98,6 +98,12 @@ export async function otherDevice(): Promise<DeviceStore> {
  */
 export async function behindTab(change: (tab: DeviceStore) => unknown) {
   const tab = await otherTab()
+  await unheardIn(tab, change)
+  return tab
+}
+
+/** Has `tab` store what `change` tells it to while every other tab is asleep: none of them hears of it. */
+export async function unheardIn(tab: DeviceStore, change: (tab: DeviceStore) => unknown) {
   asleep = true
   try {
     await change(tab)
@@ -105,7 +111,6 @@ export async function behindTab(change: (tab: DeviceStore) => unknown) {
   } finally {
     asleep = false
   }
-  return tab
 }
 
 /** Waits until `tab` has stored what it was told, and the app has read it and drawn it. */

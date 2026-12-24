@@ -86,13 +86,14 @@ function codeIn(status: number, body: unknown): string | undefined {
  * something of their own to the route that was asked.
  *
  * The library's refusals are `{ code, message }`, the Worker's own are `{ error }` with the status that
- * belongs to the code, and over a limit the answer is a 429 that names neither. Anything else was not
+ * belongs to the code, and over a limit the answer is a 429, whatever it names. Anything else was not
  * written by the server.
  */
 function refusal<Why extends string>(status: number, body: unknown, codes: Readonly<Record<string, Why>>): Unanswered | Why {
   const code = codeIn(status, body)
-  if (code !== undefined) return Object.hasOwn(codes, code) ? codes[code] : 'not-available'
-  return status === 429 ? 'too-many' : 'no-answer'
+  if (code !== undefined && Object.hasOwn(codes, code)) return codes[code]
+  if (status === 429) return 'too-many'
+  return code === undefined ? 'no-answer' : 'not-available'
 }
 
 /** What a request came back with: the body of an answer that is no refusal, or why there is none. */
@@ -134,7 +135,7 @@ function saidBy(came: Came): Said {
  */
 export function accountOverTheNetwork(ask: typeof fetch = (...request) => fetch(...request)): AccountRoutes {
   /** One request, read once, here, where its answer enters the app. */
-  async function came<Why extends string>(path: string, request: RequestInit | undefined, codes: Readonly<Record<string, Why>>): Promise<Came<Why>> {
+  async function came<Why extends string>(path: string, request: RequestInit, codes: Readonly<Record<string, Why>>): Promise<Came<Why>> {
     try {
       const response = await ask(path, request)
       const body: unknown = await response.json()
@@ -153,7 +154,8 @@ export function accountOverTheNetwork(ask: typeof fetch = (...request) => fetch(
     signOut: async () => doneBy(await came(ROUTES.signOut, post({}), NONE)),
     // Better Auth refuses the request without a body, so an empty one is sent.
     deleteAccount: async () => doneBy(await came(ROUTES.deleteAccount, post({}), DELETING)),
-    session: async () => saidBy(await came(ROUTES.session, undefined, NONE)),
+    // The answer names the account, so the browser keeps no copy of it (rule A14).
+    session: async () => saidBy(await came(ROUTES.session, { cache: 'no-store' }, NONE)),
   }
 }
 

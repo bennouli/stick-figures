@@ -70,6 +70,7 @@ export const notSignedOut = (why: NotSignedOut) => {
   if (why === 'not-forgotten') return NOT_FORGOTTEN
   if (why === 'not-stored') return 'You were not signed out: your exercises and routines could not be removed from this device. Open the app again and sign out then.'
   if (why === 'not-removed') return 'You are signed out, but your exercises and routines could not be removed from this device. Open the app again and remove them here.'
+  if (why === 'not-available') return 'You were not signed out. Try again later.'
   return why === 'no-answer' ? SIGN_OUT_NEEDS_NETWORK : WHY[why]
 }
 /** What the page says when the account was not deleted (rule A19). */

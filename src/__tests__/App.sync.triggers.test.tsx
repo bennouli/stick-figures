@@ -304,9 +304,12 @@ describe('a run that starts because the network came back, and gets no answer as
     expect(await runsIn(60, network)).toBe(0)
   })
 
-  it('Y1: a run that is answered is not tried again, whatever the answer is', async () => {
+  it.each([
+    [500, 'server-error'],
+    [429, 'too-many'],
+  ])('Y1: a run that is answered is not tried again, whatever the answer is: %i %s', async (status, error) => {
     const { network } = await withoutNetwork()
-    network.answerWith(500, { error: 'server-error' })
+    network.answerWith(status, { error })
     await backTooEarly(network)
 
     expect(await runsIn(60, network)).toBe(0)

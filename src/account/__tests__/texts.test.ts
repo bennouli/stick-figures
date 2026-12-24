@@ -18,9 +18,9 @@ describe('the texts for what a request brought', () => {
     })
   })
 
-  it('A12: a session that was not ended for want of an answer needs a network connection; a refusal has the text it has everywhere', () => {
+  it('A12: a session that was not ended for want of an answer needs a network connection; a server that could not end it says nothing of signing in', () => {
     expect(notSignedOut('no-answer')).toBe('Signing out needs a network connection.')
-    expect(notSignedOut('not-available')).toBe('Signing in is not available at the moment.')
+    expect(notSignedOut('not-available')).toBe('You were not signed out. Try again later.')
     expect(notSignedOut('too-many')).toBe('Too many attempts. Try again later.')
   })
 

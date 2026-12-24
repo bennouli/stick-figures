@@ -13,11 +13,13 @@
  * and undo nothing that another tab has changed since (rule Y12).
  */
 
+import { createListeners } from '../lib/listeners'
 import { fieldsOf } from '../sync/protocol'
 import { type Database, OPEN_LIMIT, openDatabase, type Stored, type Writes } from './database'
 import { type Connected, type DeviceStep, onRecords, readRemembered, REMOVALS, rememberedWrites, removalsIn } from './device'
 import { applied, type Held, nameOf, type Step } from './held'
 import { type DeviceRecord, parseDeviceRecord } from './record'
+import { countWrittenDown, writeCountDown } from './removalCount'
 import { createWork, type Job } from './work'
 
 /**
@@ -69,6 +71,8 @@ export interface DeviceStore {
    */
   removals(): Removals
   mode(): Mode
+  /** Whether this tab shows a change of its own that IndexedDB does not hold: it would be lost if the page were reloaded now. */
+  isOnlyHere(): boolean
   /** Makes a change: at once to what is shown, and then to what IndexedDB holds. */
   change(step: Step): void
   /**
@@ -249,21 +253,6 @@ const sameAccount = (before: Connected | undefined, after: Connected | undefined
 /** `after`, or `before` when it holds the same names. */
 const sameNames = (before: ReadonlySet<string>, after: ReadonlySet<string>) => (before.size === after.size && [...after].every((name) => before.has(name)) ? before : after)
 
-/** Those who want to be told of something each time it happens. */
-function createListeners() {
-  const listeners = new Set<() => void>()
-  return {
-    /** Tells `listener` from now on. Gives back what stops that. */
-    add(listener: () => void) {
-      listeners.add(listener)
-      return () => void listeners.delete(listener)
-    },
-    tell() {
-      for (const listener of [...listeners]) listener()
-    },
-  }
-}
-
 /**
  * What a store shows: the records IndexedDB last held, with this tab's steps that are not confirmed yet
  * made to them again, and the account and the count of removals IndexedDB last named. Whoever listens is told
@@ -275,6 +264,8 @@ function createShown() {
   let committed: Held = new Map()
   /** This tab's steps that IndexedDB has not confirmed yet, oldest first. */
   let pending: Made[] = []
+  /** Whether something in `committed` is this tab's own and is in no IndexedDB. */
+  let onlyHere = false
   /** `committed` with `pending` made to it. */
   let showing: Held = committed
   /** The account IndexedDB named when this tab last looked. Only a step that is stored changes it, so there is nothing to show ahead. */
@@ -309,6 +300,7 @@ function createShown() {
     connected: () => account,
     removals: () => removed,
     mode: () => mode,
+    isOnlyHere: () => onlyHere || pending.length > 0,
     /** This tab makes a step. It is shown at once and waits to be confirmed. Gives back what to confirm it with. */
     make(step: Step): Made {
       const made = { step, shownThen: showing, waited: pending.some(({ waited }) => waited) }
@@ -334,12 +326,14 @@ function createShown() {
     /** There is no IndexedDB, or none any more, that could confirm anything: what is shown is all there is. */
     settleForThis(next: Mode = mode) {
       committed = showing
+      onlyHere ||= pending.length > 0
       pending = []
       show(next)
     },
     /** Nothing is held any more, and nothing waits to be confirmed. */
     forget() {
       committed = new Map()
+      onlyHere = false
       pending = []
       show('emptied', { connected: undefined, unreadable: new Set(), removals: removed })
     },
@@ -359,13 +353,17 @@ function createKeeper() {
 
 /**
  * The other tabs of this browser, and this tab's own sleep. `changed` is called when another tab says that
- * it has changed the store (rule D4), and when this tab is shown again after it was hidden (rule D11).
+ * it has changed the store (rule D4), and when this tab is shown again after it was hidden, or after the
+ * browser had put the whole page aside (rule D11). What the others said meanwhile it may never have heard.
  * `removed` is called instead when the change was that an account's data went from the device (rule A14).
  */
 function createTabs({ changed, removed }: { changed: () => void; removed: () => void }) {
   let channel: BroadcastChannel | undefined
   const whenVisible = () => {
     if (document.visibilityState === 'visible') changed()
+  }
+  const whenRestored = ({ persisted }: PageTransitionEvent) => {
+    if (persisted) changed()
   }
   return {
     /** Hears the other tabs from now on. A second time changes nothing. */
@@ -377,11 +375,13 @@ function createTabs({ changed, removed }: { changed: () => void; removed: () => 
         channel.onmessage = ({ data }) => (data === REMOVED ? removed() : changed())
       }
       document.addEventListener('visibilitychange', whenVisible)
+      window.addEventListener('pageshow', whenRestored)
     },
     /** Tells the other tabs that this one has changed the store, and whether it has removed an account's data. */
     tell: (removal: boolean) => channel?.postMessage(removal ? REMOVED : null),
     close() {
       document.removeEventListener('visibilitychange', whenVisible)
+      window.removeEventListener('pageshow', whenRestored)
       channel?.close()
       channel = undefined
     },
@@ -404,15 +404,17 @@ const reading = (then: (holds: Holds) => void, dropped = () => {}): Job => ({
 export function createDeviceStore(openLimit: number = OPEN_LIMIT): DeviceStore {
   const shown = createShown()
   const work = createWork(() => openDatabase(openLimit, letNewer), shown.fail)
+  /** The removals that were written down when this tab began. It has shown nothing that went with one of them. */
+  const removedBefore = countWrittenDown()
+  /** Whoever can read what is left shows that. Whoever cannot would go on showing what is gone, so `otherwise` says what to do then. */
+  const readOr = (otherwise: () => void) => (behind ? work.add(reading(take, otherwise)) : otherwise())
   const tabs = createTabs({
-    changed() {
-      if (behind) work.add(reading(shown.take))
-    },
-    // Whoever can read what is left shows that. Whoever cannot would go on showing what is gone.
-    removed() {
-      if (behind) work.add(reading(shown.take, forget))
-      else forget()
-    },
+    // The word of a removal can have been missed: that there was one is written down where this tab can still read it.
+    changed: () =>
+      readOr(() => {
+        if (countWrittenDown() > Math.max(removedBefore, shown.removals().times)) forget()
+      }),
+    removed: () => readOr(forget),
   })
   /**
    * Whether there is a database behind the store, also while it fails. There is none before the store is
@@ -421,12 +423,18 @@ export function createDeviceStore(openLimit: number = OPEN_LIMIT): DeviceStore {
   let behind = false
   let closed = false
 
+  /** Shows what IndexedDB holds now (`shown.take`), and keeps the count that is written down beside it up with it. */
+  function take(holds: Holds, confirmed?: Made, here?: boolean) {
+    writeCountDown(holds.removals)
+    shown.take(holds, confirmed, here)
+  }
+
   async function load() {
     const loaded = (holds: Holds) => {
       // Before anybody hears of it: whoever does can ask for something at once.
       behind = !closed
       if (behind) tabs.listen()
-      shown.take(holds)
+      take(holds)
     }
     work.add(reading(loaded))
     await work.settled()
@@ -470,7 +478,7 @@ export function createDeviceStore(openLimit: number = OPEN_LIMIT): DeviceStore {
     return async (database: Database) => {
       const { holds, wrote, clear, answer } = await database.transact(carry)
       return () => {
-        shown.take(holds, confirmed, clear)
+        take(holds, confirmed, clear)
         if (wrote || confirmed) tabs.tell(clear)
         follows(answer)
       }
@@ -500,6 +508,7 @@ export function createDeviceStore(openLimit: number = OPEN_LIMIT): DeviceStore {
     connected: shown.connected,
     removals: shown.removals,
     mode: shown.mode,
+    isOnlyHere: shown.isOnlyHere,
     change,
     carryOut,
     whenChanged: whenStored.add,

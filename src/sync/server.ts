@@ -55,11 +55,12 @@ async function replyTo<T>(request: () => Promise<Response>, parse: (body: unknow
 
 /**
  * The server over the network: the Worker's two sync routes, asked with `fetch`. The session travels in
- * the browser's cookie, which a request to the app's own origin carries by itself.
+ * the browser's cookie, which a request to the app's own origin carries by itself. The browser keeps no copy
+ * of what a pull answers: it would stay there when the account's data is removed from the device (rule A14).
  */
 export function serverOverTheNetwork(ask: typeof fetch = (...request) => fetch(...request)): SyncRoutes {
   return {
     push: (body) => replyTo(() => ask(SYNC, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }), (answer) => parsePushAnswers(answer, body.mutations.length)),
-    pull: ({ account, since }) => replyTo(() => ask(`${SYNC}?${new URLSearchParams(since === undefined ? { account } : { account, since: String(since) })}`), parsePullAnswer),
+    pull: ({ account, since }) => replyTo(() => ask(`${SYNC}?${new URLSearchParams(since === undefined ? { account } : { account, since: String(since) })}`, { cache: 'no-store' }), parsePullAnswer),
   }
 }

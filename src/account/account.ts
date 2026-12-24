@@ -8,13 +8,13 @@
  */
 
 import { toast } from 'sonner'
-import type { Connected, DeviceStep, Done, Remembered } from '../store/device'
+import { type Account, type Connected, type DeviceStep, type Done, holds, type Remembered } from '../store/device'
 import { deviceStore } from '../store/deviceStore'
 import type { RecordKey } from '../store/record'
 import type { Ended, Outcome } from '../sync/run'
 import { requestRun } from './again'
-import { askedFor, type CodeStep } from './codeStep'
-import { askingToDelete, declining, type Heard, hearing, lettingBe, type Removal, removingData, type Said, signingOut, takingOver } from './decision'
+import { askedFor, type CodeStep, codeStepAt, forgetCodeStep, forgetEntering, isUnanswered, rememberEntering } from './codeStep'
+import { askingToDelete, declining, type Heard, hearing, lettingBe, type Removal, removingData, type Said, signingOut, takingOver, unlessRemovedSince } from './decision'
 import { freshIds } from './freshIds'
 import { accountRoutes, type Asked, type Deleted, type Entered, type SignedOut, type Unanswered } from './server'
 import { addedTo, nameAt } from './status'
@@ -36,7 +36,8 @@ const carried = <T>(step: DeviceStep<T>): Promise<T | undefined> =>
  * again for this (rule D8), and one that is outdated cannot. Then the server is not to be asked, or it would do
  * what the device cannot (rule A14).
  */
-const rememberedNow = () => carried((device): Done<Pick<Remembered, 'connected'>> => ({ changes: [], answer: { connected: device.remembered.connected } }))
+const rememberedNow = () =>
+  carried((device): Done<Pick<Remembered, 'connected'> & { removals: number }> => ({ changes: [], answer: { connected: device.remembered.connected, removals: device.removals } }))
 
 /** What comes of a request that is not made, as the device could store nothing of what it brings. */
 const NOT_STORING = { ok: false, why: 'not-available' } as const
@@ -117,12 +118,19 @@ export async function sync(): Promise<Outcome> {
 /**
  * Asks for a code to be sent to an address (rule A1). Gives the step that follows, when it was sent. `deleting`
  * is the id of the account that the code is entered to delete, if it is entered for that (rule A16).
+ *
+ * The step names the address, so there is none when the device's account went from it while the answer was on
+ * its way (rule A14). It is asked what it holds, as this tab may not have heard of that.
  */
 export async function requestCode(email: string, deleting?: string): Promise<{ ok: true; step: CodeStep } | Extract<Asked, { ok: false }>> {
-  if (!(await rememberedNow())) return NOT_STORING
+  const before = await rememberedNow()
+  if (!before) return NOT_STORING
   const now = Date.now()
   const asked = await accountRoutes().askForCode(email)
-  return asked.ok ? { ok: true, step: askedFor(email, now, deleting) } : asked
+  if (!asked.ok) return asked
+  const after = await rememberedNow()
+  const isAsItWas = after?.removals === before.removals && after.connected?.account === before.connected?.account
+  return isAsItWas ? { ok: true, step: askedFor(email, now, deleting) } : NOT_STORING
 }
 
 /** The first sync run after signing in, and the notice of how many of the records `made` without an account it added to the account (rule A11). */
@@ -135,28 +143,103 @@ async function firstSync(made: RecordKey[]) {
 /** How signing in on this device went: how entering the code did, or that the device could not take the account and is signed in to it nonetheless. */
 export type SignedIn = Entered | { ok: false; why: 'not-signed-out' }
 
+/** What signing in does goes one after the other: while a code is on its way, nobody asks what came of it. */
+let signingIn: Promise<unknown> = Promise.resolve()
+function inTurn<T>(does: () => Promise<T>): Promise<T> {
+  const over = signingIn.then(does)
+  signingIn = over.catch(() => {})
+  return over
+}
+
+/** Ends the session of an account that the device does not take. Until that has worked the device remembers that there can be one. */
+async function endedAgain(): Promise<boolean> {
+  const { ok } = await accountRoutes().signOut()
+  if (ok) forgetEntering()
+  return ok
+}
+
 /**
- * Enters the code that an address was sent. With the right one the browser is signed in, and the device
- * makes of that what `decision.ts` says: it is connected and syncs for the first time, its session
- * resumes, or the account waits for the user's answer (rules A2, A9 and A10).
- *
- * A device that cannot take the account, because its store fails just then or holds what no step leaves, is
- * signed out again. `not-available` says that signing in is not available on it, `not-signed-out` that the
- * new session could not be ended either.
+ * The browser is signed in to `account`, and the device makes of that what `decision.ts` says: it is connected and
+ * syncs for the first time, its session resumes, or the account waits for the user's answer (rules A2, A9 and A10).
+ * `removals` is what the device counted when the user began to sign in.
  */
-export async function signIn(email: string, code: string): Promise<SignedIn> {
-  if (!(await rememberedNow())) return NOT_STORING
-  const entered = await accountRoutes().enterCode(email, code)
-  if (!entered.ok) return entered
-  const heard = await carried(hearing({ account: entered.account }, freshIds()))
-  if (heard === undefined || heard.did === 'refused') {
-    const { ok: ended } = await accountRoutes().signOut()
-    return { ok: false, why: ended ? 'not-available' : 'not-signed-out' }
-  }
+async function taken(account: Account, removals: number): Promise<SignedIn> {
+  const heard = await carried(unlessRemovedSince(removals, hearing({ account }, freshIds())))
+  if (heard === undefined || heard.did === 'refused') return { ok: false, why: (await endedAgain()) ? 'not-available' : 'not-signed-out' }
+  forgetEntering()
   if (heard.did === 'connect') void firstSync(heard.made)
   if (heard.did === 'resume') void sync()
+  return { ok: true, account }
+}
+
+/** Whether two addresses are one to the server, which writes them in small letters. */
+const isSameAddress = (one: string, other: string) => one.toLowerCase() === other.toLowerCase()
+
+/**
+ * Finds out what came of a code that was entered and not answered: the server is asked who is signed in. If it is
+ * `email`, the address whose code step the device is at, it goes on as if the code had been answered. If it is
+ * anybody else, or no step is left, the user has gone on since: that session is ended, or it would be there without
+ * the app showing it. Nothing comes back when nobody is signed in, and signing in starts from where it was.
+ */
+async function lookedFor(email: string | undefined, removals: number): Promise<SignedIn | undefined> {
+  const said = await accountRoutes().session()
+  if (typeof said === 'object' && email !== undefined && isSameAddress(said.account.email, email)) return taken(said.account, removals)
+  const noneIsLeft = said === 'no-session' || (typeof said === 'object' && (await endedAgain()))
+  if (!noneIsLeft) return { ok: false, why: 'no-answer' }
+  forgetEntering()
+}
+
+/** Enters a code to sign in, and asks once who is signed in when no answer comes. */
+async function codeEntered(email: string, code: string, removals: number): Promise<SignedIn> {
+  // One that was entered before can have signed in already, and is good for nothing any more then.
+  const found = isUnanswered() ? await lookedFor(email, removals) : undefined
+  if (found) return found
+  rememberEntering()
+  const entered = await accountRoutes().enterCode(email, code)
+  if (entered.ok) return taken(entered.account, removals)
+  if (entered.why === 'no-answer') return (await lookedFor(email, removals)) ?? entered
+  forgetEntering()
   return entered
 }
+
+/** Enters a code to confirm that the account is to be deleted (rule A16). The page shows its session before and after, so a missing answer hides none. */
+async function codeConfirmed(email: string, code: string, removals: number): Promise<SignedIn> {
+  const entered = await accountRoutes().enterCode(email, code)
+  return entered.ok ? taken(entered.account, removals) : entered
+}
+
+/**
+ * Enters the code that an address was sent. With the right one the browser is signed in, and the device goes on
+ * with that account (`taken`). `deleting` is as with `requestCode`.
+ *
+ * A device that cannot take the account, because its store fails just then or holds what no step leaves, is
+ * signed out again. So is one from which an account's data was removed while the code was on its way: the answer
+ * would bring it back (rule A14). `not-available` says that signing in is not available on it, `not-signed-out`
+ * that the new session could not be ended either.
+ */
+export const signIn = (email: string, code: string, deleting?: string): Promise<SignedIn> =>
+  inTurn(async () => {
+    const device = await rememberedNow()
+    if (!device) return NOT_STORING
+    return (deleting === undefined ? codeEntered : codeConfirmed)(email, code, device.removals)
+  })
+
+/** Whether the device knows of a session: its own account's, or that of one that waits. */
+const knowsItsSession = (connected: Connected | undefined) => connected !== undefined && (typeof connected.session === 'object' || holds(connected.session))
+
+/**
+ * Goes on with a sign-in whose answer never came, when the app is opened or shown again (rule A2). On a device
+ * where no code was left unanswered it asks the server for nothing.
+ */
+export const resumeSignIn = (): Promise<void> =>
+  inTurn(async () => {
+    if (!isUnanswered()) return
+    const device = await rememberedNow()
+    if (!device) return
+    if (knowsItsSession(device.connected)) return forgetEntering()
+    const came = await lookedFor(codeStepAt(Date.now(), 'signing-in')?.email, device.removals)
+    if (came?.ok) forgetCodeStep()
+  })
 
 /**
  * How removing an account's data from the device went. When it did not, everything is still there. `more`: more

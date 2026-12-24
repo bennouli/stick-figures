@@ -10,7 +10,7 @@ import { breakableConnection, newerTab, newerVersion } from '../test/connection'
 import { engine, resetEngine } from '../test/metronomeEngine'
 import { elsewhere, own, routine, store, storedOwn, storeOwn, whenStored } from '../test/routines'
 import { withSession } from '../test/sync'
-import { inIndexedDB, otherTab, startAgain } from '../test/tabs'
+import { inIndexedDB, otherTab, startAgain, unheardIn } from '../test/tabs'
 
 // An account's data is removed in another tab (rule A14), and this tab cannot read IndexedDB any more: a
 // newer version of the app has the database, or the database fails (rule D8). What this tab shows is all
@@ -22,6 +22,10 @@ vi.mock('../audio/metronome', async (original) => ({
   Metronome: (await import('../test/metronomeEngine')).SilentEngine,
 }))
 
+// What stands in for the notations' widths counts how often they are forgotten.
+const widths = vi.hoisted(() => ({ forgotten: 0 }))
+vi.mock('../components/leastWidths', () => ({ useLeastWidth: () => null, forgetNotations: () => void widths.forgotten++ }))
+
 const anna = { id: 'anna', email: 'anna@example.com' }
 
 /** Each time the app is loaded anew: where, what was on the screen, and whether the browser asked the user first. */
@@ -30,6 +34,7 @@ let loads: Array<{ at: string; asked: boolean; screen: string | null }> = []
 beforeEach(() => {
   resetEngine()
   loads = []
+  widths.forgotten = 0
   const loaded = (at: string) => {
     const asked = !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
     loads.push({ at, asked, screen: document.body.textContent })
@@ -116,10 +121,13 @@ describe('a tab that is outdated, when an account’s data is removed in the new
     await startAgain()
     expect(deviceStore().mode()).toBe('outdated')
     open('/exercises')
+    act(() => saveOwn('own-1', 'My fill'))
+    expect(deviceStore().isOnlyHere()).toBe(true)
 
     await does(newer, removingAccountData)
 
     await expectANewStart()
+    expect(deviceStore().isOnlyHere()).toBe(false)
   })
 
   it('D8: goes on as it was when anything else changes in the newer tab: a save, a delete, a session that ends', async () => {
@@ -218,6 +226,182 @@ describe('a tab that runs from memory, when an account’s data is removed in an
 
     await expectNoNewStart()
     expect(screen.getByText('Another fill')).toBeTruthy()
+  })
+})
+
+/** The browser shows a page again that it had kept whole, as after going back to it. */
+const isRestored = (persisted: boolean) => void window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted }))
+
+describe('a tab that was asleep when an account’s data was removed in another one, and has not heard of it', () => {
+  const comesBack: Array<[string, () => void]> = [
+    ['comes to the front', comesToTheFront],
+    ['is shown again as the browser had kept it', () => isRestored(true)],
+  ]
+
+  it.each(comesBack)('A14: forgets it and starts anew when it %s and is outdated', async (_, back) => {
+    await annasDevice()
+    open('/exercises')
+    const newer = await newerTab()
+    await unheardIn(newer, (tab) => tab.carryOut(removingAccountData))
+    await expectNoNewStart()
+
+    act(back)
+
+    await expectANewStart()
+    expect(storedOwn()).toEqual([])
+  })
+
+  it.each(comesBack)('A14: forgets it and starts anew when it %s and cannot read what is left', async (_, back) => {
+    await annasDevice()
+    const tab = await otherTab()
+    const connection = await breakableConnection()
+    open('/exercises')
+    await screen.findByText('My fill')
+    // The run that the app asks for when it opens has looked into the store.
+    await aMoment()
+    await unheardIn(tab, (other) => other.carryOut(removingAccountData))
+    connection.drop()
+    connection.refuse()
+
+    act(back)
+
+    await expectANewStart()
+    expect(storedOwn()).toEqual([])
+  })
+
+  it('A14: the same as soon as it hears of any other change, when it cannot read', async () => {
+    await annasDevice()
+    const tab = await otherTab()
+    const connection = await breakableConnection()
+    open('/exercises')
+    await screen.findByText('My fill')
+    // The run that the app asks for when it opens has looked into the store.
+    await aMoment()
+    await unheardIn(tab, (other) => other.carryOut(removingAccountData))
+    connection.drop()
+    connection.refuse()
+
+    await act(async () => {
+      saveOwn('own-3', 'Made since', tab)
+      await tab.settled()
+    })
+
+    await expectANewStart()
+  })
+
+  it('A14: reads what is left when it can, and follows like any other tab', async () => {
+    await annasDevice()
+    const tab = await otherTab()
+    open('/exercises')
+    await screen.findByText('My fill')
+    // The run that the app asks for when it opens has looked into the store.
+    await aMoment()
+    await unheardIn(tab, (other) => other.carryOut(removingAccountData))
+
+    act(() => isRestored(true))
+    await whenStored()
+
+    await waitFor(() => expect(screen.queryByText('My fill')).toBeNull())
+    await expectNoNewStart()
+  })
+
+  it('D8: goes on as it was when something was removed before it was opened, however often it comes to the front', async () => {
+    await annasDevice()
+    await deviceStore().carryOut(removingAccountData)
+    const newer = await newerTab()
+    await startAgain()
+    expect(deviceStore().mode()).toBe('outdated')
+    open('/exercises')
+    await unheardIn(newer, (tab) => tab.carryOut(connecting(anna)))
+
+    act(comesToTheFront)
+    act(() => isRestored(true))
+
+    await expectNoNewStart()
+    expect(deviceStore().mode()).toBe('outdated')
+  })
+
+  it('D11: a page that is shown for the first time does not read the store once more', async () => {
+    const reads = vi.spyOn(IDBDatabase.prototype, 'transaction')
+    isRestored(false)
+    await whenStored()
+    expect(reads).not.toHaveBeenCalled()
+  })
+
+  it('A14: beside the device store only a number is kept of a removal, and nothing before the first one', async () => {
+    await annasDevice()
+    expect(localStorage.getItem('stick-figures.removals')).toBeNull()
+    await deviceStore().carryOut(removingAccountData)
+    expect(localStorage.getItem('stick-figures.removals')).toBe('1')
+  })
+
+  it('A14: a browser that lets nobody read or write its storage loses only that: the removal is stored, and heard', async () => {
+    await annasDevice()
+    const tab = await otherTab()
+    const refuse = () => {
+      throw new DOMException('The operation is insecure.', 'SecurityError')
+    }
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(refuse)
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(refuse)
+    await deviceStore().carryOut(removingAccountData)
+    await tab.settled()
+    expect(tab.records().size).toBe(0)
+    expect(tab.mode()).toBe('stored')
+  })
+})
+
+describe('what is kept beside the device store', () => {
+  const OLD_KEYS = ['stick-figures.exercises', 'stick-figures.routines', 'stick-figures.editor.autofill', 'stick-figures.editor.voices']
+  /** A tab that still runs the old version of the app has written its keys again. */
+  const oldTabWrites = () => {
+    for (const key of OLD_KEYS) localStorage.setItem(key, '[]')
+  }
+  const oldKeysLeft = () => OLD_KEYS.filter((key) => localStorage.getItem(key) !== null)
+
+  it('A14: goes in the tab in which the data is removed: what it knows of notations, and what an old version left', async () => {
+    await annasDevice()
+    open('/exercises')
+    oldTabWrites()
+    await does(deviceStore(), removingAccountData)
+    expect(widths.forgotten).toBe(1)
+    expect(oldKeysLeft()).toEqual([])
+  })
+
+  it('A14: goes in a tab that only hears of the removal, too', async () => {
+    await annasDevice()
+    const tab = await otherTab()
+    open('/exercises')
+    oldTabWrites()
+    await does(tab, removingAccountData)
+    await whenStored()
+    expect(widths.forgotten).toBe(1)
+    expect(oldKeysLeft()).toEqual([])
+  })
+
+  it('A14: stays while nothing is removed, also when another change is heard of', async () => {
+    await annasDevice()
+    const tab = await otherTab()
+    open('/exercises')
+    oldTabWrites()
+    await act(async () => {
+      saveOwn('own-3', 'Made since', tab)
+      await tab.settled()
+    })
+    await whenStored()
+    expect(widths.forgotten).toBe(0)
+    expect(oldKeysLeft()).toEqual(OLD_KEYS)
+  })
+
+  it('A14: stays when the removal could not be stored', async () => {
+    await annasDevice()
+    open('/exercises')
+    oldTabWrites()
+    const connection = await breakableConnection()
+    connection.drop()
+    connection.refuse()
+    await act(async () => void (await deviceStore().carryOut(removingAccountData).catch(() => {})))
+    expect(widths.forgotten).toBe(0)
+    expect(oldKeysLeft()).toEqual(OLD_KEYS)
   })
 })
 

@@ -389,7 +389,7 @@ describe('removing an account’s data from the device', () => {
     await tab.settled()
 
     expect(tab.records().size).toBe(0)
-    expect({ ...localStorage }).toEqual({ 'stick-figures.editor.controls': 'hidden' })
+    expect({ ...localStorage }).toEqual({ 'stick-figures.editor.controls': 'hidden', 'stick-figures.removals': '1' })
   })
 
   it('A14: the counter of arrivals stays where it is: a number is never handed out twice', async () => {
