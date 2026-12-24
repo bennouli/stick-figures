@@ -82,6 +82,32 @@ npm run build-storybook   # static build in storybook-static/
 Storybook builds with `vite.config.ts`, minus the PWA and Cloudflare plugins, and loads `src/index.css`, so stories
 use the same Tailwind theme tokens as the app. Stories are under `src`, so `lint:tokens` checks them too.
 
-For screenshot tests: the static build lists every story in `storybook-static/index.json`, and
-`/iframe.html?id=<story id>&viewMode=story` renders one story alone. While a story suspends, the preview
-shows a fallback with the test id `story-loading`; a screenshot taken while it is on screen shows a loading state.
+### Screenshot tests
+
+Every story has a screenshot test at each target viewport (320, 744, 1024 and 1440 px wide), compared with a
+PNG baseline in `visual/__screenshots__`. Those four show the dark theme; the light theme has one project of its
+own, at 1024 px, because it changes colors and not layout. No list to keep: `visual/stories.spec.ts` reads
+`storybook-static/index.json`, so a new story is a new test. The `*Interactions.spec.ts` files next to it
+drive a story into states it does not start in (a modal opened, a menu closed) and take a screenshot of each.
+
+```sh
+npm run test:visual                         # build Storybook, then compare every story
+npm run test:visual -- -g ui-modal          # only tests whose title matches
+npm run test:visual:update -- -g ui-modal   # rewrite their baselines after an intended change
+```
+
+- Both commands need Docker. They run Playwright in the Linux image that CI uses, because text renders
+  differently on every other system. Never write baselines with a Playwright on the host: they will not match.
+- There is no tolerance: one moved pixel fails. Commit rewritten PNGs with the change that moved them; the
+  pull request shows each as an image diff.
+- A test screenshots only a finished story. It waits while the preview's Suspense fallback (`story-loading`)
+  or an element with `aria-busy="true"` is on screen, and fails on a page error or a failed request. A
+  widget that draws after render (a canvas, a score) sets `aria-busy="true"` until it is done.
+- The tests replace the UI font with Liberation Sans, which the image has in regular and bold. The app's
+  own font is the system's and differs per machine.
+- A test tagged `@safari` also runs on WebKit, for bugs only Safari has.
+- CI (`.github/workflows/visual.yml`) builds Storybook once, runs the tests in four shards and merges their
+  results into the check `Story snapshots`. On a failure, the `playwright-report` artifact has the expected,
+  actual and diff image of each test, and a trace.
+- The image tag follows the `@playwright/test` version in `package.json`, locally and in CI. Updating
+  Playwright can move pixels: rewrite the baselines in the same change.
