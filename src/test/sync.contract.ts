@@ -943,6 +943,47 @@ export function syncContract(connect: () => SyncServer | Promise<SyncServer>): v
       })
     })
 
+    it('S14: an answer ends with the version that takes its contents past 1 MB, which is still wholly in it', async () => {
+      const device = await (await connect()).signInToNewAccount()
+      const contents = [[LARGEST, LARGEST], [LARGEST], ['a small one', LARGEST], ['a small one'], [LARGEST]]
+      const versions: number[] = []
+      for (const [at, docs] of contents.entries()) versions.push(versionIn((await push(device, docs.map((doc, n) => create('exercise', `made-${at}-${n}`, doc))))[0]))
+
+      const { parts, last } = await pullParts(device)
+
+      expect([...parts, last].map(({ changed }) => [...new Set(changed.map(({ version }) => version))])).toEqual([versions.slice(0, 3), versions.slice(3)])
+      expect(parts[0].changed).toHaveLength(5)
+      expect(last).toMatchObject({ more: false, cursor: versions[4] })
+    })
+
+    it('S14: an answer whose contents are a byte short of 1 MB goes on with the next version, and one that reaches 1 MB ends there: as the last, or as a part when there is more', async () => {
+      const device = await (await connect()).signInToNewAccount()
+      const pushOf = async (name: string, docs: string[]) => versionIn((await push(device, docs.map((doc, at) => create('exercise', `${name}-${at}`, doc))))[0])
+      await pushOf('short', [LARGEST, LARGEST, LARGEST, contentOf(MAX_CONTENT_BYTES - 1, 'x')])
+      const second = await pushOf('next', [LARGEST])
+      const third = await pushOf('full', [LARGEST, LARGEST, LARGEST, LARGEST])
+
+      const first = await pullAnswer(device)
+      const rest = await pullAnswer(device, second)
+
+      expect([first.more, first.cursor, first.changed.length]).toEqual([true, second, 5])
+      expect([rest.more, rest.cursor, rest.changed.length, rest.live.length]).toEqual([false, third, 4, 9])
+
+      await pushOf('more', ['a small one'])
+      const part = await pullAnswer(device, second)
+      expect([part.more, part.cursor, part.changed.length]).toEqual([true, third, 4])
+    })
+
+    it('S14: a deleted record has no content, so an answer goes on past any number of large ones that were deleted', async () => {
+      const device = await (await connect()).signInToNewAccount()
+      const held = await filledWithLargest(device, 8)
+      for (const [id, version] of held) await push(device, [deletion('exercise', id, version)])
+
+      const answer = await pullAnswer(device)
+
+      expect([answer.more, answer.changed.length, answer.live]).toEqual([false, 8, []])
+    })
+
     it('S14: a push that lands between two parts is in a later answer, and no record is lost or comes twice', async () => {
       const device = await (await connect()).signInToNewAccount()
       const before = [...(await pushedTogether(device, exercises(30))), ...(await pushedTogether(device, exercises(30, 30)))]

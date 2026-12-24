@@ -11,6 +11,7 @@ import {
   MAX_CONTENT_BYTES,
   MAX_LIVE_RECORDS,
   MAX_MUTATIONS_PER_DAY,
+  MAX_PULL_CONTENT_BYTES,
   MAX_PULL_RECORDS,
   MAX_PUSH_BYTES,
   type Mutation,
@@ -156,15 +157,31 @@ function pushed(account: Account, mutations: Array<Parsed<Mutation>>, now: numbe
   return { ok: true, value: { answers: sent.map((mutation) => (typeof mutation === 'string' ? { status: 'rejected', reason: mutation } : judged(account, mutation, account.counter, now))) } }
 }
 
+/**
+ * The versions of one answer to a pull, out of all that are left (rule S14): as many whole ones, lowest first, as
+ * hold at most 50 records, up to the first that takes their contents to 1 MB or more.
+ */
+function versionsOfOneAnswer(left: Row[]): Row[][] {
+  const taken: Row[][] = []
+  let [records, bytes] = [0, 0]
+  for (const version of [...new Set(left.map((row) => row.version))].sort((one, other) => one - other)) {
+    const rows = left.filter((row) => row.version === version)
+    records += rows.length
+    if (records > MAX_PULL_RECORDS || bytes >= MAX_PULL_CONTENT_BYTES) break
+    bytes += rows.reduce((sum, { size }) => sum + size, 0)
+    taken.push(rows)
+  }
+  return taken
+}
+
 /** What a pull is answered with (rule S14): the next records above `since`, whole versions only, and at the end the live ones. */
 function pulled(account: Account, since = 0): PullAnswer {
-  const next = [...account.records.values()].filter(({ version }) => version > since).sort((one, other) => one.version - other.version)
-  const beyond = next.at(MAX_PULL_RECORDS)
-  const rows = beyond ? next.filter(({ version }) => version < beyond.version) : next
+  const left = [...account.records.values()].filter(({ version }) => version > since)
+  const rows = versionsOfOneAnswer(left).flat()
   const changed = rows.map(({ kind, id, version, doc, savedAt }) => ({ kind, id, version, doc: contentOf(doc), savedAt }))
   const last = changed.at(-1)
-  if (beyond && last) return { more: true, cursor: last.version, changed, live: [] }
-  if (beyond) throw new Error('One version holds more records than an answer does, which no push can write')
+  if (rows.length < left.length && last) return { more: true, cursor: last.version, changed, live: [] }
+  if (rows.length < left.length) throw new Error('One version holds more records than an answer does, which no push can write')
   const live = liveIn(account)
     .map(({ kind, id }): [Kind, string] => [kind, id])
     .sort(([kind, id], [otherKind, otherId]) => (nameOf(kind, id) < nameOf(otherKind, otherId) ? -1 : 1))

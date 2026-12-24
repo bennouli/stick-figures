@@ -25,7 +25,7 @@ update "account_sync" set
 drop index "record_user_id_version_idx";
 create index "record_user_id_version_size_idx" on "record" ("user_id", "version", "size");
 -- For a pull: the names of the records that are not deleted, also without reading a content.
-create index "record_live_idx" on "record" ("user_id", "kind", "id") where "deleted_at" is null;
+create index "record_live_idx" on "record" ("user_id", "kind", "id", "deleted_at") where "deleted_at" is null;
 
 -- For the daily cleanup: what is older than 30 days, without reading the whole table.
 create index "record_deleted_at_idx" on "record" ("deleted_at") where "deleted_at" is not null;

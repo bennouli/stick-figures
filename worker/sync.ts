@@ -5,6 +5,7 @@ import {
   MAX_CONTENT_BYTES,
   MAX_LIVE_RECORDS,
   MAX_MUTATIONS_PER_DAY,
+  MAX_PULL_CONTENT_BYTES,
   MAX_PULL_RECORDS,
   type Mutation,
   type Parsed,
@@ -204,39 +205,44 @@ export async function push(database: D1Database, user: string, mutations: Array<
   return answers.value
 }
 
-/** One record more than an answer holds. If the tables give that many, more is left after this answer. */
-const ONE_MORE_THAN_AN_ANSWER = MAX_PULL_RECORDS + 1
+/**
+ * The version that one answer to a pull goes up to (rule S14), of the versions above `since` (?2). `since` itself
+ * when there are none.
+ *
+ * It looks at the next records in the order of their versions, one more (?3) than an answer holds, and asks of
+ * each version how many records there are up to its end, and how many bytes of contents before it. The answer ends
+ * with the last version up to whose end it holds no more records than it may, and before which its contents are
+ * below the bytes (?4) that end it. A version that is cut off by the one record more is over the first number, so
+ * no version is ever split. One version alone never is: a push writes no more records than an answer holds.
+ *
+ * All of it is in the index on the user, the version and the size: no content is read to find the end.
+ */
+const END = `coalesce((
+  SELECT max(version) FROM (
+    SELECT version,
+      count(*) OVER (ORDER BY version) AS records,
+      coalesce(sum(size) OVER (ORDER BY version RANGE BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0) AS bytes_before
+    FROM (SELECT version, size FROM record WHERE user_id = ?1 AND version > ?2 ORDER BY version LIMIT ?3)
+  ) WHERE records < ?3 AND bytes_before < ?4), ?2)`
+
+/** Whether the account has more after that. */
+const MORE = `EXISTS (SELECT 1 FROM record WHERE user_id = ?1 AND version > ${END})`
+
+/** The records of the answer, lowest versions first. */
+const CHANGED = `
+  SELECT kind, id, version, doc, saved_at AS savedAt FROM record
+  WHERE user_id = ?1 AND version > ?2 AND version <= ${END} ORDER BY version`
+
+/** The names of the records that are not deleted, for the last answer alone. */
+const LIVE_UNLESS_MORE = `SELECT kind, id FROM record WHERE user_id = ?1 AND deleted_at IS NULL AND NOT ${MORE} ORDER BY kind, id`
 
 /**
- * The next records with a version above `since` (?2), lowest versions first, and no more of them than ?3.
- * They are asked for in the order of the index on the user and the version, and in no other, so that no
- * record beyond them is read: a content can be large.
+ * Whether there is more, and the cursor: where a part ends, or with the last answer the account's counter. An
+ * account that nothing was pushed to has none, and is at 0.
  */
-const NEXT_CHANGED = 'SELECT kind, id, version, doc, saved_at AS savedAt FROM record WHERE user_id = ?1 AND version > ?2 ORDER BY version LIMIT ?3'
-
-/**
- * The names of the records that are not deleted, for the last answer alone: none while as many as ?3
- * records with a version above `since` (?2) are left.
- */
-const LIVE_UNLESS_MORE = `
-  SELECT kind, id FROM record
-  WHERE user_id = ?1 AND deleted_at IS NULL
-    AND (SELECT count(*) FROM (SELECT 1 FROM record WHERE user_id = ?1 AND version > ?2 LIMIT ?3)) < ?3
-  ORDER BY kind, id`
-
-/** The account's counter. An account that nothing was pushed to has none, and is at 0. */
-const COUNTER = 'SELECT coalesce((SELECT seq FROM account_sync WHERE user_id = ?1), 0) AS cursor'
-
-/**
- * The records of one answer, out of the next ones in the order of their versions, of which there may be one
- * more than an answer holds. If that one is there, the answer ends before its version. So no version is
- * split: every version below is whole, and one version alone never fills more than an answer, as a push
- * writes no more records than an answer holds.
- */
-function upToAWholeVersion(next: Array<Record<string, unknown>>): Array<Record<string, unknown>> {
-  const beyond = next[MAX_PULL_RECORDS]
-  return beyond ? next.filter(({ version }) => Number(version) < Number(beyond.version)) : next
-}
+const CURSOR = `
+  SELECT more, CASE WHEN more THEN ${END} ELSE coalesce((SELECT seq FROM account_sync WHERE user_id = ?1), 0) END AS cursor
+  FROM (SELECT ${MORE} AS more)`
 
 /**
  * What a pull is answered with (rule S14): the next records of the account with a version above `since`,
@@ -249,18 +255,13 @@ function upToAWholeVersion(next: Array<Record<string, unknown>>): Array<Record<s
  * answer with, so the Worker sends nothing the app would refuse.
  */
 export async function pull(database: D1Database, user: string, since = 0): Promise<PullAnswer> {
-  const [next, live, counter] = await database.batch<Record<string, unknown>>([
-    database.prepare(NEXT_CHANGED).bind(user, since, ONE_MORE_THAN_AN_ANSWER),
-    database.prepare(LIVE_UNLESS_MORE).bind(user, since, ONE_MORE_THAN_AN_ANSWER),
-    database.prepare(COUNTER).bind(user),
-  ])
-  const changed = upToAWholeVersion(next.results)
-  const more = changed.length < next.results.length
+  const asked = [user, since, MAX_PULL_RECORDS + 1, MAX_PULL_CONTENT_BYTES]
+  const [changed, live, end] = await database.batch<Record<string, unknown>>([CHANGED, LIVE_UNLESS_MORE, CURSOR].map((statement) => database.prepare(statement).bind(...asked)))
+  const [{ more, cursor }] = end.results
   const answer = parsePullAnswer({
-    more,
-    // A part ends at the version of its last record. The last answer has the counter, whose one row is its cursor.
-    ...(more ? { cursor: changed.at(-1)?.version } : counter.results[0]),
-    changed: changed.map((record) => ({ ...record, doc: contentOf(record.doc) })),
+    more: more === 1,
+    cursor,
+    changed: changed.results.map((record) => ({ ...record, doc: contentOf(record.doc) })),
     live: live.results.map(({ kind, id }) => [kind, id]),
   })
   if (!answer.ok) throw new Error('The tables hold what no pull can be answered with')
