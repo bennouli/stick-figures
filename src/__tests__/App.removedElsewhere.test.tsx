@@ -22,6 +22,10 @@ vi.mock('../audio/metronome', async (original) => ({
   Metronome: (await import('../test/metronomeEngine')).SilentEngine,
 }))
 
+// What stands in for the notations' widths counts how often they are forgotten.
+const widths = vi.hoisted(() => ({ forgotten: 0 }))
+vi.mock('../components/leastWidths', () => ({ useLeastWidth: () => null, forgetNotations: () => void widths.forgotten++ }))
+
 const anna = { id: 'anna', email: 'anna@example.com' }
 
 /** Each time the app is loaded anew: where, what was on the screen, and whether the browser asked the user first. */
@@ -30,6 +34,7 @@ let loads: Array<{ at: string; asked: boolean; screen: string | null }> = []
 beforeEach(() => {
   resetEngine()
   loads = []
+  widths.forgotten = 0
   const loaded = (at: string) => {
     const asked = !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))
     loads.push({ at, asked, screen: document.body.textContent })
@@ -339,6 +344,61 @@ describe('a tab that was asleep when an account’s data was removed in another 
     await tab.settled()
     expect(tab.records().size).toBe(0)
     expect(tab.mode()).toBe('stored')
+  })
+})
+
+describe('what is kept beside the device store', () => {
+  const OLD_KEYS = ['stick-figures.exercises', 'stick-figures.routines', 'stick-figures.editor.autofill', 'stick-figures.editor.voices']
+  /** A tab that still runs the old version of the app has written its keys again. */
+  const oldTabWrites = () => {
+    for (const key of OLD_KEYS) localStorage.setItem(key, '[]')
+  }
+  const oldKeysLeft = () => OLD_KEYS.filter((key) => localStorage.getItem(key) !== null)
+
+  it('A14: goes in the tab in which the data is removed: what it knows of notations, and what an old version left', async () => {
+    await annasDevice()
+    open('/exercises')
+    oldTabWrites()
+    await does(deviceStore(), removingAccountData)
+    expect(widths.forgotten).toBe(1)
+    expect(oldKeysLeft()).toEqual([])
+  })
+
+  it('A14: goes in a tab that only hears of the removal, too', async () => {
+    await annasDevice()
+    const tab = await otherTab()
+    open('/exercises')
+    oldTabWrites()
+    await does(tab, removingAccountData)
+    await whenStored()
+    expect(widths.forgotten).toBe(1)
+    expect(oldKeysLeft()).toEqual([])
+  })
+
+  it('A14: stays while nothing is removed, also when another change is heard of', async () => {
+    await annasDevice()
+    const tab = await otherTab()
+    open('/exercises')
+    oldTabWrites()
+    await act(async () => {
+      saveOwn('own-3', 'Made since', tab)
+      await tab.settled()
+    })
+    await whenStored()
+    expect(widths.forgotten).toBe(0)
+    expect(oldKeysLeft()).toEqual(OLD_KEYS)
+  })
+
+  it('A14: stays when the removal could not be stored', async () => {
+    await annasDevice()
+    open('/exercises')
+    oldTabWrites()
+    const connection = await breakableConnection()
+    connection.drop()
+    connection.refuse()
+    await act(async () => void (await deviceStore().carryOut(removingAccountData).catch(() => {})))
+    expect(widths.forgotten).toBe(0)
+    expect(oldKeysLeft()).toEqual(OLD_KEYS)
   })
 })
 

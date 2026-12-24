@@ -3,12 +3,16 @@
  * routines and the editor's two settings were kept in localStorage. At every start the app carries over what
  * it finds there into the store, and then removes it. In practice that happens once. It is checked at every
  * start because a tab that still runs the old version of the app can write the old keys again.
+ *
+ * Once an account's data was removed from the device, nothing is carried over any more (rule A14): such a tab
+ * was open before the removal, and what it writes is what it knew then.
  */
 
 import { type Content, fieldsOf, isNonEmptyText } from '../sync/protocol'
 import type { DeviceStore } from './deviceStore'
 import { type Change, type Held, heldAt, type Step, together } from './held'
 import { type RecordKey, save } from './record'
+import { countWrittenDown } from './removalCount'
 import { USER_SETTINGS } from './userSettings'
 
 const EXERCISES = 'stick-figures.exercises'
@@ -84,7 +88,16 @@ function oldKeys(): Old | undefined {
   }
 }
 
-/** Removes the old keys that still hold what was carried over. */
+/** Removes the old keys without carrying them over, as an account's data was removed from the device (rule A14). */
+export function dropOldKeys() {
+  const old = oldKeys()
+  if (old) remove(old)
+}
+
+/** Whether an account's data was ever removed from the device, also when the store cannot read that. */
+const everRemoved = (store: DeviceStore) => store.removals().times > 0 || countWrittenDown() > 0
+
+/** Removes the old keys that still hold what was read there. */
 function remove(old: Old) {
   for (const key of OLD_KEYS) if (localStorage.getItem(key) === old[key]) localStorage.removeItem(key)
 }
@@ -99,6 +112,7 @@ function remove(old: Old) {
  * would bring back what the user has deleted since.
  */
 export async function carryOver(store: DeviceStore, now: number) {
+  if (everRemoved(store)) return dropOldKeys()
   const old = oldKeys()
   if (!old) return
   store.change(carryingOver(old, now))

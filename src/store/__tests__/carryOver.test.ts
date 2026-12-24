@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { breakableConnection } from '../../test/connection'
+import { takingOver } from '../../account/decision'
+import { withSession } from '../../test/sync'
 import { inIndexedDB, startAgain } from '../../test/tabs'
 import { carryOver } from '../carryOver'
+import { connecting, type DeviceStep, forgettingAccount, removingAccountData } from '../device'
 import { createDeviceStore, deviceStore } from '../deviceStore'
 import { contentAt, contentsOf, removing, saving, setting } from '../held'
 import { USER_SETTINGS, userSettings } from '../userSettings'
@@ -235,6 +238,84 @@ describe('the carry-over from localStorage', () => {
     })
     await carryOver(deviceStore(), NOW)
     expect(deviceStore().records().size).toBe(0)
+  })
+
+  describe('on a device from which an account’s data was removed', () => {
+    const ANNA = { id: 'anna', email: 'anna@example.com' }
+    const BEN = { id: 'ben', email: 'ben@example.com' }
+    /** A tab that still runs the old version of the app has written what it knows of. */
+    const oldTabWrites = () => {
+      old(EXERCISES, own('own-1', 'Anna’s fill'))
+      old(ROUTINES, routine('r1', 'Anna’s warm-up'))
+      localStorage.setItem(AUTOFILL, 'false')
+      localStorage.setItem(VOICES, 'separate')
+    }
+    const does = (step: DeviceStep<unknown>) => deviceStore().carryOut(step)
+    const nothingLeft = async () => {
+      expect((await inIndexedDB()).records).toEqual([])
+      expect(Object.keys(localStorage)).toEqual(['stick-figures.removals'])
+    }
+
+    it.each<[string, () => void, () => void]>([
+      ['before that', oldTabWrites, () => {}],
+      ['after that, by a tab with the old version that was open all the time and knows what was removed', () => {}, oldTabWrites],
+    ])('A14: what was written under the old keys %s is not carried over: neither to the device nor to the next account', async (_, before, after) => {
+      await does(connecting(ANNA))
+      before()
+      await does(removingAccountData)
+      after()
+      await does(connecting(BEN))
+
+      await start()
+
+      expect(deviceStore().records().size).toBe(0)
+      await nothingLeft()
+    })
+
+    it('A10: the same when another account took the device over', async () => {
+      await does(connecting(ANNA))
+      await does(withSession({ waiting: BEN }))
+      oldTabWrites()
+      await does(takingOver(0))
+      await start()
+      await nothingLeft()
+    })
+
+    it('A14: a store that runs from memory does not show it either: that something was removed is written down beside IndexedDB', async () => {
+      await does(connecting(ANNA))
+      oldTabWrites()
+      await does(removingAccountData)
+      vi.spyOn(indexedDB, 'open').mockImplementation(() => {
+        throw new DOMException('The operation is insecure.', 'SecurityError')
+      })
+      await start()
+      expect(deviceStore().mode()).toBe('memory')
+      expect(deviceStore().records().size).toBe(0)
+    })
+
+    it('A14: the count that IndexedDB holds is enough when nothing is written down beside it', async () => {
+      await does(connecting(ANNA))
+      oldTabWrites()
+      await does(removingAccountData)
+      localStorage.removeItem('stick-figures.removals')
+      await start()
+      await nothingLeft()
+    })
+
+    it('A17: on a device that only forgot a deleted account it is carried over as ever: nothing was removed', async () => {
+      await does(connecting(ANNA))
+      await does(forgettingAccount(() => 'fresh'))
+      old(EXERCISES, own('own-1', 'My fill'))
+      await start()
+      expect(exercises()).toEqual([own('own-1', 'My fill')])
+    })
+
+    it('D5: on a device whose user is signed in it is carried over as ever, and is that account’s from then on', async () => {
+      await does(connecting(ANNA))
+      old(EXERCISES, own('own-1', 'My fill'))
+      await start()
+      expect(exercises()).toEqual([own('own-1', 'My fill')])
+    })
   })
 
   it('E10: leaves the device settings in localStorage, untouched: the dock, the metronome and the analytics consent', async () => {

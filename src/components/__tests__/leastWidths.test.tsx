@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Exercise, Instrument } from '../../exercise/model'
-import { useLeastWidth } from '../leastWidths'
+import { forgetNotations, useLeastWidth } from '../leastWidths'
 
 // The setup of every test stands in for this module; here it is the real one, and what stands in is the
 // measuring it asks for, which needs alphaTab.
@@ -165,6 +165,70 @@ describe('useLeastWidth', () => {
     await waitFor(() => expect(later.result.current).toBe(300))
     expect(measuring.asked).toHaveLength(3)
     warned.mockRestore()
+  })
+
+  describe('once every notation is forgotten, as an account’s data was removed', () => {
+    it('A14: knows nothing of what was measured before: the notation is measured anew', async () => {
+      const cowbell = exercise('Forgotten', ['tomFloor', 'tomFloor'])
+      const first = renderHook(() => useLeastWidth([cowbell], 1))
+      await waitFor(() => expect(first.result.current).toBe(200))
+      first.unmount()
+
+      forgetNotations()
+
+      const later = renderHook(() => useLeastWidth([cowbell], 1))
+      expect(later.result.current).toBeUndefined()
+      await waitFor(() => expect(later.result.current).toBe(200))
+      expect(measuring.asked).toHaveLength(2)
+    })
+
+    it('A14: measures the notation of a paper that is still shown anew, so the paper does not stay empty', async () => {
+      const shown = exercise('Still shown', ['tomFloor', 'tomMid'])
+      const { result } = renderHook(() => useLeastWidth([shown], 1))
+      await waitFor(() => expect(result.current).toBe(200))
+
+      act(forgetNotations)
+
+      expect(result.current).toBeUndefined()
+      await waitFor(() => expect(result.current).toBe(200))
+    })
+
+    it('A14: does not measure what still waited, and does not keep the answer that was on its way', async () => {
+      const answers: ((width: number) => void)[] = []
+      measuring.answer = () => new Promise((resolve) => answers.push(resolve))
+      const [measured, waits] = [exercise('On its way', ['tomFloor', 'kick']), exercise('Waits', ['tomFloor', 'snare'])]
+      const first = renderHook(() => useLeastWidth([measured, waits], 1))
+      await waitFor(() => expect(answers).toHaveLength(1))
+      first.unmount()
+
+      forgetNotations()
+      await act(async () => {
+        answers[0](200)
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      })
+      expect(measuring.asked).toHaveLength(1)
+
+      const later = renderHook(() => useLeastWidth([measured], 1))
+      expect(later.result.current).toBeUndefined()
+      await waitFor(() => expect(answers).toHaveLength(2))
+      await act(async () => answers[1](200))
+      expect(later.result.current).toBe(200)
+    })
+
+    it('A14: does not keep that a measuring on its way failed either', async () => {
+      const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      let giveUp = () => {}
+      measuring.answer = () => new Promise((_, reject) => (giveUp = () => reject(new Error('No layout'))))
+      const drums = exercise('Given up', ['tomFloor', 'crash'])
+      const first = renderHook(() => useLeastWidth([drums], 1))
+      await waitFor(() => expect(measuring.asked).toHaveLength(1))
+      first.unmount()
+      forgetNotations()
+      await act(async () => giveUp())
+
+      expect(renderHook(() => useLeastWidth([drums], 1)).result.current).toBeUndefined()
+      warned.mockRestore()
+    })
   })
 
   it('has no least width where there is no notation, and measures nothing', () => {

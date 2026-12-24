@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
+import { forgetNotations } from '../components/leastWidths'
+import { dropOldKeys } from '../store/carryOver'
 import { deviceStore, type Removals } from '../store/deviceStore'
 import { useRemovals, useStoreMode } from '../store/useRecords'
 import { sync } from './account'
@@ -56,6 +58,24 @@ function useCodeGoesWithAccount() {
   }, [])
 }
 
+/**
+ * What this version of the app or an older one keeps of the user's exercises and routines outside the device
+ * store goes when an account's data goes from the device (rule A14): what this tab knows of their notation, and
+ * the old keys in localStorage. The store counts a removal only once it is stored, so nothing goes too early.
+ */
+function useNothingStaysBeside() {
+  useEffect(() => {
+    let before = deviceStore().removals()
+    return deviceStore().subscribe(() => {
+      const now = deviceStore().removals()
+      if (now === before) return
+      before = now
+      forgetNotations()
+      dropOldKeys()
+    })
+  }, [])
+}
+
 /** What the app shell has to know of an account's data that goes from the device. */
 export interface AccountsGone {
   /** How often that has happened on the device. Each time what the tab remembers of its addresses leads to nothing. */
@@ -92,10 +112,12 @@ function useAccountsGone(): AccountsGone {
 
 /**
  * The account as the app shell has to do with it: sync is asked for when rule Y1 says so, a code that was asked
- * for goes with the account, and the tab follows when an account's data goes from the device. Call it once, in the app shell.
+ * for goes with the account, nothing of an account's data stays beside the store, and the tab follows when that data
+ * goes from the device. Call it once, in the app shell.
  */
 export function useAccountOnDevice(): AccountsGone {
   useSyncTriggers()
   useCodeGoesWithAccount()
+  useNothingStaysBeside()
   return useAccountsGone()
 }
