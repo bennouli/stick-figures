@@ -1,4 +1,5 @@
 import { clsx } from 'clsx'
+import { useEffect } from 'react'
 import { useMetronomeContext } from '../audio/MetronomeContext'
 import type { Exercise } from '../exercise/model'
 import type { ListedExercise, StoredExercise } from '../exercise/store'
@@ -92,6 +93,15 @@ interface DetailProps extends Actions {
 function ExerciseDetail({ exercise, ownItem, onEdit, onEditCopy, onDelete }: DetailProps) {
   const m = useMetronomeContext()
   const { start, target } = exercise.tempo
+
+  // While the notation is on the screen, a click is a beat as it is written there (rule P7).
+  const { setBeatUnit } = m
+  const { unit } = exercise.timeSignature
+  useEffect(() => {
+    setBeatUnit(unit)
+    return () => setBeatUnit(undefined)
+  }, [setBeatUnit, unit])
+
   return (
     <article className="flex min-w-0 flex-1 flex-col gap-4">
       <header className="flex flex-wrap items-start justify-between gap-4 px-6 py-4">

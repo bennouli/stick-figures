@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { TimeSignature } from '../exercise/model'
 import {
   type AccentLevel,
   clampBpm,
   defaultSettings,
   Metronome,
   type MetronomeSettings,
+  type PlayedSettings,
 } from './metronome'
+import { heardNow, onInterrupted } from './output'
 
 const STORAGE_KEY = 'stick-figures.metronome'
 
@@ -24,10 +27,9 @@ export interface Position {
   sub: number
 }
 
-/** A tempo and a bar length that the metronome is pointed at for a while, in place of the user's own. */
-interface Pointing {
+/** A tempo and a time signature that the metronome is pointed at for a while, in place of the user's own. */
+interface Pointing extends TimeSignature {
   bpm: number
-  beats: number
 }
 
 /** The settings with this many beats per bar. The accents set so far stay, and a new beat is a normal one. */
@@ -41,8 +43,13 @@ export function useMetronome() {
   // The user's own settings: what is stored, and what the metronome goes back to once it is released.
   const [settings, setSettings] = useState<MetronomeSettings>(loadSettings)
   const [pointing, setPointing] = useState<Pointing | null>(null)
+  /** The beat unit of the notation on the screen, if there is any. It is never one of the user's settings. */
+  const [beatUnit, setBeatUnit] = useState<TimeSignature['unit']>()
   /** What the metronome clicks at and shows. While it is pointed, the user's settings are left as they are. */
-  const playedSettings = useMemo(() => (pointing ? withBeats({ ...settings, bpm: clampBpm(pointing.bpm) }, pointing.beats) : settings), [settings, pointing])
+  const playedSettings = useMemo((): PlayedSettings => {
+    if (pointing) return { ...withBeats({ ...settings, bpm: clampBpm(pointing.bpm) }, pointing.beats), unit: pointing.unit }
+    return beatUnit ? { ...settings, unit: beatUnit } : settings
+  }, [settings, pointing, beatUnit])
   const [running, setRunning] = useState(false)
   const [position, setPosition] = useState<Position | null>(null)
   const [metronome] = useState(() => new Metronome(defaultSettings))
@@ -54,21 +61,13 @@ export function useMetronome() {
 
   useEffect(() => localStorage.setItem(STORAGE_KEY, JSON.stringify(settings)), [settings])
 
-  useEffect(() => () => engine.current.dispose(), [])
-
   // Visual beat indicator, aligned with when the click is actually heard.
   useEffect(() => {
     if (!running) return
     let frame = 0
     const loop = () => {
-      const m = engine.current
-      const ctx = m.audioContext
-      if (ctx) {
-        const heardAt = ctx.currentTime - (ctx.outputLatency || 0) - ctx.baseLatency
-        const due = m.drainDue(heardAt)
-        const last = due.at(-1)
-        if (last) setPosition({ beat: last.beat, sub: last.sub })
-      }
+      const last = engine.current.drainDue(heardNow()).at(-1)
+      if (last) setPosition({ beat: last.beat, sub: last.sub })
       frame = requestAnimationFrame(loop)
     }
     frame = requestAnimationFrame(loop)
@@ -97,6 +96,10 @@ export function useMetronome() {
     wakeLock.current = null
   }, [])
 
+  // The metronome goes silent with whatever shows it, and when the browser takes the sound away (rule C5).
+  useEffect(() => stop, [stop])
+  useEffect(() => onInterrupted(stop), [stop])
+
   const toggle = useCallback(() => (engine.current.isRunning ? stop() : void start()), [start, stop])
 
   const setBpm = useCallback((bpm: number) => setSettings((s) => ({ ...s, bpm: clampBpm(bpm) })), [])
@@ -105,10 +108,10 @@ export function useMetronome() {
   const setBeats = useCallback((beats: number) => setSettings((s) => withBeats(s, beats)), [])
 
   /**
-   * Points the metronome at a tempo and a bar length without making them the user's: nothing of it is
+   * Points the metronome at a tempo and a time signature without making them the user's: nothing of it is
    * stored, and `release` gives the metronome back as the user left it. It neither starts nor stops.
    */
-  const pointAt = useCallback((bpm: number, beats: number) => setPointing((p) => (p?.bpm === bpm && p.beats === beats ? p : { bpm, beats })), [])
+  const pointAt = useCallback((bpm: number, { beats, unit }: TimeSignature) => setPointing((p) => (p?.bpm === bpm && p.beats === beats && p.unit === unit ? p : { bpm, beats, unit })), [])
   const release = useCallback(() => setPointing(null), [])
 
   const cycleAccent = useCallback(
@@ -133,5 +136,5 @@ export function useMetronome() {
     setBpm(60000 / avg)
   }, [setBpm])
 
-  return { settings: playedSettings, running, position, toggle, stop, setBpm, nudgeBpm, setBeats, cycleAccent, patch, tap, pointAt, release }
+  return { settings: playedSettings, running, position, toggle, stop, setBpm, nudgeBpm, setBeats, setBeatUnit, cycleAccent, patch, tap, pointAt, release }
 }

@@ -1,11 +1,13 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { type ComponentProps, useState } from 'react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { type ComponentProps, type ReactElement, useState } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MetronomeProvider, useMetronomeContext } from '../../audio/MetronomeContext'
 import { defaultExercises } from '../../exercise/defaults'
 import type { ListedExercise, StoredExercise } from '../../exercise/store'
+import { removeSound, sound, standInSound } from '../../test/sound'
 import { Exercises } from '../Exercises'
+import { Metronome } from '../Metronome'
 
 // alphaTab does not run in jsdom; the notation itself is not under test here.
 vi.mock('../LazyScore', () => ({ LazyScore: () => null }))
@@ -135,5 +137,48 @@ describe('Exercises', () => {
     renderExercises()
     await userEvent.click(item('Start tempo 70 → goal 120'))
     expect(screen.getByText('70', { exact: false, selector: 'span' }).textContent).toBe('70 BPM')
+  })
+})
+
+describe('the click on the Exercises page', () => {
+  beforeEach(standInSound)
+  afterEach(removeSound)
+
+  /** How far apart the clicks are, in milliseconds, from now on. */
+  async function clicksApart() {
+    const before = sound.asked.length
+    await sound.pass(3)
+    const [first, second] = sound.asked.slice(before + 1)
+    return Math.round((second.at - first.at) * 1000)
+  }
+
+  function renderPage(selectedId: string) {
+    localStorage.setItem('stick-figures.metronome', JSON.stringify({ bpm: 60, beats: 6, accents: [2, 1, 1, 1, 1, 1] }))
+    const handlers = { onSelect: vi.fn(), onEdit: vi.fn(), onEditCopy: vi.fn(), onDelete: vi.fn() }
+    const page = (ui: ReactElement) => <MetronomeProvider>{ui}</MetronomeProvider>
+    const { rerender } = render(page(<Exercises builtIn={defaultExercises} own={[]} selectedId={selectedId} {...handlers} />))
+    return { show: (id: string) => rerender(page(<Exercises builtIn={defaultExercises} own={[]} selectedId={id} {...handlers} />)), leave: () => rerender(page(<Metronome />)) }
+  }
+
+  it('beats as the exercise on the page is written, also when its address was opened, and as before on the Metronome tab (rule P7)', async () => {
+    const { show, leave } = renderPage('six-eight')
+    await userEvent.click(item('Click'))
+    expect(await clicksApart()).toBe(500)
+    show('paradiddle')
+    expect(await clicksApart()).toBe(1000)
+    show('six-eight')
+    expect(await clicksApart()).toBe(500)
+    leave()
+    expect(await clicksApart()).toBe(1000)
+  })
+
+  it('says that nothing clicks once the sound is interrupted (rule C5)', async () => {
+    renderPage('six-eight')
+    await userEvent.click(item('Click'))
+    expect(item('Stop')).toBeTruthy()
+    await sound.interrupt()
+    expect(item('Click')).toBeTruthy()
+    await userEvent.click(item('Click'))
+    expect(item('Stop')).toBeTruthy()
   })
 })

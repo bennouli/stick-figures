@@ -420,7 +420,7 @@ describe('what a practice leaves behind', () => {
     store(warmUp())
     open('/routines/r1/practise')
     await tap('Next')
-    expect(engine.settings).toMatchObject({ bpm: 72, beats: 6, subdivision: 2, accents: [2, 0, 1, 1, 1, 1] })
+    expect(engine.settings).toMatchObject({ bpm: 72, beats: 6, unit: 8, subdivision: 2, accents: [2, 0, 1, 1, 1, 1] })
     expect(JSON.parse(localStorage.getItem(METRONOME)!)).toEqual(mine)
     await tap('Stop practising')
     expect(engine.settings).toEqual(mine)
