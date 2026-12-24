@@ -6,6 +6,7 @@
  */
 
 import { CODE_LIMITS } from '../../worker/codeLimits'
+import { APP_NAME } from '../appName'
 import type { RejectReason } from '../sync/protocol'
 import type { LeftHere, RemovedHere, SignedIn } from './account'
 import type { Asked, Unanswered } from './server'
@@ -43,7 +44,7 @@ export const WHY: Record<Why, string> = {
 export const WHAT_FOR = 'An account keeps your exercises and routines in sync between your devices. It is free and optional.'
 
 /** What the page says, in place of all it offers, in a tab that is outdated (rule D8). */
-export const RELOAD_FOR_ACCOUNT = 'A newer version of Stick Figures is open in another tab. Reload to use your account here.'
+export const RELOAD_FOR_ACCOUNT = `A newer version of ${APP_NAME} is open in another tab. Reload to use your account here.`
 
 /** Where the code went, on the step after asking for one (rule P3). `again`: another one had been sent before. */
 export const codeSentTo = (address: string, again: boolean) => `We sent a ${again ? 'new' : 'six-digit'} code to ${address}. It is valid for ${CODE_LIMITS.validMinutes} minutes.`

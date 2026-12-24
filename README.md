@@ -1,4 +1,4 @@
-# Stick Figures
+# Gruv
 
 Drum practice PWA, tablet first.
 
@@ -54,7 +54,7 @@ changed by hand, and have to be changed again when a file is generated anew:
 
 - `dialog` and `alert-dialog`: the overlay is `bg-scrim`, where shadcn writes a palette color.
 - `button`: the size `touch`, as high as a finger needs.
-- `sonner`: always dark, without shadcn's theme switch and its `next-themes`, and what is passed as `style` and
+- `sonner`: dark or light with the system setting, without shadcn's `next-themes`, and what is passed as `style` and
   `toastOptions` is added to shadcn's own instead of replacing it.
 
 What else to know:

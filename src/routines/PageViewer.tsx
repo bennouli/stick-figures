@@ -1,10 +1,15 @@
-import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
-import { useRoom } from './useRoom'
-import { percent, type Size, type ZoomLevel } from './zoom'
-import { OverCorner, ROOM_FOR_ZOOM_CONTROL, ScrollbarProbe, ZoomControl } from './ZoomControl'
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { useRoom } from "./useRoom";
+import { percent, type Size, type ZoomLevel } from "./zoom";
+import {
+  OverCorner,
+  ROOM_FOR_ZOOM_CONTROL,
+  ScrollbarProbe,
+  ZoomControl,
+} from "./ZoomControl";
 
 /** What the scale follows: the room, or one of the fixed levels. */
-type Zoom = 'fit' | ZoomLevel
+type Zoom = "fit" | ZoomLevel;
 
 /** The area's room as the page sees it: in the page's own px, so both change with the scale. */
 export interface PageRoom {
@@ -12,22 +17,22 @@ export interface PageRoom {
    * The area's height, less a scrollbar's where the page is wider than the area and is scrolled sideways.
    * A page at least this high fills the area from top to bottom, and one no higher is not scrolled down.
    */
-  height: number
+  height: number;
   /** How much to keep free below what is on the page, so that the zoom control never stays over its last line. */
-  below: number
+  below: number;
 }
 
 interface Props {
   /** The page's width at full size, in px. */
-  width: number
+  width: number;
   /** The scale at which the page fits the room, in this paper's sense of fitting. */
-  fit: (room: Size) => number
+  fit: (room: Size) => number;
   /** What the selector calls that scale. */
-  fitLabel: string
+  fitLabel: string;
   /** What the page shows. When it changes, the page is shown from its top left corner again. */
-  showing?: string
+  showing?: string;
   /** The page at full size, given the room it is shown in. */
-  children: (room: PageRoom) => ReactNode
+  children: (room: PageRoom) => ReactNode;
 }
 
 /**
@@ -45,28 +50,34 @@ interface Props {
  * It fills its parent, a flex container with a height.
  */
 export function PageViewer({ width, fit, fitLabel, showing, children }: Props) {
-  const area = useRef<HTMLDivElement>(null)
-  const scrollbars = useRef<HTMLDivElement>(null)
-  const { room, scrollbar } = useRoom(area, scrollbars)
-  const [zoom, setZoom] = useState<Zoom>('fit')
-  const scale = zoom === 'fit' ? fit(room) : zoom / 100
+  const area = useRef<HTMLDivElement>(null);
+  const scrollbars = useRef<HTMLDivElement>(null);
+  const { room, scrollbar } = useRoom(area, scrollbars);
+  const [zoom, setZoom] = useState<Zoom>("fit");
+  const scale = zoom === "fit" ? fit(room) : zoom / 100;
   // A page wider than the area brings the scrollbar for that, which takes its room from the area's height.
   // The area is the room and what the room leaves an upright scrollbar.
-  const height = Math.max(0, room.height - (width * scale > room.width + scrollbar ? scrollbar : 0))
+  const height = Math.max(
+    0,
+    room.height - (width * scale > room.width + scrollbar ? scrollbar : 0),
+  );
   // Before `usePlace`: a place is found again in a box that already has its new size.
-  const [box, page] = useHeightOnScreen()
-  const [scroller, keepInView] = usePlace(showing)
+  const [box, page] = useHeightOnScreen();
+  const [scroller, keepInView] = usePlace(showing);
   const change = (next: Zoom) => {
     // Only before a change that draws the page again: the place noted is put back by that drawing.
-    if (next !== zoom) keepInView()
-    setZoom(next)
-  }
+    if (next !== zoom) keepInView();
+    setZoom(next);
+  };
 
   return (
     <div ref={area} className="relative min-h-0 min-w-0 flex-1">
       <ScrollbarProbe ref={scrollbars} />
       {/* Isolated: the notation stacks its parts, and none of them may come to lie over the zoom control. */}
-      <div ref={scroller} className="absolute inset-0 isolate flex overflow-auto">
+      <div
+        ref={scroller}
+        className="absolute inset-0 isolate flex overflow-auto"
+      >
         {/*
           The page is scaled by a transform, which changes how large it is seen and not the room it takes.
           So it is in a box that takes the room of the scaled page, and the area scrolls over that. Its
@@ -79,18 +90,35 @@ export function PageViewer({ width, fit, fitLabel, showing, children }: Props) {
           It clips and does not hide: below a scale of one the page as it is laid out is larger than the box,
           and a box that hides what overflows it can still be scrolled there.
         */}
-        <div ref={box} className="m-auto shrink-0 overflow-clip rounded-lg" style={{ width: width * scale }}>
+        <div
+          ref={box}
+          className="m-auto shrink-0 overflow-clip rounded-md"
+          style={{ width: width * scale }}
+        >
           {/* The height is cut to a whole px, so that scaled it is never a hair more than the area's. */}
-          <div ref={page} className="origin-top-left" style={{ width, transform: `scale(${scale})` }}>
-            {children({ height: Math.floor(height / scale), below: ROOM_FOR_ZOOM_CONTROL / scale })}
+          <div
+            ref={page}
+            className="origin-top-left"
+            style={{ width, transform: `scale(${scale})` }}
+          >
+            {children({
+              height: Math.floor(height / scale),
+              below: ROOM_FOR_ZOOM_CONTROL / scale,
+            })}
           </div>
         </div>
       </div>
       <OverCorner scrollbar={scrollbar}>
-        <ZoomControl shown={percent(scale)} level={zoom === 'fit' ? undefined : zoom} onLevel={change} fitLabel={fitLabel} onFit={() => change('fit')} />
+        <ZoomControl
+          shown={percent(scale)}
+          level={zoom === "fit" ? undefined : zoom}
+          onLevel={change}
+          fitLabel={fitLabel}
+          onFit={() => change("fit")}
+        />
       </OverCorner>
     </div>
-  )
+  );
 }
 
 /**
@@ -102,19 +130,22 @@ export function PageViewer({ width, fit, fitLabel, showing, children }: Props) {
  * Both are before the next paint, so the box is never seen at another height than its page's.
  */
 function useHeightOnScreen() {
-  const box = useRef<HTMLDivElement>(null)
-  const page = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => fitHeight(box.current, page.current))
+  const box = useRef<HTMLDivElement>(null);
+  const page = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => fitHeight(box.current, page.current));
   useLayoutEffect(() => {
-    const observer = new ResizeObserver(() => fitHeight(box.current, page.current))
-    observer.observe(page.current!)
-    return () => observer.disconnect()
-  }, [])
-  return [box, page] as const
+    const observer = new ResizeObserver(() =>
+      fitHeight(box.current, page.current),
+    );
+    observer.observe(page.current!);
+    return () => observer.disconnect();
+  }, []);
+  return [box, page] as const;
 }
 
 function fitHeight(box: HTMLElement | null, page: HTMLElement | null) {
-  if (box && page) box.style.height = `${page.getBoundingClientRect().height}px`
+  if (box && page)
+    box.style.height = `${page.getBoundingClientRect().height}px`;
 }
 
 /**
@@ -128,27 +159,30 @@ function fitHeight(box: HTMLElement | null, page: HTMLElement | null) {
  *   wherever it was scrolled to before.
  */
 function usePlace(showing: string | undefined) {
-  const scroller = useRef<HTMLDivElement>(null)
+  const scroller = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const el = scroller.current
-    if (!el) return
-    el.scrollTop = 0
-    el.scrollLeft = 0
-  }, [showing])
+    const el = scroller.current;
+    if (!el) return;
+    el.scrollTop = 0;
+    el.scrollLeft = 0;
+  }, [showing]);
   // What is seen at the top and in the middle of the width, each as a part of the whole.
-  const place = useRef<{ x: number; y: number } | null>(null)
+  const place = useRef<{ x: number; y: number } | null>(null);
   useLayoutEffect(() => {
-    const el = scroller.current
-    const at = place.current
-    if (!el || !at) return
-    place.current = null
-    el.scrollLeft = at.x * el.scrollWidth - el.clientWidth / 2
-    el.scrollTop = at.y * el.scrollHeight
-  })
+    const el = scroller.current;
+    const at = place.current;
+    if (!el || !at) return;
+    place.current = null;
+    el.scrollLeft = at.x * el.scrollWidth - el.clientWidth / 2;
+    el.scrollTop = at.y * el.scrollHeight;
+  });
   const note = () => {
-    const el = scroller.current
-    if (!el || !el.scrollWidth || !el.scrollHeight) return
-    place.current = { x: (el.scrollLeft + el.clientWidth / 2) / el.scrollWidth, y: el.scrollTop / el.scrollHeight }
-  }
-  return [scroller, note] as const
+    const el = scroller.current;
+    if (!el || !el.scrollWidth || !el.scrollHeight) return;
+    place.current = {
+      x: (el.scrollLeft + el.clientWidth / 2) / el.scrollWidth,
+      y: el.scrollTop / el.scrollHeight,
+    };
+  };
+  return [scroller, note] as const;
 }

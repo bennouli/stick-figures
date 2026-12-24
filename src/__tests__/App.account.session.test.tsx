@@ -433,7 +433,7 @@ describe('signing in as another account while the device holds the data of the o
 })
 
 describe('the account page of a tab that is outdated, as a newer version of the app is open in another one', () => {
-  const RELOAD_HERE = 'A newer version of Stick Figures is open in another tab. Reload to use your account here.'
+  const RELOAD_HERE = 'A newer version of Gruv is open in another tab. Reload to use your account here.'
   /** Everything on the page that can be pressed or filled in. */
   const offered = () => [...screen.getByRole('main').querySelectorAll('button, input, a')].map(({ textContent }) => textContent)
 

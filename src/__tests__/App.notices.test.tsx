@@ -139,7 +139,7 @@ describe('what a notice is to the page below it', () => {
 })
 
 describe('the bar that says that a newer version of the app is open in another tab', () => {
-  const RELOAD = 'A newer version of Stick Figures is open in another tab. Nothing is saved in this tab any more. Reload to go on.'
+  const RELOAD = 'A newer version of Gruv is open in another tab. Nothing is saved in this tab any more. Reload to go on.'
   /** The bar, once it is there. */
   const theBar = async () => {
     const bar = await screen.findByRole('alert')

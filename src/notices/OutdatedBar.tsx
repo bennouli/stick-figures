@@ -1,3 +1,4 @@
+import { APP_NAME } from '../appName'
 import { ReloadButton } from '../components/ReloadButton'
 
 /**
@@ -8,7 +9,7 @@ import { ReloadButton } from '../components/ReloadButton'
 export function OutdatedBar() {
   return (
     <div role="alert" className="flex shrink-0 items-center justify-between gap-4 border-b border-border bg-surface page-px page-pt pb-4 text-sm takes-inset-top">
-      <p className="text-balance">A newer version of Stick Figures is open in another tab. Nothing is saved in this tab any more. Reload to go on.</p>
+      <p className="text-balance">A newer version of {APP_NAME} is open in another tab. Nothing is saved in this tab any more. Reload to go on.</p>
       <ReloadButton />
     </div>
   )

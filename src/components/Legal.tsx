@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { APP_NAME } from '../appName'
 import { AnalyticsChoice } from '../consent/AnalyticsConsent'
 
 /** The person responsible for the app, named in the Impressum and the privacy policy. */
@@ -34,7 +35,7 @@ export function Impressum() {
           </Section>
           <Section title="Hinweis">
             <p>
-              Stick Figures ({DOMAIN}) ist ein privates, nicht-kommerzielles Projekt. Die App zeigt keine Werbung und verkauft nichts.
+              {APP_NAME} ({DOMAIN}) ist ein privates, nicht-kommerzielles Projekt. Die App zeigt keine Werbung und verkauft nichts.
             </p>
           </Section>
         </>
@@ -54,7 +55,7 @@ export function Impressum() {
             <Address lang="en" />
           </Section>
           <Section title="Note">
-            <p>Stick Figures ({DOMAIN}) is a private, non-commercial project. The app shows no ads and sells nothing.</p>
+            <p>{APP_NAME} ({DOMAIN}) is a private, non-commercial project. The app shows no ads and sells nothing.</p>
           </Section>
         </>
       }
@@ -70,7 +71,7 @@ export function Privacy() {
           <h2 className="text-2xl font-bold">Datenschutzerklärung</h2>
           <Section title="Kurz gesagt">
             <p>
-              Du kannst Stick Figures ohne Benutzerkonto nutzen. Dann bleiben deine Übungen, Routinen und Einstellungen auf deinem Gerät. Ein Konto
+              Du kannst {APP_NAME} ohne Benutzerkonto nutzen. Dann bleiben deine Übungen, Routinen und Einstellungen auf deinem Gerät. Ein Konto
               ist freiwillig: Mit einem Konto speichern wir deine Übungen, deine Routinen und die Einstellungen des Editors zusätzlich auf unserem
               Server, damit du sie auf all deinen Geräten hast, und die Anmeldung setzt ein Cookie. Beim Laden der App verarbeitet unser
               Hosting-Anbieter technisch notwendige Daten. Besuche zählen wir mit Cloudflare Web Analytics nur, wenn du es erlaubst.
@@ -227,7 +228,7 @@ export function Privacy() {
           <h2 className="text-2xl font-bold">Privacy policy</h2>
           <Section title="In short">
             <p>
-              You can use Stick Figures without an account. Then your exercises, routines and settings stay on your device. An account is optional:
+              You can use {APP_NAME} without an account. Then your exercises, routines and settings stay on your device. An account is optional:
               with one, we also store your exercises, your routines and the editor's settings on our server, so that you have them on all your
               devices, and signing in sets one cookie. When the app loads, our hosting provider processes technically necessary data. We count
               visits with Cloudflare Web Analytics only if you allow it.

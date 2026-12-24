@@ -4,8 +4,8 @@ import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon
 const Toaster = ({ style, toastOptions, ...props }: ToasterProps) => {
   return (
     <Sonner
-      // The app is dark for everyone: there is no theme to follow.
-      theme="dark"
+      // Dark or light with the system setting, like the app.
+      theme="system"
       className="toaster group"
       icons={{
         success: (

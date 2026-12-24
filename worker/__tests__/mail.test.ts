@@ -28,10 +28,10 @@ test('A5: the mail is plain text in English: the code, that it is valid for 5 mi
   expect(on.mailbox).toEqual([
     {
       to: email,
-      from: { name: 'Stick Figures', email: 'login@stickfigures.online' },
-      subject: `Your sign-in code for Stick Figures: ${code}`,
+      from: { name: 'Gruv', email: 'login@stickfigures.online' },
+      subject: `Your sign-in code for Gruv: ${code}`,
       text: [
-        `Your sign-in code for Stick Figures is ${code}.`,
+        `Your sign-in code for Gruv is ${code}.`,
         'It is valid for 5 minutes. If you did not ask for it, you can ignore this mail.',
       ].join('\n\n'),
     },

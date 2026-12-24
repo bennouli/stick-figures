@@ -8,8 +8,8 @@ const preview: Preview = {
   tags: ['autodocs'],
   parameters: {
     layout: 'centered',
-    // The app is dark only; manager.ts sets the same theme for Storybook's own UI.
-    docs: { theme: themes.dark },
+    // Dark or light with the system setting, like the app; manager.ts sets the same for Storybook's own UI.
+    docs: { theme: themes.normal },
   },
   decorators: [
     // The app's page: its background, text color and font, and no text selection.

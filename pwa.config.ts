@@ -1,4 +1,5 @@
 import type { VitePWAOptions } from 'vite-plugin-pwa'
+import { APP_NAME } from './src/appName.ts'
 
 /**
  * The app as one that can be installed: its manifest, and the service worker that serves it without a network.
@@ -8,13 +9,13 @@ export const pwaOptions = {
   registerType: 'autoUpdate',
   includeAssets: ['favicon.svg', 'favicon.ico', 'apple-touch-icon-180x180.png'],
   manifest: {
-    name: 'Stick Figures – Drum Practice',
-    short_name: 'Stick Figures',
+    name: `${APP_NAME} – Drum Practice`,
+    short_name: APP_NAME,
     description: 'Metronom, Übungen und Aufnahmen zum Schlagzeugüben',
     lang: 'de',
-    // The bg token (zinc-950); the manifest needs a literal color.
-    theme_color: '#09090b',
-    background_color: '#09090b',
+    // The dark theme's bg token (mist-950); the manifest needs a literal color and takes only one.
+    theme_color: '#0d0c13',
+    background_color: '#0d0c13',
     display: 'standalone',
     orientation: 'any',
     icons: [

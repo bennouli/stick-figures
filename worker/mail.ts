@@ -1,8 +1,9 @@
+import { APP_NAME } from '../src/appName'
 import type { SignInCode } from './authOptions'
 import { CODE_LIMITS } from './codeLimits'
 
 /** Who a sign-in code comes from. Nobody reads mail to this address. */
-const SENDER = { name: 'Stick Figures', email: 'login@stickfigures.online' }
+const SENDER = { name: APP_NAME, email: 'login@stickfigures.online' }
 
 /**
  * Where a sign-in code goes (rule A5): into a mail, or on a developer's machine to the terminal. There is no
@@ -43,9 +44,9 @@ function mailWith(email: string, code: string): EmailMessageBuilder {
   return {
     to: email,
     from: SENDER,
-    subject: `Your sign-in code for Stick Figures: ${code}`,
+    subject: `Your sign-in code for ${APP_NAME}: ${code}`,
     text: [
-      `Your sign-in code for Stick Figures is ${code}.`,
+      `Your sign-in code for ${APP_NAME} is ${code}.`,
       `It is valid for ${CODE_LIMITS.validMinutes} minutes. If you did not ask for it, you can ignore this mail.`,
     ].join('\n\n'),
   }
