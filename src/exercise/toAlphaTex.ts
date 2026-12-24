@@ -146,8 +146,9 @@ function beatTex(b: Beat, voice: 0 | 1, opts: TexOptions): string {
 
 /** Fills a measure with rests, largest values first. One that is too long gets none (`isWritable`): alphaTab says itself that it cannot draw it. */
 function restsFor(ticks: number, voice: 0 | 1, opts: TexOptions): string {
+  if (!isWritable(ticks)) return ''
   const out: string[] = []
-  let left = isWritable(ticks) ? ticks : 0
+  let left = ticks
   for (const d of PLAIN) {
     const t = (TPQ * 4) / d
     while (left >= t - 0.5) {
