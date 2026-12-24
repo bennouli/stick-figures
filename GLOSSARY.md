@@ -34,6 +34,13 @@ Terms used in the code and the specs. Code names in `backticks`.
 - **Interruption**: the browser takes the sound away, as during a phone call. What sounds stops, and does not start again by itself.
 - **Beat unit** (`unit`): the note value of one beat, as the time signature has it. On a page with notation the tempo counts quarter notes, and the click takes its beat unit from the exercise. On the Metronome tab a beat has none.
 
+## Playback
+
+- **Timeline** (`Timeline`): an exercise as playback needs it: its bars in playing order, repeats written out, and its strokes, all in ticks. It has no tempo.
+- **Stroke** (`Stroke`): one sounding hit on the timeline. A note can have several (flam, roll).
+- **Played bar** (`PlayedBar`): one time that a bar is played. A repeated bar has one for each time.
+- **Room** (of a grace note): the time there is before its beat, from the last stroke of the same part (hands or feet). Grace notes are 30 ms apart, and closer together where the room is less.
+
 ## Editor
 
 - **Cursor** (`Cursor`): bar, voice, beat index. The beat index may be one past the last beat: the **append position**.

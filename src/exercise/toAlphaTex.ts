@@ -6,6 +6,7 @@ import {
   type Exercise,
   isWritable,
   KIT,
+  mainNote,
   measureTicks,
   type Measure,
   type Note,
@@ -118,9 +119,7 @@ function beatTex(b: Beat, voice: 0 | 1, opts: TexOptions): string {
   const parts: string[] = []
 
   if (b.grace && b.notes.length) {
-    // Grace notes are played by a hand: use the first hand-played drum of the beat.
-    const hand = b.notes.find((n) => KIT[n.instrument].voice === 0) ?? b.notes[0]
-    const inst = KIT[b.graceInstrument ?? hand.instrument].tex
+    const inst = KIT[b.graceInstrument ?? mainNote(b).instrument].tex
     // A single grace note is written as an eighth (flam), several as sixteenths (drag/ruff).
     const dur = b.grace === 1 ? 8 : 16
     for (let i = 0; i < b.grace; i++) parts.push(`${inst}.${dur}{gr}`)

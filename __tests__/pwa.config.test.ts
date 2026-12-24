@@ -1,3 +1,5 @@
+import { statSync } from 'node:fs'
+import { join, matchesGlob } from 'node:path'
 import { expect, test } from 'vitest'
 import { pwaOptions } from '../pwa.config.ts'
 
@@ -19,4 +21,16 @@ test('S2: a navigation to a path of the app stays with the service worker, also 
 
 test('a navigation to one of Cloudflare’s own pages under /cdn-cgi/ goes to the network too', () => {
   expect(goesToTheNetwork('/cdn-cgi/trace')).toBe(true)
+})
+
+test('the built-in sound set is kept for use without a network (rule S6 of playback)', () => {
+  const { globPatterns, globIgnores, maximumFileSizeToCacheInBytes } = pwaOptions.workbox
+  const isAny = (patterns: string[]) => patterns.some((pattern) => matchesGlob('assets/big-rusty-drums-B1x_9aZ0.zip', pattern))
+  expect(isAny(globPatterns)).toBe(true)
+  expect(isAny(globIgnores)).toBe(false)
+
+  // Whatever is larger than the limit is not kept, and 4 MiB is also the most the first visit should have to load for it.
+  const { size } = statSync(join(import.meta.dirname, '../src/sounds/files/big-rusty-drums.zip'))
+  expect(size).toBeLessThan(4 * 1024 * 1024)
+  expect(size).toBeLessThanOrEqual(maximumFileSizeToCacheInBytes)
 })
