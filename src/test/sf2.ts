@@ -39,15 +39,20 @@ type Field = [value: number, size: 1 | 2 | 4]
 const KEYS = 43
 const VELOCITIES = 44
 
+/** Written in one go: the banks that are made to take long to read have a million fields. */
 function bytesOf(...parts: (string | Field[] | Uint8Array)[]): Uint8Array<ArrayBuffer> {
-  const bytes = parts.flatMap((part) =>
-    typeof part === 'string'
-      ? [...new TextEncoder().encode(part)]
-      : part instanceof Uint8Array
-        ? [...part]
-        : part.flatMap(([value, size]) => Array.from({ length: size }, (_, index) => (value >> (8 * index)) & 0xff)),
-  )
-  return new Uint8Array(bytes)
+  const written = parts.map((part) => (typeof part === 'string' ? Uint8Array.from(new TextEncoder().encode(part)) : part))
+  const bytes = new Uint8Array(written.reduce((sum, part) => sum + (part instanceof Uint8Array ? part.length : part.reduce((all, [, size]) => all + size, 0)), 0))
+  let at = 0
+  for (const part of written) {
+    if (part instanceof Uint8Array) {
+      bytes.set(part, at)
+      at += part.length
+    } else {
+      for (const [value, size] of part) for (let index = 0; index < size; index++) bytes[at++] = (value >> (8 * index)) & 0xff
+    }
+  }
+  return bytes
 }
 
 const chunk = (id: string, ...content: Parameters<typeof bytesOf>) => {
@@ -62,6 +67,8 @@ function tables(holders: { zones: Sf2Zone[] }[], names: string[], plays: number)
   const bags: Field[] = []
   const generators: Field[] = []
   const add = (generator: number, value: number) => generators.push([generator, 2], [value, 2])
+  // The first of each name, as `indexOf` finds it.
+  const indices = new Map(names.map((name, index) => [name, index] as const).reverse())
   const startZone = () => bags.push([generators.length / 2, 2], [0, 2])
   for (const { zones } of holders) {
     starts.push(bags.length / 2)
@@ -70,7 +77,7 @@ function tables(holders: { zones: Sf2Zone[] }[], names: string[], plays: number)
       if (keys) add(KEYS, keys[0] | (keys[1] << 8))
       if (velocities) add(VELOCITIES, velocities[0] | (velocities[1] << 8))
       for (const [generator, value] of Object.entries(others)) add(Number(generator), value)
-      if (played !== undefined) add(plays, names.indexOf(played))
+      if (played !== undefined) add(plays, indices.get(played) ?? -1)
     }
   }
   starts.push(bags.length / 2)

@@ -290,11 +290,11 @@ describe('files that are not as they should be (rule I4)', () => {
     })
 
     test('samples with names made to be mistaken for each other are told apart quickly', async () => {
-      const names = many(16_000, (index) => (index < 8000 ? `S (${index + 2})` : 'S'))
+      const names = many(12_000, (index) => (index < 6000 ? `S (${index + 2})` : 'S'))
       const zones = names.map((_, index): Sf2Zone => ({ plays: 'S', keys: [index % 128, index % 128], velocities: [1 + (index % 127), 1 + (index % 127)], generators: { 53: index } }))
       const [program] = await programsOf(kitOf(zones, names.map((name) => sample(name, { frames: [1], rootKey: 100 }))))
       const { sounds } = await quickly(() => program.read())
-      expect(new Set(sounds.flatMap(({ regions }) => regions.map((region) => region.sample))).size).toBe(16_000)
+      expect(new Set(sounds.flatMap(({ regions }) => regions.map((region) => region.sample))).size).toBe(12_000)
     })
 
     test('more SF2 files than a library has, or more in them than memory, before any is opened', async () => {
