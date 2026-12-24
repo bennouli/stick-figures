@@ -129,9 +129,9 @@ const SAID_BESIDES: Array<[point: string, de: RegExp, en: RegExp]> = [
     /\(its content is deleted at once\), and the note that a change was applied/,
   ],
   [
-    'deleting the account removes the unused codes and the record of sent codes at once, and only what is counted per IP address stays until the cleanup',
-    /Das löscht es sofort, auch die unbenutzten Codes und die Aufzeichnung der an deine Adresse verschickten Codes\. Nur was pro IP-Adresse gezählt wird, bleibt, bis das Aufräumen es entfernt: Es gehört zu keinem Konto\./,
-    /That removes it at once, with the unused codes and the record of the codes sent to your address\. Only what is counted per IP address stays until the cleanup removes it: it belongs to no account\./,
+    'deleting the account removes the unused codes and the record of sent codes at once, and only what is counted per IP address, and that a code was sent, without the email address, stays until the cleanup',
+    /Das löscht es sofort, auch die unbenutzten Codes und die Aufzeichnung der an deine Adresse verschickten Codes\. Nur was pro IP-Adresse gezählt wird und dass ein Code verschickt wurde, ohne deine E-Mail-Adresse, bleibt, bis das Aufräumen es entfernt: Es gehört zu keinem Konto\./,
+    /That removes it at once, with the unused codes and the record of the codes sent to your address\. Only what is counted per IP address, and that a code was sent, without your email address, stays until the cleanup removes it: it belongs to no account\./,
   ],
   [
     'the cleanup runs once a day, so what goes after a set time can stay up to a day longer',

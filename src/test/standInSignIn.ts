@@ -65,6 +65,34 @@ const DELETED: Answer = { status: 200, body: { success: true, message: 'User del
 
 const isEmail = (text: string) => text.length <= LONGEST_ADDRESS && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text)
 
+/** Every code that was sent, and whether there may be one more (rule A4). */
+function sentCodes(now: () => number) {
+  const sent: Sent[] = []
+  /** How many codes were sent for one email address, or for one network address, or, without either, overall, in the time up to now. */
+  const count = (within: number, of: Partial<Sent> = {}) =>
+    sent.filter((one) => one.at > now() - within && [one.email, undefined].includes(of.email) && [one.networkAddress, undefined].includes(of.networkAddress)).length
+
+  return {
+    /** Notes that an email address is sent a code, or says that it, the network address that asks, or all addresses together have had their share. */
+    mayBeSent(email: string, networkAddress: number): boolean {
+      const { perEmailAddress, codesADay } = CODE_LIMITS
+      const full = [
+        count(HOUR, { email }) >= perEmailAddress.anHour,
+        count(DAY, { email }) >= perEmailAddress.aDay,
+        count(DAY, { networkAddress }) >= codesADay.perNetworkAddress,
+        count(DAY) >= codesADay.overall,
+      ]
+      if (full.includes(true)) return false
+      sent.push({ email, networkAddress, at: now() })
+      return true
+    },
+    /** Takes an email address out, and leaves that its codes were sent (rule S16). */
+    forget(email: string) {
+      for (const one of sent) if (one.email === email) one.email = null
+    },
+  }
+}
+
 /**
  * Sign-in in memory. `now` is the server's clock, `newUser` makes the account of an address that signs in
  * for the first time, and `removeUser` removes what the rest of the server holds of an account.
@@ -73,8 +101,7 @@ export function standInSignIn(now: () => number, newUser: (email: string) => Use
   /** By address in lower case: upper and lower case make no difference (rule A4). */
   const users = new Map<string, User>()
   const codes = new Map<string, Code>()
-  /** Every code that was sent. */
-  const sent: Sent[] = []
+  const sent = sentCodes(now)
   /** By network address and kind of request. */
   const counted = new Map<string, Counted>()
   /** By token. */
@@ -89,17 +116,6 @@ export function standInSignIn(now: () => number, newUser: (email: string) => Use
     const count = before && now() - before.last < PER_NETWORK_ADDRESS.window ? before.count : 0
     if (count >= PER_NETWORK_ADDRESS.max) return false
     counted.set(key, { count: count + 1, last: now() })
-    return true
-  }
-
-  /** Rule A4: notes that an email address is sent a code, or says that it, the network address that asks, or all addresses together have had their share. */
-  function mayBeSent(email: string, networkAddress: number): boolean {
-    const lately = (within: number, which: (one: Sent) => boolean = () => true) => sent.filter((one) => one.at > now() - within && which(one)).length
-    const toEmail = (one: Sent) => one.email === email
-    const { perEmailAddress, codesADay } = CODE_LIMITS
-    if (lately(HOUR, toEmail) >= perEmailAddress.anHour || lately(DAY, toEmail) >= perEmailAddress.aDay) return false
-    if (lately(DAY, (one) => one.networkAddress === networkAddress) >= codesADay.perNetworkAddress || lately(DAY) >= codesADay.overall) return false
-    sent.push({ email, networkAddress, at: now() })
     return true
   }
 
@@ -156,7 +172,7 @@ export function standInSignIn(now: () => number, newUser: (email: string) => Use
       if (type !== 'sign-in' || typeof email !== 'string') return MALFORMED
       // Before a code is noted: what is no address is sent none, so it has no share that could be used up.
       if (!isEmail(email)) return INVALID_EMAIL
-      if (!mayBeSent(email.toLowerCase(), networkAddress)) return TOO_MANY
+      if (!sent.mayBeSent(email.toLowerCase(), networkAddress)) return TOO_MANY
       codes.set(email.toLowerCase(), { code: newCode(), sentAt: now(), wrong: 0 })
       return DONE
     },
@@ -191,7 +207,7 @@ export function standInSignIn(now: () => number, newUser: (email: string) => Use
       const { user } = session
       endSessionsOf(user.id)
       for (const kept of [users, codes]) kept.delete(user.email)
-      for (const one of sent) if (one.email === user.email) one.email = null
+      sent.forget(user.email)
       removeUser(user)
       return DELETED
     },

@@ -171,8 +171,8 @@ export function Privacy() {
             </p>
             <p>
               Dein Konto und alles, was dafür gespeichert ist, kannst du jederzeit selbst löschen: in der App, auf der Kontoseite. Das löscht es
-              sofort, auch die unbenutzten Codes und die Aufzeichnung der an deine Adresse verschickten Codes. Nur was pro IP-Adresse gezählt wird,
-              bleibt, bis das Aufräumen es entfernt: Es gehört zu keinem Konto.
+              sofort, auch die unbenutzten Codes und die Aufzeichnung der an deine Adresse verschickten Codes. Nur was pro IP-Adresse gezählt wird und
+              dass ein Code verschickt wurde, ohne deine E-Mail-Adresse, bleibt, bis das Aufräumen es entfernt: Es gehört zu keinem Konto.
             </p>
           </Section>
 
@@ -324,8 +324,8 @@ export function Privacy() {
             </p>
             <p>
               You can delete your account and everything stored for it yourself at any time: in the app, on the account page. That removes it at
-              once, with the unused codes and the record of the codes sent to your address. Only what is counted per IP address stays until the
-              cleanup removes it: it belongs to no account.
+              once, with the unused codes and the record of the codes sent to your address. Only what is counted per IP address, and that a
+              code was sent, without your email address, stays until the cleanup removes it: it belongs to no account.
             </p>
           </Section>
 
