@@ -1,4 +1,5 @@
 import { Link } from 'react-router'
+import { APP_NAME } from '../appName'
 import { Button } from '../ui/Button'
 import { setAnalyticsConsent, useAnalyticsConsent } from './analyticsConsent'
 import { Beacon } from './Beacon'
@@ -18,7 +19,7 @@ export function AnalyticsConsent({ hidden = false }: { hidden?: boolean }) {
       className="mx-auto flex max-w-prose flex-wrap items-center justify-center gap-3 page-px pt-3 text-sm text-fg-muted"
     >
       <p>
-        May Stick Figures count visits with Cloudflare Web Analytics? No cookies.{' '}
+        May {APP_NAME} count visits with Cloudflare Web Analytics? No cookies.{' '}
         <Link to="/privacy" className="underline">
           Details
         </Link>

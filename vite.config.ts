@@ -17,8 +17,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'favicon.ico', 'apple-touch-icon-180x180.png'],
       manifest: {
-        name: 'Stick Figures – Drum Practice',
-        short_name: 'Stick Figures',
+        name: 'Gruv – Drum Practice',
+        short_name: 'Gruv',
         description: 'Metronom, Übungen und Aufnahmen zum Schlagzeugüben',
         lang: 'de',
         // The bg token (zinc-950); the manifest needs a literal color.
