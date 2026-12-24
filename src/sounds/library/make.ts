@@ -7,7 +7,7 @@ import { bySquare, type Library, type LibrarySound, type Region } from './librar
 import { type Mapping, missingFrom } from './match'
 import { type Decoded, type Mixed, startMix, STORED_PEAK } from './mix'
 import { plan } from './select'
-import { rateOf } from './rate'
+import { MOST_VALUES, readSoundFile } from './soundFile'
 
 /**
  * Decodes a sound file, at best at this rate, so that nothing is lost by changing it. Fails when it cannot. The bytes
@@ -137,7 +137,7 @@ async function mix(library: Library, regions: Region[], velocity: number, { deco
   return mixing.finish()
 }
 
-/** A sample as numbers, and the rate its library counts in. null: it is broken, or in a format the browser cannot decode. */
+/** A sample as numbers, and the rate its library counts in. null: it is broken, far too long, or in a format the browser cannot decode. */
 async function readSample(library: Library, key: string, decode: Decode): Promise<{ sound: Decoded; fileRate?: number } | null> {
   let data: SampleData
   try {
@@ -147,10 +147,11 @@ async function readSample(library: Library, key: string, decode: Decode): Promis
     throw reason
   }
   if (data.kind === 'pcm16') return { sound: { rate: data.rate, channels: channelsOf(data) } }
-  const fileRate = rateOf(data.bytes)
+  const { rate: fileRate, decodedAt, values } = readSoundFile(data.bytes)
+  // Whatever it is, it is no sound of a drum, and decoding it could end the app.
+  if (values > MOST_VALUES) return null
   try {
-    // Browsers decode at 8 kHz and more. Above 48 kHz there is nothing to hear.
-    return { sound: await decode(data.bytes, Math.min(48000, Math.max(8000, fileRate ?? 44100))), fileRate }
+    return { sound: await decode(data.bytes, decodedAt), fileRate }
   } catch {
     return null
   }

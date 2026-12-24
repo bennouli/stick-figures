@@ -9,6 +9,7 @@ import { licenceIn } from './licence'
 import type { LibraryReader } from './readers'
 import { directoryOf, fileNameOf } from './sfzText'
 import { shortNames } from './shortNames'
+import { contentOf } from './soundFile'
 import { meaningOf } from './words'
 
 /** What a browser may be able to decode. Whether it is, is found out when the sound is needed (rule I10). */
@@ -38,9 +39,7 @@ export const wav: LibraryReader = {
           name,
           ...(await licenceIn(files, byPath.get(paths[0])!)),
           sounds,
-          async sample(key) {
-            return { kind: 'encoded', bytes: await byPath.get(key)!.read() }
-          },
+          sample: (key) => contentOf(byPath.get(key)!),
         }),
       },
     ]

@@ -7,6 +7,7 @@ import { type LibraryFile, UnusableFile } from '../archive/files'
 import type { Envelope, Library, LibrarySound, Region } from './library'
 import type { LibraryReader, Program } from './readers'
 import { directoryOf, fileNameOf, type Folder, folderOf } from './sfzText'
+import { contentOf } from './soundFile'
 
 /** How many kits an archive or a folder may have, and how large their texts may be together. The largest free kit has 200 kB. */
 const MOST_KITS = 100
@@ -148,7 +149,7 @@ function libraryOf(kit: LibraryFile, root: Element, folder: Folder, work: Work):
     async sample(key) {
       const sample = folder.find(key)
       if (!sample) throw new UnusableFile(`“${key}” is not in the library.`)
-      return { kind: 'encoded', bytes: await sample.read() }
+      return contentOf(sample)
     },
   }
 }

@@ -10,6 +10,7 @@ import { guess, missingFrom } from './match'
 import type { LibraryReader, Program } from './readers'
 import { namesOf } from './sfzNames'
 import { shortNames } from './shortNames'
+import { contentOf } from './soundFile'
 import { groupsOf, isSilent, isStruck, keysOf, labelsOf, type Keys, pedalIn, pedalOf, programListener, regionOn, sampleOf, type Setting, settingOf, type SfzProgram, withPedal, workOf, type WrittenRegion } from './sfzRegions'
 import { allWork, directoryOf, fileNameOf, type Folder, folderOf, readProgram, type Spend, textReader, workOn } from './sfzText'
 
@@ -91,7 +92,7 @@ async function readLibrary(file: LibraryFile, folder: Folder, textOf: (file: Lib
     async sample(key) {
       const sample = folder.find(key)
       if (!sample) throw new UnusableFile(`“${key}” is not in the library.`)
-      return { kind: 'encoded', bytes: await sample.read() }
+      return contentOf(sample)
     },
   }
   return { library, regions: program.regions.length, includes }

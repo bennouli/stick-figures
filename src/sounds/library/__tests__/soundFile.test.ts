@@ -1,0 +1,121 @@
+import { expect, test, vi } from 'vitest'
+import { refusal } from '@/test/zip'
+import { contentOf, readSoundFile } from '../soundFile'
+
+/** Bytes from text and from numbers, each as [value, how many bytes, highest first]. */
+function bytesOf(...parts: (string | [value: number, size: 1 | 2 | 4, isBigEndian?: boolean])[]): ArrayBuffer {
+  return Uint8Array.from(
+    parts.flatMap((part) => {
+      if (typeof part === 'string') return [...part].map((letter) => letter.charCodeAt(0))
+      const [value, size, isBigEndian] = part
+      const bytes = Array.from({ length: size }, (_, index) => (value >>> (8 * index)) & 0xff)
+      return isBigEndian ? bytes.reverse() : bytes
+    }),
+  ).buffer
+}
+type Parts = Parameters<typeof bytesOf>
+const rateOf = (...parts: Parts) => readSoundFile(bytesOf(...parts)).rate
+const valuesOf = (...parts: Parts) => readSoundFile(bytesOf(...parts)).values
+
+const wav = (rate: number, bits: number, format = 1): Parts => ['RIFF', [0, 4], 'WAVE', 'fmt ', [16, 4], [format, 2], [2, 2], [rate, 4], [(rate * bits) / 4, 4], [bits / 4, 2], [bits, 2]]
+const zeros = (count: number) => '\0'.repeat(count)
+
+test('the rate of a WAV file, also behind another part', () => {
+  const [riff, size, wave, ...format] = wav(44100, 16)
+  expect(rateOf(riff, size, wave, ...format)).toBe(44100)
+  expect(rateOf(riff, size, wave, 'LIST', [3, 4], 'abc\0', ...format)).toBe(44100)
+})
+
+/** Without its checksums, but for the one of each frame's header, which is the one that is looked at. */
+function flac(said: number, ...frames: Parts[]): Parts {
+  // 44.1 kHz, 2 channels, 16 bit.
+  return ['fLaC', [34, 4, true], [4096, 2], [4096, 2], zeros(6), [(44100 << 12) | (1 << 9) | (15 << 4), 4, true], [said, 4, true], zeros(16), ...frames.flat()]
+}
+/** A frame of 65,535 times silence in stereo: all of its 13 bytes. */
+const silence: Parts = [[0xfff8, 2, true], [0x79, 1], [0x18, 1], [0, 1], [0xfffe, 2, true], [0x25, 1], '\0\0\0\0\0\0\0\0']
+
+test('the rate and the length of a FLAC file', () => {
+  expect(rateOf('fLaC', [34, 4, true], [4096, 2], [4096, 2], zeros(2), zeros(4), [(96000 << 12) | 0xfff, 4, true], [0, 4])).toBe(96000)
+  expect(valuesOf(...flac(1000))).toBe(2000)
+})
+
+test('the rate of Ogg files: Vorbis has its own, Opus is always 48 kHz', () => {
+  const page = 'OggS'.padEnd(26, '\0') + '\x01\x1e'
+  expect(rateOf(page, '\x01vorbis', [0, 4], '\x02', [32000, 4], zeros(20))).toBe(32000)
+  expect(rateOf(page, 'OpusHead', '\x01\x02', [0, 2], [44100, 4], zeros(20))).toBe(48000)
+})
+
+test('the rate of an AIFF file, which is a number of 80 bits', () => {
+  const aiff = (kind: string, more = '') => ['FORM', [0, 4], kind, 'COMM', [18, 4, true], [2, 2, true], [1000, 4, true], [24, 2, true], [0x400e, 2, true], [44100 * 2 ** 16, 4, true], [0, 4], more] as Parts
+  expect(rateOf(...aiff('AIFF'))).toBe(44100)
+  expect(valuesOf(...aiff('AIFF'), zeros(3000 - 38))).toBe(1000)
+  expect(valuesOf(...aiff('AIFC', 'sowt'), zeros(3000 - 42))).toBe(1000)
+  expect(valuesOf(...aiff('AIFC', 'ima4'), zeros(3000 - 42))).toBe(24000)
+})
+
+test('other files and broken ones have no rate', () => {
+  for (const parts of [[], ['RIFF'], ['RIFF', zeros(4), 'WAVEfmt '], ['RIFF', zeros(4), 'WAVEfmt ', zeros(9)], ['fLaC'], ['OggS'], ['OggS\0'.padEnd(27, '\0')], ['FORM', zeros(4), 'AIFFCOMM'], ['ID3 and more']]) expect(rateOf(...parts)).toBeUndefined()
+  // A part that says it is as long as can be.
+  expect(rateOf('RIFF', [0, 4], 'WAVE', 'junk', [0xffffffff, 4], 'fmt ')).toBeUndefined()
+})
+
+test('a WAV file of nothing but empty parts is given up after some of them (rule I4)', () => {
+  const [riff, size, wave, ...format] = wav(44100, 16)
+  expect(rateOf(riff, size, wave, zeros(8 * 30), ...format)).toBe(44100)
+  expect(rateOf(riff, size, wave, zeros(8 * 1000), ...format)).toBeUndefined()
+})
+
+test('a file is decoded at its own rate, as far as browsers do that and it can be heard', () => {
+  expect([1, 11025, 44100, 96000].map((rate) => readSoundFile(bytesOf(...wav(rate, 16))).decodedAt)).toEqual([8000, 11025, 44100, 48000])
+  expect(readSoundFile(bytesOf('?')).decodedAt).toBe(44100)
+})
+
+test('how much a WAV file becomes is told by its bytes, whatever its parts say (rule I4)', () => {
+  expect(valuesOf(...wav(44100, 16), zeros(964))).toBe(500)
+  expect(valuesOf(...wav(44100, 24), zeros(864))).toBe(300)
+  // Stretched to the lowest rate that there is.
+  expect(valuesOf(...wav(1, 16), zeros(964))).toBe(500 * 8000)
+  // MP3 in a WAV file, one frame of it.
+  expect(valuesOf(...wav(44100, 16, 0x55), '\xff\xfb\x90\0')).toBe((2 * 1152 * 48000) / 44100)
+})
+
+test('the frames of a FLAC file are counted, since browsers do not go by its header (rule I4)', () => {
+  for (const said of [0, 1000]) expect(valuesOf(...flac(said, silence, silence, silence))).toBe(3 * 65535 * 2)
+  expect(valuesOf(...flac(1000, silence))).toBe(65535 * 2)
+  // Behind something else.
+  expect(valuesOf('ID3', zeros(7), ...flac(1000, silence))).toBeGreaterThanOrEqual(65535 * 2)
+})
+
+/** A page of Ogg with these packets of less than 255 bytes. */
+const oggPage = (flags: number, ...packets: string[]): Parts => ['OggS\0', [flags, 1], zeros(20), [packets.length, 1], ...packets.map(({ length }): [number, 1] => [length, 1]), ...packets]
+
+test('the packets of an Ogg file are counted, since browsers do not go by its last place (rule I4)', () => {
+  const vorbis = `\x01vorbis${zeros(4)}\x02\x44\xac${zeros(14)}\xb8\x01`
+  // Blocks of 2048, of which each adds a half. The header is a packet as well.
+  expect(valuesOf(...oggPage(2, vorbis), ...oggPage(0, 'a', 'b', 'c'), ...oggPage(4, 'd'))).toBe(5 * 1024 * 2)
+  const opus = `OpusHead\x01\x01${zeros(9)}`
+  // 20 ms, 3 times 20 ms, and the longest there is.
+  expect(valuesOf(...oggPage(2, opus), ...oggPage(0, '\xf8', '\xfb\x03', '\xfb\x3f')) - valuesOf(...oggPage(2, opus))).toBe((1 + 3 + 6) * 960)
+  // One that is broken and has another in it.
+  expect(valuesOf(...oggPage(2, vorbis), 'OggS\0', zeros(21), [1, 1], [200, 1], ...oggPage(0, 'a', 'b', 'c'))).toBeGreaterThanOrEqual(5 * 1024 * 2)
+})
+
+test('the frames of MP3, AAC and MP4 files are counted (rule I4)', () => {
+  expect(valuesOf('ID3', zeros(7), '\xff\xfb\x90\0', zeros(400), '\xff\xfb\x90\0')).toBeCloseTo((2 * 2 * 1152 * 48000) / 44100)
+  expect(valuesOf('\xff\xf1\x50\x80\0\0\0', zeros(30), '\xff\xf1\x50\x80\0\0\0')).toBeCloseTo((2 * 2 * 1024 * 48000) / 44100)
+  const table = (name: string): Parts => [zeros(4), 'ftypM4A ', zeros(20), name, zeros(20), 'stsz', zeros(8), [100, 4, true]]
+  expect(valuesOf(...table('mp4a'))).toBe(100 * 2 * 2048)
+  expect(valuesOf(...table('Opus'))).toBe(100 * 2 * 5760)
+})
+
+test('a file that is too large for a sound is not read (rule I4)', async () => {
+  const read = vi.fn(async () => bytesOf('sound'))
+  expect(await contentOf({ name: 'long.wav', size: 128_000_000, read })).toEqual({ kind: 'encoded', bytes: bytesOf('sound') })
+  expect(await refusal(contentOf({ name: 'long.wav', size: 128_000_001, read }))).toBe('“long.wav” is too large for a sound.')
+  expect(read).toHaveBeenCalledOnce()
+})
+
+test('a file whose length cannot be told may only be small (rule I4)', () => {
+  expect(valuesOf('caff', zeros(996))).toBe(64000)
+  expect(valuesOf('\x1aE\xdf\xa3 webm')).toBe(Infinity)
+})

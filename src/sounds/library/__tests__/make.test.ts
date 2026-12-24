@@ -93,6 +93,24 @@ test('what cannot be read or decoded is named once, and the rest is used (rule I
   expect(Object.keys(set.drums)).toEqual(['kick', 'snare'])
 })
 
+test('a small file that would become a very large sound is not decoded, and named (rules I4, I10)', async () => {
+  // A header alone, which says that it has 4 minutes of silence in stereo at 96 kHz, or 2.
+  const silence = (minutes: number): SampleData => {
+    const flac = new DataView(new ArrayBuffer(42))
+    new Uint8Array(flac.buffer).set(new TextEncoder().encode('fLaC'))
+    flac.setUint32(18, (96000 << 12) | (1 << 9) | (15 << 4))
+    flac.setUint32(22, minutes * 60 * 96000)
+    return { kind: 'encoded', bytes: flac.buffer }
+  }
+  const decode = vi.fn<Decode>(async (_bytes, rate) => ({ rate, channels: [Float32Array.of(0.5)] }))
+  const library = libraryOf([...kickAndSnare, librarySound('Crash'), librarySound('Ride')], { Crash: silence(4), Ride: silence(2) })
+  const { set, unreadable } = await made(library, { ...both, crash: 'Crash', ride: 'Ride' }, decode)
+  expect(unreadable).toEqual(['Crash'])
+  expect(Object.keys(set.drums)).toEqual(['kick', 'snare', 'ride'])
+  expect(decode).toHaveBeenCalledOnce()
+  expect(await trySound(library, 'Crash', { decode })).toEqual({ sample: null, unreadable: ['Crash'] })
+})
+
 test('a file that is broken in the archive counts as one that cannot be read, another error does not (rule I10)', async () => {
   const library = libraryOf([...kickAndSnare, librarySound('Ride')])
   const failing = (error: Error): Library => ({ ...library, sample: (key) => (key === 'Ride' ? Promise.reject(error) : library.sample(key)) })
