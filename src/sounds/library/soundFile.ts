@@ -112,17 +112,18 @@ function wavIn(file: File): Found {
 /** How many numbers of so many bits there are in it. For a size that there is not, each byte is taken for one. */
 const plainValues = (bytes: Uint8Array, bits: number, sizes: number[]) => bytes.length / (sizes.includes(bits) ? bits / 8 : 1)
 
-/** What AIFC calls values that are not compressed. */
-const PLAIN_AIFF = /^(NONE|sowt|twos|in24|in32|fl32|FL32|fl64|FL64)$/
+const WHOLE = [8, 16, 24, 32]
+/** What AIFC calls values that are not compressed, and the bits they can have. */
+const PLAIN_AIFC: Record<string, number[]> = { NONE: WHOLE, twos: WHOLE, sowt: WHOLE, in24: [24], in32: [32], fl32: [32], FL32: [32], fl64: [64], FL64: [64] }
 
 function aiffIn(file: File): Found {
   const { bytes, view, tag } = file
   const at = chunkIn(file, 'COMM', false)
   if (at === undefined || at + 18 > bytes.length) return { values: Infinity }
-  const isPlain = tag(8) === 'AIFF' || PLAIN_AIFF.test(tag(at + 18))
+  const [bits, sizes] = [view.getUint16(at + 6), tag(8) === 'AIFF' ? WHOLE : PLAIN_AIFC[tag(at + 18)]]
   // The rate is a number of 80 bits: where its point is, then the digits.
   const rate = view.getUint32(at + 10) * 2 ** ((view.getUint16(at + 8) & 0x7fff) - 16383 - 31)
-  return { rate, values: isPlain ? plainValues(bytes, view.getUint16(at + 6), [8, 16, 24, 32, 64]) : unknown(bytes) }
+  return { rate, values: sizes?.includes(bits) ? bytes.length / (bits / 8) : Infinity }
 }
 
 function flacIn({ bytes, view }: File): Found {
@@ -235,17 +236,23 @@ function opusFrames(bytes: Uint8Array, at: number): number {
 const AAC_RATES = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350]
 const MOST_CHANNELS = 8
 
-/** What 1024 frames of AAC become, by the numbers for the rate and the channels in it. Without these it is the most there can be. */
-function valuesInAac(rate = AAC_RATES.length, channels = 0): number {
-  // In mono there can be a second side, which is not told here.
+/** What 1024 frames of AAC become, by the numbers for the rate and the channels in it. */
+function valuesInAac(rate: number, channels: number): number {
+  // 0 leaves the channels open. In mono there can be a second side, which is not told here.
   const most = channels === 0 || channels > 6 ? MOST_CHANNELS : Math.max(2, channels)
-  return (1024 * most * HIGHEST_RATE) / (AAC_RATES[rate] ?? AAC_RATES.at(-1)!)
+  return (1024 * most * HIGHEST_RATE) / AAC_RATES[rate]
 }
 
-/** What a piece of the other things that an MP4 file can have in it becomes at most. For these it is not looked up. */
+/** What a piece of the other things that an MP4 file can have in it becomes at most. */
 const IN_MP4: [name: string, values: number][] = [['fLaC', 65535 * MOST_CHANNELS * 6], ['alac', 16384 * MOST_CHANNELS * 6], ['Opus', 5760 * MOST_CHANNELS]]
 
-/** The same for AAC, by what stands at this place: descriptions in one another, each with a number, its length and its content. */
+/** AAC, and what is added to it for low rates. */
+const PLAIN_AAC = [2, 5, 29]
+
+/**
+ * The same for AAC, by what stands at this place: descriptions in one another, each with a number, its length and its
+ * content. Only the way that all encoders write it is read. Anything else is refused.
+ */
 function valuesInPieceAt(bytes: Uint8Array, esds: number): number {
   const inside = (at: number, kind: number) => {
     if (bytes[at] !== kind) return Infinity
@@ -253,8 +260,14 @@ function valuesInPieceAt(bytes: Uint8Array, esds: number): number {
     while (bytes[++at] & 0x80);
     return at + 1
   }
-  const at = inside(inside(inside(esds + 8, 3) + 3, 4) + 13, 5)
-  return at + 1 < bytes.length ? valuesInAac(((bytes[at] & 7) << 1) | (bytes[at + 1] >> 7), (bytes[at + 1] >> 3) & 15) : valuesInAac()
+  const outer = inside(esds + 8, 3)
+  // These would put more in between.
+  const hasFlags = (bytes[outer + 2] & 0xe0) !== 0
+  const at = inside(inside(outer + 3, 4) + 13, 5)
+  const [first, second] = [bytes[at], bytes[at + 1]]
+  const [rate, channels] = [((first & 7) << 1) | (second >> 7), (second >> 3) & 15]
+  const isPlain = !hasFlags && PLAIN_AAC.includes(first >> 3) && rate in AAC_RATES && channels >= 1 && channels <= 7
+  return isPlain ? valuesInAac(rate, channels) : Infinity
 }
 
 /** Its tables say how many pieces it has. More are never decoded. In most files there is one table. */
@@ -266,7 +279,7 @@ function valuesInMp4({ bytes, view }: File): number {
   const pieces = counts.reduce((sum, count) => sum + count, 0)
   if (pieces === 0) return 0
   const inPiece = [...placesOf(bytes, 'esds').map((at) => valuesInPieceAt(bytes, at)), ...IN_MP4.filter(([name]) => placesOf(bytes, name).length > 0).map(([, values]) => values)]
-  return pieces * (inPiece.length > 0 ? inPiece.reduce((most, values) => Math.max(most, values)) : valuesInAac())
+  return pieces * (inPiece.length > 0 ? inPiece.reduce((most, values) => Math.max(most, values)) : Infinity)
 }
 
 function placesOf(bytes: Uint8Array, name: string): number[] {

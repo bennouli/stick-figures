@@ -50,7 +50,6 @@ test('the rate of an AIFF file, which is a number of 80 bits', () => {
   expect(rateOf(...aiff('AIFF'))).toBe(44100)
   expect(valuesOf(...aiff('AIFF'), zeros(3000 - 38))).toBe(1000)
   expect(valuesOf(...aiff('AIFC', 'sowt'), zeros(3000 - 42))).toBe(1000)
-  expect(valuesOf(...aiff('AIFC', 'ima4'), zeros(3000 - 42))).toBe(3000 * 64)
 })
 
 test('other files and broken ones have no rate', () => {
@@ -127,24 +126,36 @@ test('something that looks like a frame does not make an unknown file a known on
   expect(valuesOf(...tag, zeros(4), frame, zeros(856))).toBe(1004 * 64)
 })
 
+/** An MP4 file of 100 pieces, with this for what is in them. */
+const mp4 = (...entry: Parts): Parts => [zeros(4), 'ftypM4A ', zeros(20), ...entry, zeros(20), 'stsz', zeros(8), [100, 4, true]]
+/** AAC with these numbers for its rate, its channels and its kind. `more` is put into the lengths, as some encoders do. */
+const aac = (rate: number, channels: number, { more = '', kind = 2, flags = 0 } = {}): Parts => ['esds', zeros(4), [3, 1], more, [25, 1], zeros(2), [flags, 1], [4, 1], more, [17, 1], [0x40, 1], zeros(12), [5, 1], more, [2, 1], [(kind << 11) | (rate << 7) | (channels << 3), 2, true]]
+const aifc = (kind: string, bits: number): Parts => ['FORM', [0, 4], 'AIFCCOMM', [22, 4, true], [2, 2, true], [1000, 4, true], [bits, 2, true], [0x400e, 2, true], [44100 * 2 ** 16, 4, true], [0, 4], kind, zeros(100)]
+
+test.each<[string, Parts]>([
+  ['AIFC of a compressed kind', aifc('ima4', 16)],
+  ['AIFC of a size its kind does not have', aifc('fl32', 64)],
+  ['AIFC of no size', aifc('NONE', 0)],
+  ['MP4 without a word on what is in it', mp4('mp4a')],
+  ['MP4 with a broken description', mp4('esds', zeros(4), 'broken')],
+  ['AAC with more fields', mp4(...aac(3, 2, { flags: 0x80 }))],
+  ['AAC of another kind', mp4(...aac(3, 2, { kind: 42 }))],
+  ['AAC with a rate that is written out', mp4(...aac(15, 2))],
+  ['AAC with a rate that there is not', mp4(...aac(13, 2))],
+  ['AAC with open channels', mp4(...aac(3, 0))],
+])('what does not say plainly how long it gets is refused: %s (rule I4)', (_, parts) => {
+  expect(valuesOf(...parts)).toBe(Infinity)
+})
+
 test('the frames of MP3, AAC and MP4 files are counted (rule I4)', () => {
   expect(valuesOf('ID3', zeros(7), '\xff\xfb\x90\0', zeros(400), '\xff\xfb\x90\0')).toBeCloseTo((2 * 2 * 1152 * 48000) / 44100)
   expect(valuesOf('\xff\xf1\x50\x80\0\0\0', zeros(30), '\xff\xf1\x50\x80\0\0\0')).toBeCloseTo((2 * 2 * 1024 * 48000) / 44100)
-  const table = (...entry: Parts): Parts => [zeros(4), 'ftypM4A ', zeros(20), ...entry, zeros(20), 'stsz', zeros(8), [100, 4, true]]
-  /** AAC with this number for its rate and for its channels. */
-  const aac = (rate: number, channels: number, more = ''): Parts => ['esds', zeros(4), [3, 1], more, [25, 1], zeros(3), [4, 1], more, [17, 1], [0x40, 1], zeros(12), [5, 1], more, [2, 1], [(2 << 11) | (rate << 7) | (channels << 3), 2, true]]
-  expect(valuesOf(...table(...aac(3, 2)))).toBe(100 * 1024 * 2)
-  expect(valuesOf(...table(...aac(3, 2, '\x80\x80\x80')))).toBe(100 * 1024 * 2)
-  expect(valuesOf(...table(...aac(3, 6)))).toBe(100 * 1024 * 6)
+  expect(valuesOf(...mp4(...aac(3, 2)))).toBe(100 * 1024 * 2)
+  expect(valuesOf(...mp4(...aac(3, 2, { more: '\x80\x80\x80' })))).toBe(100 * 1024 * 2)
+  expect(valuesOf(...mp4(...aac(3, 6)))).toBe(100 * 1024 * 6)
   // 8 kHz, which gets 6 times as long.
-  expect(valuesOf(...table(...aac(11, 2)))).toBe(100 * 1024 * 2 * 6)
-  // Where it does not say, it is the most there can be.
-  const most = (100 * 1024 * 8 * 48000) / 7350
-  expect(valuesOf(...table('mp4a'))).toBeCloseTo(most)
-  expect(valuesOf(...table('esds', zeros(4), 'broken'))).toBeCloseTo(most)
-  expect(valuesOf(...table(...aac(3, 0)))).toBe(100 * 1024 * 8)
-  expect(valuesOf(...table(...aac(15, 2)))).toBeCloseTo(most / 4)
-  expect(valuesOf(...table('Opus'))).toBe(100 * 5760 * 8)
+  expect(valuesOf(...mp4(...aac(11, 2)))).toBe(100 * 1024 * 2 * 6)
+  expect(valuesOf(...mp4('Opus'))).toBe(100 * 5760 * 8)
   // AAC on its own at 48 kHz, where channels are not told.
   expect(valuesOf('\xff\xf1\x4c\0\0\0\0')).toBe(1024 * 8)
 })
