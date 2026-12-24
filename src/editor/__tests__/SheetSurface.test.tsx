@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Beat, Duration, Exercise, Instrument } from '../../exercise/model'
+import type { PlaybackState } from '../../playback/playback'
 import type { Cursor } from '../sheet'
 import { SheetSurface } from '../SheetSurface'
 
@@ -13,6 +14,8 @@ const fake = vi.hoisted(() => {
   class AlphaTabApi {
     handlers = new Set<() => void>()
     renderFinished = { on: (h: () => void) => this.handlers.add(h), off: (h: () => void) => this.handlers.delete(h) }
+    postRenderFinished = { on: () => () => {} }
+    renderer = { boundsLookup: null }
     score: unknown = null
     boundsLookup: unknown = null
     tex(t: string) {
@@ -64,7 +67,13 @@ function setup(ex: Exercise, cursor: Cursor = { measure: 0, voice: 0, beat: 0 },
   const onToggleControls = vi.fn()
   const props = { ex, cursor, voices, onSelect, controls: true, onToggleControls }
   const { rerender } = render(<SheetSurface {...props} />)
-  return { onSelect, onToggleControls, move: (c: Cursor) => rerender(<SheetSurface {...props} cursor={c} />) }
+  return {
+    onSelect,
+    onToggleControls,
+    move: (c: Cursor) => rerender(<SheetSurface {...props} cursor={c} />),
+    /** Playback starts or stops, with the cursor somewhere. */
+    playback: (state: PlaybackState, c = cursor) => rerender(<SheetSurface {...props} cursor={c} playback={{ state, position: () => null }} />),
+  }
 }
 
 const box = (el: HTMLElement) => ({ left: parseFloat(el.style.left), width: parseFloat(el.style.width), top: parseFloat(el.style.top) })
@@ -145,6 +154,34 @@ describe('the sheet surface', () => {
   it('scrolls the cursor beat into view', () => {
     setup(exercise([fourQuarters()]))
     expect(scrollTo).toHaveBeenCalledWith({ top: 50 + 100 + 24 + 36, behavior: 'smooth' })
+  })
+
+  it('has the playhead while it plays, behind the notation and the cursor, which stays (rules H1 and H7)', () => {
+    const { playback } = setup(exercise([fourQuarters()]))
+    playback('loading')
+    expect(screen.queryByTestId('playhead')).toBeNull()
+    playback('playing')
+    const layers = [...screen.getByTestId('cursor').parentElement!.children]
+    expect(layers.map((layer) => layer.getAttribute('data-testid'))).toEqual(['playhead', null, 'cursor'])
+    playback('stopped')
+    expect(screen.queryByTestId('playhead')).toBeNull()
+  })
+
+  it('leaves the scrolling to the playhead while it plays, also when the cursor moves, and goes back to the cursor after that (rules H7 and P1)', () => {
+    const { playback } = setup(exercise([fourQuarters()]))
+    scrollTo.mockClear()
+    playback('playing')
+    playback('playing', { measure: 0, voice: 0, beat: 2 })
+    expect(scrollTo).not.toHaveBeenCalled()
+    playback('stopped', { measure: 0, voice: 0, beat: 2 })
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 50 + 100 + 24 + 36, behavior: 'smooth' })
+  })
+
+  it('jumps back to the cursor with reduced motion (rule H4)', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduced-motion: reduce') }))
+    setup(exercise([fourQuarters()]))
+    vi.unstubAllGlobals()
+    expect(scrollTo).toHaveBeenCalledWith({ top: 50 + 100 + 24 + 36, behavior: 'instant' })
   })
 
   it('a tap on the info line does not select the beat behind it', () => {

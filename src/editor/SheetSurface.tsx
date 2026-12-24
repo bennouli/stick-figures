@@ -12,6 +12,8 @@ import {
 import { alphaTabSettings } from "../components/alphaTabSettings";
 import type { Exercise } from "../exercise/model";
 import { toAlphaTex } from "../exercise/toAlphaTex";
+import { Playhead } from "../playback/Playhead";
+import type { PlaybackControls } from "../playback/usePlayback";
 import { type Cursor, normalize, voiceOf } from "./sheet";
 import {
   barMarks,
@@ -39,9 +41,13 @@ interface Props {
   onSelect: (c: Cursor) => void;
   controls: boolean;
   onToggleControls: () => void;
+  /** Playback of `ex`: while it plays, the playhead moves through the sheet and the sheet follows it. */
+  playback?: Pick<PlaybackControls, "state" | "position">;
 }
 
 interface Layout {
+  /** What has drawn the notation. */
+  score: AlphaTabApi | null;
   cursor: Rect | null;
   marks: (BarMark & Rect)[];
   minHeight: number | undefined;
@@ -99,6 +105,7 @@ function measure(a: AlphaTabApi, ex: Exercise, c: Cursor): Layout {
   });
   const systems = a.boundsLookup?.staffSystems.map((s) => s.realBounds) ?? [];
   return {
+    score: a,
     cursor: cursorBox(a, ex, c),
     marks,
     minHeight: minSheetHeight(systems),
@@ -153,6 +160,7 @@ function useLayout(
   cursor: Cursor,
 ): Layout {
   const [layout, setLayout] = useState<Layout>({
+    score: null,
     cursor: null,
     marks: [],
     minHeight: undefined,
@@ -168,17 +176,26 @@ function useLayout(
   return layout;
 }
 
-/** Smoothly keeps the cursor beat in view, clear of the sticky info line. */
+/** Whether what scrolls by itself may glide, or has to jump (rule H4). */
+const mayGlide = () => !matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/**
+ * Smoothly keeps the cursor beat in view, clear of the sticky info line. Not while playback runs: the sheet then
+ * follows the playhead, and any other scrolling would end that (rule H7). When it stops, the sheet goes back to the
+ * cursor (rule P1).
+ */
 function useKeepInView(
   sheet: RefObject<HTMLDivElement | null>,
   box: Rect | null,
+  isPlaying: boolean,
 ) {
   useEffect(() => {
     const el = sheet.current;
-    const top = el && box && scrollTarget(box, el);
-    if (el && top !== null && top !== undefined)
-      el.scrollTo({ top, behavior: "smooth" });
-  }, [sheet, box]);
+    if (!el || !box || isPlaying) return;
+    const top = scrollTarget(box, el);
+    if (top !== null)
+      el.scrollTo({ top, behavior: mayGlide() ? "smooth" : "instant" });
+  }, [sheet, box, isPlaying]);
 }
 
 /**
@@ -315,6 +332,7 @@ export function SheetSurface({
   onSelect,
   controls,
   onToggleControls,
+  playback,
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
@@ -330,7 +348,8 @@ export function SheetSurface({
   );
   useEffect(() => api.current?.tex(tex), [api, tex]);
   const layout = useLayout(api, ex, cursor);
-  useKeepInView(sheet, layout.cursor);
+  const isPlaying = playback?.state === "playing";
+  useKeepInView(sheet, layout.cursor, isPlaying);
   const tap = useTapSelect(api, host, ex, onSelect);
 
   return (
@@ -346,6 +365,10 @@ export function SheetSurface({
       {...tap}
     >
       <div className="relative">
+        {/* Before the notation, so that the ink is on top of it. */}
+        {layout.score && isPlaying && (
+          <Playhead score={layout.score} position={playback.position} />
+        )}
         <div ref={host} />
         {layout.marks.map((m) => (
           <BarMarkBox key={`${m.measure}-${m.voice}`} mark={m} />

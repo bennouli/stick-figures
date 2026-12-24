@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Beat, Exercise } from '../../exercise/model'
+import { SoundProvider } from '../../playback/SoundProvider'
 import { deviceStore } from '../../store/deviceStore'
 import { userSettings } from '../../store/userSettings'
 import { HEADER_SLOT_ID } from '../HeaderActions'
@@ -56,12 +57,12 @@ function setup(initial: Exercise = newSheetExercise()) {
       {
         path: '/editor',
         element: (
-          <>
+          <SoundProvider>
             <header>
               <span id={HEADER_SLOT_ID} />
             </header>
             <SheetEditor initial={initial} onSave={onSave} onClose={() => router.navigate('/closed')} />
-          </>
+          </SoundProvider>
         ),
       },
       { path: '/closed', element: <p>Closed</p> },

@@ -1,5 +1,5 @@
 import { clsx } from 'clsx'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { Exercise } from '../exercise/model'
 import { passing, useConfirmLeave } from '../lib/useConfirmLeave'
 import type { Routine } from '../routines/model'
@@ -8,9 +8,10 @@ import { Dock } from './Dock'
 import { ConfirmDiscard, SettingsModal } from './EditorModals'
 import { HeaderActions } from './HeaderActions'
 import { SaveWarning } from './SaveWarning'
-import { newExerciseId } from './sheet'
+import { newExerciseId, normalize } from './sheet'
 import { SheetSurface } from './SheetSurface'
 import { Toolbar } from './Toolbar'
+import { useEditorPlayback } from './useEditorPlayback'
 import { type OnSave, useSheetEditor } from './useSheetEditor'
 
 interface Props {
@@ -37,6 +38,8 @@ export default function SheetEditor({ initial, onTopOf, onSave, onClose, justSav
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [warning, setWarning] = useState(false)
   const leaving = useConfirmLeave(editor.dirty)
+  const written = useMemo(() => normalize(state.ex), [state.ex])
+  const playback = useEditorPlayback(written, state.cursor.measure)
 
   const overwrite = () => {
     setWarning(false)
@@ -54,6 +57,8 @@ export default function SheetEditor({ initial, onTopOf, onSave, onClose, justSav
     // The page never scrolls; the sheet and the dock do. Without the dock the sheet runs to the bottom padding.
     <div className={clsx('flex h-full min-h-0 flex-col gap-3 page-px', !editor.controls && 'page-pb')}>
       <HeaderActions
+        exercise={written}
+        playback={playback}
         canUndo={editor.canUndo}
         canRedo={editor.canRedo}
         saved={state.justSaved}
@@ -73,6 +78,7 @@ export default function SheetEditor({ initial, onTopOf, onSave, onClose, justSav
         voices={state.voices}
         cursor={state.cursor}
         onSelect={(cursor) => dispatch({ type: 'select', cursor })}
+        playback={playback}
         controls={editor.controls}
         onToggleControls={editor.toggleControls}
       />
