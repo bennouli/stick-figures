@@ -8,7 +8,7 @@ import { licenceIn } from './licence'
 import type { Library, LibrarySound, Region } from './library'
 import { guess, missingFrom } from './match'
 import type { LibraryReader, Program } from './readers'
-import { namesOf } from './sfzNames'
+import { namer } from './sfzNames'
 import { shortNames } from './shortNames'
 import { contentOf } from './soundFile'
 import { groupsOf, isSilent, isStruck, keysOf, labelsOf, type Keys, pedalIn, pedalOf, programListener, regionOn, sampleOf, type Setting, settingOf, type SfzProgram, withPedal, workOf, type WrittenRegion } from './sfzRegions'
@@ -119,6 +119,8 @@ function sampleFinder(folder: Folder, from: string) {
 
 interface Placed extends Keys {
   region: WrittenRegion
+  /** The key of its sample. null: it has no sound. */
+  sample: string | null
 }
 
 function soundsOf(program: SfzProgram, keyOf: (sample: string) => string, spend: Spend): LibrarySound[] {
@@ -126,11 +128,16 @@ function soundsOf(program: SfzProgram, keyOf: (sample: string) => string, spend:
   const placed = program.regions.flatMap((region): Placed[] => {
     spend(workOf(region))
     const keys = isStruck(region, setting) ? keysOf(region) : null
-    return keys ? [{ ...keys, region }] : []
+    if (!keys) return []
+    // Looked for here and not for every key, for the paths can be long.
+    const written = isSilent(region) ? null : sampleOf(region)
+    spend(written?.length ?? 0)
+    return [{ ...keys, region, sample: written === null ? null : keyOf(written) }]
   })
+  const namesOf = namer(spend)
   const sounds: LibrarySound[] = []
   for (const stretch of stretches(placed, spend)) {
-    sounds.push(...soundsOn(stretch, { setting, noteNames: program.noteNames, keyOf, spend }))
+    sounds.push(...soundsOn(stretch, { setting, noteNames: program.noteNames, namesOf, spend }))
     if (sounds.length > MOST_SOUNDS) throw new UnusableFile('The SFZ program has more than 2,000 sounds.')
   }
   return sounds
@@ -139,8 +146,7 @@ function soundsOf(program: SfzProgram, keyOf: (sample: string) => string, spend:
 interface Placing {
   setting: Setting
   noteNames: Map<number, string>
-  /** Gives the key of a sample as it is written. */
-  keyOf(sample: string): string
+  namesOf: ReturnType<typeof namer>
   spend: Spend
 }
 
@@ -167,7 +173,7 @@ function stretches(placed: Placed[], spend: Spend): { note: number; placed: Plac
 }
 
 /** The sounds on one note: one, or one for each opening of the hi-hat where its pedal chooses. */
-function soundsOn({ note, placed }: { note: number; placed: Placed[] }, { setting, noteNames, keyOf, spend }: Placing): LibrarySound[] {
+function soundsOn({ note, placed }: { note: number; placed: Placed[] }, { setting, noteNames, namesOf, spend }: Placing): LibrarySound[] {
   const withPedals = placed.map((each) => ({ ...each, pedal: pedalOf(each.region) }))
   const starts = [...new Set([0, ...withPedals.flatMap(({ pedal }) => (pedal ? [pedal.lowest, pedal.highest + 1] : []))])].filter((start) => start >= 0 && start <= 127).sort((a, b) => a - b)
 
@@ -182,8 +188,8 @@ function soundsOn({ note, placed }: { note: number; placed: Placed[] }, { settin
     const usual = pedalIn(setting)
     const at = usual >= start && usual <= end ? setting : withPedal(setting, (start + end) / 2)
     const playing: { region: WrittenRegion; played: Region }[] = []
-    for (const { region, center } of struck) {
-      const played = isSilent(region) ? null : regionOn(note, center, region, keyOf(sampleOf(region)), at)
+    for (const { region, center, sample } of struck) {
+      const played = sample === null ? null : regionOn(note, center, region, sample, at)
       if (played) playing.push({ region, played })
     }
     const regions = playing.map(({ region }) => region)
