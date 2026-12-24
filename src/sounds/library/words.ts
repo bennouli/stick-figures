@@ -90,8 +90,9 @@ function wordsOf(name: string): string {
   return (
     name
       .slice(0, LONGEST)
-      // The number of a note or of a recording before the name: "47-Pearl13Tom2". Not where it is the only number, "13-Tom".
-      .replace(/^\d+[-_](?=.*\d)/, '')
+      // The number of a note or of a recording before the name: "47-Pearl13Tom2". Not where it is the only number, "13-Tom",
+      // or comes again: then it is a size, "18-Crash-SABIAN-18".
+      .replace(/^(\d+)[-_](?=.*\d)(?!.*(?<!\d)\1(?!\d))/, '')
       .replace(/([a-z])([A-Z])/g, '$1 $2')
       .replace(/([A-Z])([A-Z][a-z])/g, '$1 $2')
       .replace(/(\d) ?("|''|”|in(ch(es)?)?(?![a-z]))/gi, '$1 inch ')

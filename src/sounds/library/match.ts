@@ -57,6 +57,8 @@ interface Read extends Meaning {
   id: string
   /** Its note, where the library's notes can be trusted. */
   note?: number
+  /** It is one recording, for every stroke. */
+  isSingle: boolean
 }
 
 export function guess(library: Library): Guess {
@@ -94,7 +96,7 @@ function readAll(sounds: LibrarySound[]): Read[] {
     const note = trusted ? sound.note : undefined
     const names = [sound.name, ...(sound.otherNames ?? [])]
     const found = meaning ? withNote(meaning, note) : (meaningOfNote(note, names) ?? names.map(meaningOfCode).find((each) => each !== null))
-    return found ? [{ ...found, id: sound.id, note }] : []
+    return found ? [{ ...found, id: sound.id, note, isSingle: sound.regions.length < 2 }] : []
   })
 }
 
@@ -132,7 +134,7 @@ function withNote(meaning: Meaning, note: number | undefined): Meaning {
 /** The plain sound on the usual note first. Another note counts more than being struck at the edge, and less than being another sound. */
 const costOf = (sound: Read, drum: Single) => sound.distance + (sound.note === undefined || NOTES[drum].includes(sound.note) ? 0 : 1.5)
 const byLikeness = (drum: Single) => (a: Read, b: Read) =>
-  costOf(a, drum) - costOf(b, drum) || rankOf(a.note, NOTES[drum]) - rankOf(b.note, NOTES[drum]) || numberOf(a) - numberOf(b)
+  costOf(a, drum) - costOf(b, drum) || rankOf(a.note, NOTES[drum]) - rankOf(b.note, NOTES[drum]) || numberOf(a) - numberOf(b) || Number(a.isSingle) - Number(b.isSingle)
 /** "Snare" comes with "Snare 1", before "Snare 2". */
 const numberOf = ({ number = 1 }: Read) => number
 const rankOf = (note: number | undefined, notes: number[]) => (note !== undefined && notes.includes(note) ? notes.indexOf(note) : notes.length)
