@@ -6,7 +6,7 @@ import type { PlaybackControls } from '../playback/usePlayback'
 
 interface Props {
   exercise: Exercise
-  /** The tempo mark: the item tempo, or whatever tempo the exercise is shown at. */
+  /** The tempo mark: the item tempo, or whatever tempo the exercise is shown at. A change while it plays is drawn after that. */
   tempo: number
   scale: number
   /**
@@ -31,8 +31,12 @@ interface Props {
  * exception: it passes `null` and its notation takes the room it is given.
  */
 export function ItemScore({ exercise, tempo, scale, leastWidth, onDrawn, paintInView, playback }: Props) {
+  // While it plays, the tempo mark stays as it is drawn, and the controls show the tempo that is tried: drawing a long
+  // exercise again can keep the page busy for longer than sound is handed out ahead.
+  const [mark, setMark] = useState(tempo)
+  if (mark !== tempo && playback?.state !== 'playing') setMark(tempo)
   // The same object as long as nothing changed, so the score is not drawn again when its surroundings are.
-  const shown = useMemo(() => ({ ...exercise, tempo: { ...exercise.tempo, start: tempo } }), [exercise, tempo])
+  const shown = useMemo(() => ({ ...exercise, tempo: { ...exercise.tempo, start: mark } }), [exercise, mark])
   // The least width this exercise was last drawn with: it holds while another notation on the paper is measured.
   const [last, setLast] = useState({ exercise, leastWidth })
   if (leastWidth !== undefined && (last.exercise !== exercise || last.leastWidth !== leastWidth)) setLast({ exercise, leastWidth })

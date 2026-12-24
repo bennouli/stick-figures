@@ -7,6 +7,9 @@ import { routine, store } from '../test/routines'
 import { removeSound, sound, standInSound } from '../test/sound'
 import { answerWithSounds, soundSetOf } from '../test/sounds'
 
+/** What alphaTab was asked to draw. */
+const drawings = vi.hoisted((): string[] => [])
+
 // Playback while practising a routine, down to the browser's sound, which src/test/sound.ts stands in for. alphaTab
 // does not run in jsdom, so a stand-in for it says where the first bar of every exercise is: four quarters, 20 px apart.
 
@@ -19,7 +22,9 @@ vi.mock('@coderline/alphatab', async () => {
     error = event
     renderFinished = event
     postRenderFinished = event
-    tex() {}
+    tex(tex: string) {
+      drawings.push(tex)
+    }
     destroy() {}
   }
   return { AlphaTabApi }
@@ -27,6 +32,7 @@ vi.mock('@coderline/alphatab', async () => {
 vi.mock('../components/alphaTabSettings', () => ({ alphaTabSettings: () => ({ core: {} }), SCORE_HIDDEN: [] }))
 vi.mock('../editor/SheetEditor', () => ({ default: () => null }))
 
+beforeEach(() => void drawings.splice(0))
 beforeEach(standInSound)
 beforeEach(async () => {
   await answerWithSounds(soundSetOf('kick', 'snare', 'hihat'))
@@ -87,6 +93,30 @@ describe('Play while practising', () => {
     expect(button('Stop')).toBeTruthy()
     // 150 BPM: two beats last 800 ms.
     expect(distances(kicks(from)).slice(-2)).toEqual([800, 800])
+  })
+
+  it('does not draw the notation again for a tempo that is tried while it plays, which could hold up the sound, but after Stop (rule P6)', async () => {
+    practise()
+    await waitFor(() => expect(drawings).toHaveLength(1))
+    expect(drawings[0]).toContain('\\tempo 120')
+    await playing()
+    for (let i = 0; i < 3; i++) await tap('5 BPM faster')
+    await sound.pass(1)
+    expect(drawings).toHaveLength(1)
+    await tap('Stop')
+    expect(drawings).toHaveLength(2)
+    expect(drawings[1]).toContain('\\tempo 135')
+    // Without playback the mark follows at once, as before.
+    await tap('5 BPM faster')
+    expect(drawings[2]).toContain('\\tempo 140')
+  })
+
+  it('draws the next item with its own tempo when it is moved to while this one plays', async () => {
+    practise()
+    await playing()
+    await tap('5 BPM faster')
+    await tap('Next')
+    expect(drawings.at(-1)).toContain('\\tempo 60')
   })
 
   it('counts in with the beats of the item, a bar at its tempo (rules P2 and P7)', async () => {
