@@ -111,7 +111,7 @@ export function useMetronome() {
    * Points the metronome at a tempo and a time signature without making them the user's: nothing of it is
    * stored, and `release` gives the metronome back as the user left it. It neither starts nor stops.
    */
-  const pointAt = useCallback((bpm: number, { beats, unit }: TimeSignature) => setPointing({ bpm, beats, unit }), [])
+  const pointAt = useCallback((bpm: number, { beats, unit }: TimeSignature) => setPointing((p) => (p?.bpm === bpm && p.beats === beats && p.unit === unit ? p : { bpm, beats, unit })), [])
   const release = useCallback(() => setPointing(null), [])
 
   const cycleAccent = useCallback(
