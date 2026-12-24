@@ -1,11 +1,13 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Dialog, DialogContent, DialogTitle } from '../../components/ui/dialog'
 import { Switch } from '../../components/ui/switch'
 import type { PlaybackState } from '../playback'
 import { useSpaceBar } from '../useSpaceBar'
+
+afterEach(() => vi.restoreAllMocks())
 
 function onScreen(state: PlaybackState = 'stopped', children?: ReactNode) {
   const controls = { play: vi.fn(), stop: vi.fn() }
@@ -55,6 +57,19 @@ describe('the space bar (rule P10)', () => {
     screen.getByTestId('focused').focus()
     await userEvent.keyboard(' ')
     expect(play).not.toHaveBeenCalled()
+  })
+
+  it('plays, and is no press of the button, when that has the focus because it was clicked', async () => {
+    // jsdom takes every focus for one that is shown. What browsers do is tested in sound/spaceBar.spec.ts.
+    const matches = Element.prototype.matches
+    vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector) {
+      return selector !== ':focus-visible' && matches.call(this, selector)
+    })
+    const pressed = vi.fn()
+    const { play } = onScreen('stopped', <button type="button" onClick={pressed} />)
+    await userEvent.click(screen.getByRole('button'))
+    await userEvent.keyboard(' ')
+    expect([pressed.mock.calls.length, play.mock.calls.length]).toEqual([1, 1])
   })
 
   it('does nothing while a dialog is open, also when that has lost the focus', async () => {
