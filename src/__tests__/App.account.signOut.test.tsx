@@ -141,7 +141,9 @@ describe('signing out', () => {
 
   it.each<[string, (network: Network) => void, string]>([
     ['gets no answer', (network) => network.cut(), NEEDS_NETWORK],
-    ['is refused, as sign-in is not set up', (network) => network.answerWith(503, { error: 'auth-not-configured' }), 'Signing in is not available at the moment.'],
+    ['is refused, as sign-in is not set up', (network) => network.answerWith(503, { error: 'auth-not-configured' }), 'You were not signed out. Try again later.'],
+    ['finds a server that could not end the session', (network) => network.answerWith(500, { error: 'server-error' }), 'You were not signed out. Try again later.'],
+    ['finds a server that says so in the words of its library', (network) => network.answerWith(500, { code: 'FAILED_TO_DELETE_SESSION', message: 'Failed' }), 'You were not signed out. Try again later.'],
   ])('A12: when the request %s, nothing is removed and the page says why', async (_, breaks, text) => {
     const { network } = await annasDevice()
     const before = await inIndexedDB()
@@ -437,7 +439,7 @@ describe('signing out while it is not known what came of a request to delete the
 
   it.each([
     ['the account is gone', true, 'Your account was deleted, but this device could not store that. Open the app again.'],
-    ['its session holds', false, 'Signing in is not available at the moment.'],
+    ['its session holds', false, 'You were not signed out. Try again later.'],
   ])('A19: a device that cannot store that %s signs nothing out and says so', async (_, gone, text) => {
     const { network } = await asked({ gone })
     network.whileNextIsOnItsWay(storesNothing)
