@@ -31,8 +31,11 @@ const ARTICULATIONS: { action: Action; name: string; glyph: string; on: (n: Note
  * Clipped, because a music font's line box is far taller than the glyph and would take the neighbours' taps.
  */
 const glyphBase = 'inline-flex size-14 overflow-hidden items-center justify-center font-notation leading-none'
-/** Notes sit high in their em box: push them down. */
-const noteGlyph = clsx(glyphBase, 'pt-3.5 text-3xl')
+/**
+ * Notes stand above their baseline: the padding puts it low enough to centre the thirty-second note,
+ * the tallest, and every value's notehead on the same line as TupletIcon's.
+ */
+const noteGlyph = clsx(glyphBase, 'pt-7 text-3xl')
 /** Articulation marks are small in the notation font: draw them larger. */
 const markGlyph = clsx(glyphBase, 'text-5xl')
 
