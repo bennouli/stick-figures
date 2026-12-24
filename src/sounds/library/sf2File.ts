@@ -4,7 +4,7 @@
  * every number in it that says where something is, or how much of it there is, is checked before it is used.
  */
 
-import { type LibraryFile, UnusableFile } from '../archive/files'
+import { type LibraryFile, quoted, UnusableFile } from '../archive/files'
 
 /** What a preset or an instrument has for some keys and velocities: its generators by their number, as they are in the file. */
 export interface Zone {
@@ -66,7 +66,7 @@ const LONGEST_NAME = 100
 export const isSoundFont = (start: Uint8Array) => start.length >= 12 && textOf(start.subarray(0, 4)) === 'RIFF' && textOf(start.subarray(8, 12)) === 'sfbk'
 
 export async function readSoundFont(file: LibraryFile): Promise<SoundFont> {
-  const broken = () => new UnusableFile(`“${file.name}” is broken, or a part of it is missing.`)
+  const broken = () => new UnusableFile(`${quoted(file.name)} is broken, or a part of it is missing.`)
   const read = readerOf(file, broken)
   let chunkCount = 0
   const count = () => {
@@ -121,7 +121,7 @@ export async function readSoundFont(file: LibraryFile): Promise<SoundFont> {
     }
   })
   if (major >= 3 || samples.some(({ isPacked }) => isPacked)) {
-    throw new UnusableFile(`“${file.name}” is an SF3 file. Its sounds are compressed, and only SF2 files can be read here.`)
+    throw new UnusableFile(`${quoted(file.name)} is an SF3 file. Its sounds are compressed, and only SF2 files can be read here.`)
   }
   const data = sound?.get('smpl')
   if (!data) throw broken()

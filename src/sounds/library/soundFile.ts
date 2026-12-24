@@ -6,7 +6,7 @@
  * there is counted. Where a file can be taken in two ways, it is counted as the longer one.
  */
 
-import { type LibraryFile, UnusableFile } from '../archive/files'
+import { type LibraryFile, quoted, UnusableFile } from '../archive/files'
 import type { SampleData } from '../model'
 
 /** Rates that browsers decode at. Above 48 kHz there is nothing to hear. */
@@ -21,7 +21,7 @@ export const MOST_SAMPLE_BYTES = 4 * MOST_VALUES
 
 /** The content of a sound file in a library. One that is too large in any format is not unpacked first (rule I4). */
 export async function contentOf(file: LibraryFile): Promise<SampleData> {
-  if (file.size > MOST_SAMPLE_BYTES) throw new UnusableFile(`“${file.name}” is too large for a sound.`)
+  if (file.size > MOST_SAMPLE_BYTES) throw new UnusableFile(`${quoted(file.name)} is too large for a sound.`)
   return { kind: 'encoded', bytes: await file.read() }
 }
 

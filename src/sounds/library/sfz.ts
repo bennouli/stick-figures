@@ -3,7 +3,7 @@
  * can have several of them, its programs.
  */
 
-import { type LibraryFile, UnusableFile } from '../archive/files'
+import { type LibraryFile, quoted, UnusableFile } from '../archive/files'
 import { licenceIn } from './licence'
 import type { Library, LibrarySound, Region } from './library'
 import { guess, missingFrom } from './match'
@@ -83,15 +83,15 @@ async function readLibrary(file: LibraryFile, folder: Folder, textOf: (file: Lib
   const includes = await readProgram(file, folder, textOf, listener, spend)
   const samples = sampleFinder(folder, directoryOf(file.name))
   const sounds = soundsOf(program, samples.keyOf, spend)
-  if (sounds.length === 0) throw new UnusableFile(`“${file.name}” has no sounds.`)
-  if (!samples.isAnyThere()) throw new UnusableFile(`The sound files of “${file.name}” are not in what you chose. Choose the whole library, as a zip or a folder.`)
+  if (sounds.length === 0) throw new UnusableFile(`${quoted(file.name)} has no sounds.`)
+  if (!samples.isAnyThere()) throw new UnusableFile(`The sound files of ${quoted(file.name)} are not in what you chose. Choose the whole library, as a zip or a folder.`)
 
   const library: Library = {
     name: withoutEnding(fileNameOf(file.name)),
     sounds,
     async sample(key) {
       const sample = folder.find(key)
-      if (!sample) throw new UnusableFile(`“${key}” is not in the library.`)
+      if (!sample) throw new UnusableFile(`${quoted(key)} is not in the library.`)
       return contentOf(sample)
     },
   }

@@ -135,6 +135,7 @@ test('nothing outside of the library is read, and nothing without end (rule I4)'
   expect(await problem({ 'Kit/a.txt': '#include "/etc/passwd"' })).toMatch(/outside of what you chose/)
   expect(await problem({ 'Kit/a.txt': '#include "C:\\keys.txt"' })).toMatch(/outside of what you chose/)
   expect(await problem({})).toBe('“Kit/kit.sfz” needs “Kit/a.txt”, which is not in the library.')
+  for (const place of ['a', '../..']) expect((await problem({ 'Kit/a.txt': `#include "${place}/${'long/'.repeat(200_000)}b.txt"` })).length).toBeLessThan(400)
   expect(await problem({ 'Kit/a.txt': '#include "b.txt"', 'Kit/b.txt': '#include "a.txt"' })).toBe('“Kit/a.txt” includes itself.')
 
   const chain = Object.fromEntries(Array.from({ length: 20 }, (_, index) => [`Kit/${index}.txt`, `#include "${index + 1}.txt"`]))

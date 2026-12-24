@@ -6,7 +6,7 @@
  * the largest free libraries need: about 2,400 includes, 1 MB of text and 10,000 regions for one program.
  */
 
-import { type LibraryFile, UnusableFile } from '../archive/files'
+import { type LibraryFile, quoted, UnusableFile } from '../archive/files'
 
 /** The most files that include one another. */
 const MOST_NESTED = 16
@@ -79,7 +79,7 @@ export function workOn(program: LibraryFile, all: Work): Spend {
   return (amount) => {
     left -= amount
     all.left -= amount
-    if (left < 0 || all.left < 0) throw new UnusableFile(`“${program.name}” is too large, or includes too much.`)
+    if (left < 0 || all.left < 0) throw new UnusableFile(`${quoted(program.name)} is too large, or includes too much.`)
   }
 }
 
@@ -122,8 +122,8 @@ export async function readProgram(program: LibraryFile, folder: Folder, textOf: 
   const from = directoryOf(program.name)
 
   const read = async (file: LibraryFile, open: LibraryFile[]): Promise<void> => {
-    if (open.includes(file)) throw new UnusableFile(`“${file.name}” includes itself.`)
-    if (open.length > MOST_NESTED) throw new UnusableFile(`The files of “${program.name}” include one another more than ${MOST_NESTED} deep.`)
+    if (open.includes(file)) throw new UnusableFile(`${quoted(file.name)} includes itself.`)
+    if (open.length > MOST_NESTED) throw new UnusableFile(`The files of ${quoted(program.name)} include one another more than ${MOST_NESTED} deep.`)
     const text = await textOf(file)
     // All of it, before anything is done with it: also what is no opcode costs time.
     spend(INCLUDE + text.length)
@@ -146,9 +146,9 @@ export async function readProgram(program: LibraryFile, folder: Folder, textOf: 
   // Every path is seen from the folder of the program, also in a file that lies elsewhere.
   const fileFor = (path: string): LibraryFile => {
     const place = folder.resolve(from, path)
-    if (place === null) throw new UnusableFile(`“${program.name}” needs “${path}”, which is outside of what you chose. Choose the whole library.`)
+    if (place === null) throw new UnusableFile(`${quoted(program.name)} needs ${quoted(path)}, which is outside of what you chose. Choose the whole library.`)
     const file = folder.find(place)
-    if (!file) throw new UnusableFile(`“${program.name}” needs “${place}”, which is not in the library.`)
+    if (!file) throw new UnusableFile(`${quoted(program.name)} needs ${quoted(place)}, which is not in the library.`)
     return file
   }
 

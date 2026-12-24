@@ -1,6 +1,6 @@
 /** Which of a sound's regions are kept, decided before anything is decoded (rule I7). */
 
-import { UnusableFile } from '../archive/files'
+import { quoted, UnusableFile } from '../archive/files'
 import type { LibrarySound, Region } from './library'
 
 const MOST_LAYERS = 4
@@ -26,7 +26,7 @@ export function plan(sound: LibrarySound): PlannedLayer[] {
   const regions = sound.regions.filter(({ turn, chance }) => (!turn || (turn.at >= 0 && turn.at < turn.of)) && (!chance || Math.max(0, chance.from) < Math.min(1, chance.below)))
   const takesAt = (velocity: number, most: number) => {
     const takes = takesOf(regions.filter((region) => isFor(region, velocity)), most)
-    if (takes.some(({ length }) => length > MOST_AT_ONCE)) throw new UnusableFile(`“${sound.name}” plays more than ${MOST_AT_ONCE} samples at once.`)
+    if (takes.some(({ length }) => length > MOST_AT_ONCE)) throw new UnusableFile(`${quoted(sound.name)} plays more than ${MOST_AT_ONCE} samples at once.`)
     return takes
   }
   const parts = partsOf(regions)

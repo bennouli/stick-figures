@@ -257,6 +257,15 @@ describe('an import that does not get to its end', () => {
     expect((await screen.findByRole('status')).textContent).toBe('“Garage” is imported and is used from the next Play on.1 file could not be read here and was left out:crash.wav')
   })
 
+  it('gives the set a name without marks that turn the text around it', async () => {
+    await openSounds()
+    await choose(await kit('Gar\u{202e}age\x07.zip'))
+    await step('Check the drums')
+    await tap('Import')
+    expect((await screen.findByRole('status')).textContent).toBe('“Garage” is imported and is used from the next Play on.')
+    expect(await sets()).toEqual(['Garage'])
+  })
+
   it('goes back to the drums when the kick cannot be read, with the reason (rule I10)', async () => {
     await openSounds()
     await choose(await kit('Garage.zip', { ...KIT_FILES, 'kick.wav': 'broken' }))

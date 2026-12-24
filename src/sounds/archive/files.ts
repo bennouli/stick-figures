@@ -18,13 +18,24 @@ export class UnusableFile extends Error {
   override readonly name = 'UnusableFile'
 }
 
+/** The most of a name that is shown. Its end says more than its beginning: it is the file, and the folders are before it. */
+const MOST_SHOWN = 120
+
+/** A name from a library without what is not seen, which can turn the direction of the text around it. */
+export const readableName = (name: string) => name.replace(/[\p{Cc}\p{Bidi_Control}]/gu, '')
+
+/** A name as it is shown to the user. It can be of any length. */
+export const shownName = (name: string) => readableName(name.length > MOST_SHOWN ? `…${name.slice(-MOST_SHOWN)}` : name)
+/** The same within a sentence. */
+export const quoted = (name: string) => `“${shownName(name)}”`
+
 /** The largest file that is read, both as it was chosen and unpacked. */
 export const MOST_BYTES = 500_000_000
 /** The most files a library may have. */
 export const MOST_FILES = 20_000
 
 export function checkSize(size: number, name?: string): void {
-  if (size > MOST_BYTES) throw new UnusableFile(`${name ? `“${name}”` : 'The file'} is larger than 500 MB.`)
+  if (size > MOST_BYTES) throw new UnusableFile(`${name ? quoted(name) : 'The file'} is larger than 500 MB.`)
 }
 
 export function checkCount(count: number): void {
@@ -38,7 +49,7 @@ export function fileOf(blob: Blob, name: string): LibraryFile {
     try {
       return await part.arrayBuffer()
     } catch {
-      throw new UnusableFile(`“${name}” could not be read. It may have been moved or changed.`)
+      throw new UnusableFile(`${quoted(name)} could not be read. It may have been moved or changed.`)
     }
   }
   return { name: checkedName(name), size: blob.size, read: () => read(blob), slice: (from, to) => read(blob.slice(from, to)) }

@@ -6,7 +6,7 @@
 import { toast } from 'sonner'
 import type { Instrument } from '@/exercise/model'
 import { createListeners } from '@/lib/listeners'
-import { UnusableFile } from '../archive/files'
+import { readableName, UnusableFile } from '../archive/files'
 import { openFiles } from '../archive/open'
 import { decode } from '../library/decode'
 import type { Library } from '../library/library'
@@ -144,7 +144,7 @@ function nameApart(name: string): string {
   while (taken.has(apart)) apart = `${plain} (${++count})`
   return apart
 }
-const nameOf = (name: string) => name.replace(/\s+/g, ' ').trim().slice(0, LONGEST_NAME) || NO_NAME
+const nameOf = (name: string) => readableName(name.replace(/\s+/g, ' ')).trim().slice(0, LONGEST_NAME) || NO_NAME
 
 export function backToPrograms() {
   if (now.step === 'drums' && now.matching.among) become({ step: 'program', among: now.matching.among })

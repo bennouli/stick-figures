@@ -3,8 +3,9 @@
  * follows Hydrogen's own source, in Note.cpp and Sampler.cpp. Its filters and effects are left out.
  */
 
-import { type LibraryFile, UnusableFile } from '../archive/files'
+import { type LibraryFile, quoted, UnusableFile } from '../archive/files'
 import type { Envelope, Library, LibrarySound, Region } from './library'
+import { LONGEST_LICENCE } from './licence'
 import type { LibraryReader, Program } from './readers'
 import { directoryOf, fileNameOf, type Folder, folderOf } from './sfzText'
 import { contentOf } from './soundFile'
@@ -59,7 +60,7 @@ interface Work {
   regions: number
 }
 
-const tooLarge = (kit: string) => new UnusableFile(`“${kit}” is made of too many parts to be read here.`)
+const tooLarge = (kit: string) => new UnusableFile(`${quoted(kit)} is made of too many parts to be read here.`)
 
 /** The root element of a kit's text. */
 function rootOf(bytes: Uint8Array, name: string, work: Work): Element {
@@ -68,11 +69,11 @@ function rootOf(bytes: Uint8Array, name: string, work: Work): Element {
   const begins = rootIn(text)
   // Entities are declared in a document type. They can grow without end or point to other files, so there may be none.
   // The one of HTML that the description of many kits has in it is text, and comes after the root begins.
-  if (text.startsWith('<!', begins)) throw new UnusableFile(`“${name}” declares a document type, which is not read here.`)
+  if (text.startsWith('<!', begins)) throw new UnusableFile(`${quoted(name)} declares a document type, which is not read here.`)
 
   const parsed = new DOMParser().parseFromString(text.slice(begins), 'application/xml')
   const root = parsed.documentElement
-  if (parsed.getElementsByTagName('parsererror').length > 0 || root?.localName !== 'drumkit_info') throw new UnusableFile(`“${name}” is broken.`)
+  if (parsed.getElementsByTagName('parsererror').length > 0 || root?.localName !== 'drumkit_info') throw new UnusableFile(`${quoted(name)} is broken.`)
   return root
 }
 
@@ -115,8 +116,8 @@ function libraryOf(kit: LibraryFile, root: Element, folder: Folder, work: Work):
     const regions = isMuted(instrument) ? [] : regionsOf(instrument, { volumes, keyOf: files.keyOf, work, kit: kit.name })
     return regions.length > 0 ? [{ instrument, index, regions, group: numberIn(instrument, 'muteGroup', -1) }] : []
   })
-  if (read.length === 0) throw new UnusableFile(`“${kit.name}” has no sounds.`)
-  if (!files.isAnyThere()) throw new UnusableFile(`The sound files of “${kit.name}” are not in what you chose. Choose the whole kit, as one file or a folder.`)
+  if (read.length === 0) throw new UnusableFile(`${quoted(kit.name)} has no sounds.`)
+  if (!files.isAnyThere()) throw new UnusableFile(`The sound files of ${quoted(kit.name)} are not in what you chose. Choose the whole kit, as one file or a folder.`)
 
   const groups = new Map<number, number[]>()
   for (const { index, group } of read) {
@@ -141,14 +142,14 @@ function libraryOf(kit: LibraryFile, root: Element, folder: Folder, work: Work):
     }
   })
 
-  const licence = ['license', 'author'].map((name) => readable(textIn(root, name))).filter(Boolean).join('\n')
+  const licence = ['license', 'author'].map((name) => readable(textIn(root, name))).filter(Boolean).join('\n').slice(0, LONGEST_LICENCE)
   return {
     name: nameIn(root) || fileNameOf(directory),
     ...(licence && { licence }),
     sounds,
     async sample(key) {
       const sample = folder.find(key)
-      if (!sample) throw new UnusableFile(`“${key}” is not in the library.`)
+      if (!sample) throw new UnusableFile(`${quoted(key)} is not in the library.`)
       return contentOf(sample)
     },
   }

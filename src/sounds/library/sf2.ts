@@ -1,6 +1,6 @@
 /** Reads SF2 files, which are also called SoundFonts. Their modulators and filters are left out. */
 
-import { checkSize, type LibraryFile, startOf, UnusableFile } from '../archive/files'
+import { checkSize, type LibraryFile, quoted, startOf, UnusableFile } from '../archive/files'
 import { bySquare, type Envelope, type Library, type LibrarySound, type Region } from './library'
 import { LONGEST } from './mix'
 import type { LibraryReader, Program } from './readers'
@@ -25,7 +25,7 @@ export const sf2: LibraryReader = {
         })
       }
     }
-    if (programs.length === 0) throw new UnusableFile(`There are no sounds in “${found[0].name}”.`)
+    if (programs.length === 0) throw new UnusableFile(`There are no sounds in ${quoted(found[0].name)}.`)
     return programs
   },
 }
@@ -106,7 +106,7 @@ function libraryOf(font: SoundFont, preset: Preset, name: string): Library {
   const nameFor = namesApart()
   const sampleKeys = new Map<number, string>()
   let tried = 0
-  const tooMany = () => new UnusableFile(`“${preset.name}” is made of too many parts to be read here.`)
+  const tooMany = () => new UnusableFile(`${quoted(preset.name)} is made of too many parts to be read here.`)
 
   for (const presetZone of preset.zones()) {
     if (++tried > MOST_REGIONS) throw tooMany()
@@ -170,7 +170,7 @@ function libraryOf(font: SoundFont, preset: Preset, name: string): Library {
     async sample(key) {
       const { header, frames } = samples.get(key)!
       // What is played at a rate that no sound has takes ages to mix, or is no sound.
-      if (header.rate < 100 || header.rate > 200_000) throw new UnusableFile(`The sample “${key}” is broken.`)
+      if (header.rate < 100 || header.rate > 200_000) throw new UnusableFile(`The sample ${quoted(key)} is broken.`)
       const all = await font.frames(header.start, Math.min(header.end, header.start + Math.min(MOST_FRAMES, frames)))
       return { kind: 'pcm16', rate: header.rate, channels: 1, samples: all }
     },

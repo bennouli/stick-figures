@@ -1,4 +1,5 @@
 import type { RefObject } from 'react'
+import { shownName } from '../archive/files'
 import type { Importing } from './importing'
 import type { StepFocus } from './Step'
 
@@ -18,7 +19,7 @@ export function Imported({ set, ended, unreadable, focus }: Omit<Extract<Importi
           <ul aria-label="Files that were left out" tabIndex={0} className="max-h-24 overflow-y-auto rounded-sm text-fg-muted outline-none focus-visible:ring-2 focus-visible:ring-brand-ring">
             {unreadable.slice(0, MOST_NAMES).map((name) => (
               <li key={name} className="wrap-anywhere">
-                {name}
+                {shownName(name)}
               </li>
             ))}
             {more > 0 && <li>and {more} more</li>}
