@@ -32,7 +32,8 @@ function forgettingUnusedCodes(database: D1Database, address: string): D1Prepare
  * - what no table ties to the user, because it is kept by address: the record of the codes the address was
  *   sent, and its codes that nobody has entered.
  *
- * What is counted per network address (Better Auth's `rateLimit`) stays: it belongs to no account.
+ * What is counted per network address stays: it belongs to no account. That is Better Auth's `rateLimit`, and that
+ * a code was sent, without the address it went to.
  *
  * One batch, so all of it or none: an account is never left signed out with its records still stored, which
  * a device that asked for the delete would take for deleted (rule A19). Asked again, it finds nothing left to

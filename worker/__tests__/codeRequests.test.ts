@@ -228,6 +228,38 @@ test('A4: six requests at once for one address get five codes between them', asy
   expect(await mailsTo(on, email)).toBe(5)
 })
 
+test('A4: four requests at once for the last code of the day, from four network addresses for four email addresses, get one between them', async () => {
+  const on = server()
+  const sent = database().prepare("INSERT INTO codeRequest (email, sentAt, network) VALUES (?1, ?2, ?1)")
+  await database().batch(Array.from({ length: 99 }, (_, at) => sent.bind(`earlier-${at}`, start)))
+
+  const answers = await Promise.all(Array.from({ length: 4 }, () => on.browser().askForCode(newAddress())))
+
+  expect(answers.map((answer) => answer.status).sort()).toEqual([200, 429, 429, 429])
+  await vi.waitFor(() => expect(on.mailbox).toHaveLength(1))
+})
+
+test('A4: the record of a sent code tells apart which network address asked, and does not hold the address', async () => {
+  const on = server()
+  const [one, other] = [on.browser(), on.browser()]
+  const emails = [newAddress(), newAddress(), newAddress()]
+  await one.askForCode(emails[0])
+  await one.askForCode(emails[1])
+  await other.askForCode(emails[2])
+
+  const { results } = await database().prepare('SELECT * FROM codeRequest ORDER BY rowid').all<{ email: string; network: string }>()
+
+  expect(results.map(({ email }) => email)).toEqual(emails)
+  const [first, second, third] = results.map(({ network }) => network)
+  expect(second).toBe(first)
+  expect(third).not.toBe(first)
+  for (const row of results) {
+    expect(row.network).toMatch(/^[0-9a-f]{64}$/)
+    // The tests' browsers are at 198.18.0.0/15.
+    expect(JSON.stringify(row)).not.toContain('198.1')
+  }
+})
+
 test('A4: asking again forgets what the address was sent more than a day ago', async () => {
   const on = server()
   const email = newAddress()

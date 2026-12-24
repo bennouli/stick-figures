@@ -16,6 +16,11 @@ export const CODE_LIMITS = {
    * network addresses from guessing an account's codes without end.
    */
   perEmailAddress: { anHour: 5, aDay: 20 },
+  /**
+   * How many codes are sent in a day beside that: for one network address, whatever email addresses it asks for,
+   * and overall, to every address together.
+   */
+  codesADay: { perNetworkAddress: 20, overall: 100 },
   /** A code is void after this many wrong guesses. */
   wrongGuesses: 3,
 } as const

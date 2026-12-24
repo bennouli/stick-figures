@@ -1,9 +1,10 @@
 import { BASE_ERROR_CODES, type BetterAuthOptions } from 'better-auth'
-import { APIError, createAuthMiddleware } from 'better-auth/api'
+import { APIError, createAuthMiddleware, getIP } from 'better-auth/api'
 import { emailOTP } from 'better-auth/plugins'
 import * as z from 'zod'
-// With its extension: scripts/auth-schema.ts loads this file in Node, which wants one.
+// With their extensions: scripts/auth-schema.ts loads this file in Node, which wants them.
 import { CODE_LIMITS } from './codeLimits.ts'
+import { keyedHash } from './keyedHash.ts'
 
 /**
  * What differs between the places these options are used: the Worker on Cloudflare, the dev server, a test,
@@ -16,8 +17,11 @@ export interface AuthSetup {
   hosts: ServedHosts
   /** Gets a sign-in code to its address. */
   sendSignInCode(mail: SignInCode): Promise<void>
-  /** Counts a code that an address is about to be sent, or says no: the address has had its share. */
-  mayBeSentACode(email: string): Promise<boolean>
+  /**
+   * Counts a code that an email address is about to be sent, or says no: the address, the network address that
+   * asks for it or everybody together have had their share.
+   */
+  mayBeSentACode(asked: { email: string; networkAddress: string }): Promise<boolean>
   /** Deletes an account and everything the server holds of it, in one step. */
   deleteAccount(account: { id: string; email: string }): Promise<void>
   /** Keeps the Worker alive for work that goes on after the response has left. */
@@ -82,12 +86,15 @@ export function authOptions(setup: AuthSetup) {
       //   under the address, for whoever asks. So a request that does not say `sign-in` is refused here.
       // - A code goes to an address. The plugin looks at that too, but only after this, when what was asked
       //   for has been counted in the database.
-      // - The limit per email address, which Better Auth does not have.
+      // - The limits per email address and per day, which Better Auth does not have.
       before: createAuthMiddleware(async (ctx) => {
         const asked = codeAskedFor(ctx.path, ctx.body)
         if (asked === 'not-to-sign-in') throw notForSigningIn()
         if (asked === 'to-no-address') throw APIError.from('BAD_REQUEST', BASE_ERROR_CODES.INVALID_EMAIL)
-        if (asked !== undefined && !(await setup.mayBeSentACode(asked.email))) throw tooManyRequests()
+        if (asked === undefined) return
+        // The address as Better Auth's own limit counts it. A request that names none shares one count with the others.
+        const networkAddress = getIP(ctx.headers ?? new Headers(), ctx.context.options) ?? 'none'
+        if (!(await setup.mayBeSentACode({ email: asked.email, networkAddress }))) throw tooManyRequests()
       }),
     },
     advanced: {
@@ -111,7 +118,7 @@ export function authOptions(setup: AuthSetup) {
         // reading the codes. The count of wrong guesses stands behind the hash as before. A new request still
         // makes a new code (the plugin's `resendStrategy` stays "rotate"); sending the same one again would
         // need the code back.
-        storeOTP: { hash: (code) => keyedHash(setup.secret, code) },
+        storeOTP: { hash: (code) => keyedHash(setup.secret, 'sign-in-code', code) },
         // Per network address. The plugin applies it to each of its paths on its own, so entering codes is
         // limited by the same numbers as asking for them.
         rateLimit: CODE_LIMITS.perNetworkAddress,
@@ -124,21 +131,6 @@ export function authOptions(setup: AuthSetup) {
       }),
     ],
   } satisfies BetterAuthOptions
-}
-
-/**
- * What the database keeps of a sign-in code: its HMAC-SHA-256 under the server's secret, in hex. A hash without
- * a key would be no protection: a code has six digits, so whoever reads the hash finds the code by hashing
- * every one of the million. The secret is not in the database.
- *
- * The secret also signs the session cookies. The words in front of the code keep the two uses apart: nothing
- * signed for one purpose is a valid hash for the other.
- */
-async function keyedHash(secret: string, code: string): Promise<string> {
-  const bytes = new TextEncoder()
-  const key = await crypto.subtle.importKey('raw', bytes.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
-  const hash = await crypto.subtle.sign('HMAC', key, bytes.encode(`sign-in-code:${code}`))
-  return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
 /**

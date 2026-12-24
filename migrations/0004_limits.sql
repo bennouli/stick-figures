@@ -30,3 +30,11 @@ create index "record_live_idx" on "record" ("user_id", "kind", "id", "deleted_at
 -- For the daily cleanup: what is older than 30 days, without reading the whole table.
 create index "record_deleted_at_idx" on "record" ("deleted_at") where "deleted_at" is not null;
 create index "applied_mutation_applied_at_idx" on "applied_mutation" ("applied_at");
+
+-- For the limits on the codes that one network address, and everybody together, are sent in a day (rule A4).
+-- "network": which network address asked, as a keyed hash that only the server can make (worker/auth.ts), so
+-- that no row says which network address asked for a code to which email address.
+-- When an account is deleted, its rows stay for these two limits with an empty "email".
+alter table "codeRequest" add column "network" text not null default '';
+create index "codeRequest_network_sentAt_idx" on "codeRequest" ("network", "sentAt");
+create index "codeRequest_sentAt_idx" on "codeRequest" ("sentAt");

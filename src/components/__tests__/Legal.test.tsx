@@ -106,6 +106,16 @@ const SAID_BESIDES: Array<[point: string, de: RegExp, en: RegExp]> = [
     /oder eine andere Anfrage zu einem Konto gestellt wurde/,
     /or made another request about an account/,
   ],
+  [
+    'the record of a sent code names the network address that asked for it, as a keyed hash',
+    /jeweils mit der IP-Adresse, von der aus der Code angefordert wurde, diese nicht im Klartext, sondern als Hash mit einem geheimen Schlüssel/,
+    /each with the IP address that asked for the code, not in the clear but as a hash with a secret key/,
+  ],
+  [
+    'how much an account holds and how many changes it took over in a day is counted, for the limits on both',
+    /wie viel dein Konto enthält und wie viele Änderungen es an dem Tag übernommen hat, an dem zuletzt welche gesendet wurden, weil beides begrenzt ist;/,
+    /how much your account holds, and how many changes it took over on the day when some were last sent, because both are limited;/,
+  ],
   ['the app sets no other cookie', /ein weiteres Cookie setzt die App nicht/, /the app sets no other cookie/],
   ['the mail service is given the address and the code', /der dafür deine E-Mail-Adresse und den Code erhält/, /which is given your email address and the code for that/],
   [
