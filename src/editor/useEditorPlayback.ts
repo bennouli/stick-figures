@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { clampBpm } from '../audio/metronome'
 import { useMetronomeContext } from '../audio/MetronomeContext'
+import { useBeatAs } from '../audio/useBeatAs'
 import type { Exercise } from '../exercise/model'
 import { usePlayback, type PlaybackControls } from '../playback/usePlayback'
 
@@ -13,17 +14,13 @@ import { usePlayback, type PlaybackControls } from '../playback/usePlayback'
  * When the editor is left, the metronome is as the user has set it.
  */
 export function useEditorPlayback(exercise: Exercise, cursorBar: number): PlaybackControls {
-  const { beatAs, pointAt, release } = useMetronomeContext()
+  const { pointAt, release } = useMetronomeContext()
   // What is stored can have any number as its tempo.
   const bpm = clampBpm(exercise.tempo.start)
   const { beats, unit } = exercise.timeSignature
   const playback = usePlayback({ exercise, bpm, startBar: cursorBar, joinsClick: false })
 
-  // While the notation is on the screen, the click has the beats that are written there (rule P7).
-  useEffect(() => {
-    beatAs({ beats, unit })
-    return () => beatAs(undefined)
-  }, [beatAs, beats, unit])
+  useBeatAs(exercise.timeSignature)
 
   // Not before the first Play: until then a click that is on is the user's own.
   const hasPlayed = useRef(false)

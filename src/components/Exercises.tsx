@@ -1,6 +1,6 @@
 import { clsx } from 'clsx'
-import { useEffect } from 'react'
 import { useMetronomeContext } from '../audio/MetronomeContext'
+import { useBeatAs } from '../audio/useBeatAs'
 import type { Exercise } from '../exercise/model'
 import type { ListedExercise, StoredExercise } from '../exercise/store'
 import { PlaybackSettingsPopover } from '../playback/PlaybackSettingsPopover'
@@ -98,14 +98,7 @@ function ExerciseDetail({ exercise, ownItem, onEdit, onEditCopy, onDelete }: Det
   const m = useMetronomeContext()
   const { start, target } = exercise.tempo
 
-  // While the notation is on the screen, the click has the beats and the bars that are written there (rule P7).
-  const { beatAs } = m
-  const { beats, unit } = exercise.timeSignature
-  useEffect(() => {
-    beatAs({ beats, unit })
-    return () => beatAs(undefined)
-  }, [beatAs, beats, unit])
-
+  useBeatAs(exercise.timeSignature)
   // At the user's tempo, which the row below shows, and not at the one the exercise suggests.
   const playback = usePlayback({ exercise, bpm: m.settings.bpm })
   useSpaceBar(playback)

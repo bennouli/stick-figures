@@ -6,7 +6,8 @@ Drum practice PWA, tablet first.
 - **Exercises:** the ones that come with the app and your own, in drum notation ([alphaTab](https://www.alphatab.net)), with an editor to write them.
 - **Practice routines:** exercises in an order, each with its own tempo, drawn on one sheet and practised one after the other.
 - **Playback:** Play sounds an exercise with recorded drums, and a playhead moves through the notation. With a count-in,
-  a loop, the click, single drums muted and any tempo, in Exercises, while practising and in the editor. It works offline.
+  a loop and single drums muted, in Exercises, while practising and in the editor; in the first two also with the click
+  and at any tempo. It works offline.
 - **Sound sets:** sample libraries in SFZ, SF2, Hydrogen or plain WAV can be imported and used instead of the built-in
   sounds. They stay on the device.
 - **Account:** optional, to have exercises and routines on several devices.
@@ -85,11 +86,13 @@ an iPad: WebKit on Linux decodes with other libraries than Safari, and nothing l
 ## UI components
 
 Controls come from [shadcn/ui](https://ui.shadcn.com) (Base UI, style `base-nova`) and live in `src/components/ui`.
-Add one with `npx shadcn add <name>`; the files are generated, so leave them as they come. Three things are
+Add one with `npx shadcn add <name>`; the files are generated, so leave them as they come. Five things are
 changed by hand, and have to be changed again when a file is generated anew:
 
 - `dialog` and `alert-dialog`: the overlay is `bg-scrim`, where shadcn writes a palette color.
 - `button`: the size `touch`, as high as a finger needs.
+- `progress`: without the transition of its bar.
+- `slider`: as high as a finger needs, with a larger thumb in the color of a token.
 - `sonner`: dark or light with the system setting, without shadcn's `next-themes`, and what is passed as `style` and
   `toastOptions` is added to shadcn's own instead of replacing it.
 

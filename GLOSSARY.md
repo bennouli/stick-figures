@@ -41,7 +41,7 @@ Terms used in the code and the specs. Code names in `backticks`.
 - **Stroke** (`Stroke`): one sounding hit on the timeline. A note can have several (flam, roll). Its **velocity**, 1 to 127, is how hard it is struck.
 - **Played bar** (`PlayedBar`): one time that a bar is played. A repeated bar has one for each time.
 - **Run** (`Run`): playback from Play to Stop or to its end. The app has one at a time. It counts its own ticks, which go on when the exercise is played again, and the count-in is before 0. Not the **sync run**.
-- **Count-in**: the bar of clicks before playback starts. It is heard with the click off, too. A run that joins a running click at its bar line has none.
+- **Count-in**: the bar of clicks before playback starts. It is heard with the click off, too, and has every beat of the bar, also those that are muted in the metronome. A run that joins a running click at its bar line has none.
 - **Playhead** (`Playhead`): the line that shows where playback is in the notation, with a tint on the bar that plays. It goes by the heard time. Never "cursor", which is the editor's.
 - **Drawn notation** (`DrawnNotation`): where alphaTab has put the lines of music, bars and beats of its last drawing. The playhead goes by it.
 - **Following** (`Following`): scrolling whatever the notation is in, so that the line of music that plays and the one after it stay in view. Scrolling by hand ends it until the next Play.

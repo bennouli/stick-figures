@@ -13,8 +13,8 @@ export interface Stroke {
   tick: number
   /** For a grace note, how many seconds before its tick it sounds when there is room (see `leadOf`), else 0. */
   before: number
-  /** For a grace note, how many ticks the distance from one stroke to the next can take, else 0. */
-  room: number
+  /** For a grace note, its share of the room: how many ticks the distance from one stroke to the next can take, else 0. */
+  roomEach: number
   drum: Instrument
   /** 1 to 127 */
   velocity: number
@@ -280,7 +280,7 @@ export function strokesBetween(t: Timeline, from: number, to: number): Stroke[] 
       const tick = bar.start + tickInBar
       if (tick < from || tick >= to) continue
       const silence = grace === 0 ? 0 : (since ?? tickInBar + silenceBefore(t, i, KIT[drum].voice))
-      strokes.push({ tick, before: grace * GRACE_DISTANCE, room: silence / (graces + 1), drum, velocity })
+      strokes.push({ tick, before: grace * GRACE_DISTANCE, roomEach: silence / (graces + 1), drum, velocity })
     }
   }
   return strokes
@@ -328,6 +328,6 @@ export const ticksOf = (seconds: number, bpm: number): number => (seconds / 60) 
  * How many seconds before its tick a stroke sounds: 0 unless it is a grace note. Grace notes keep their
  * distance at every tempo, and share the room evenly where the stroke before them is too near for that.
  */
-export function leadOf({ before, room }: Stroke, bpm: number): number {
-  return before * Math.min(1, secondsOf(room, bpm) / GRACE_DISTANCE)
+export function leadOf({ before, roomEach }: Stroke, bpm: number): number {
+  return before * Math.min(1, secondsOf(roomEach, bpm) / GRACE_DISTANCE)
 }
