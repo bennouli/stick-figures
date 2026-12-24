@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { initEditor, TUPLET_DIVISIONS } from '../../editor/editorState'
 import { newSheetExercise, normalize } from '../../editor/sheet'
 import { defaultExercises } from '../../exercise/defaults'
-import type { Beat, Exercise, Measure, Note } from '../../exercise/model'
+import { type Beat, type Exercise, MAX_BEATS, MAX_PLAYS, MAX_TUPLET, type Measure, type Note } from '../../exercise/model'
+import { toAlphaTex } from '../../exercise/toAlphaTex'
 import { parseContent } from '../content'
 
 // Rule D10: every kind of record has a parser, and what does not pass it is not shown. A parser checks
@@ -64,6 +66,33 @@ describe('the parser of an exercise', () => {
     expect(parseContent.exercise({ exercise: { ...exercise, description: '' }, source: { editor: 'grid', doc: grid } }).ok).toBe(true)
   })
 
+  // What the editors of every version could store, the ones that are gone included.
+  it.each<[string, unknown]>([
+    ...[1, 12, 16].map((beats): [string, unknown] => [`a time signature of ${beats} beats`, withExercise({ timeSignature: { beats, unit: 8 } })]),
+    ...TUPLET_DIVISIONS.map((n): [string, unknown] => [`a tuplet of ${n}`, withBeat({ tuplet: { n } })]),
+    ...[{ n: 3, in: 2 }, { n: 5, in: 4 }, { n: 6, in: 4 }].map((tuplet): [string, unknown] => [`the grid editor's tuplet of ${tuplet.n}`, withBeat({ tuplet })]),
+    ...[2, 4].map((repeatEnd): [string, unknown] => [`a repeat played ${repeatEnd} times`, withMeasure({ repeatEnd })]),
+    // The tempo field took any number that was typed into it.
+    ...[1, 2.5, 5000, -5, 1e21].map((start): [string, unknown] => [`a start tempo of ${start}`, withExercise({ tempo: { start } })]),
+  ])('D10: reads what an editor of the app could store: %s', (_, stored) => {
+    expect(parseContent.exercise(stored).ok).toBe(true)
+  })
+
+  const corners = [1, MAX_BEATS].flatMap((beats) =>
+    [1, MAX_TUPLET].flatMap((n) => [1, MAX_TUPLET].flatMap((within) => [2, 16].map((unit) => ({ beats, unit, tuplet: { n, in: within } }))))
+  )
+
+  it.each(corners)('D10: reads what is just within the limits, and it is drawn and edited like any other: %o', ({ beats, unit, tuplet }) => {
+    const bar = { repeatEnd: MAX_PLAYS, voices: [[{ ...beat, dots: 0, tuplet }, { duration: 64, tuplet, notes: [] }], [{ duration: 64, notes: [{ instrument: 'kick' }] }]] }
+    const read = parseContent.exercise(withExercise({ timeSignature: { beats, unit }, measures: [bar, { voices: [[]] }] }))
+    if (!read.ok) throw new Error('It was not read')
+    expect(toAlphaTex(read.value.exercise).length).toBeLessThan(5000)
+    for (const voices of ['single', 'separate'] as const) {
+      const { ex } = initEditor(read.value.exercise, { autofill: true, voices })
+      expect(ex.measures.flatMap((m) => m.voices.flat()).length).toBeLessThan(500)
+    }
+  })
+
   it.each<[string, unknown]>([
     ['nothing', undefined],
     ['null', null],
@@ -83,6 +112,7 @@ describe('the parser of an exercise', () => {
     ['a target tempo that is no number', withExercise({ tempo: { start: 80, target: 'fast' } })],
     ['no time signature', withExercise({ timeSignature: undefined })],
     ['a time signature without beats', withExercise({ timeSignature: { unit: 4 } })],
+    ...[0, -4, 2.5, MAX_BEATS + 1, 1e300].map((beats): [string, unknown] => [`a time signature of ${beats} beats`, withExercise({ timeSignature: { beats, unit: 4 } })]),
     ['a unit no note has', withExercise({ timeSignature: { beats: 4, unit: 3 } })],
     ['no bars', withExercise({ measures: undefined })],
     ['bars that are no list', withExercise({ measures: { 0: measure } })],
@@ -91,8 +121,10 @@ describe('the parser of an exercise', () => {
     ['a tag that is no text', withExercise({ tags: [7] })],
     ['a built-in mark that is no yes or no', withExercise({ builtIn: 'no' })],
     ['a bar with a time signature that is none', withMeasure({ timeSignature: { beats: 6 } })],
+    ['a bar of 1e300 beats', withMeasure({ timeSignature: { beats: 1e300, unit: 4 } })],
     ['a repeat start that is no yes or no', withMeasure({ repeatStart: 1 })],
     ['a play count that is no number', withMeasure({ repeatEnd: 'twice' })],
+    ...[0, -1, 1.5, MAX_PLAYS + 1].map((repeatEnd): [string, unknown] => [`a repeat played ${repeatEnd} times`, withMeasure({ repeatEnd })]),
     ['a bar without voices', withMeasure({ voices: undefined })],
     ['a bar with no voice', withMeasure({ voices: [] })],
     ['a bar with three voices', withMeasure({ voices: [[], [], []] })],
@@ -104,6 +136,10 @@ describe('the parser of an exercise', () => {
     ['three dots', withBeat({ dots: 3 })],
     ['a tuplet without its number', withBeat({ tuplet: {} })],
     ['a tuplet in a time that is no number', withBeat({ tuplet: { n: 3, in: 'two' } })],
+    ...[0, -3, 2.5, MAX_TUPLET + 1].flatMap((odd): Array<[string, unknown]> => [
+      [`a tuplet of ${odd}`, withBeat({ tuplet: { n: odd } })],
+      [`a tuplet in the time of ${odd}`, withBeat({ tuplet: { n: 3, in: odd } })],
+    ]),
     ['a beat without notes', withBeat({ notes: undefined })],
     ['notes that are no list', withBeat({ notes: note })],
     ['four grace notes', withBeat({ grace: 4 })],
