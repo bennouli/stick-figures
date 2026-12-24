@@ -20,11 +20,50 @@ Terms used in the code and the specs. Code names in `backticks`.
 - **Routine item** (`RoutineItem`): one entry in a routine: an exercise's place in it. It has its own item tempo and an optional note. The same exercise can be in many routines, and more than once in one routine; each place is its own item.
 - **Hidden item**: a routine item whose exercise is not on the device: it was deleted, has not arrived from the account yet, or is swapped with no account's version. An item is hidden also when its exercise is on the device but cannot be read by this version of the app. It is left out wherever the routine is shown, practised or counted, and it stays in the routine, so it is shown again when its exercise comes back. Only saving a change to the routine from its edit state drops it: a Save without unsaved changes stores nothing. An item whose exercise is there and cannot be read is not dropped by that either.
 - **Practice** (of a routine): going through a routine's items one at a time, from first to last. It works from the routine and its exercises as they were when it started. What changes meanwhile, on this device or in the account, shows when the practice is left.
-- **Keep running** (`keepRunning`): whether a running click carries on when practice moves to another item. Each routine has its own, and it is on until the user switches it off while practising. It is stored at once, and it is no part of the routine: switching it does not change the routine.
+- **Keep running** (`keepRunning`): whether a running click carries on when practice moves to another item. Playback does not: every move stops it. Each routine has its own, and it is on until the user switches it off while practising. It is stored at once, and it is no part of the routine: switching it does not change the routine.
 - **Item tempo**: the tempo a routine item is practised at. It begins as the exercise's start tempo and then belongs to the item: changing it changes neither the exercise nor any other item.
 - **Routine sheet**: a routine drawn as one music sheet: its name, then each routine item's notation in order, one exercise per row, with the item tempo as its tempo mark. An empty routine is a blank page with its name. While practising, the current item is shown alone on the sheet's paper: the sheet's width, type and size of notation. Not the editor's **sheet**, which shows one exercise.
 - **Natural width** (of a bar): how wide alphaTab draws a bar when it neither stretches nor presses it, at a given scale.
 - **Least width** (of notation, `leastWidth`): the narrowest its score may be for no bar to be pressed together and no line but the last to have one bar: what its first two bars need side by side on the first line, or what a later bar needs at the start of a line with the bar after it beside it, whichever is more. Every score on a paper of the Routines tab has it, and the paper is as wide as that needs: the routine sheet, and the page of it that is shown while practising, are wider than their own least width where the notation asks for it. The small picture of one exercise in the item list and the exercise picker has none. Several notations on one paper share the widest of theirs.
+
+## Sound
+
+- **Output** (`openSound`): the app's one way to the loudspeaker: one audio context with one clock, the **master** that everything goes through, and the ticker that wakes up whoever schedules sound. The metronome and playback share it.
+- **Bus**: what the sounds of one run go through, from a start to its stop, so that the run can be silenced as a whole.
+- **Heard time** (`heardNow`): the time on the output's clock that reaches the ear right now. It is behind the clock by the latency. What is shown in step with the sound goes by it.
+- **Interruption**: the browser takes the sound away, as during a phone call. What sounds stops, and does not start again by itself.
+- **Beat unit** (`unit`): the note value of one beat, as the time signature has it. On a page with notation the tempo counts quarter notes, and the click takes its beat unit from the exercise. On the Metronome tab a beat has none.
+
+## Playback
+
+- **Playback** (`Playback`): the app sounding an exercise from its notation. Not the metronome, which knows no notes.
+- **Timeline** (`Timeline`): an exercise as playback needs it: its bars in playing order, repeats written out, and its strokes, all in ticks. It has no tempo. It has every stroke, also of a muted drum.
+- **Stroke** (`Stroke`): one sounding hit on the timeline. A note can have several (flam, roll). Its **velocity**, 1 to 127, is how hard it is struck.
+- **Played bar** (`PlayedBar`): one time that a bar is played. A repeated bar has one for each time.
+- **Run** (`Run`): playback from Play to Stop or to its end. The app has one at a time. It counts its own ticks, which go on when the exercise is played again, and the count-in is before 0. Not the **sync run**.
+- **Count-in**: the bar of clicks before playback starts. It is heard with the click off, too, and has every beat of the bar, also those that are muted in the metronome. A run that joins a running click at its bar line has none.
+- **Playhead** (`Playhead`): the line that shows where playback is in the notation, with a tint on the bar that plays. It goes by the heard time. Never "cursor", which is the editor's.
+- **Drawn notation** (`DrawnNotation`): where alphaTab has put the lines of music, bars and beats of its last drawing. The playhead goes by it.
+- **Following** (`Following`): scrolling whatever the notation is in, so that the line of music that plays and the one after it stay in view. Scrolling by hand ends it until the next Play.
+- **Click switch** (`ClickSwitch`): on means that it clicks now. While playback runs, playback makes the clicks, in the bars of the exercise, and gives them back to the metronome when it ends.
+- **Drum switch** (`DrumSwitch`): what mutes a drum in the settings of playback. All ways to strike a drum share one, as the rimshot does with the snare. It does not matter whether hands or feet play it, or in which voice it is written.
+- **Muted** (of a drum): it is not heard, in any exercise, until it is turned on again. Its strokes are still played by whoever plays along, so a muted closed hi-hat or pedal stops an open one that is heard. Not a muted beat of the metronome.
+- **Sound set** (`SoundSet`): the samples playback uses. One is built in; others are imported from a sample library. Never "kit": `KIT` is the list of drums that can be written, and otherwise the word is only for what Hydrogen calls so.
+- **Imported sound sets** (`SoundSetStore`): the sound sets the user has added on this device, in an IndexedDB database of their own. They belong to no account and never sync. Without a usable IndexedDB they are kept in memory until the app is closed.
+- **Chosen sound set**: the one playback uses, a device setting. When it is not on the device, the built-in one is used and the setting stays as it is.
+- **Leftovers**: samples in that database whose sound set was never completed, because its import was cut off. They are removed when the app next reads the sets, unless a tab is importing, and by the next import before it begins.
+- **Layer** (`Layer`): the recordings of a drum struck about equally hard, up to a highest velocity. Not an instrument's layer of Hydrogen, which is a region.
+- **Take**: one of several recordings of the same drum at the same loudness, played in turn. The turns start over with each run.
+- **Stand-in** (`standIns.ts`): the sound a drum borrows when a sound set has none for it. Not the stand-in server.
+- **Choke**: a stroke stops another sound, as closing the hi-hat stops the open one.
+- **Room** (of a grace note): the time there is before its beat, from the last stroke of the same part (hands or feet). Grace notes are 30 ms apart, and closer together where the room is less.
+- **Sample library** (`Library`; short: **library**): a file or folder in a common format that a sound set is imported from, described in one way whatever the format.
+- **Program** (`Program`): one playable set of sounds in a library, where it has several: a program of SFZ, a preset of SF2.
+- **Library sound** (`LibrarySound`): one thing in a library that can be struck: a drum, or one way of striking it. It is not a note: several can be on one.
+- **Region** (`Region`): a sample of a library sound and when it is played. All the regions that fit a stroke sound together, such as the microphones of one recording. An import mixes them down to one take.
+- **Mapping** (`Mapping`): which library sound each drum has. It is guessed from types, names and notes, and the user can correct it.
+- **Import** (`importing.ts`): the way from the file the user chooses to a stored sound set. The app has one at a time. It is not part of the dialog that shows it, so it goes on when that is closed.
+- **Hearing a sound** (`hear.ts`): one stroke of a library sound, before anything is stored, as the drum will sound with it. It stops playback.
 
 ## Editor
 
@@ -63,7 +102,7 @@ Terms used in the code and the specs. Code names in `backticks`.
 - **Dropped delete**: a delete that the account did not take because it holds a newer edit of the record. The record is kept on the device, and the user is told.
 - **Stand-in server**: the sync server in memory that the app's tests sync with. It answers every scenario of the contract suite as the real server does.
 - **User settings**: the settings that belong to the person and sync with the account: the editor's autofill and voice mode.
-- **Device settings**: the settings that belong to the device and never sync: whether the dock is shown, the metronome's settings and the analytics consent.
+- **Device settings**: the settings that belong to the device and never sync: whether the dock is shown, the metronome's settings, those of playback and the analytics consent.
 - **Device store** (`DeviceStore`): the device's own copy of every exercise and routine, the user settings and each routine's Keep running, kept in the browser's IndexedDB. Everything the app shows of them comes from it.
 - **Record** (`DeviceRecord`): one entry of the device store, under its kind and its id: one exercise, one routine, the user settings, or one routine's Keep running.
 - **Step** (`Step`): a change to the device store, said as a function of the records it is made to. It is made at once to what the tab shows, and then to the records as IndexedDB holds them at that moment.

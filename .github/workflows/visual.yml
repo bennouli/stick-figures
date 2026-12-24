@@ -1,7 +1,7 @@
 name: Visual
 
 # Screenshot tests of every Storybook story against the baselines in visual/__screenshots__.
-# Locally: npm run test:visual, which runs the same Playwright image.
+# Locally: npm run test:visual, which runs the same Playwright image. The sound tests run in it too: npm run test:sound.
 
 on:
   pull_request:
@@ -29,6 +29,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build-storybook
+      - run: npm run build:sound
       # The image the shards run in holds the browsers of exactly this version.
       - id: playwright
         run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
@@ -37,6 +38,29 @@ jobs:
           name: storybook-static
           path: storybook-static
           retention-days: 1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sound-static
+          path: sound-static
+          retention-days: 1
+
+  # Playback in Chromium, Firefox and WebKit (npm run test:sound).
+  sound:
+    name: Sound
+    needs: build
+    runs-on: ubuntu-24.04
+    container: mcr.microsoft.com/playwright:v${{ needs.build.outputs.playwright }}-noble
+    steps:
+      - uses: actions/checkout@v7
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with:
+          name: sound-static
+          path: sound-static
+      - run: npx playwright test -c playwright-sound.config.ts
+        env:
+          # Firefox does not start in a home folder that belongs to another user.
+          HOME: /root
 
   snapshots:
     name: Snapshots (${{ matrix.shard }}/4)

@@ -26,7 +26,8 @@ export const pwaOptions = {
     ],
   },
   workbox: {
-    globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
+    // zip: the built-in sound set (src/sounds/files)
+    globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2,zip}'],
     // alphaTab's worker is unused (useWorkers: false)
     globIgnores: ['**/alphaTab.worker-*'],
     // Cloudflare serves its own pages under /cdn-cgi/ (security checks, trace), and the Worker answers

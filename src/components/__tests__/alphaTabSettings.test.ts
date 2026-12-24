@@ -5,6 +5,10 @@ import { alphaTabSettings } from '../alphaTabSettings'
 // themeColor needs a canvas, which jsdom lacks; these tests don't look at the ink.
 vi.mock('../../styles/themeColor', () => ({ themeColor: () => null }))
 
+it("leaves alphaTab's own player off: the sound is the app's (rule H2)", () => {
+  expect(alphaTabSettings(1, []).player.enablePlayer).toBe(false)
+})
+
 describe('music font', () => {
   const engraving = () => alphaTabSettings(1, []).display.resources.engravingSettings
 

@@ -1,7 +1,12 @@
 import { clsx } from 'clsx'
 import { useMetronomeContext } from '../audio/MetronomeContext'
+import { useBeatAs } from '../audio/useBeatAs'
 import type { Exercise } from '../exercise/model'
 import type { ListedExercise, StoredExercise } from '../exercise/store'
+import { PlaybackSettingsPopover } from '../playback/PlaybackSettingsPopover'
+import { PlayButton } from '../playback/PlayButton'
+import { usePlayback } from '../playback/usePlayback'
+import { useSpaceBar } from '../playback/useSpaceBar'
 import { SwapMark } from '../swap/SwapMark'
 import { Button } from '../ui/Button'
 import { Toggle } from '../ui/Toggle'
@@ -33,7 +38,7 @@ export function Exercises({ builtIn, own, selectedId, onSelect, ...actions }: Pr
   const select = (ex: Exercise) => {
     onSelect(ex.id)
     // Take over the exercise's time signature; keep the user's tempo.
-    if (ex.timeSignature.beats !== m.settings.beats) m.setBeats(ex.timeSignature.beats)
+    m.takeBeats(ex.timeSignature.beats)
   }
 
   /**
@@ -92,6 +97,12 @@ interface DetailProps extends Actions {
 function ExerciseDetail({ exercise, ownItem, onEdit, onEditCopy, onDelete }: DetailProps) {
   const m = useMetronomeContext()
   const { start, target } = exercise.tempo
+
+  useBeatAs(exercise.timeSignature)
+  // At the user's tempo, which the row below shows, and not at the one the exercise suggests.
+  const playback = usePlayback({ exercise, bpm: m.settings.bpm })
+  useSpaceBar(playback)
+
   return (
     <article className="flex min-w-0 flex-1 flex-col gap-4">
       <header className="flex flex-wrap items-start justify-between gap-4 px-6 py-4">
@@ -120,8 +131,12 @@ function ExerciseDetail({ exercise, ownItem, onEdit, onEditCopy, onDelete }: Det
           )}
         </div>
       </header>
-      <MetronomeBar />
-      <Score exercise={exercise} />
+      {/* The page scrolls under the row while it plays, so that Stop stays within reach (rule P13). */}
+      <MetronomeBar className={clsx(playback.state !== 'stopped' && 'sticky top-0 z-10 -my-2 bg-bg py-2')}>
+        <PlayButton playback={playback} className="h-13 min-w-28 rounded-xl px-3 text-lg font-semibold" />
+        <PlaybackSettingsPopover exercise={exercise} className="size-13 rounded-xl" />
+      </MetronomeBar>
+      <Score exercise={exercise} playback={playback} />
     </article>
   )
 }

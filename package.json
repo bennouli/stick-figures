@@ -13,8 +13,10 @@
     "deploy": "npm run build && wrangler deploy",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build",
-    "test:visual": "sh scripts/visual.sh",
-    "test:visual:update": "sh scripts/visual.sh --update-snapshots"
+    "test:visual": "npm run build-storybook && sh scripts/playwright.sh playwright-storybook.config.ts",
+    "test:visual:update": "npm run build-storybook && sh scripts/playwright.sh playwright-storybook.config.ts --update-snapshots",
+    "build:sound": "vite build -c sound/vite.config.ts",
+    "test:sound": "npm run build:sound && sh scripts/playwright.sh playwright-sound.config.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",

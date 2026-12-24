@@ -51,6 +51,8 @@ export const sheetRows = () =>
 export const tap = async (name: string | RegExp, role = 'button') => userEvent.click(await screen.findByRole(role, { name }))
 /** The button with that name. */
 export const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>('button', { name })
+/** Whether the switch with that name is on, as assistive technology is told it: 'true' or 'false'. */
+export const isPressed = (name: string) => button(name).getAttribute('aria-pressed')
 /** The heading with that name, once it is there. */
 export const heading = (name: string) => screen.findByRole('heading', { name })
 

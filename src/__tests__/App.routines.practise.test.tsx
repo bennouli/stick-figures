@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Exercise } from '../exercise/model'
-import { button, open, tap } from '../test/app'
+import { button, isPressed, open, tap } from '../test/app'
 import { engine, METRONOME, resetEngine } from '../test/metronomeEngine'
 import { paper, place } from '../test/routineScreens'
 import { elsewhere, everythingStored, own, routine, store, stored, storeOwn } from '../test/routines'
@@ -181,14 +181,15 @@ describe('the metronome while practising', () => {
     expect(engine.running).toBe(false)
   })
 
-  it('starts with Click and stops with Stop', async () => {
+  it('has a switch for the click, which keeps its name (rule P14)', async () => {
     store(warmUp())
     open('/routines/r1/practise')
     await tap('Click')
     expect(engine.running).toBe(true)
-    await tap('Stop')
+    expect(isPressed('Click')).toBe('true')
+    await tap('Click')
     expect(engine.running).toBe(false)
-    expect(button('Click')).toBeTruthy()
+    expect(isPressed('Click')).toBe('false')
   })
 
   it("carries on through a move when it is running, at the new item's tempo", async () => {
@@ -198,7 +199,7 @@ describe('the metronome while practising', () => {
     await tap('Next')
     expect(engine.running).toBe(true)
     expect(engine.settings).toMatchObject({ bpm: 72, beats: 6 })
-    expect(button('Stop')).toBeTruthy()
+    expect(isPressed('Click')).toBe('true')
   })
 })
 
@@ -420,7 +421,7 @@ describe('what a practice leaves behind', () => {
     store(warmUp())
     open('/routines/r1/practise')
     await tap('Next')
-    expect(engine.settings).toMatchObject({ bpm: 72, beats: 6, subdivision: 2, accents: [2, 0, 1, 1, 1, 1] })
+    expect(engine.settings).toMatchObject({ bpm: 72, beats: 6, unit: 8, subdivision: 2, accents: [2, 1, 1, 1, 1, 1] })
     expect(JSON.parse(localStorage.getItem(METRONOME)!)).toEqual(mine)
     await tap('Stop practising')
     expect(engine.settings).toEqual(mine)

@@ -1,7 +1,9 @@
 import { act } from '@testing-library/react'
 import { IDBFactory } from 'fake-indexeddb'
 import { vi } from 'vitest'
-import { OPEN_LIMIT, openDatabase } from '../store/database'
+import { OPEN_LIMIT } from '../lib/openIndexedDB'
+import { createSoundSetStore, replaceSoundSetStore } from '../sounds/store/soundSetStore'
+import { openDatabase } from '../store/database'
 import { createDeviceStore, type DeviceStore, deviceStore, replaceDeviceStore } from '../store/deviceStore'
 
 // The browser around the device store, as a test has it: an IndexedDB in memory, and tabs that hear each
@@ -50,6 +52,7 @@ export async function freshBrowser() {
   asleep = false
   localStorage.clear()
   globalThis.indexedDB = new IDBFactory()
+  replaceSoundSetStore(createSoundSetStore())
   replaceDeviceStore(await loaded())
 }
 

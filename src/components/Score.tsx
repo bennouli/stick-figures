@@ -2,6 +2,8 @@ import { AlphaTabApi } from '@coderline/alphatab'
 import { useEffect, useRef, useState } from 'react'
 import type { Exercise } from '../exercise/model'
 import { toAlphaTex } from '../exercise/toAlphaTex'
+import { Playhead } from '../playback/Playhead'
+import type { PlaybackControls } from '../playback/usePlayback'
 import { alphaTabSettings, SCORE_HIDDEN } from './alphaTabSettings'
 import { ScoreFrame } from './ScoreFrame'
 
@@ -27,17 +29,19 @@ interface Props {
    * a line is painted. For a list of many small scores, most of them out of view.
    */
   paintInView?: boolean
+  /** Playback of this very exercise: while it plays, the playhead moves through the notation and the page follows it. */
+  playback?: Pick<PlaybackControls, 'state' | 'position'>
 }
 
-/** Renders an exercise as drum notation via alphaTab. No playback. */
-export default function Score({ exercise, scale = 1.1, leastWidth, onDrawn, paintInView = false }: Props) {
+/** Renders an exercise as drum notation via alphaTab, which only draws: the sound is the app's own (rule H2). */
+export default function Score({ exercise, scale = 1.1, leastWidth, onDrawn, paintInView = false, playback }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const drawn = useRef(onDrawn)
   useEffect(() => {
     drawn.current = onDrawn
   })
-  // Draws on the alphaTab instance, from when it can draw. Nothing is asked of an instance that is destroyed.
-  const [draw, setDraw] = useState<((tex: string) => void) | null>(null)
+  // The alphaTab instance, from when it can draw. Nothing is asked of an instance that is destroyed.
+  const [ready, setReady] = useState<{ api: AlphaTabApi; draw: (tex: string) => void } | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -53,8 +57,11 @@ export default function Score({ exercise, scale = 1.1, leastWidth, onDrawn, pain
     let stopWaiting: (() => void) | undefined
     const use = () => {
       stopWaiting?.()
-      setDraw(() => (tex: string) => {
-        if (!destroyed) a.tex(tex)
+      setReady({
+        api: a,
+        draw: (tex) => {
+          if (!destroyed) a.tex(tex)
+        },
       })
     }
     if (a.uiFacade.canRender) use()
@@ -69,11 +76,11 @@ export default function Score({ exercise, scale = 1.1, leastWidth, onDrawn, pain
   // Only here is the notation handed over, so it is drawn once: when it changes, and when alphaTab can first draw.
   useEffect(() => {
     try {
-      draw?.(toAlphaTex(exercise))
+      ready?.draw(toAlphaTex(exercise))
     } catch (e) {
       setError((e as Error).message)
     }
-  }, [exercise, draw])
+  }, [exercise, ready])
 
   // A failed drawing is done as well, once its message is shown.
   useEffect(() => {
@@ -83,7 +90,10 @@ export default function Score({ exercise, scale = 1.1, leastWidth, onDrawn, pain
   return (
     <ScoreFrame spills={leastWidth != null}>
       {error && <p className="m-2 text-paper-danger">Could not render: {error}</p>}
-      <div ref={host} style={leastWidth == null ? undefined : { minWidth: leastWidth }} />
+      <div className="relative">
+        {ready && playback?.state === 'playing' && <Playhead score={ready.api} position={playback.position} />}
+        <div ref={host} style={leastWidth == null ? undefined : { minWidth: leastWidth }} />
+      </div>
     </ScoreFrame>
   )
 }

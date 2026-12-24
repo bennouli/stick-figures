@@ -1,16 +1,15 @@
 #!/usr/bin/env node
 /**
- * Serves the built Storybook (storybook-static) for the screenshot tests. Node only, with no dependencies:
- * it also runs inside the Playwright image, where the repo's native build tools do not load.
+ * Serves a folder of built files for the Playwright tests: `node visual/serve.mjs <folder> <port>`. Node only, with no
+ * dependencies: it also runs inside the Playwright image, where the repo's native build tools do not load.
  */
 import { createReadStream, existsSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { extname, join, normalize, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-export const PORT = 6007
-
-const root = fileURLToPath(new URL('../storybook-static', import.meta.url))
+const [folder, port] = process.argv.slice(2)
+const root = fileURLToPath(new URL(`../${folder}`, import.meta.url))
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -24,8 +23,8 @@ const TYPES = {
   '.woff2': 'font/woff2',
 }
 
-if (!existsSync(join(root, 'index.json'))) {
-  console.error('storybook-static/index.json is missing. Run `npm run build-storybook` first.')
+if (!existsSync(root)) {
+  console.error(`${folder} is missing. Build it first: ${folder === 'storybook-static' ? 'npm run build-storybook' : 'npm run build:sound'}`)
   process.exit(1)
 }
 
@@ -38,4 +37,4 @@ createServer((req, res) => {
   if (!existsSync(file)) return res.writeHead(404).end('Not found')
   res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-store' })
   createReadStream(file).pipe(res)
-}).listen(PORT, '127.0.0.1', () => console.log(`storybook-static on http://127.0.0.1:${PORT}`))
+}).listen(Number(port), '127.0.0.1', () => console.log(`${folder} on http://127.0.0.1:${port}`))

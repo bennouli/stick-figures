@@ -6,7 +6,7 @@ import { open, tap } from '../test/app'
 import { resizeTo, watchSizes } from '../test/room'
 import { paper } from '../test/routineScreens'
 import { everythingStored, store, warmUpOfThree } from '../test/routines'
-import { drawnAt, keptClearOnTheRight, pageBox, shownScale, texts, zoomControl, zoomIn, zoomOut } from '../test/zoom'
+import { drawnAt, keptClearOnTheRight, pageBox, pageScroller, shownScale, texts, zoomControl, zoomIn, zoomOut } from '../test/zoom'
 
 // The zoom of the paper while practising, inside the app. alphaTab does not run in jsdom, so the notation
 // is a line that says what was asked for.
@@ -164,6 +164,12 @@ describe('the paper while practising', () => {
     expect(paper().style.paddingBottom).toBe('64px')
     for (const _ of [125, 150, 175, 200]) await userEvent.click(zoomIn())
     expect(paper().style.paddingBottom).toBe('32px')
+  })
+
+  it('has what is scrolled into view kept out from under the zoom control, as the playhead is (rule H5)', () => {
+    store(warmUp())
+    open('/routines/r1/practise')
+    expect(pageScroller().style.scrollPaddingBottom).toBe('64px')
   })
 
   it('is not part of the paper it lies over', () => {

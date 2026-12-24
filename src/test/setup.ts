@@ -19,6 +19,9 @@ class ResizeObserverStub implements ResizeObserver {
 
 globalThis.ResizeObserver ??= ResizeObserverStub
 
+/** No setting of the system is known, such as reduced motion. */
+globalThis.matchMedia ??= (media) => Object.assign(new EventTarget(), { media, matches: false, onchange: null, addListener() {}, removeListener() {} })
+
 /** Nothing scrolls: jsdom has no layout to scroll in. */
 Element.prototype.scrollIntoView ??= () => {}
 

@@ -23,10 +23,7 @@ import { AccountLink } from "./account/AccountLink";
 import { AccountPage } from "./account/AccountPage";
 import { ACCOUNT_PATH } from "./account/paths";
 import { useAccountOnDevice } from "./account/useAccountOnDevice";
-import {
-  MetronomeProvider,
-  useMetronomeContext,
-} from "./audio/MetronomeContext";
+import { useMetronomeContext } from "./audio/MetronomeContext";
 import { Exercises } from "./components/Exercises";
 import { Impressum, Privacy } from "./components/Legal";
 import { Logo } from "./components/Logo";
@@ -45,6 +42,7 @@ import {
 import { passing } from "./lib/useConfirmLeave";
 import { Notices } from "./notices/Notices";
 import { OutdatedBar } from "./notices/OutdatedBar";
+import { SoundProvider } from "./playback/SoundProvider";
 import { useDeleteExercise } from "./routines/DeleteExerciseWarning";
 import { type Routine, routinesUsing } from "./routines/model";
 import { CATALOG_PATH, ROUTINES_ROUTE } from "./routines/paths";
@@ -107,11 +105,13 @@ function Shell() {
   const outdated = useStoreMode() === "outdated";
 
   return (
-    <MetronomeProvider>
+    <SoundProvider>
       <div className="flex h-full flex-col">
         {outdated && <OutdatedBar />}
         {!practising && (
-          <header className="flex flex-wrap items-center gap-4 page-px page-pt pb-4">
+          /* With what the editor puts into it, it is one row from 1024px on and does not grow on a phone, down to
+             320px. That is why the gaps and the tabs are narrower at these widths. */
+          <header className="flex flex-wrap items-center gap-x-2 gap-y-4 page-px page-pt pb-4 sm:gap-x-4 lg:max-xl:gap-x-2">
             <h1>
               <Logo className="h-8 w-auto" />
             </h1>
@@ -132,10 +132,10 @@ function Shell() {
               </Tab>
             </nav>
             {/* Empty it takes no room, not even a gap: at 744px the links would not fit beside the tabs. On a
-                phone it has a row of its own, below the title and the links. */}
+                phone what is put into it are items of the header themselves (see HeaderActions). */}
             <span
               id={HEADER_SLOT_ID}
-              className="peer order-1 ml-auto flex items-center empty:hidden sm:order-none"
+              className="peer contents items-center gap-1.5 empty:hidden sm:ml-auto sm:flex"
             />
             <span className="ml-auto flex items-center sm:peer-not-empty:ml-0">
               <AccountLink />
@@ -185,7 +185,7 @@ function Shell() {
         <Notices />
         {!practising && <LegalFooter />}
       </div>
-    </MetronomeProvider>
+    </SoundProvider>
   );
 }
 
@@ -237,7 +237,7 @@ function Tab({
       aria-current={current ? "page" : undefined}
       className={clsx(
         buttonBase,
-        "rounded-xl min-h-11 flex-auto shrink-0 px-1.5 py-2.5 text-center text-sm font-semibold sm:flex-none sm:px-4 sm:text-base",
+        "rounded-xl min-h-11 flex-auto shrink-0 px-1.5 py-2.5 text-center text-sm font-semibold sm:flex-none sm:px-4 sm:text-base lg:max-xl:px-2.5",
         current ? "bg-fg text-bg" : buttonVariant("secondary"),
       )}
       {...props}
@@ -446,7 +446,7 @@ function EditExercise({
   onGoOn,
   ...editor
 }: EditExerciseProps) {
-  const { setBeats } = useMetronomeContext();
+  const { takeBeats } = useMetronomeContext();
   const { copyOf, original } = useCopyOf(exerciseStore);
   const navigate = useNavigate();
   // What the editor remembers of the record it edits: as it was when it opened, and after each of its
@@ -495,7 +495,7 @@ function EditExercise({
   const close = () => {
     const shown = exerciseStore.find(id) ?? original;
     // As when it is picked from the list.
-    if (shown) setBeats(shown.timeSignature.beats);
+    if (shown) takeBeats(shown.timeSignature.beats);
     navigate(shown ? exercisePath(shown.id) : TABS.exercises, {
       state: CLOSED_EDITOR,
     });
