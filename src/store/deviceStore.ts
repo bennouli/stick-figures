@@ -330,12 +330,12 @@ function createShown() {
       pending = []
       show(next)
     },
-    /** Nothing is held any more, and nothing waits to be confirmed: an account's data was removed, and whoever counts that is told. */
+    /** Nothing is held any more, and nothing waits to be confirmed. */
     forget() {
       committed = new Map()
       onlyHere = false
       pending = []
-      show('emptied', { connected: undefined, unreadable: new Set(), removals: { times: removed.times + 1, here: false } })
+      show('emptied', { connected: undefined, unreadable: new Set(), removals: removed })
     },
   }
 }

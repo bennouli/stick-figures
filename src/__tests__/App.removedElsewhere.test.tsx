@@ -121,10 +121,13 @@ describe('a tab that is outdated, when an account’s data is removed in the new
     await startAgain()
     expect(deviceStore().mode()).toBe('outdated')
     open('/exercises')
+    act(() => saveOwn('own-1', 'My fill'))
+    expect(deviceStore().isOnlyHere()).toBe(true)
 
     await does(newer, removingAccountData)
 
     await expectANewStart()
+    expect(deviceStore().isOnlyHere()).toBe(false)
   })
 
   it('D8: goes on as it was when anything else changes in the newer tab: a save, a delete, a session that ends', async () => {
