@@ -1,6 +1,5 @@
 {
-  // Cloudflare hosting: one Worker. It answers /api/ itself and serves the built app as static files.
-  // The name must match the Worker's name in the Cloudflare dashboard, or its builds fail.
+  // One Worker: it answers /api/ itself and serves the built app as static files.
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "stick-figures",
   "main": "worker/index.ts",
@@ -13,43 +12,26 @@
     // Paths under /api/ reach the Worker before any file is looked up.
     "run_worker_first": ["/api/*"]
   },
-  // Accounts and what they sync. Its tables are the files in migrations/. `wrangler deploy` applies none of
-  // them: the live Worker's deploy command does, before each deploy (`npx wrangler d1 migrations apply
-  // stick-figures --remote`). That command is set in the Cloudflare dashboard, in the Worker's build settings,
-  // and described in the vault note `Stick Figures/Infrastructure.md`. The dev server's copy gets them by
-  // hand, with `--local` in place of `--remote`.
+  // Accounts and what they sync. Its tables are the files in migrations/.
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "stick-figures",
-      // Created in the EU jurisdiction (`wrangler d1 create stick-figures --jurisdiction=eu`), which can only
-      // be chosen at creation. The id is not a secret: it names the database, it does not open it.
       "database_id": "98a2eade-d2ef-4ba1-a712-22e3d7423957",
       "migrations_dir": "migrations"
     }
   ],
-  // Sends the sign-in codes, through Cloudflare's Email Service. The sender's domain has to be set up for
-  // sending there. A deployed Worker without this binding has no sign-in: every account route answers 503.
-  // On a developer's machine nothing is mailed; the code is written to the terminal.
+  // Sends the sign-in codes. Without it there is no sign-in.
   "send_email": [{ "name": "EMAIL" }],
-  // The daily cleanup (worker/cleanup.ts): once a day at 03:23 UTC, when few people in Europe practise, the
-  // Worker removes what it no longer needs. Cloudflare runs cron triggers for the live Worker only. A preview
-  // has none, whatever is listed here or under "previews", so the previews' database is never cleaned.
+  // The daily cleanup (worker/cleanup.ts).
   "triggers": { "crons": ["23 3 * * *"] },
-  // Lets Cloudflare build a preview for every pull request. A preview takes none of the bindings above, it
-  // has only what is listed here: one database of their own that all previews share, so that no preview
-  // reads or writes production's rows. A binding that is missing here is missing in a preview.
+  // A preview has only what is listed here, and never the live database.
   "previews": {
-    // The same mail binding as above, so that a preview can be signed in to once mail is switched on.
-    // A preview is public: it gets a code to its address by mail or not at all, and never writes one to
-    // its log, which is what a Worker with no binding would otherwise be left with.
     "send_email": [{ "name": "EMAIL" }],
     "d1_databases": [
       {
         "binding": "DB",
         "database_name": "stick-figures-preview",
-        // Created in the EU jurisdiction, like the one above. No deploy applies its migrations: that is done by
-        // hand, as the same vault note says.
         "database_id": "8739f4d4-30e6-4509-b1a2-5beb9d296354"
       }
     ]

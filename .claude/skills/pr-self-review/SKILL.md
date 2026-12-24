@@ -56,6 +56,11 @@ judge whether it still applies. "Review fixes" means the branch
   in their own PR. PRs are squash-merged (AGENTS.md), so everything in the diff
   ends up under one commit subject.
 
+- **Nothing about the infrastructure.** The repo is public. The diff, the commit
+  messages and the PR's text name no deploy command, dashboard setting, plan,
+  account or address of the setup beyond the configuration a deploy needs; that
+  goes into the vault (AGENTS.md).
+
 ### Things that must change together
 
 - **Hosting.** A change to `wrangler.jsonc`, the deploy script, headers,

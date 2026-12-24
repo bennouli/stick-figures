@@ -5,11 +5,11 @@ declare namespace Cloudflare {
     ASSETS: Pick<Fetcher, 'fetch'>
     /** Accounts and what they sync. A preview has it only if wrangler.jsonc lists it under `previews`. */
     DB?: D1Database
-    /** Cloudflare's Email Service. A deployed Worker without it has no sign-in; it never logs a code instead. */
+    /** Sends mail. A deployed Worker without it has no sign-in; it never logs a code instead. */
     EMAIL?: SendEmail
     /**
-     * Signs the session cookies. A secret, so not in wrangler.jsonc: `wrangler secret put` on Cloudflare,
-     * .dev.vars for the dev server. While it is missing, accounts are switched off.
+     * Signs the session cookies. A secret, so never in the repo; the dev server reads it from .dev.vars.
+     * While it is missing, accounts are switched off.
      */
     BETTER_AUTH_SECRET?: string
     /**

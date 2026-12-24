@@ -13,8 +13,8 @@ export type Accounts = NonNullable<ReturnType<typeof createAccounts>>
  * How a sign-in code gets to its address (rule A5), or null where there is no way.
  *
  * On a developer's machine it is written to the terminal. A deployed Worker mails it. Without a mail binding
- * it has no way to get a code to anyone, and there is no sign-in: it must never fall back to the log, which on
- * Cloudflare is kept and can be read by more people than the mailbox's owner.
+ * it has no way to get a code to anyone, and there is no sign-in: it must never fall back to the log, which can
+ * be read by others than the mailbox's owner.
  */
 function codeDelivery(where: Surroundings, mail: SendEmail | undefined): CodeDelivery | null {
   if (where.local) return { to: 'terminal' }

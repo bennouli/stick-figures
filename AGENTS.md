@@ -6,7 +6,8 @@
 
 ## Hosting
 
-- The app is hosted on Cloudflare and every push to `main` is deployed automatically. Where things run, and which settings live outside the repo, is in the vault note `Stick Figures/Infrastructure.md`. Update that note in the same change that alters the setup.
+- This repository is public. Nothing about the infrastructure is documented in it: not in files, comments, commit messages, pushed branches or pull requests. Only the configuration a deploy needs is here, without explanations of the setup around it.
+- Where and how the app runs is in the vault, starting at `Stick Figures/Infrastructure.md`. Update it in the same change that alters the setup. Every push to `main` goes live.
 
 ## Tests
 
@@ -64,7 +65,7 @@ An effort charted with the wayfinder skill keeps its map and tickets in the vaul
 - **Claim** before any work: set `assignee: Benno` and `status: doing`.
 - **Resolve**: add a `## Resolution` section below `## Question`, set `status: done`, and add one line under `## Decisions so far` on the map: `- [[Ticket title]]: gist of the answer`.
 - **Drop** a ticket the effort no longer needs: add a `## Resolution` that says why, set `status: dropped`, and list it under `## Out of scope` on the map, not under Decisions so far.
-- Research findings are Markdown files under `docs/research/` on a throwaway branch `research/<name>`, pushed and never merged, with no pull request. The ticket's resolution names the branch, the file and the commit.
+- Research findings are Markdown files under `docs/research/` on a throwaway branch `research/<name>`, pushed and never merged, with no pull request. Findings about hosting, services or accounts are not pushed; they go into the ticket. The ticket's resolution names the branch, the file and the commit.
 - Keep the project's name and any person's details out of web searches and requests made while researching.
 
 ### When writing to the vault

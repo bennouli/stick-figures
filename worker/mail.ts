@@ -1,7 +1,7 @@
 import type { SignInCode } from './authOptions'
 import { CODE_LIMITS } from './codeLimits'
 
-/** An address of the domain that is set up for sending in Cloudflare's Email Service. Nobody reads its mail. */
+/** Who a sign-in code comes from. Nobody reads mail to this address. */
 const SENDER = { name: 'Stick Figures', email: 'login@stickfigures.online' }
 
 /**
