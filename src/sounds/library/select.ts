@@ -7,6 +7,8 @@ const MOST_LAYERS = 4
 const MOST_TAKES = 3
 /** How many regions a stroke may get. Each of them is decoded and mixed. The largest free kits have 15, which are their microphones. */
 const MOST_AT_ONCE = 64
+/** Velocities that are no further apart are about as strong. */
+const NEAR = 2
 
 export interface PlannedLayer {
   /** The highest velocity it is for. */
@@ -21,14 +23,41 @@ export interface PlannedLayer {
  */
 export function plan(sound: LibrarySound): PlannedLayer[] {
   // A region whose turn or chance never comes is not there.
-  const regions = sound.regions.filter(({ turn, chance }) => (!turn || (turn.at >= 0 && turn.at < turn.of)) && (!chance || chance.from < chance.below))
-  const tops = topsOf(regions)
-  return spread(tops, MOST_LAYERS).map((top) => {
-    const takes = takesOf(regions.filter((region) => isFor(region, top)), MOST_TAKES)
+  const regions = sound.regions.filter(({ turn, chance }) => (!turn || (turn.at >= 0 && turn.at < turn.of)) && (!chance || Math.max(0, chance.from) < Math.min(1, chance.below)))
+  const takesAt = (velocity: number, most: number) => {
+    const takes = takesOf(regions.filter((region) => isFor(region, velocity)), most)
     if (takes.some(({ length }) => length > MOST_AT_ONCE)) throw new UnusableFile(`“${sound.name}” plays more than ${MOST_AT_ONCE} samples at once.`)
+    return takes
+  }
+  const parts = partsOf(regions)
+  return spread(parts, MOST_LAYERS).map((part) => {
+    const takes = takesAt(part.upTo, MOST_TAKES)
+    if (takes.length === 1) {
+      for (const { upTo } of neighboursOf(part, parts)) {
+        const [take] = takesAt(upTo, 1)
+        if (takes.length < MOST_TAKES && !takes.some((other) => hasSameSamples(other, take))) takes.push(take)
+      }
+    }
     // Nothing may be left out at the top: the hardest stroke gets the hardest layer.
-    return { upTo: top === tops.at(-1) ? 127 : top, takes }
+    return { upTo: part === parts.at(-1) ? 127 : part.upTo, takes }
   })
+}
+
+/** Velocities at which every stroke gets the same regions, both ends included. */
+interface Part {
+  from: number
+  upTo: number
+}
+
+/**
+ * The parts from which a layer without other takes can have them, the nearest first. Some libraries have a recording
+ * for each velocity and none for turns. Those side by side are about as strong, so they are the turns. Where a recording
+ * is for more velocities than that, its neighbour is another strength.
+ */
+function neighboursOf(part: Part, parts: Part[]): Part[] {
+  if (part.upTo - part.from > NEAR) return []
+  const away = ({ upTo }: Part) => Math.abs(upTo - part.upTo)
+  return parts.filter((other) => other !== part && other.from >= part.upTo - NEAR && other.upTo <= part.upTo + NEAR).sort((a, b) => away(a) - away(b))
 }
 
 /** Strokes have whole velocities. What a library says in between makes no difference. */
@@ -37,40 +66,44 @@ const highestOf = ({ velocities }: Region) => (velocities ? Math.min(127, Math.f
 const isFor = (region: Region, velocity: number) => lowestOf(region) <= velocity && velocity <= highestOf(region)
 
 /**
- * The velocities cut up where a region begins or ends, so that within each part every stroke gets the same regions. The
- * microphones of a drum need not change at the same velocities. Gives the highest velocity of each part that has a sound.
+ * The velocities cut up where a region begins or ends, without the parts that have no sound. The microphones of a drum
+ * need not change at the same velocities.
  */
-function topsOf(regions: Region[]): number[] {
+function partsOf(regions: Region[]): Part[] {
   const [begins, ends] = [new Array<number>(129).fill(0), new Array<number>(129).fill(0)]
   for (const region of regions) {
-    if (lowestOf(region) > highestOf(region)) continue
+    // Also when one of them is no number.
+    if (!(lowestOf(region) <= highestOf(region))) continue
     begins[lowestOf(region)]++
     ends[highestOf(region)]++
   }
-  const tops: number[] = []
+  const parts: Part[] = []
   let playing = 0
+  let from = 1
   for (let velocity = 1; velocity <= 127; velocity++) {
     playing += begins[velocity]
-    if (playing > 0 && (ends[velocity] > 0 || begins[velocity + 1] > 0)) tops.push(velocity)
+    if (ends[velocity] === 0 && begins[velocity + 1] === 0) continue
+    if (playing > 0) parts.push({ from, upTo: velocity })
     playing -= ends[velocity]
+    from = velocity + 1
   }
-  return tops
+  return parts
 }
 
-/** At most `most` layers: the loudest, and those that end nearest to where they would if the velocities were shared out evenly. */
-function spread(tops: number[], most: number): number[] {
-  if (tops.length <= most) return tops
-  const chosen: number[] = []
+/** At most `most` parts for layers: the loudest, and those that end nearest to where they would if the velocities were shared out evenly. */
+function spread(parts: Part[], most: number): Part[] {
+  if (parts.length <= most) return parts
+  const chosen: Part[] = []
   let from = 0
   for (let index = 0; index < most - 1; index++) {
     const wanted = (127 * (index + 1)) / most
     // Enough have to be left for the layers still to be chosen.
-    const open = tops.slice(from, tops.length - (most - 1 - index))
-    const nearest = open.reduce((best, top) => (Math.abs(top - wanted) < Math.abs(best - wanted) ? top : best))
+    const open = parts.slice(from, parts.length - (most - 1 - index))
+    const nearest = open.reduce((best, part) => (Math.abs(part.upTo - wanted) < Math.abs(best.upTo - wanted) ? part : best))
     chosen.push(nearest)
-    from = tops.indexOf(nearest) + 1
+    from = parts.indexOf(nearest) + 1
   }
-  return [...chosen, tops.at(-1)!]
+  return [...chosen, parts.at(-1)!]
 }
 
 /**
@@ -104,7 +137,8 @@ function firstOf(values: number[], most: number): number[] {
 }
 
 const turnOf = ({ turn }: Region) => turn?.at ?? 0
-const chanceOf = ({ chance }: Region) => chance?.from ?? 0
+const chanceOf = ({ chance }: Region) => Math.max(0, chance?.from ?? 0)
 const isTurnOf = ({ turn }: Region, stroke: number) => !turn || stroke % turn.of === turn.at
 const isChanceOf = ({ chance }: Region, at: number) => !chance || (chance.from <= at && at < chance.below)
 const isSame = (one: Region[], other: Region[]) => one.length === other.length && one.every((region, index) => region === other[index])
+const hasSameSamples = (one: Region[], other: Region[]) => one.length === other.length && one.every(({ sample }, index) => sample === other[index].sample)

@@ -51,8 +51,29 @@ test('a sample that is there for every turn is not taken for several takes', () 
   expect(planOf({ sample: 'only' })).toEqual([[127, 'only']])
 })
 
+test('where each velocity has a recording of its own, its neighbours are the other takes of a layer (rule I7)', () => {
+  // MuldjordKit as SF2 takes turns in this way: three or more recordings that are about as strong, one velocity after the other.
+  const regions = Array.from({ length: 127 }, (_, index) => ['left', 'right'].map((side) => regionFor(`${'abc'[index % 3]} ${side}`, index + 1, index + 1))).flat()
+  const take = (name: string) => `${name} left+${name} right`
+  expect(planOf(...regions)).toEqual([
+    [32, take('b'), take('a'), take('c')], [63, take('c'), take('b'), take('a')], [95, take('b'), take('a'), take('c')],
+    // Above the hardest stroke there is none.
+    [127, take('a'), take('c'), take('b')],
+  ])
+})
+
+test('neighbours are no takes where a recording is for many velocities, or a layer has takes already', () => {
+  // A special sample for the hardest stroke, as some kits have it.
+  expect(planOf(regionFor('usual', 1, 126), regionFor('hardest', 127, 127))).toEqual([[126, 'usual'], [127, 'hardest']])
+  expect(planOf(regionFor('a', 1, 125), regionFor('b', 126, 126), ...[0, 1].map((at) => regionFor(`c${at}`, 127, 127, { turn: { at, of: 2 } })))).toEqual([[125, 'a'], [126, 'b', 'c0'], [127, 'c0', 'c1']])
+  // The same recording again would be no other take.
+  expect(planOf(regionFor('same', 126, 126), regionFor('same', 127, 127, { level: 1 }))).toEqual([[126, 'same'], [127, 'same']])
+})
+
 test('a turn that never comes is left out', () => {
   expect(planOf({ sample: 'a', turn: { at: 4, of: 4 } }, { sample: 'b', chance: { from: 0.5, below: 0.5 } })).toEqual([])
+  expect(planOf({ sample: 'a', chance: { from: 1, below: 2 } }, { sample: 'b', chance: { from: -Infinity, below: 0 } })).toEqual([])
+  expect(planOf({ sample: 'a', chance: { from: -Infinity, below: Infinity } }, regionFor('b', NaN, 60))).toEqual([[127, 'a']])
   expect(planOf()).toEqual([])
 })
 
