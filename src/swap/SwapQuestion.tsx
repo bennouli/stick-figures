@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import type { Swap } from '../store/held'
+import { isSavedAt } from '../sync/protocol'
 
 export interface SwapQuestionProps {
   /** What the exercise or the routine is called where it is listed: its title, or its name. */
@@ -21,7 +22,9 @@ export interface SwapQuestionProps {
 /** A time in the browser's own date and time format (rule W16). */
 const format = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
+/** When a version was saved. A number that there is no date for is no time that can be shown. */
 function Saved({ at }: { at: number }) {
+  if (!isSavedAt(at)) return <>Time unknown</>
   return <time dateTime={new Date(at).toISOString()}>{format.format(at)}</time>
 }
 
