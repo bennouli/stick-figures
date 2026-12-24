@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { HeardClock } from '../heardClock'
 
 /** A context whose clock moves in steps of 10 ms, as a browser's does, read by a page that draws every 7 ms. */
@@ -27,6 +27,11 @@ function reading(baseLatency = 0) {
   }
   return { at, clock, frames, reads: () => latencyReads }
 }
+
+afterEach(() => vi.restoreAllMocks())
+
+const inBrowser = (userAgent: string) => vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(userAgent)
+const firefox = (system: string, version: number) => `Mozilla/5.0 (${system}; rv:${version}.0) Gecko/20100101 Firefox/${version}.0`
 
 describe('the time that is heard', () => {
   it('is behind the clock of the context by both latencies (rule C4)', () => {
@@ -58,6 +63,32 @@ describe('the time that is heard', () => {
     // And it is right again.
     const last = frames(0.01)[0]
     expect(Math.abs(last.exact - 0.2 - last.heard)).toBeLessThan(0.002)
+  })
+
+  it.each([
+    ['162', firefox('X11; Linux x86_64', 162)],
+    ['163, the last with the fault', firefox('X11; Ubuntu; Linux x86_64', 163)],
+    ['ESR 153, which may have the fix, but does not say so', firefox('X11; Linux x86_64', 153)],
+  ])('never reads the output latency in Firefox %s on desktop Linux, and counts it as none (rule C4)', (_, userAgent) => {
+    inBrowser(userAgent)
+    const { frames, reads } = reading(0.01)
+    frames(2)
+    for (const { exact, heard } of frames(1)) expect(Math.abs(exact - 0.01 - heard)).toBeLessThan(0.001)
+    expect(reads()).toBe(0)
+  })
+
+  it.each([
+    ['Firefox 164 on Linux', firefox('X11; Linux x86_64', 164)],
+    ['Firefox on Android', firefox('Android 16; Mobile', 162)],
+    ['Firefox on Windows', firefox('Windows NT 10.0; Win64; x64', 162)],
+    ['Firefox on a Mac', firefox('Macintosh; Intel Mac OS X 10.15', 162)],
+    ['Chrome on Linux', 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/161.0.0.0 Safari/537.36'],
+  ])('reads it in %s (rule C4)', (_, userAgent) => {
+    inBrowser(userAgent)
+    const { frames, reads } = reading()
+    frames(1)
+    for (const { exact, heard } of frames(1)) expect(Math.abs(exact - 0.03 - heard)).toBeLessThan(0.001)
+    expect(reads()).toBeGreaterThan(0)
   })
 
   it('takes a browser that does not know its output latency for one that has none', () => {
