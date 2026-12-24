@@ -130,13 +130,18 @@ export function Privacy() {
                 auffüllen, getrennte Stimmen für Hände und Füße), jeweils mit dem Zeitpunkt, zu dem sie gespeichert wurden;
               </li>
               <li>
+                wie viel dein Konto enthält und wie viele Änderungen es an dem Tag übernommen hat, an dem zuletzt welche gesendet wurden, weil
+                beides begrenzt ist;
+              </li>
+              <li>
                 deine Anmeldung auf jedem deiner Geräte (die Sitzung), mit der IP-Adresse und der Kennung des Browsers (User-Agent), wie die
                 Anmelde-Bibliothek sie beim Anmelden festhält;
               </li>
               <li>
                 damit Anmeldecodes nicht beliebig oft angefordert oder ausprobiert werden können: wie oft und wann zuletzt von einer IP-Adresse ein
                 Code angefordert oder eingegeben oder eine andere Anfrage zu einem Konto gestellt wurde, und die Zeitpunkte, zu denen Codes an deine
-                E-Mail-Adresse geschickt wurden.
+                E-Mail-Adresse geschickt wurden, jeweils mit der IP-Adresse, von der aus der Code angefordert wurde, diese nicht im Klartext,
+                sondern als Hash mit einem geheimen Schlüssel.
               </li>
             </List>
             <p>
@@ -166,8 +171,8 @@ export function Privacy() {
             </p>
             <p>
               Dein Konto und alles, was dafür gespeichert ist, kannst du jederzeit selbst löschen: in der App, auf der Kontoseite. Das löscht es
-              sofort, auch die unbenutzten Codes und die Aufzeichnung der an deine Adresse verschickten Codes. Nur was pro IP-Adresse gezählt wird,
-              bleibt, bis das Aufräumen es entfernt: Es gehört zu keinem Konto.
+              sofort, auch die unbenutzten Codes und die Aufzeichnung der an deine Adresse verschickten Codes. Nur was pro IP-Adresse gezählt wird und
+              dass ein Code verschickt wurde, ohne deine E-Mail-Adresse, bleibt, bis das Aufräumen es entfernt: Es gehört zu keinem Konto.
             </p>
           </Section>
 
@@ -280,12 +285,16 @@ export function Privacy() {
                 hand and feet voices), each with the time it was saved;
               </li>
               <li>
+                how much your account holds, and how many changes it took over on the day when some were last sent, because both are limited;
+              </li>
+              <li>
                 your sign-in on each of your devices (the session), with the IP address and the browser's identification (user agent) as the
                 sign-in library records them when you sign in;
               </li>
               <li>
                 so that sign-in codes cannot be asked for or tried without limit: how often and when last an IP address asked for a code, entered
-                one or made another request about an account, and the times at which codes were sent to your email address.
+                one or made another request about an account, and the times at which codes were sent to your email address, each with the IP
+                address that asked for the code, not in the clear but as a hash with a secret key.
               </li>
             </List>
             <p>
@@ -315,8 +324,8 @@ export function Privacy() {
             </p>
             <p>
               You can delete your account and everything stored for it yourself at any time: in the app, on the account page. That removes it at
-              once, with the unused codes and the record of the codes sent to your address. Only what is counted per IP address stays until the
-              cleanup removes it: it belongs to no account.
+              once, with the unused codes and the record of the codes sent to your address. Only what is counted per IP address, and that a
+              code was sent, without your email address, stays until the cleanup removes it: it belongs to no account.
             </p>
           </Section>
 

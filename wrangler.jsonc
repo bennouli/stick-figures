@@ -4,6 +4,10 @@
   "name": "stick-figures",
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-22",
+  // The live site is on its own domain and nowhere else. Every version still gets an address of its own, which shows
+  // a pull request's app; the Worker has no accounts there (worker/surroundings.ts).
+  "workers_dev": false,
+  "preview_urls": true,
   "assets": {
     // No "directory": the Cloudflare Vite plugin points this at the client build (dist/client).
     "binding": "ASSETS",
@@ -25,15 +29,9 @@
   "send_email": [{ "name": "EMAIL" }],
   // The daily cleanup (worker/cleanup.ts).
   "triggers": { "crons": ["23 3 * * *"] },
-  // A preview has only what is listed here, and never the live database.
-  "previews": {
-    "send_email": [{ "name": "EMAIL" }],
-    "d1_databases": [
-      {
-        "binding": "DB",
-        "database_name": "stick-figures-preview",
-        "database_id": "8739f4d4-30e6-4509-b1a2-5beb9d296354"
-      }
-    ]
-  }
+  // How often one account may pull and push, in requests per 60 seconds (worker/app.ts).
+  "ratelimits": [{ "name": "SYNC_LIMIT", "namespace_id": "1001", "simple": { "limit": 200, "period": 60 } }],
+  // A preview has only what is listed here: no database, no mail, so nobody can sign in on one. The block has to be
+  // there, even empty, for there to be previews.
+  "previews": {}
 }

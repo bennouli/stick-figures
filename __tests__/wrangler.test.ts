@@ -2,11 +2,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { expect, test } from 'vitest'
 
-/** The bindings a Worker is given, as far as these tests look at them. */
-interface Bindings {
-  d1_databases?: { binding: string; database_id: string }[]
-  send_email?: { name: string }[]
-}
+const read = (file: string): string => readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf8')
 
 /** `text` without every match of `pattern` that stands outside a string. */
 const outsideStrings = (pattern: string, text: string): string =>
@@ -14,41 +10,43 @@ const outsideStrings = (pattern: string, text: string): string =>
 
 /** A file as Wrangler reads it: JSON with comments in it, and with commas before a closing bracket. */
 function readJsonc(file: string): unknown {
-  const text = readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf8')
-  return JSON.parse(outsideStrings(',(?=\\s*[}\\]])', outsideStrings('//.*|/\\*[\\s\\S]*?\\*/', text)))
+  return JSON.parse(outsideStrings(',(?=\\s*[}\\]])', outsideStrings('//.*|/\\*[\\s\\S]*?\\*/', read(file))))
 }
 
 /** wrangler.jsonc, as far as these tests look at it. */
-interface Wrangler extends Bindings {
+interface Wrangler {
+  workers_dev?: boolean
+  preview_urls?: boolean
+  d1_databases?: { binding: string; database_id: string }[]
+  send_email?: { name: string }[]
+  ratelimits?: { name: string; namespace_id: string; simple: { limit: number; period: number } }[]
   assets?: { run_worker_first?: string[]; not_found_handling?: string }
   triggers?: { crons?: string[] }
-  previews?: Bindings
+  previews?: object
 }
 
-/** What the live Worker is given, and in `previews` what a pull request's preview is given in its place. */
 const live = readJsonc('../wrangler.jsonc') as Wrangler
-
-/** A binding that is not listed here, a preview does not have: it takes none of the live Worker's. */
-const preview = live.previews
-
-const DATABASE_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
-
-/** The id of the database that a Worker with these bindings reaches as `DB`. */
-const databaseOf = (bindings: Bindings | undefined): string | undefined =>
-  bindings?.d1_databases?.find((database) => database.binding === 'DB')?.database_id
 
 test('S1: a path under /api/ reaches the Worker before any file is looked up, and a navigation to no file gets the app', () => {
   expect(live.assets).toMatchObject({ run_worker_first: ['/api/*'], not_found_handling: 'single-page-application' })
 })
 
-test('C2: a preview has a database of its own as DB, and never the live one', () => {
-  expect(databaseOf(live)).toEqual(expect.stringMatching(DATABASE_ID))
-  expect(databaseOf(preview)).toEqual(expect.stringMatching(DATABASE_ID))
-  expect(databaseOf(preview)).not.toBe(databaseOf(live))
+test('C2: the live Worker has its database and the mail service, and is not on workers.dev', () => {
+  expect(live.d1_databases).toEqual([expect.objectContaining({ binding: 'DB', database_id: expect.stringMatching(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/) })])
+  expect(live.send_email).toEqual([{ name: 'EMAIL' }])
+  expect(live.workers_dev).toBe(false)
 })
 
-test('C2: a preview has the mail binding, so that it mails a sign-in code and never has to log one', () => {
-  expect(preview?.send_email?.map((mail) => mail.name)).toContain('EMAIL')
+// A binding that is not listed under `previews`, a preview does not have: it takes none of the live Worker's. The
+// block itself has to be there, or there are no previews.
+test('C2: a preview has an address, and no database, no mail and no other binding', () => {
+  expect(live.preview_urls).toBe(true)
+  expect(live.previews).toEqual({})
+})
+
+// The Worker runs without this binding too, and then does not count (worker/app.ts). So only this says that it is there.
+test('S13: the live Worker has the binding SYNC_LIMIT, which lets an account make 200 sync requests in 60 seconds', () => {
+  expect(live.ratelimits).toEqual([{ name: 'SYNC_LIMIT', namespace_id: '1001', simple: { limit: 200, period: 60 } }])
 })
 
 test('S15: one cron trigger runs the cleanup once a day, in the small hours by UTC', () => {
@@ -60,4 +58,22 @@ test('S15: one cron trigger runs the cleanup once a day, in the small hours by U
   expect(minute).toBeLessThan(60)
   expect(hour).toBeGreaterThanOrEqual(1)
   expect(hour).toBeLessThanOrEqual(4)
+})
+
+/** public/_headers as Cloudflare reads it: a path at the start of a line, and below it, indented, the headers of its files. */
+function readHeaders(): Record<string, string[]> {
+  const headers: Record<string, string[]> = {}
+  let path = ''
+  for (const line of read('../public/_headers').split('\n').filter((line) => line.trim() !== '' && !line.trim().startsWith('#'))) {
+    if (/^\s/.test(line)) headers[path].push(line.trim())
+    else headers[(path = line.trim())] = []
+  }
+  return headers
+}
+
+test('S5: no page of the app can be shown inside a page of another site, and a built file is kept for good', () => {
+  expect(readHeaders()).toEqual({
+    '/*': ["Content-Security-Policy: frame-ancestors 'none'", 'X-Frame-Options: DENY'],
+    '/assets/*': ['Cache-Control: public, max-age=31536000, immutable'],
+  })
 })

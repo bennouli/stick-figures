@@ -21,11 +21,21 @@ export function ownPagesOnly(hosts: ServedHosts) {
   })
 }
 
-/** Whether a page at `origin` is the app's own: on one of the hosts it is served on, over their protocol. */
-function isOurs(origin: string, { allowedHosts, protocol }: ServedHosts): boolean {
-  const page = URL.parse(origin)
-  return page?.protocol === `${protocol}:` && allowedHosts.some((pattern) => matches(page.host, pattern))
+/**
+ * Rule S5: answers a request under any host but the served ones as if there were nothing at all, before anything
+ * else has looked at it.
+ */
+export function servedHostsOnly(hosts: ServedHosts) {
+  return createMiddleware(async (c, next) => (isServed(new URL(c.req.raw.url).host, hosts) ? next() : errorAnswer('not-found')))
 }
+
+/** Whether a page at `origin` is the app's own: on one of the hosts it is served on, over their protocol. */
+function isOurs(origin: string, hosts: ServedHosts): boolean {
+  const page = URL.parse(origin)
+  return page?.protocol === `${hosts.protocol}:` && isServed(page.host, hosts)
+}
+
+const isServed = (host: string, { allowedHosts }: ServedHosts): boolean => allowedHosts.some((pattern) => matches(host, pattern))
 
 /** `*` in a pattern stands for any run of characters, as it does for Better Auth, which reads the same list. */
 function matches(host: string, pattern: string): boolean {

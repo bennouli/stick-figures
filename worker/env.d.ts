@@ -3,10 +3,12 @@ declare namespace Cloudflare {
   interface Env {
     /** The built app's static files. */
     ASSETS: Pick<Fetcher, 'fetch'>
-    /** Accounts and what they sync. A preview has it only if wrangler.jsonc lists it under `previews`. */
+    /** Accounts and what they sync. A preview has none, and so no accounts. */
     DB?: D1Database
     /** Sends mail. A deployed Worker without it has no sign-in; it never logs a code instead. */
     EMAIL?: SendEmail
+    /** Counts the sync requests of each account (rule S13). Without it they are not counted. */
+    SYNC_LIMIT?: RateLimit
     /**
      * Signs the session cookies. A secret, so never in the repo; the dev server reads it from .dev.vars.
      * While it is missing, accounts are switched off.

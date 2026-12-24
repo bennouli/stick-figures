@@ -173,6 +173,57 @@ export function signInContract(connect: () => SignInServer | Promise<SignInServe
       expect((await enterCode(server.browser(), email, code)).status).toBe(200)
     })
 
+    it('A4: a network address is sent twenty codes in a day, whatever email addresses it asks for: the next request is answered 429, the code sent before still signs in, and a day later it is allowed again', async () => {
+      const server = await connect()
+      const browser = server.browser()
+      for (let asked = 0; asked < 20; asked++) {
+        if (asked % 5 === 0) await server.letMinutesPass(10)
+        expect(await askForCode(browser, newAddress())).toEqual(OK)
+      }
+
+      await server.letMinutesPass(10)
+      const other = newAddress()
+      expect(await askForCode(server.browser(), other)).toEqual(OK)
+      const code = await server.codeFor(other)
+      expectTooMany(await askForCode(browser, other))
+      expect((await enterCode(server.browser(), other, code)).status).toBe(200)
+
+      await server.letMinutesPass(22 * 60)
+      expectTooMany(await askForCode(browser, newAddress()))
+      await server.letMinutesPass(2 * 60)
+      expect(await askForCode(browser, newAddress())).toEqual(OK)
+    })
+
+    it('A4: all email addresses together are sent a hundred codes in a day: the next request is answered 429, the code sent before still signs in, and a day later there are codes again', async () => {
+      const server = await connect()
+      const email = newAddress()
+      for (let asked = 0; asked < 99; asked++) expect(await askForCode(server.browser(), newAddress())).toEqual(OK)
+      expect(await askForCode(server.browser(), email)).toEqual(OK)
+      const code = await server.codeFor(email)
+
+      for (const refused of [email, newAddress()]) expectTooMany(await askForCode(server.browser(), refused))
+
+      expect(await server.codeFor(email)).toBe(code)
+      expect((await enterCode(server.browser(), email, code)).status).toBe(200)
+      await server.letMinutesPass(23 * 60)
+      expectTooMany(await askForCode(server.browser(), newAddress()))
+      await server.letMinutesPass(60)
+      expect(await askForCode(server.browser(), newAddress())).toEqual(OK)
+    })
+
+    it('A4: a code still counts among the day’s for its network address when the account it signed in to is deleted', async () => {
+      const server = await connect()
+      const { browser } = await signedIn(server)
+      await deleteAccount(browser)
+      for (let asked = 1; asked < 20; asked++) {
+        if (asked % 5 === 0) await server.letMinutesPass(10)
+        expect(await askForCode(browser, newAddress())).toEqual(OK)
+      }
+
+      await server.letMinutesPass(10)
+      expectTooMany(await askForCode(browser, newAddress()))
+    })
+
     it('A4: upper and lower case in an address make no difference: both count as one address', async () => {
       const server = await connect()
       const email = newAddress()

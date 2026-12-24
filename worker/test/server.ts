@@ -18,7 +18,9 @@ export type Browser = ReturnType<typeof browser>
 
 /**
  * The server as it runs on Cloudflare, on the test runtime's bindings (a local D1 with the migrations applied,
- * a secret), changed as the test asks, and with a mailbox in place of the mail service.
+ * a secret), changed as the test asks, and with a mailbox in place of the mail service. It does not count the sync
+ * requests of a minute, which run by the real clock and which some tests make more of, unless a test gives it a
+ * SYNC_LIMIT.
  *
  * A local server (`server(LOCAL)`) writes its codes to the terminal instead. Its terminal is caught, so that
  * `codeFor` can read them there.
@@ -31,7 +33,7 @@ export function server(bindings: Partial<Cloudflare.Env> = {}) {
       return { messageId: `test-${mailbox.length}` }
     },
   }
-  const bound = { ...env, EMAIL, ...bindings }
+  const bound = { ...env, EMAIL, SYNC_LIMIT: undefined, ...bindings }
   const app = createApp(bound)
   const written = bound.AUTH_LOCAL_HOSTS ? terminal() : () => []
   /** What the server last let an address know: the text of a mail, or a line on the terminal. */
@@ -40,7 +42,7 @@ export function server(bindings: Partial<Cloudflare.Env> = {}) {
 
   return {
     /** A browser with the app open at `origin`. */
-    browser: (origin: string = PRODUCTION) => browser(app, origin),
+    browser: (origin: string = PRODUCTION, traits: Traits = {}) => browser(app, origin, traits),
     /** Every mail the server has sent so far. */
     mailbox: mailbox as readonly EmailMessageBuilder[],
     /** The last sign-in code sent to an address. A code goes out after the response, so this waits for it. */
@@ -51,6 +53,12 @@ export function server(bindings: Partial<Cloudflare.Env> = {}) {
         return code
       }),
   }
+}
+
+/** What a test may want of a browser: how it identifies itself (nothing, unless told), and its network address (one of its own). */
+interface Traits {
+  agent?: string
+  address?: string
 }
 
 let browsers = 0
@@ -69,8 +77,7 @@ function networkAddress(n: number): string {
  * Requests to the account routes go through one of these. A bare `new Request(url)` has no Host header, which
  * every real request has and the session check reads.
  */
-function browser(app: Hono, origin: string) {
-  const address = networkAddress(++browsers)
+function browser(app: Hono, origin: string, { agent, address = networkAddress(++browsers) }: Traits) {
   /** By name, each cookie as the server set it (`name=value; attributes`), and the instant it runs out. */
   const cookies = new Map<string, { set: string; until: number }>()
   /** The cookies that have not run out. */
@@ -95,6 +102,7 @@ function browser(app: Hono, origin: string) {
   ) {
     const headers = new Headers({ host: new URL(origin).host, 'cf-connecting-ip': address })
     if (held().length > 0) headers.set('cookie', held().map((cookie) => cookie.split(';')[0]).join('; '))
+    if (agent !== undefined) headers.set('user-agent', agent)
     if (page !== null) headers.set('origin', page)
     if (body !== undefined) headers.set('content-type', 'application/json')
     if (bytes !== undefined) headers.set('content-length', String(bytes))
@@ -111,6 +119,8 @@ function browser(app: Hono, origin: string) {
 
   return {
     get: (path: string) => send('GET', path),
+    /** A request with a cookie that was given to another browser, or by another host. */
+    getWithCookie: (path: string, cookie: string) => app.fetch(new Request(origin + path, { headers: { host: new URL(origin).host, 'cf-connecting-ip': address, cookie } })),
     post: (path: string, body?: unknown) => send('POST', path, body),
     /** Any other request that a page of the app could make, by its method. */
     request: (method: string, path: string, body?: unknown) => send(method, path, body, origin),

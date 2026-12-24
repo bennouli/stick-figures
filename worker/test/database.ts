@@ -7,8 +7,8 @@ export function database(): D1Database {
 }
 
 /**
- * The tests' database, which from `failOn` on fails every statement that names one table, the way D1 fails:
- * by throwing what it is given.
+ * The tests' database, which from `failOn` on fails every statement that names one table, or that holds any other
+ * piece of SQL, the way D1 fails: by throwing what it is given. `mend` ends that.
  */
 export function breakable() {
   let broken: { table: string; failure: unknown } | undefined
@@ -23,5 +23,5 @@ export function breakable() {
       }
     },
   })
-  return { DB, failOn: (table: string, failure: unknown) => void (broken = { table, failure }) }
+  return { DB, failOn: (table: string, failure: unknown) => void (broken = { table, failure }), mend: () => void (broken = undefined) }
 }

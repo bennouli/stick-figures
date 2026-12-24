@@ -2,10 +2,10 @@ import { type Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { createMiddleware } from 'hono/factory'
 import { type ErrorCode, MAX_PUSH_BYTES, parsePullQuery, parsePushBody } from '../src/sync/protocol'
-import { accountRoutesOnly, MAX_ACCOUNT_REQUEST_BYTES } from './accountRoutes'
+import { accountRoutesOnly, MAX_ACCOUNT_REQUEST_BYTES, SIGN_OUT } from './accountRoutes'
 import { type Accounts, createAccounts } from './auth'
 import { errorAnswer } from './errors'
-import { ownPagesOnly } from './origin'
+import { ownPagesOnly, servedHostsOnly } from './origin'
 import { type Surroundings, surroundings } from './surroundings'
 import { pull, push } from './sync'
 
@@ -41,9 +41,8 @@ function kindOf(error: Error, where: Surroundings): string {
  * days after signing in, however long the session itself still lasts. It is put on when the route has
  * answered, so it is there whatever the answer is, also when the request is refused or has failed.
  */
-function signedIn(accounts: Accounts | null) {
+function signedIn(accounts: Accounts) {
   return createMiddleware<SignedIn>(async (c, next) => {
-    if (!accounts) return errorAnswer('auth-not-configured')
     const { headers, response: session } = await accounts.auth.api.getSession({ headers: c.req.raw.headers, returnHeaders: true })
     if (!session) return errorAnswer('not-signed-in')
     c.set('user', session.user.id)
@@ -54,10 +53,71 @@ function signedIn(accounts: Accounts | null) {
 }
 
 /**
+ * Whether the session that a request names is there. Better Auth says that a browser is signed out also when it
+ * could not delete the session, and takes the cookie from it. The session would then go on although the user was
+ * told that it has ended. So signing out is looked at again (rule A12): while the session is there, or if that
+ * cannot be said, it has failed, and the browser keeps its cookie and can ask again. Looking is no use of the
+ * session: it does not renew it (rule A6).
+ */
+async function isSignedIn({ auth }: Accounts, c: Context): Promise<boolean> {
+  return (await auth.api.getSession({ headers: c.req.raw.headers, query: { disableRefresh: true } })) !== null
+}
+
+/**
  * Refuses a request whose body is larger than `bytes`, before anything has looked at it: a body that says it
  * is larger is not read at all, one that does not say is given up when it runs over.
  */
 const noLargerThan = (bytes: number, refusal: ErrorCode) => bodyLimit({ maxSize: bytes, onError: () => errorAnswer(refusal) })
+
+/**
+ * Refuses a request of an account that has made more than its share lately (rule S13), before its body is read. A
+ * Worker without the binding does not count. The limits that always hold are in the database (worker/sync.ts).
+ */
+function notTooOften(limit: RateLimit | undefined) {
+  return createMiddleware<SignedIn>(async (c, next) => {
+    const allowed = !limit || (await limit.limit({ key: c.var.user })).success
+    return allowed ? next() : errorAnswer('too-many')
+  })
+}
+
+/**
+ * Says of every answer, errors too, that nothing on the way may keep it (rule S1): it is about one account, or about
+ * how things are just now.
+ */
+const neverStored = createMiddleware(async (c, next) => {
+  await next()
+  c.header('cache-control', 'no-store')
+})
+
+/** The routes of a Worker that has accounts: Better Auth's, and sync. */
+function addAccountRoutes(app: Hono, accounts: Accounts, limit: RateLimit | undefined) {
+  // Better Auth's own routes, as far as the app uses them: asking for a sign-in code, entering it, the
+  // session, signing out, deleting the account. Some of its failures it answers itself, in its own words.
+  // To whoever asked they are an error inside the Worker too.
+  app.all('/api/auth/*', accountRoutesOnly, noLargerThan(MAX_ACCOUNT_REQUEST_BYTES, 'too-large'), async (c) => {
+    const answer = await accounts.auth.handler(c.req.raw)
+    if (answer.status >= 500) return serverError(c, `Better Auth answered ${answer.status}`)
+    if (answer.ok && c.req.path === SIGN_OUT && (await isSignedIn(accounts, c))) return serverError(c, 'the session is still there')
+    return answer
+  })
+  // Sync (rules S6 to S18). Every request names the account its device is connected to. A device that has
+  // been signed in to another account since is told so, and nothing is done for it (rule S18).
+  // A push is read only for someone who is signed in, and only as far as the largest push goes (rule S13).
+  app.post('/api/sync', signedIn(accounts), notTooOften(limit), noLargerThan(MAX_PUSH_BYTES, 'bad-request'), async (c) => {
+    // A body that is no JSON is read as nothing, which is no push either.
+    const body = parsePushBody(await c.req.json<unknown>().catch(() => undefined))
+    if (!body.ok) return errorAnswer('bad-request')
+    if (body.value.account !== c.var.user) return errorAnswer('wrong-account')
+    const answers = await push(c.var.database, c.var.user, body.value.mutations, Date.now())
+    return answers === 'too-many' ? errorAnswer(answers) : c.json(answers)
+  })
+  app.get('/api/sync', signedIn(accounts), notTooOften(limit), async (c) => {
+    const query = parsePullQuery(c.req.query())
+    if (!query.ok) return errorAnswer('bad-request')
+    if (query.value.account !== c.var.user) return errorAnswer('wrong-account')
+    return c.json(await pull(c.var.database, c.var.user, query.value.since))
+  })
+}
 
 /**
  * The server: everything under /api/. Any other path is one of the app's static files.
@@ -70,35 +130,17 @@ export function createApp(env: Cloudflare.Env): Hono {
   const accounts = createAccounts(env, where)
   const app = new Hono()
 
-  app.use('/api/*', ownPagesOnly(where.hosts))
+  app.use('/api/*', neverStored)
   app.get('/api/health', (c) => c.json({ ok: true }))
-  if (accounts) {
-    // Better Auth's own routes, as far as the app uses them: asking for a sign-in code, entering it, the
-    // session, signing out, deleting the account. Some of its failures it answers itself, in its own words.
-    // To whoever asked they are an error inside the Worker too.
-    app.all('/api/auth/*', accountRoutesOnly, noLargerThan(MAX_ACCOUNT_REQUEST_BYTES, 'too-large'), async (c) => {
-      const answer = await accounts.auth.handler(c.req.raw)
-      return answer.status < 500 ? answer : serverError(c, `Better Auth answered ${answer.status}`)
-    })
-  } else {
+  // Without accounts there is nothing to keep from anyone, so that is said under every host and to every page: a
+  // preview has none, and the app on it says that signing in is not available (rules S3 and C2).
+  // A local Worker lets a host it was not told of through to Better Auth, which fails with a line that names it.
+  if (!accounts) {
     app.all('/api/auth/*', () => errorAnswer('auth-not-configured'))
-  }
-  // Sync (rules S6 to S18). Every request names the account its device is connected to. A device that has
-  // been signed in to another account since is told so, and nothing is done for it (rule S18).
-  // A push is read only for someone who is signed in, and only as far as the largest push goes (rule S13).
-  app.post('/api/sync', signedIn(accounts), noLargerThan(MAX_PUSH_BYTES, 'bad-request'), async (c) => {
-    // A body that is no JSON is read as nothing, which is no push either.
-    const body = parsePushBody(await c.req.json<unknown>().catch(() => undefined))
-    if (!body.ok) return errorAnswer('bad-request')
-    if (body.value.account !== c.var.user) return errorAnswer('wrong-account')
-    return c.json(await push(c.var.database, c.var.user, body.value.mutations, Date.now()))
-  })
-  app.get('/api/sync', signedIn(accounts), async (c) => {
-    const query = parsePullQuery(c.req.query())
-    if (!query.ok) return errorAnswer('bad-request')
-    if (query.value.account !== c.var.user) return errorAnswer('wrong-account')
-    return c.json(await pull(c.var.database, c.var.user, query.value.since))
-  })
+    app.all('/api/sync', () => errorAnswer('auth-not-configured'))
+  } else if (!where.local) app.use('/api/*', servedHostsOnly(where.hosts))
+  app.use('/api/*', ownPagesOnly(where.hosts))
+  if (accounts) addAccountRoutes(app, accounts, env.SYNC_LIMIT)
   app.all('/api/*', () => errorAnswer('not-found'))
   app.all('*', (c) => env.ASSETS.fetch(c.req.raw))
   app.onError((error, c) => serverError(c, kindOf(error, where)))

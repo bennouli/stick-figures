@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:workers'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { forgettingCodeRequests } from '../codeRequests'
 import { database } from '../test/database'
 import { type Browser, newAddress, type Server, server, signIn } from '../test/server'
@@ -226,6 +226,73 @@ test('A4: six requests at once for one address get five codes between them', asy
 
   expect(answers.map((answer) => answer.status).sort()).toEqual([...through(5), 429])
   expect(await mailsTo(on, email)).toBe(5)
+})
+
+test('A4: four requests at once for the last code of the day, from four network addresses for four email addresses, get one between them', async () => {
+  const on = server()
+  const sent = database().prepare("INSERT INTO codeRequest (email, sentAt, network) VALUES (?1, ?2, ?1)")
+  await database().batch(Array.from({ length: 99 }, (_, at) => sent.bind(`earlier-${at}`, start)))
+
+  const answers = await Promise.all(Array.from({ length: 4 }, () => on.browser().askForCode(newAddress())))
+
+  expect(answers.map((answer) => answer.status).sort()).toEqual([200, 429, 429, 429])
+  await vi.waitFor(() => expect(on.mailbox).toHaveLength(1))
+})
+
+test('A4: the record of a sent code tells apart which network address asked, and does not hold the address', async () => {
+  const on = server()
+  const [one, other] = [on.browser(), on.browser()]
+  const emails = [newAddress(), newAddress(), newAddress()]
+  await one.askForCode(emails[0])
+  await one.askForCode(emails[1])
+  await other.askForCode(emails[2])
+
+  const { results } = await database().prepare('SELECT * FROM codeRequest ORDER BY rowid').all<{ email: string; network: string }>()
+
+  expect(results.map(({ email }) => email)).toEqual(emails)
+  const [first, second, third] = results.map(({ network }) => network)
+  expect(second).toBe(first)
+  expect(third).not.toBe(first)
+  for (const row of results) {
+    expect(row.network).toMatch(/^[0-9a-f]{64}$/)
+    // The tests' browsers are at 198.18.0.0/15.
+    expect(JSON.stringify(row)).not.toContain('198.1')
+  }
+})
+
+describe.each([
+  ['two IPv6 addresses in one /48, in different /64', '2001:db8:1:1::1', '2001:db8:1:ffff::2', true],
+  ['two IPv6 addresses in different /48', '2001:db8:1:1::1', '2001:db8:2:1::1', false],
+  ['an IPv4 address and the same one written as IPv6', '203.0.113.7', '::ffff:203.0.113.7', true],
+  ['two IPv4 addresses side by side', '203.0.113.7', '203.0.113.8', false],
+])('A4: %s', (_, first, second, same) => {
+  const count = same ? 'count as one' : 'count apart'
+
+  /** Asks for codes from one network address, each for a new email address. Gives the answers' statuses. */
+  const askFrom = async (on: Server, address: string, times: number) => {
+    const statuses: number[] = []
+    for (let asked = 0; asked < times; asked++) statuses.push((await on.browser(undefined, { address }).askForCode(newAddress())).status)
+    return statuses
+  }
+
+  beforeEach(async () => void (await database().prepare('DELETE FROM rateLimit').run()))
+
+  test(`A4: ${count} for the five requests in 10 minutes`, async () => {
+    const on = server()
+    expect(await askFrom(on, first, 5)).toEqual([200, 200, 200, 200, 200])
+
+    expect(await askFrom(on, second, 1)).toEqual([same ? 429 : 200])
+  })
+
+  test(`A4: ${count} for the twenty codes in a day`, async () => {
+    const on = server()
+    for (let part = 0; part < 4; part++) {
+      expect(await askFrom(on, first, 5)).toEqual([200, 200, 200, 200, 200])
+      vi.setSystemTime(Date.now() + 11 * MINUTE)
+    }
+
+    expect(await askFrom(on, second, 1)).toEqual([same ? 429 : 200])
+  })
 })
 
 test('A4: asking again forgets what the address was sent more than a day ago', async () => {

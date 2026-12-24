@@ -18,6 +18,31 @@ test('S1: an unknown path under /api is not found, as JSON', async () => {
   expect(await response.json()).toEqual({ error: 'not-found' })
 })
 
+test('S1: no answer under /api/ may be kept on the way, whether it is the health check, an answer about an account, a refusal or an error', async () => {
+  terminal()
+  const { DB, failOn } = breakable()
+  const on = server({ DB })
+  const browser = await signIn(on)
+  const account = await accountOf(browser)
+  const asks: [number, () => Promise<Response>][] = [
+    [200, () => browser.get('/api/health')],
+    [200, () => browser.get('/api/auth/get-session')],
+    [200, () => browser.get(`/api/sync?account=${account}`)],
+    [400, () => browser.get('/api/sync')],
+    [401, () => on.browser().get('/api/sync?account=whoever')],
+    [403, () => browser.postFrom('https://elsewhere.example', '/api/sync')],
+    [404, () => browser.get('/api/nothing-here')],
+    [404, () => on.browser('https://elsewhere.example').get('/api/auth/get-session')],
+    [503, () => server({ DB: undefined }).browser().get('/api/auth/get-session')],
+    [500, () => (failOn('record', new Error('broken')), browser.get(`/api/sync?account=${account}`))],
+  ]
+
+  for (const [status, ask] of asks) {
+    const answer = await ask()
+    expect([answer.status, answer.headers.get('cache-control')]).toEqual([status, 'no-store'])
+  }
+})
+
 test("S1: a path outside /api is answered from the app's static files", async () => {
   const ASSETS = { fetch: async (request: Request) => new Response(`the file for ${new URL(request.url).pathname}`) }
 

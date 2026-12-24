@@ -1,3 +1,4 @@
+import { CODE_LIMITS } from '../../worker/codeLimits'
 import { CODE_VALID_FOR, WRONG_TRIES } from '../account/codeStep'
 import { fieldsOf } from '../sync/protocol'
 import type { Answer } from './signIn.contract'
@@ -5,17 +6,17 @@ import type { Answer } from './signIn.contract'
 // Sign-in on the stand-in server: asking for a code, entering it, the session, signing out and deleting the
 // account, in memory. It is a model of the rules A1 to A4, A6, A16, A20 and S16 as the Worker answers them
 // with Better Auth in it, and it passes the contract suite that the Worker passes (`signIn.contract.ts`).
-// How long a code is good for and how often it may be guessed are the Worker's own numbers, as the app has them.
+// The limits on codes are the Worker's own numbers (`worker/codeLimits.ts`).
 
 const MINUTE = 60 * 1000
+const HOUR = 60 * MINUTE
+const DAY = 24 * HOUR
 /** One network address may ask this often, and enter a code this often, until ten minutes have passed without a request that was allowed (rule A4). */
-const PER_NETWORK_ADDRESS = { max: 5, window: 10 * MINUTE }
-/** One email address is sent this many codes in an hour (rule A4). */
-const PER_EMAIL_ADDRESS = { max: 5, window: 60 * MINUTE }
+const PER_NETWORK_ADDRESS = { max: CODE_LIMITS.perNetworkAddress.max, window: CODE_LIMITS.perNetworkAddress.window * 1000 }
 /** An address has at most this many characters: no mail can be sent to a longer one (rule A20). */
 const LONGEST_ADDRESS = 254
 /** Deleting the account needs a session that began less than this long ago (rule A16). */
-const FRESH_FOR = 24 * 60 * MINUTE
+const FRESH_FOR = DAY
 
 /** An account as sign-in knows it. */
 export interface User {
@@ -34,6 +35,13 @@ interface Code {
 interface Session {
   user: User
   began: number
+}
+
+/** A code that was sent: to which address, until its account is deleted, for which network address, and when. */
+interface Sent {
+  email: string | null
+  networkAddress: number
+  at: number
 }
 
 /** How often a network address has made one kind of request, and when it was last allowed to. */
@@ -57,6 +65,34 @@ const DELETED: Answer = { status: 200, body: { success: true, message: 'User del
 
 const isEmail = (text: string) => text.length <= LONGEST_ADDRESS && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text)
 
+/** Every code that was sent, and whether there may be one more (rule A4). */
+function sentCodes(now: () => number) {
+  const sent: Sent[] = []
+  /** How many codes were sent for one email address, or for one network address, or, without either, overall, in the time up to now. */
+  const count = (within: number, of: Partial<Sent> = {}) =>
+    sent.filter((one) => one.at > now() - within && [one.email, undefined].includes(of.email) && [one.networkAddress, undefined].includes(of.networkAddress)).length
+
+  return {
+    /** Notes that an email address is sent a code, or says that it, the network address that asks, or all addresses together have had their share. */
+    mayBeSent(email: string, networkAddress: number): boolean {
+      const { perEmailAddress, codesADay } = CODE_LIMITS
+      const full = [
+        count(HOUR, { email }) >= perEmailAddress.anHour,
+        count(DAY, { email }) >= perEmailAddress.aDay,
+        count(DAY, { networkAddress }) >= codesADay.perNetworkAddress,
+        count(DAY) >= codesADay.overall,
+      ]
+      if (full.includes(true)) return false
+      sent.push({ email, networkAddress, at: now() })
+      return true
+    },
+    /** Takes an email address out, and leaves that its codes were sent (rule S16). */
+    forget(email: string) {
+      for (const one of sent) if (one.email === email) one.email = null
+    },
+  }
+}
+
 /**
  * Sign-in in memory. `now` is the server's clock, `newUser` makes the account of an address that signs in
  * for the first time, and `removeUser` removes what the rest of the server holds of an account.
@@ -65,8 +101,7 @@ export function standInSignIn(now: () => number, newUser: (email: string) => Use
   /** By address in lower case: upper and lower case make no difference (rule A4). */
   const users = new Map<string, User>()
   const codes = new Map<string, Code>()
-  /** When each address was sent its codes. */
-  const sent = new Map<string, number[]>()
+  const sent = sentCodes(now)
   /** By network address and kind of request. */
   const counted = new Map<string, Counted>()
   /** By token. */
@@ -81,14 +116,6 @@ export function standInSignIn(now: () => number, newUser: (email: string) => Use
     const count = before && now() - before.last < PER_NETWORK_ADDRESS.window ? before.count : 0
     if (count >= PER_NETWORK_ADDRESS.max) return false
     counted.set(key, { count: count + 1, last: now() })
-    return true
-  }
-
-  /** Rule A4, per email address: notes that the address is sent a code, or says that it has had its share for the hour. */
-  function mayBeSent(email: string): boolean {
-    const lately = (sent.get(email) ?? []).filter((at) => at > now() - PER_EMAIL_ADDRESS.window)
-    if (lately.length >= PER_EMAIL_ADDRESS.max) return false
-    sent.set(email, [...lately, now()])
     return true
   }
 
@@ -145,7 +172,7 @@ export function standInSignIn(now: () => number, newUser: (email: string) => Use
       if (type !== 'sign-in' || typeof email !== 'string') return MALFORMED
       // Before a code is noted: what is no address is sent none, so it has no share that could be used up.
       if (!isEmail(email)) return INVALID_EMAIL
-      if (!mayBeSent(email.toLowerCase())) return TOO_MANY
+      if (!sent.mayBeSent(email.toLowerCase(), networkAddress)) return TOO_MANY
       codes.set(email.toLowerCase(), { code: newCode(), sentAt: now(), wrong: 0 })
       return DONE
     },
@@ -179,7 +206,8 @@ export function standInSignIn(now: () => number, newUser: (email: string) => Use
       if (now() - session.began >= FRESH_FOR) return OLD_SESSION
       const { user } = session
       endSessionsOf(user.id)
-      for (const kept of [users, codes, sent]) kept.delete(user.email)
+      for (const kept of [users, codes]) kept.delete(user.email)
+      sent.forget(user.email)
       removeUser(user)
       return DELETED
     },

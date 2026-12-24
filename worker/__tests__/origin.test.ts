@@ -35,7 +35,7 @@ test.each([
   ['a host that ends with ours', 'https://elsewhere-www.stickfigures.online'],
   ['a host like ours but for a dot', 'https://wwwxstickfigures.online'],
   ['a host that takes ours for a user’s name', 'https://www.stickfigures.online@elsewhere.example'],
-  ['a host that starts with a preview’s', 'https://pr-1-stick-figures.bennouli-cloudflare.workers.dev.elsewhere.example'],
+  ['the address of one of its versions', 'https://abc123-stick-figures.example.workers.dev'],
   ['the dev server', DEV_SERVER],
   ['a page that hides where it is', 'null'],
   ['something that is no page', 'not an origin'],
@@ -51,10 +51,17 @@ test.each([
   await expectRefused(await server(LOCAL).browser(DEV_SERVER).postFrom(page, '/api/sync'))
 })
 
-test('S5: a foreign post is refused before the Worker says that accounts are not set up', async () => {
+test('S5: a foreign post to a path that does not exist is refused like any other', async () => {
+  await expectRefused(await server().browser().postFrom(ELSEWHERE, '/api/nothing-here'))
+})
+
+test('S3: a Worker whose accounts are not set up says so whatever page asks: there is nothing that a post could change', async () => {
   const browser = server({ BETTER_AUTH_SECRET: undefined }).browser()
 
-  await expectRefused(await browser.postFrom(ELSEWHERE, ASK_FOR_CODE, { email: newAddress(), type: 'sign-in' }))
+  const answer = await browser.postFrom(ELSEWHERE, ASK_FOR_CODE, { email: newAddress(), type: 'sign-in' })
+
+  expect(answer.status).toBe(503)
+  expect(await answer.json()).toEqual({ error: 'auth-not-configured' })
 })
 
 test('S5: a post that names no origin is no browser’s, and is let through', async () => {

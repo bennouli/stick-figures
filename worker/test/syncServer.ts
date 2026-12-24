@@ -1,8 +1,9 @@
 import { createScheduledController } from 'cloudflare:test'
 import { vi } from 'vitest'
-import { ERROR_STATUS, type ErrorCode, type Parsed, parsePullAnswer, parsePushAnswers } from '../../src/sync/protocol'
+import { ERROR_STATUS, type ErrorCode, MAX_MUTATIONS_PER_PUSH, type Parsed, parsePullAnswer, parsePushAnswers } from '../../src/sync/protocol'
 import type { Answered, SignedInDevice, SyncServer } from '../../src/test/sync.contract'
 import worker from '../index'
+import { database } from './database'
 import { type Browser, type Server, signIn } from './server'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -21,7 +22,24 @@ export function syncServer(on: Server): SyncServer {
       vi.setSystemTime(Date.now() + days * DAY)
       await worker.scheduled(createScheduledController({ scheduledTime: Date.now() }))
     },
+    leaveDeletionMarks,
   }
+}
+
+/** Writes what so many creates and deletes leave: fifty deletion marks a version, as fifty go into a push, and the totals that count them. */
+async function leaveDeletionMarks(account: string, count: number): Promise<void> {
+  const versions = Math.ceil(count / MAX_MUTATIONS_PER_PUSH)
+  await database().batch([
+    database().prepare('INSERT INTO account_sync (user_id, seq) VALUES (?1, 0) ON CONFLICT DO NOTHING').bind(account),
+    database()
+      .prepare(
+        `WITH RECURSIVE marks (at) AS (SELECT 0 UNION ALL SELECT at + 1 FROM marks WHERE at + 1 < ?2)
+         INSERT INTO record (user_id, kind, id, version, saved_at, deleted_at)
+         SELECT ?1, 'exercise', 'deleted-' || seq || '-' || at, seq + 1 + at % ?3, ?4, ?4 FROM marks, account_sync WHERE user_id = ?1`,
+      )
+      .bind(account, count, versions, Date.now()),
+    database().prepare('UPDATE account_sync SET seq = seq + ?3, deletion_marks = deletion_marks + ?2 WHERE user_id = ?1').bind(account, count, versions),
+  ])
 }
 
 /** A signed-in browser as a device that syncs: its requests go to the sync routes, as JSON. */

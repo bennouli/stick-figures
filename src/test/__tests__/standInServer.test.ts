@@ -24,15 +24,6 @@ describe('the stand-in server, where only the Worker’s own tests say what a se
     expect(await pull(device)).toMatchObject({ changed: [{ id: 'paradiddle', version }], live: [['exercise', 'paradiddle']] })
   })
 
-  it('S8: a delete without a base for a record the account never had is answered ok and leaves a deleted record', async () => {
-    const device = await standInServer().signInToNewAccount()
-    const gone = { ...create('exercise', 'paradiddle', paradiddle()), doc: null }
-
-    const [version] = (await push(device, [gone])).map(versionIn)
-
-    expect(await pull(device)).toEqual({ cursor: version, changed: [{ kind: 'exercise', id: 'paradiddle', version, doc: null, savedAt: gone.savedAt }], live: [] })
-  })
-
   it('S9: a save made from the version of a deleted record brings the record back, and S13: not into an account that is full', async () => {
     const device = await standInServer().signInToNewAccount()
     const held = await filled(device, MAX_LIVE_RECORDS)

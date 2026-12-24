@@ -106,6 +106,16 @@ const SAID_BESIDES: Array<[point: string, de: RegExp, en: RegExp]> = [
     /oder eine andere Anfrage zu einem Konto gestellt wurde/,
     /or made another request about an account/,
   ],
+  [
+    'the record of a sent code names the network address that asked for it, as a keyed hash',
+    /jeweils mit der IP-Adresse, von der aus der Code angefordert wurde, diese nicht im Klartext, sondern als Hash mit einem geheimen Schlüssel/,
+    /each with the IP address that asked for the code, not in the clear but as a hash with a secret key/,
+  ],
+  [
+    'how much an account holds and how many changes it took over in a day is counted, for the limits on both',
+    /wie viel dein Konto enthält und wie viele Änderungen es an dem Tag übernommen hat, an dem zuletzt welche gesendet wurden, weil beides begrenzt ist;/,
+    /how much your account holds, and how many changes it took over on the day when some were last sent, because both are limited;/,
+  ],
   ['the app sets no other cookie', /ein weiteres Cookie setzt die App nicht/, /the app sets no other cookie/],
   ['the mail service is given the address and the code', /der dafür deine E-Mail-Adresse und den Code erhält/, /which is given your email address and the code for that/],
   [
@@ -119,9 +129,9 @@ const SAID_BESIDES: Array<[point: string, de: RegExp, en: RegExp]> = [
     /\(its content is deleted at once\), and the note that a change was applied/,
   ],
   [
-    'deleting the account removes the unused codes and the record of sent codes at once, and only what is counted per IP address stays until the cleanup',
-    /Das löscht es sofort, auch die unbenutzten Codes und die Aufzeichnung der an deine Adresse verschickten Codes\. Nur was pro IP-Adresse gezählt wird, bleibt, bis das Aufräumen es entfernt: Es gehört zu keinem Konto\./,
-    /That removes it at once, with the unused codes and the record of the codes sent to your address\. Only what is counted per IP address stays until the cleanup removes it: it belongs to no account\./,
+    'deleting the account removes the unused codes and the record of sent codes at once, and only what is counted per IP address, and that a code was sent, without the email address, stays until the cleanup',
+    /Das löscht es sofort, auch die unbenutzten Codes und die Aufzeichnung der an deine Adresse verschickten Codes\. Nur was pro IP-Adresse gezählt wird und dass ein Code verschickt wurde, ohne deine E-Mail-Adresse, bleibt, bis das Aufräumen es entfernt: Es gehört zu keinem Konto\./,
+    /That removes it at once, with the unused codes and the record of the codes sent to your address\. Only what is counted per IP address, and that a code was sent, without your email address, stays until the cleanup removes it: it belongs to no account\./,
   ],
   [
     'the cleanup runs once a day, so what goes after a set time can stay up to a day longer',

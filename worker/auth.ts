@@ -3,6 +3,7 @@ import { waitUntil } from 'cloudflare:workers'
 import { authOptions } from './authOptions'
 import { noteCodeRequest } from './codeRequests'
 import { deleteAccount } from './deleteAccount'
+import { keyedHash } from './keyedHash'
 import { type CodeDelivery, sendSignInCode } from './mail'
 import type { Surroundings } from './surroundings'
 
@@ -37,7 +38,7 @@ export function createAccounts(env: Cloudflare.Env, where: Surroundings) {
       database,
       hosts: where.hosts,
       sendSignInCode: (mail) => sendSignInCode(codes, mail),
-      mayBeSentACode: (email) => noteCodeRequest(database, email, Date.now()),
+      mayBeSentACode: async ({ email, networkAddress }) => noteCodeRequest(database, { email, network: await keyedHash(secret, 'network-address', networkAddress) }, Date.now()),
       deleteAccount: (account) => deleteAccount(database, account),
       inBackground: waitUntil,
     }),

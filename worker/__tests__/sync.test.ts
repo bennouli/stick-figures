@@ -1,5 +1,6 @@
+import { env } from 'cloudflare:workers'
 import { expect, test } from 'vitest'
-import { contentSize, MAX_CONTENT_BYTES, MAX_LIVE_RECORDS, MAX_MUTATIONS_PER_PUSH, MAX_PULL_RECORDS, MAX_PUSH_BYTES, parseMutation, parsePushBody } from '../../src/sync/protocol'
+import { contentSize, MAX_ACCOUNT_BYTES, MAX_CONTENT_BYTES, MAX_LIVE_RECORDS, MAX_MUTATIONS_PER_DAY, MAX_MUTATIONS_PER_PUSH, MAX_PULL_RECORDS, MAX_PUSH_BYTES, MAX_PUSH_CONTENT_BYTES, parseMutation, parsePushBody } from '../../src/sync/protocol'
 import { create, deletion, edit, exercises, expectWhollyInOrAfter, filled, leftBy, paradiddle, pull, push, versionIn } from '../../src/test/sync.contract'
 import * as sync from '../sync'
 import { database } from '../test/database'
@@ -132,16 +133,17 @@ test('S13: a push that does not say how large its body is and stays within the l
   expect(await pull(account)).toEqual(ONE_EXERCISE)
 })
 
-test('S13: the largest push there is, 50 contents of 256 KB each, is applied, and a pull returns them all', async () => {
+test('S13: the most contents that a push may carry, 4 of 256 KB each, are applied, and a pull returns them all', async () => {
   const account = await device(await signIn(server()))
   const largest = 'x'.repeat(MAX_CONTENT_BYTES - 2)
   expect(contentSize(largest)).toBe(MAX_CONTENT_BYTES)
+  const ids = exercises(MAX_PUSH_CONTENT_BYTES / MAX_CONTENT_BYTES)
 
-  const answers = await push(account, exercises(MAX_MUTATIONS_PER_PUSH).map((id) => create('exercise', id, largest)))
+  const answers = await push(account, ids.map((id) => create('exercise', id, largest)))
 
-  expect(answers).toEqual(exercises(MAX_MUTATIONS_PER_PUSH).map(() => ({ status: 'ok', version: 1 })))
+  expect(answers).toEqual(ids.map(() => ({ status: 'ok', version: 1 })))
   const { changed } = await pull(account)
-  expect(changed.map(({ id }) => id)).toEqual(exercises(MAX_MUTATIONS_PER_PUSH))
+  expect(changed.map(({ id }) => id)).toEqual(ids)
   expect(changed.every(({ doc }) => doc === largest)).toBe(true)
 })
 
@@ -267,35 +269,109 @@ test.each([
   expect((await pull(account, version)).changed).toEqual([])
 })
 
-/** A delete of a record the account never had: what a full account takes, and what leaves a note of this push. */
-const gone = () => ({ ...create('exercise', 'never-there', paradiddle()), doc: null })
-
 test.each([
-  ['with one mutation id, for two records of a kind', (deleted: { mutationId: string }) => ({ ...create('exercise', 'one-too-many', paradiddle()), mutationId: deleted.mutationId }), 'invalid'],
-  ['with one mutation id, for the records of two kinds that share an id', (deleted: { mutationId: string }) => ({ ...create('routine', 'never-there', paradiddle()), mutationId: deleted.mutationId }), 'invalid'],
-  ['with two mutation ids, for one record', () => create('exercise', 'never-there', paradiddle()), 'account-full'],
-])(
-  'S13: the note of one mutation never lets another mutation write: a delete and a create %s, should the two ever get past the parser, do not take a full account past its limit',
-  async (_, createAfter, reason) => {
-    const account = await device(await signIn(server()))
-    await filled(account, MAX_LIVE_RECORDS)
-    const filledAt = MAX_LIVE_RECORDS / MAX_MUTATIONS_PER_PUSH
-    const deleted = gone()
-    const made = createAfter(deleted)
-    expect(parsePushBody({ account: account.account, mutations: [deleted, made] })).toMatchObject({ ok: false })
+  ['two records of a kind', create('exercise', 'flam', paradiddle('Flam'))],
+  ['the records of two kinds that share an id', create('routine', 'paradiddle', paradiddle())],
+])('S13: the note of one mutation never lets another mutation write: of a delete and a create with one mutation id, for %s, should the two ever get past the parser, only the delete is applied and counted', async (_, other) => {
+  const account = await device(await signIn(server()))
+  const [version] = (await push(account, [create('exercise', 'paradiddle', paradiddle())])).map(versionIn)
+  const deleted = deletion('exercise', 'paradiddle', version)
+  const made = { ...other, mutationId: deleted.mutationId }
+  expect(parsePushBody({ account: account.account, mutations: [deleted, made] })).toMatchObject({ ok: false })
 
-    // Past the parser: the function the route hands a push to, with each mutation parsed on its own.
-    const { answers } = await sync.push(database(), account.account, [parseMutation(deleted), parseMutation(made)], Date.now())
+  // Past the parser: the function the route hands a push to, with each mutation parsed on its own.
+  const pushed = await sync.push(database(), account.account, [parseMutation(deleted), parseMutation(made)], Date.now())
 
-    expect(answers).toEqual([
-      { status: 'ok', version: filledAt + 1 },
-      { status: 'rejected', reason },
-    ])
-    const now = await pull(account, filledAt)
-    expect(now.changed).toEqual([leftBy(deleted, filledAt + 1)])
-    expect(now.live).toHaveLength(MAX_LIVE_RECORDS)
-  },
-)
+  expect(pushed).toEqual({
+    answers: [
+      { status: 'ok', version: version + 1 },
+      { status: 'rejected', reason: 'invalid' },
+    ],
+  })
+  expect(await pull(account)).toEqual({ cursor: version + 1, changed: [leftBy(deleted, version + 1)], live: [] })
+  expect(await totalsOf(account.account)).toEqual({ records: 0, marks: 1, bytes: 0 })
+})
+
+/** What the server counts for an account: its records, its deletion marks and the bytes of its contents. */
+const totalsOf = (account: string) => database().prepare('SELECT records, deletion_marks AS marks, bytes FROM account_sync WHERE user_id = ?1').bind(account).first()
+
+/** The same, added up from the records themselves. */
+const heldBy = (account: string) =>
+  database()
+    .prepare('SELECT count(doc) AS records, count(deleted_at) AS marks, coalesce(sum(length(cast(doc AS BLOB))), 0) AS bytes FROM record WHERE user_id = ?1')
+    .bind(account)
+    .first()
+
+test('S13: what the server counts for an account is what it holds, after pushes of every kind from two devices at once, a lost answer among them', async () => {
+  const [tablet, laptop] = await twoDevices()
+  const ids = exercises(12)
+  const versions = new Map<string, number>()
+  /** A save that grows or shrinks, or a delete, from what the devices know or from a version that never was. */
+  const change = (round: number, id: string, at: number) => {
+    const base = (round + at) % 7 === 0 ? 9999 : (versions.get(id) ?? null)
+    return { ...create('exercise', id, 'ü'.repeat((round * 31 + at * 17) % 40)), base, ...((round + at) % 3 === 0 && { doc: null }) }
+  }
+
+  for (let round = 0; round < 25; round++) {
+    const [mine, theirs] = [ids.map((id, at) => change(round, id, at)), ids.map((id, at) => change(round + 1, id, at))]
+    await Promise.all([push(tablet, mine), push(laptop, theirs), push(tablet, mine)])
+    for (const { id, version } of (await pull(tablet)).changed) versions.set(id, version)
+
+    expect(await totalsOf(tablet.account), `round ${round}`).toEqual(await heldBy(tablet.account))
+  }
+  // Both kinds are there, so the counts above were not all of nothing.
+  const { live, changed } = await pull(tablet)
+  expect(live.length).toBeGreaterThan(0)
+  expect(changed.length).toBeGreaterThan(live.length)
+})
+
+test('S13: a day of 5,000 mutations is a day by UTC: at midnight there is room again, also when a push from before midnight is judged after one from after it', async () => {
+  const account = await device(await signIn(server()))
+  const midnight = Date.UTC(2027, 2, 2)
+  const applied = async (count: number, at: number) => {
+    await database().prepare('UPDATE account_sync SET applied = ?2, day = ?3 WHERE user_id = ?1').bind(account.account, count, Math.floor(at / (24 * 60 * 60 * 1000))).run()
+  }
+  const pushAt = (at: number) => sync.push(database(), account.account, [parseMutation(create('exercise', `made-${at}`, paradiddle()))], at)
+  await push(account, [create('exercise', 'paradiddle', paradiddle())])
+  await applied(MAX_MUTATIONS_PER_DAY, midnight - 1)
+
+  expect(await pushAt(midnight - 1)).toBe('too-many')
+  expect(await pushAt(midnight)).toMatchObject({ answers: [{ status: 'ok' }] })
+
+  await applied(MAX_MUTATIONS_PER_DAY, midnight)
+  expect(await pushAt(midnight - 1)).toBe('too-many')
+  expect(await pushAt(midnight)).toBe('too-many')
+})
+
+test('S13: an account that holds more than 10 MB from before there was a limit still has what makes it no larger applied, and is full for anything that does', async () => {
+  const account = await device(await signIn(server()))
+  const version = versionIn((await push(account, [create('exercise', 'paradiddle', 'four')]))[0])
+  await database().prepare('UPDATE account_sync SET bytes = ?2 WHERE user_id = ?1').bind(account.account, MAX_ACCOUNT_BYTES + 1000).run()
+
+  const [same] = await push(account, [{ ...create('exercise', 'paradiddle', 'five'), base: version }])
+  const [smaller] = await push(account, [{ ...create('exercise', 'paradiddle', 'six'), base: versionIn(same) }])
+  const [larger] = await push(account, [{ ...create('exercise', 'paradiddle', 'seven'), base: versionIn(smaller) }])
+
+  expect([same.status, smaller.status]).toEqual(['ok', 'ok'])
+  expect(larger).toEqual({ status: 'rejected', reason: 'account-full' })
+})
+
+test('S13: two devices push a mutation each, really at once, to an account that may have one more applied that day, 20 times over: each time one is applied and the other push is answered 429 too-many', async () => {
+  const on = server()
+  const email = newAddress()
+  const [tablet, laptop] = [await signIn(on, email), await signIn(on, email)]
+  const { account } = await device(tablet)
+  await push(await device(tablet), [create('exercise', 'paradiddle', paradiddle())])
+
+  for (let round = 0; round < 20; round++) {
+    await database().prepare('UPDATE account_sync SET applied = ?2 WHERE user_id = ?1').bind(account, MAX_MUTATIONS_PER_DAY - 1).run()
+
+    const answers = await Promise.all([tablet, laptop].map((browser, at) => browser.post('/api/sync', { account, mutations: [create('exercise', `made-${round}-${at}`, paradiddle())] })))
+
+    expect(answers.map(({ status }) => status).toSorted(), `round ${round}`).toEqual([200, 429])
+    expect(await answers.find(({ status }) => status === 429)?.json()).toEqual({ error: 'too-many' })
+  }
+})
 
 test.each<[string, (browser: Browser, account: string) => Promise<Response>, string]>([
   ['a pull', (browser, account) => browser.get(`/api/sync?account=${account}`), 'GET /api/sync failed: Error'],
@@ -334,15 +410,6 @@ test('S14: a version that holds more records than an answer does, which no push 
 
 // What the spec does not say, pinned as this server reads it.
 
-test('S8: a delete without a base for a record the account never had is answered ok and leaves a deleted record', async () => {
-  const account = await device(await signIn(server()))
-  const gone = { ...create('exercise', 'never-there', paradiddle()), doc: null }
-
-  const [version] = (await push(account, [gone])).map(versionIn)
-
-  expect(await pull(account)).toEqual({ cursor: version, changed: [leftBy(gone, version)], live: [] })
-})
-
 test('S13: a delete is never refused by an account that is full, also not one for a record the account never had', async () => {
   const account = await device(await signIn(server()))
   await filled(account, MAX_LIVE_RECORDS)
@@ -367,4 +434,57 @@ test('S9: a save made from the version of a deleted record brings the record bac
   const now = await pull(account, version - 1)
   expect(now.changed).toContainEqual(leftBy(back, version))
   expect(now.live).toHaveLength(MAX_LIVE_RECORDS)
+})
+
+/** A limit that lets each account make `most` requests, and keeps the keys it was asked about. */
+function limitOf(most: number) {
+  const keys: string[] = []
+  const limit: RateLimit = {
+    limit: async ({ key }) => {
+      keys.push(key)
+      return { success: keys.filter((one) => one === key).length <= most }
+    },
+  }
+  return { limit, keys }
+}
+
+test('S13: pulls and pushes count together for an account, whichever device sends them: over the limit both are answered 429 too-many, nothing is applied, and another account goes on', async () => {
+  const { limit, keys } = limitOf(3)
+  const on = server({ SYNC_LIMIT: limit })
+  const email = newAddress()
+  const browsers = [await signIn(on, email), await signIn(on, email)]
+  const [tablet, laptop, other] = [await device(browsers[0]), await device(browsers[1]), await device(await signIn(on))]
+  await pull(tablet)
+  await push(laptop, [create('exercise', 'paradiddle', paradiddle())])
+  await pull(laptop)
+
+  const refused = [
+    await browsers[0].get(`/api/sync?account=${tablet.account}`),
+    await browsers[1].post('/api/sync', { account: laptop.account, mutations: [create('exercise', 'flam', paradiddle('Flam'))] }),
+  ]
+
+  for (const answer of refused) {
+    expect(answer.status).toBe(429)
+    expect(await answer.json()).toEqual({ error: 'too-many' })
+  }
+  expect(await totalsOf(tablet.account)).toMatchObject({ records: 1 })
+  expect(await pull(other)).toMatchObject({ changed: [] })
+  expect(new Set(keys)).toEqual(new Set([tablet.account, other.account]))
+})
+
+test('S13: a request of nobody who is signed in is answered 401 and not counted, and one over the limit is refused before its body is read', async () => {
+  const { limit, keys } = limitOf(0)
+  const on = server({ SYNC_LIMIT: limit })
+
+  expect((await on.browser().get('/api/sync?account=whoever')).status).toBe(401)
+  expect(keys).toEqual([])
+
+  const browser = await signIn(on)
+  expect((await browser.postText('/api/sync', 'no JSON')).status).toBe(429)
+})
+
+test('S13: the limit that wrangler.jsonc sets lets a device sync', async () => {
+  const account = await device(await signIn(server({ SYNC_LIMIT: env.SYNC_LIMIT })))
+  expect(env.SYNC_LIMIT).toBeDefined()
+  expect(await pull(account)).toMatchObject({ changed: [] })
 })

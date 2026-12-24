@@ -6,11 +6,15 @@ import {
   type ErrorCode,
   type Kind,
   type LastPull,
+  MAX_ACCOUNT_BYTES,
+  MAX_ACCOUNT_ROWS,
   MAX_CONTENT_BYTES,
   MAX_ID_LENGTH,
   MAX_LIVE_RECORDS,
+  MAX_MUTATIONS_PER_DAY,
   MAX_MUTATIONS_PER_PUSH,
   MAX_PULL_RECORDS,
+  MAX_PUSH_CONTENT_BYTES,
   type Mutation,
   type PullAnswer,
   type PullPart,
@@ -46,6 +50,11 @@ export interface SyncServer {
   signInToNewAccount(): Promise<SignedInDevice>
   /** Lets so many days pass on the server's clock. Its daily cleanup (rule S15) has run when this returns. */
   letDaysPass(days: number): Promise<void>
+  /**
+   * Leaves the account with so many more deletion marks, of records that were deleted just now, as so many
+   * creates and deletes would. That many would take days of pushes: an account has a limit for a day.
+   */
+  leaveDeletionMarks(account: string, count: number): Promise<void>
 }
 
 // What follows up to `syncContract` is how the suite speaks as a device. It is exported for the tests of one
@@ -177,6 +186,25 @@ function contentOf(bytes: number, character: string): string {
   return character.repeat((bytes - quotes) / bytesEach)
 }
 
+/** A content as large as one may be. An account at its limit of contents holds 40 of them and nothing else. */
+const LARGEST = contentOf(MAX_CONTENT_BYTES, 'x')
+const A_FULL_ACCOUNT = MAX_ACCOUNT_BYTES / MAX_CONTENT_BYTES
+const A_FULL_PUSH = MAX_PUSH_CONTENT_BYTES / MAX_CONTENT_BYTES
+
+/** Creates so many exercises whose contents are as large as one may be. Gives the version of each by its id. */
+async function filledWithLargest(device: SignedInDevice, count: number) {
+  const held = new Map<string, number>()
+  for (let from = 0; from < count; from += A_FULL_PUSH) {
+    const creates = exercises(Math.min(A_FULL_PUSH, count - from), from).map((id) => create('exercise', id, LARGEST))
+    const answers = await push(device, creates)
+    creates.forEach(({ id }, at) => held.set(id, versionIn(answers[at])))
+  }
+  return held
+}
+
+/** What each answer says: `ok`, `conflict`, or the reason of a rejected one. */
+const said = (answers: PushAnswer[]) => answers.map((answer) => (answer.status === 'rejected' ? answer.reason : answer.status))
+
 /** The ids of so many exercises, each a different one. */
 export const exercises = (count: number, from = 0) => Array.from({ length: count }, (_, at) => `exercise-${String(from + at).padStart(4, '0')}`)
 
@@ -199,6 +227,18 @@ async function pushedTogether(device: SignedInDevice, ids: string[]): Promise<Ch
   const creates = ids.map((id) => create('exercise', id, { exercise: { title: id } }))
   const version = versionIn((await push(device, creates))[0])
   return creates.map((made) => leftBy(made, version))
+}
+
+/** Has so many mutations applied in the account: 50 exercises are created, and saved again and again. Gives the last push, and its answers. */
+async function applied(device: SignedInDevice, count: number) {
+  const versions = new Map<string, number>()
+  let last: { sent: Mutation[]; answers: PushAnswer[] } = { sent: [], answers: [] }
+  for (let from = 0; from < count; from += MAX_MUTATIONS_PER_PUSH) {
+    const sent = exercises(Math.min(MAX_MUTATIONS_PER_PUSH, count - from)).map((id) => mutation({ kind: 'exercise', id, base: versions.get(id) ?? null, doc: from }))
+    last = { sent, answers: await push(device, sent) }
+    sent.forEach(({ id }, at) => versions.set(id, versionIn(last.answers[at])))
+  }
+  return last
 }
 
 /** Registers the suite's tests against a server. `connect` is asked once for each test. */
@@ -423,13 +463,10 @@ export function syncContract(connect: () => SyncServer | Promise<SyncServer>): v
       expect(answer).toEqual({ status: 'conflict', current: null })
     })
 
-    it.each([
-      ['a save', edit('exercise', 'paradiddle', 3, paradiddle('Mine'))],
-      ['a delete', deletion('exercise', 'paradiddle', 3)],
-    ])('S10: %s made from a version of a record the account has no trace of is a conflict that carries null', async (_, late) => {
+    it('S10: a save made from a version of a record the account has no trace of is a conflict that carries null', async () => {
       const device = await (await connect()).signInToNewAccount()
 
-      const [answer] = await push(device, [late])
+      const [answer] = await push(device, [edit('exercise', 'paradiddle', 3, paradiddle('Mine'))])
 
       expect(answer).toEqual({ status: 'conflict', current: null })
       const now = await pull(device)
@@ -604,6 +641,169 @@ export function syncContract(connect: () => SyncServer | Promise<SyncServer>): v
       expect((await pull(device, 0)).live).toHaveLength(MAX_LIVE_RECORDS)
     })
 
+    it('S13: an account may hold 10 MB of contents: a create that would take it past them is rejected as account-full, and a save that does not grow it and a delete are applied', async () => {
+      const device = await (await connect()).signInToNewAccount()
+      const held = await filledWithLargest(device, A_FULL_ACCOUNT)
+      const [first, second] = exercises(2)
+
+      const answers = await push(device, [
+        create('exercise', 'one-too-many', 0),
+        edit('exercise', first, held.get(first) ?? Number.NaN, contentOf(MAX_CONTENT_BYTES, 'é')),
+        deletion('exercise', second, held.get(second) ?? Number.NaN),
+        create('exercise', 'in-its-place', LARGEST),
+        create('exercise', 'one-too-many-again', 0),
+      ])
+
+      expect(said(answers)).toEqual(['account-full', 'ok', 'ok', 'ok', 'account-full'])
+      const { live } = await pull(device, versionIn(answers[1]))
+      expect(live).toHaveLength(A_FULL_ACCOUNT)
+      expect(live).toContainEqual(['exercise', 'in-its-place'])
+    })
+
+    it('S13: in an account at its 10 MB a save that makes a content smaller makes room for exactly as much, and one that makes a content larger is rejected as account-full', async () => {
+      const device = await (await connect()).signInToNewAccount()
+      const held = await filledWithLargest(device, A_FULL_ACCOUNT)
+      const [first] = exercises(1)
+      const [smaller] = await push(device, [edit('exercise', first, held.get(first) ?? Number.NaN, contentOf(MAX_CONTENT_BYTES - 10, 'x'))])
+
+      const [tooLarge, fits, noRoom] = await push(device, [create('exercise', 'of-11-bytes', contentOf(11, 'x')), create('exercise', 'of-10-bytes', contentOf(10, 'x')), create('exercise', 'of-1-byte', 0)])
+      expect(said([smaller, tooLarge, fits, noRoom])).toEqual(['ok', 'account-full', 'ok', 'account-full'])
+
+      const [larger] = await push(device, [edit('exercise', 'of-10-bytes', versionIn(fits), contentOf(11, 'x'))])
+      const [other] = await push(device, [edit('exercise', 'of-10-bytes', versionIn(fits), contentOf(10, 'y'))])
+      expect(said([larger, other])).toEqual(['account-full', 'ok'])
+    })
+
+    it('S13: the contents of a record that is deleted are not counted, and those of one that is brought back are', async () => {
+      const device = await (await connect()).signInToNewAccount()
+      const held = await filledWithLargest(device, A_FULL_ACCOUNT)
+      const [first, second] = exercises(2)
+      await push(device, [first, second].map((id) => deletion('exercise', id, held.get(id) ?? Number.NaN)))
+
+      const answers = await push(device, [create('exercise', first, LARGEST), create('exercise', second, LARGEST), create('exercise', 'one-too-many', 0)])
+
+      expect(said(answers)).toEqual(['ok', 'ok', 'account-full'])
+    })
+
+    it('S13: a mutation that is not applied, or is sent again, counts nothing: the account still has room for exactly what is left', async () => {
+      const device = await (await connect()).signInToNewAccount()
+      await filledWithLargest(device, A_FULL_ACCOUNT - 2)
+      const made = create('exercise', 'made', LARGEST)
+      await push(device, [made])
+      const [first] = exercises(1)
+
+      const answers = await push(device, [made, create('exercise', first, LARGEST), edit('exercise', 'never-there', 1, LARGEST), { ...create('exercise', 'unknown', LARGEST), kind: 'recording' }])
+      expect(said(answers)).toEqual(['ok', 'conflict', 'conflict', 'invalid'])
+
+      expect(said(await push(device, [create('exercise', 'the-last', LARGEST), create('exercise', 'one-too-many', 0)]))).toEqual(['ok', 'account-full'])
+    })
+
+    it('S13: of two creates that are sent at once to an account with room for the contents of one, one is applied and the other is rejected as account-full', async () => {
+      const device = await (await connect()).signInToNewAccount()
+      await filledWithLargest(device, A_FULL_ACCOUNT - 1)
+
+      const answers = (await Promise.all(['mine', 'theirs'].map((id) => push(device, [create('exercise', id, LARGEST)])))).flat()
+
+      expect(said(answers).toSorted()).toEqual(['account-full', 'ok'])
+      expect((await pull(device)).live).toHaveLength(A_FULL_ACCOUNT)
+    })
+
+    it('S13: an account may have 10,000 records and deletion marks: a create over that is rejected as account-full, while a deleted record is brought back, saved and deleted again', async () => {
+      const server = await connect()
+      const device = await server.signInToNewAccount()
+      const { version: first } = await createdIn(device, 'flam')
+      const [mark] = await push(device, [deletion('exercise', 'flam', first)])
+      await server.leaveDeletionMarks(device.account, MAX_ACCOUNT_ROWS - 2)
+
+      const answers = await push(device, [create('exercise', 'the-last', paradiddle()), create('exercise', 'one-too-many', paradiddle())])
+      expect(said(answers)).toEqual(['ok', 'account-full'])
+
+      const [back] = await push(device, [edit('exercise', 'flam', versionIn(mark), paradiddle('Flam'))])
+      const [saved] = await push(device, [edit('exercise', 'flam', versionIn(back), paradiddle('Flam, faster'))])
+      const [gone] = await push(device, [deletion('exercise', 'flam', versionIn(saved))])
+      expect(said([back, saved, gone])).toEqual(['ok', 'ok', 'ok'])
+      expect(said(await push(device, [create('exercise', 'one-too-many', paradiddle())]))).toEqual(['account-full'])
+    })
+
+    it('S13: once the cleanup has removed the deletion marks the account has room again, for exactly as many as before', async () => {
+      const server = await connect()
+      const device = await server.signInToNewAccount()
+      await createdIn(device, 'flam')
+      await server.leaveDeletionMarks(device.account, MAX_ACCOUNT_ROWS - 1)
+      expect(said(await push(device, [create('exercise', 'drag', paradiddle())]))).toEqual(['account-full'])
+
+      await server.letDaysPass(31)
+      await server.leaveDeletionMarks(device.account, MAX_ACCOUNT_ROWS - 2)
+
+      expect(said(await push(device, [create('exercise', 'drag', paradiddle()), create('exercise', 'one-too-many', paradiddle())]))).toEqual(['ok', 'account-full'])
+    })
+
+    it('S13: an account has 5,000 mutations applied in a day: a push that could take it past them is answered too-many and none of it is applied, and the next day there is room again', async () => {
+      const server = await connect()
+      const device = await server.signInToNewAccount()
+      const { sent } = await applied(device, MAX_MUTATIONS_PER_DAY - 1)
+      const before = await pull(device)
+      const two = [create('exercise', 'flam', paradiddle('Flam')), create('exercise', 'drag', paradiddle('Drag'))]
+
+      expect(await device.push({ account: device.account, mutations: two })).toEqual({ ok: false, error: 'too-many' })
+
+      const { changed, live } = await pull(device)
+      expect({ changed, live }).toEqual({ changed: before.changed, live: before.live })
+      // One that was applied before is not counted again.
+      expect(said(await push(device, [sent[0], two[0]]))).toEqual(['ok', 'ok'])
+      expect(await device.push({ account: device.account, mutations: [two[1]] })).toEqual({ ok: false, error: 'too-many' })
+
+      await server.letDaysPass(1)
+      expect(said(await push(device, two))).toEqual(['ok', 'ok'])
+    })
+
+    it('S7: a push that is sent again is still answered with the versions it produced when the account has had all its mutations of the day', async () => {
+      const device = await (await connect()).signInToNewAccount()
+      const { sent, answers } = await applied(device, MAX_MUTATIONS_PER_DAY)
+      expect(await device.push({ account: device.account, mutations: [create('exercise', 'flam', paradiddle())] })).toEqual({ ok: false, error: 'too-many' })
+
+      expect(await push(device, sent)).toEqual(answers)
+    })
+
+    it('S13: a mutation that is not applied is none of the 5,000 of a day', async () => {
+      const device = await (await connect()).signInToNewAccount()
+      const { sent } = await applied(device, MAX_MUTATIONS_PER_DAY - MAX_MUTATIONS_PER_PUSH)
+      const late = sent.map(({ id }) => create('exercise', id, paradiddle('Mine')))
+
+      for (const _ of [1, 2]) expect(new Set(said(await push(device, late)))).toEqual(new Set(['conflict']))
+
+      const fifty = Array.from({ length: MAX_MUTATIONS_PER_PUSH }, (_, at) => create('routine', `routine-${at}`, paradiddle()))
+      expect(new Set(said(await push(device, fifty)))).toEqual(new Set(['ok']))
+    })
+
+    it.each([
+      ['without a base', null],
+      ['made from some version', 3],
+    ])('S9: a delete %s of a record the account has no trace of is answered ok, each time it is sent, and leaves nothing behind', async (_, base) => {
+      const device = await (await connect()).signInToNewAccount()
+      const gone = mutation({ kind: 'exercise', id: 'never-there', base, doc: null })
+      const { made, version } = await createdIn(device)
+
+      const answers = [...(await push(device, [gone])), ...(await push(device, [gone]))]
+
+      expect(answers).toEqual(answers.map(() => ({ status: 'ok', version: expect.any(Number) })))
+      for (const answer of answers) expect(versionIn(answer)).toBeGreaterThan(version)
+      const now = await pull(device)
+      expect([now.changed, now.live]).toEqual([[leftBy(made, version)], [['exercise', 'paradiddle']]])
+      expect(now.cursor).toBeGreaterThanOrEqual(versionIn(answers[1]))
+    })
+
+    it('S10: a delete without a base that is sent again once another device has made the record is a conflict that carries it, and the record stays', async () => {
+      const device = await (await connect()).signInToNewAccount()
+      const gone = mutation({ kind: 'exercise', id: 'paradiddle', base: null, doc: null })
+      await push(device, [gone])
+      const { made, version } = await createdIn(device)
+
+      expect(await push(device, [gone])).toEqual([{ status: 'conflict', current: { version, doc: made.doc, savedAt: made.savedAt } }])
+
+      expect((await pull(device)).changed).toEqual([leftBy(made, version)])
+    })
+
     it('S13: a push of 50 mutations is applied', async () => {
       const device = await (await connect()).signInToNewAccount()
 
@@ -616,6 +816,7 @@ export function syncContract(connect: () => SyncServer | Promise<SyncServer>): v
     it.each<[string, () => unknown[]]>([
       ['more than 50 mutations', () => exercises(MAX_MUTATIONS_PER_PUSH + 1).map((id) => create('exercise', id, paradiddle(id)))],
       ['two mutations for one record', () => [create('exercise', 'flam', paradiddle('Flam')), create('exercise', 'paradiddle', paradiddle('Mine')), create('exercise', 'paradiddle', paradiddle('Theirs'))]],
+      ['more contents than a push may carry', () => exercises(5).map((id) => create('exercise', id, contentOf(MAX_CONTENT_BYTES, 'x')))],
       ['two mutations with one mutation id', () => exercises(3).map((id) => ({ ...create('exercise', id, paradiddle(id)), mutationId: id === 'exercise-0001' ? 'mutation-of-its-own' : 'one-mutation-id' }))],
     ])('S13: a push that holds %s is answered bad-request, and none of it is applied', async (_, mutations) => {
       const device = await (await connect()).signInToNewAccount()
@@ -741,6 +942,47 @@ export function syncContract(connect: () => SyncServer | Promise<SyncServer>): v
         changed: fifty,
         live: [...thirty, ...fifty].map(({ kind, id }) => [kind, id]),
       })
+    })
+
+    it('S14: an answer ends with the version that takes its contents past 1 MB, which is still wholly in it', async () => {
+      const device = await (await connect()).signInToNewAccount()
+      const contents = [[LARGEST, LARGEST], [LARGEST], ['a small one', LARGEST], ['a small one'], [LARGEST]]
+      const versions: number[] = []
+      for (const [at, docs] of contents.entries()) versions.push(versionIn((await push(device, docs.map((doc, n) => create('exercise', `made-${at}-${n}`, doc))))[0]))
+
+      const { parts, last } = await pullParts(device)
+
+      expect([...parts, last].map(({ changed }) => [...new Set(changed.map(({ version }) => version))])).toEqual([versions.slice(0, 3), versions.slice(3)])
+      expect(parts[0].changed).toHaveLength(5)
+      expect(last).toMatchObject({ more: false, cursor: versions[4] })
+    })
+
+    it('S14: an answer whose contents are a byte short of 1 MB goes on with the next version, and one that reaches 1 MB ends there: as the last, or as a part when there is more', async () => {
+      const device = await (await connect()).signInToNewAccount()
+      const pushOf = async (name: string, docs: string[]) => versionIn((await push(device, docs.map((doc, at) => create('exercise', `${name}-${at}`, doc))))[0])
+      await pushOf('short', [LARGEST, LARGEST, LARGEST, contentOf(MAX_CONTENT_BYTES - 1, 'x')])
+      const second = await pushOf('next', [LARGEST])
+      const third = await pushOf('full', [LARGEST, LARGEST, LARGEST, LARGEST])
+
+      const first = await pullAnswer(device)
+      const rest = await pullAnswer(device, second)
+
+      expect([first.more, first.cursor, first.changed.length]).toEqual([true, second, 5])
+      expect([rest.more, rest.cursor, rest.changed.length, rest.live.length]).toEqual([false, third, 4, 9])
+
+      await pushOf('more', ['a small one'])
+      const part = await pullAnswer(device, second)
+      expect([part.more, part.cursor, part.changed.length]).toEqual([true, third, 4])
+    })
+
+    it('S14: a deleted record has no content, so an answer goes on past any number of large ones that were deleted', async () => {
+      const device = await (await connect()).signInToNewAccount()
+      const held = await filledWithLargest(device, 8)
+      for (const [id, version] of held) await push(device, [deletion('exercise', id, version)])
+
+      const answer = await pullAnswer(device)
+
+      expect([answer.more, answer.changed.length, answer.live]).toEqual([false, 8, []])
     })
 
     it('S14: a push that lands between two parts is in a later answer, and no record is lost or comes twice', async () => {
