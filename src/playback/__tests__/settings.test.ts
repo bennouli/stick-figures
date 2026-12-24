@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { changePlaybackSettings, playbackSettings, usePlaybackSettings } from '../settings'
 
 const KEY = 'stick-figures.playback'
-const DEFAULTS = { soundSet: 'built-in', countIn: true, loop: true, hands: true, feet: true, volume: 0.8 }
+const DEFAULTS = { soundSet: 'built-in', countIn: true, loop: true, muted: [], volume: 0.8 }
 afterEach(() => vi.restoreAllMocks())
 
 test('a setting is stored on the device, and whoever shows it is told (rule P11)', () => {
@@ -24,15 +24,22 @@ test('what another tab changes shows here (rule P11)', () => {
   expect(result.current).toEqual({ ...DEFAULTS, soundSet: 'b' })
 })
 
-test.each(['no JSON', 'null', '[]', '"a"', '{}', '{"soundSet":""}', '{"soundSet":7}', '{"countIn":1,"loop":"no","hands":null,"feet":0}', '{"volume":2}', '{"volume":-0.1}', '{"volume":"1"}'])('%s is read as the default (rule P11)', (text) => {
+test.each(['no JSON', 'null', '[]', '"a"', '{}', '{"soundSet":""}', '{"soundSet":7}', '{"countIn":1,"loop":"no","muted":"kick"}', '{"muted":[7,"gong",null]}', '{"volume":2}', '{"volume":-0.1}', '{"volume":"1"}'])('%s is read as the default (rule P11)', (text) => {
   localStorage.setItem(KEY, text)
   expect(playbackSettings()).toEqual(DEFAULTS)
 })
 
 test('each setting is read as it was stored (rule P11)', () => {
-  const stored = { soundSet: 'a', countIn: false, loop: false, hands: false, feet: false, volume: 0 }
+  const stored = { soundSet: 'a', countIn: false, loop: false, muted: ['snare', 'ride'], volume: 0 }
   localStorage.setItem(KEY, JSON.stringify(stored))
   expect(playbackSettings()).toEqual(stored)
+})
+
+test('a muted drum that this version does not know is left out, and the others stay muted (rule P11)', () => {
+  localStorage.setItem(KEY, '{"muted":["snare","gong","snareRim"]}')
+  expect(playbackSettings().muted).toEqual(['snare'])
+  // The same one each time, or whoever shows the settings would be drawn again and again.
+  expect(playbackSettings()).toBe(playbackSettings())
 })
 
 test('a setting that this version does not know stays stored, and is not handed out', () => {

@@ -9,6 +9,7 @@ import { useSyncExternalStore } from 'react'
 import { createListeners } from '@/lib/listeners'
 import { BUILT_IN } from '@/sounds/builtIn'
 import { fieldsOf, isNonEmptyText } from '@/sync/protocol'
+import { type DrumSwitch, isDrumSwitch } from './drumSwitches'
 
 const KEY = 'stick-figures.playback'
 
@@ -19,15 +20,13 @@ export interface PlaybackSettings {
   countIn: boolean
   /** Whether the exercise is played again and again. */
   loop: boolean
-  /** Whether what the hands play is heard. */
-  hands: boolean
-  /** Whether what the feet play is heard. */
-  feet: boolean
+  /** The drums that are not heard, by their switches. It holds for every exercise, also for one that has none of them. */
+  muted: DrumSwitch[]
   /** How loud the drums are, 0 to 1. */
   volume: number
 }
 
-const DEFAULTS: PlaybackSettings = { soundSet: BUILT_IN.id, countIn: true, loop: true, hands: true, feet: true, volume: 0.8 }
+const DEFAULTS: PlaybackSettings = { soundSet: BUILT_IN.id, countIn: true, loop: true, muted: [], volume: 0.8 }
 
 const isSwitch = (value: unknown) => typeof value === 'boolean'
 
@@ -36,8 +35,7 @@ const isUsable: { [Name in keyof PlaybackSettings]: (value: unknown) => boolean 
   soundSet: isNonEmptyText,
   countIn: isSwitch,
   loop: isSwitch,
-  hands: isSwitch,
-  feet: isSwitch,
+  muted: Array.isArray,
   volume: (value) => typeof value === 'number' && value >= 0 && value <= 1,
 }
 
@@ -68,7 +66,9 @@ export function playbackSettings(): PlaybackSettings {
   const text = storedText()
   if (text !== latest.text) {
     const usable = Object.entries(storedFields(text)).filter(([name, value]) => Object.hasOwn(isUsable, name) && isUsable[name as keyof PlaybackSettings](value))
-    latest = { text, settings: { ...DEFAULTS, ...Object.fromEntries(usable) } }
+    const settings: PlaybackSettings = { ...DEFAULTS, ...Object.fromEntries(usable) }
+    // A drum that this version does not know is left out, and the others stay muted.
+    latest = { text, settings: { ...settings, muted: settings.muted.filter(isDrumSwitch) } }
   }
   return latest.settings
 }

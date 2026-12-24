@@ -229,19 +229,10 @@ describe('rolls (rule T5)', () => {
 })
 
 describe('hands and feet (rule T6)', () => {
-  const ex = oneBar([{ ...hit(4, 'hihat', 'kick'), grace: 1 }, hit(4, 'snare')], [rest(4), hit(4, 'hihatPedal')])
-  const drums = (parts: { hands: boolean; feet: boolean }) => all(timeline(ex, parts)).map((s) => s.drum)
-
-  it('leaves out either, by the drum and not by the voice it is written in', () => {
-    expect(drums({ hands: true, feet: false })).toEqual(['hihat', 'hihat', 'snare'])
-    expect(drums({ hands: false, feet: true })).toEqual(['kick', 'hihatPedal'])
-    expect(drums({ hands: false, feet: false })).toEqual([])
-  })
-
-  it('keeps the bars, and names the drums that are left', () => {
-    const t = timeline(ex, { hands: false, feet: true })
-    expect(t.bars).toEqual(timeline(ex).bars)
-    expect(t.drums).toEqual(['kick', 'hihatPedal'])
+  it('are both there, and the drums are named that are hit in either voice', () => {
+    const t = timeline(oneBar([{ ...hit(4, 'hihat', 'kick'), grace: 1 }, hit(4, 'snare')], [rest(4), hit(4, 'hihatPedal')]))
+    expect(all(t).map((s) => s.drum)).toEqual(['hihat', 'hihat', 'kick', 'snare', 'hihatPedal'])
+    expect(t.drums).toEqual(['hihat', 'kick', 'snare', 'hihatPedal'])
   })
 
   it('hits a drum once that both voices have at the same time, as loud as the louder one', () => {
