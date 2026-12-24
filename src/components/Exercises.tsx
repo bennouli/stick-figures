@@ -3,6 +3,8 @@ import { useEffect } from 'react'
 import { useMetronomeContext } from '../audio/MetronomeContext'
 import type { Exercise } from '../exercise/model'
 import type { ListedExercise, StoredExercise } from '../exercise/store'
+import { PlayButton } from '../playback/PlayButton'
+import { usePlayback } from '../playback/usePlayback'
 import { SwapMark } from '../swap/SwapMark'
 import { Button } from '../ui/Button'
 import { Toggle } from '../ui/Toggle'
@@ -102,6 +104,9 @@ function ExerciseDetail({ exercise, ownItem, onEdit, onEditCopy, onDelete }: Det
     return () => setBeatUnit(undefined)
   }, [setBeatUnit, unit])
 
+  // At the user's tempo, which the row below shows, and not at the one the exercise suggests.
+  const playback = usePlayback({ exercise, bpm: m.settings.bpm })
+
   return (
     <article className="flex min-w-0 flex-1 flex-col gap-4">
       <header className="flex flex-wrap items-start justify-between gap-4 px-6 py-4">
@@ -130,7 +135,10 @@ function ExerciseDetail({ exercise, ownItem, onEdit, onEditCopy, onDelete }: Det
           )}
         </div>
       </header>
-      <MetronomeBar />
+      {/* The page scrolls under the row while it plays, so that Stop stays within reach (rule P13). */}
+      <MetronomeBar className={clsx(playback.state !== 'stopped' && 'sticky top-0 z-10 -my-2 bg-bg py-2')}>
+        <PlayButton playback={playback} className="h-13 min-w-28 rounded-xl px-3 text-lg font-semibold" />
+      </MetronomeBar>
       <Score exercise={exercise} />
     </article>
   )

@@ -13,7 +13,7 @@ export function resetEngine() {
 }
 
 /** All that the app calls of the engine. */
-type Engine = Pick<Metronome, 'isRunning' | 'update' | 'start' | 'stop' | 'stopAt' | 'nextBarTime' | 'drainDue'>
+type Engine = Pick<Metronome, 'isRunning' | 'update' | 'start' | 'stop' | 'endAtBar' | 'nextBarTime' | 'drainDue'>
 
 /**
  * Stands in for the metronome's engine: it makes no sound and only says, in `engine`, what it was told.
@@ -34,7 +34,7 @@ export class SilentEngine implements Engine {
   stop() {
     engine.running = false
   }
-  stopAt() {}
+  endAtBar() {}
   nextBarTime() {
     return undefined
   }

@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Routine } from '../routines/model'
-import { button, open, tap } from '../test/app'
+import { isPressed, open, tap } from '../test/app'
 import { engine, METRONOME, resetEngine } from '../test/metronomeEngine'
 import { paper, place } from '../test/routineScreens'
 import { elsewhere, everythingStored, routine, store, stored, warmUpOfThree as warmUp } from '../test/routines'
@@ -195,7 +195,7 @@ describe('Keep running', () => {
     await tap('Previous exercise')
     expect(engine.running).toBe(true)
     expect(engine.settings).toMatchObject({ bpm: 66, beats: 4 })
-    expect(button('Stop')).toBeTruthy()
+    expect(isPressed('Click')).toBe('true')
   })
 
   it('off: a move stops a running click, and the metronome is pointed at the new item all the same', async () => {
@@ -206,7 +206,7 @@ describe('Keep running', () => {
     expect(engine.running).toBe(true)
     await tap('Next')
     expect(engine.running).toBe(false)
-    expect(button('Click')).toBeTruthy()
+    expect(isPressed('Click')).toBe('false')
     expect(engine.settings).toMatchObject({ bpm: 72, beats: 6 })
     await tap('Click')
     await tap('Previous exercise')

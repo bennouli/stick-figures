@@ -1,0 +1,403 @@
+import { act, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Instrument } from '../exercise/model'
+import { changePlaybackSettings, type PlaybackSettings } from '../playback/settings'
+import { aMoment, button, notices, open, tap } from '../test/app'
+import { imported } from '../test/importedSets'
+import { METRONOME } from '../test/metronomeEngine'
+import { removeSound, sound, standInSound } from '../test/sound'
+import { answerWithSounds, soundSetOf } from '../test/sounds'
+import { chooseSoundSet } from '../sounds/store/chosen'
+
+// Playback on the Exercises page, down to the browser's sound, which src/test/sound.ts stands in for. The exercise
+// is the first one, a bar of rock in eighths that is repeated: hi-hat on every eighth, kick on 1 and 3, snare on 2
+// and 4. At 120 a beat is half a second and a bar two.
+
+// alphaTab does not run in jsdom; the notation itself is not under test here.
+vi.mock('../components/LazyScore', () => ({ LazyScore: () => null }))
+
+let network: Awaited<ReturnType<typeof answerWithSounds>>
+/** The wake locks that keep the screen on now. */
+let locks: number
+
+beforeEach(standInSound)
+beforeEach(async () => {
+  localStorage.setItem(METRONOME, JSON.stringify({ bpm: 120 }))
+  network = await answerWithSounds(soundSetOf('kick', 'snare', 'hihat'))
+  locks = 0
+  const request = async () => {
+    locks++
+    return { released: false, release: async () => void locks-- }
+  }
+  Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request } })
+})
+afterEach(removeSound)
+afterEach(() => void Reflect.deleteProperty(navigator, 'wakeLock'))
+
+const click = (pressed: boolean) => screen.getByRole('button', { name: 'Click', pressed })
+const settings = (changes: Partial<PlaybackSettings>) => act(() => changePlaybackSettings(changes))
+const ms = (seconds: number) => Math.round(seconds * 1000)
+/** When clicks are heard, in milliseconds after `from`. */
+const clicks = (from = 0) => sound.heard.filter(({ kind }) => kind === 'click').map(({ at }) => ms(at - from))
+/** When a drum is heard, in milliseconds after `from`. */
+const strokes = (drum: Instrument, from = 0) => sound.heard.filter(({ sample }) => sample === `${drum}-1-1`).map(({ at }) => ms(at - from))
+/** Numbers with the same distance. */
+const every = (distance: number, from: number, to: number) => Array.from({ length: Math.floor((to - from) / distance) + 1 }, (_, i) => from + i * distance)
+
+/** Presses Play and waits until it plays. Gives the time it was pressed at. */
+async function play() {
+  const pressedAt = sound.now
+  await tap('Play')
+  await screen.findByRole('button', { name: 'Stop' })
+  return pressedAt
+}
+
+describe('Play on the Exercises page', () => {
+  it('loads no sound before it is pressed, and then what the exercise needs (rule P12)', async () => {
+    open('/exercises/rock-8ths')
+    await tap('Click')
+    await sound.pass(1)
+    expect(network).not.toHaveBeenCalled()
+    await play()
+    expect(network).toHaveBeenCalledTimes(1)
+    expect(sound.decoded).toBe(3)
+    // Nothing is loaded again for the next run.
+    await tap('Stop')
+    await play()
+    expect([network.mock.calls.length, sound.decoded]).toEqual([1, 3])
+  })
+
+  it('counts in with a bar of clicks and plays the exercise at the BPM shown, again and again (rules P1, P2 and P5)', async () => {
+    open('/exercises/rock-8ths')
+    const from = await play()
+    await sound.pass(20)
+    expect(clicks(from)).toEqual([100, 600, 1100, 1600])
+    expect(strokes('kick', from)).toEqual(every(1000, 2100, 20100))
+    expect(strokes('snare', from)).toEqual(every(1000, 2600, 19600))
+    expect(strokes('hihat', from)).toEqual(every(250, 2100, 20100))
+    expect(click(false)).toBeTruthy()
+  })
+
+  it('without the count-in begins at once (rule P2)', async () => {
+    settings({ countIn: false })
+    open('/exercises/rock-8ths')
+    const from = await play()
+    await sound.pass(1)
+    expect([clicks(), strokes('kick', from)]).toEqual([[], [100, 1100]])
+  })
+
+  it('without the loop ends after the last bar, and what sounds rings out (rule P5)', async () => {
+    settings({ countIn: false, loop: false })
+    open('/exercises/rock-8ths')
+    const from = await play()
+    // Four times two seconds.
+    await sound.pass(8)
+    expect(button('Stop')).toBeTruthy()
+    await sound.pass(0.2)
+    expect(button('Play')).toBeTruthy()
+    expect(strokes('hihat', from)).toEqual(every(250, 100, 7850))
+    expect(sound.heard.every(({ until }) => until === Infinity)).toBe(true)
+    expect(sound.ticking).toBe(false)
+  })
+
+  it('becomes Stop, which is silent within 10 ms, with nothing after it (rules P8 and P14)', async () => {
+    open('/exercises/rock-8ths')
+    await play()
+    await sound.pass(3.05)
+    const stopped = sound.now
+    await tap('Stop')
+    await sound.pass(2)
+    expect(button('Play')).toBeTruthy()
+    expect(sound.asked.some(({ at }) => at > stopped + 0.01)).toBe(true)
+    expect(Math.max(...sound.heard.map(({ at }) => at))).toBeLessThanOrEqual(stopped)
+    expect(Math.max(...sound.heard.filter(({ kind }) => kind === 'stroke').map(({ until }) => until))).toBeCloseTo(stopped + 0.01)
+    expect(sound.ticking).toBe(false)
+  })
+
+  it('has its row stay in view while it plays, where the page scrolls (rule P13)', async () => {
+    open('/exercises/rock-8ths')
+    const row = button('Play').parentElement!
+    expect(row.className).not.toContain('sticky')
+    await play()
+    expect(button('Stop').parentElement).toBe(row)
+    expect(row.className).toContain('sticky top-0')
+    await tap('Stop')
+    expect(row.className).not.toContain('sticky')
+  })
+
+  it('takes a new tempo at once, for strokes and clicks alike (rule P6)', async () => {
+    settings({ countIn: false })
+    open('/exercises/rock-8ths')
+    await tap('Click')
+    await play()
+    await sound.pass(3)
+    const nudged = sound.now
+    for (let i = 0; i < 6; i++) await tap('5 BPM faster')
+    await sound.pass(3)
+    const later = clicks(nudged + 0.2).filter((at) => at > 0)
+    // 150 BPM: a beat lasts 400 ms.
+    expect(later.slice(1).map((at, i) => at - later[i])).toEqual(every(400, 0, (later.length - 2) * 400).map(() => 400))
+    expect(strokes('hihat', nudged + 0.2)).toEqual(expect.arrayContaining(later))
+  })
+
+  it('plays only the hands or only the feet, as loud as it is set, while it runs (rule P11)', async () => {
+    settings({ countIn: false })
+    open('/exercises/rock-8ths')
+    const from = await play()
+    await sound.pass(1)
+    settings({ feet: false, volume: 0.4 })
+    await sound.pass(2)
+    settings({ feet: true, hands: false })
+    await sound.pass(2)
+    expect(strokes('kick', from)).toEqual([100, 1100, 4100, 5100])
+    expect(strokes('hihat', from)).toEqual(every(250, 100, 3100))
+    const [first] = sound.heard
+    expect(sound.heard.at(-1)!.level! / first.level!).toBeCloseTo(0.5)
+  })
+
+  it('has the loop switched off while it plays (rules P5 and P11)', async () => {
+    settings({ countIn: false })
+    open('/exercises/rock-8ths')
+    const from = await play()
+    await sound.pass(1)
+    settings({ loop: false })
+    await sound.pass(9)
+    expect(button('Play')).toBeTruthy()
+    expect(strokes('kick', from)).toEqual(every(1000, 100, 7100))
+  })
+
+  it('plays the chosen sound set, and the built-in one is not loaded', async () => {
+    chooseSoundSet((await imported('Mine')).id)
+    settings({ countIn: false })
+    open('/exercises/rock-8ths')
+    await play()
+    await sound.pass(2)
+    expect(network).not.toHaveBeenCalled()
+    // Its samples are 16-bit ones, which need no decoding.
+    expect(sound.decoded).toBe(0)
+    expect(sound.heard.filter(({ kind }) => kind === 'stroke').length).toBeGreaterThan(3)
+  })
+})
+
+describe('while the sounds are loaded', () => {
+  it('the button says so, and pressed again it cancels (rule P12)', async () => {
+    sound.decoding = 'when let'
+    open('/exercises/rock-8ths')
+    await tap('Play')
+    await userEvent.click(button('Loading sounds, press to cancel'))
+    expect(button('Play')).toBeTruthy()
+    await vi.waitFor(async () => {
+      await sound.letDecode()
+      expect(sound.decoded).toBe(3)
+    })
+    await sound.pass(1)
+    expect([button('Play').textContent, sound.asked.length, notices()]).toEqual(['Play', 0, []])
+  })
+
+  it('choosing another exercise cancels, too (rule P9)', async () => {
+    sound.resuming = 'when let'
+    open('/exercises/rock-8ths')
+    await tap('Play')
+    await tap('Shuffle')
+    expect(button('Play')).toBeTruthy()
+    await sound.letOpen()
+    await aMoment()
+    await sound.pass(1)
+    expect(sound.asked).toEqual([])
+  })
+
+  it('and cannot be, a notice says so and nothing plays (rule P12)', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')))
+    open('/exercises/rock-8ths')
+    await tap('Play')
+    await vi.waitFor(() => expect(notices()).toEqual(['The drum sounds could not be loaded.']))
+    expect(button('Play')).toBeTruthy()
+    await sound.pass(1)
+    expect(sound.asked).toEqual([])
+    // It can be tried again.
+    await answerWithSounds(soundSetOf('kick', 'snare', 'hihat'))
+    await play()
+    vi.mocked(console.error).mockRestore()
+  })
+})
+
+describe('Click', () => {
+  it('says "Click" and whether it is on, also while playback runs (rule P14)', async () => {
+    open('/exercises/rock-8ths')
+    expect(click(false)).toBeTruthy()
+    await tap('Click')
+    expect(click(true)).toBeTruthy()
+    await play()
+    expect(click(true)).toBeTruthy()
+    await tap('Click')
+    expect(click(false)).toBeTruthy()
+    expect(button('Stop')).toBeTruthy()
+  })
+
+  it('running, is joined at its next bar line, without a count-in and without a gap, and goes on after Stop (rules P2, P3 and P4)', async () => {
+    open('/exercises/rock-8ths')
+    await tap('Click')
+    await sound.pass(0.7)
+    await play()
+    await sound.pass(4)
+    await tap('Stop')
+    await sound.pass(4)
+    expect(clicks()).toEqual(every(500, 50, 8550))
+    expect(strokes('kick')).toEqual([2050, 3050, 4050])
+    // The accents stay on the bar lines.
+    expect(sound.heard.filter(({ pitch }) => pitch === 1800).map(({ at }) => ms(at))).toEqual([50, 2050, 4050, 6050, 8050])
+    expect(click(true)).toBeTruthy()
+  })
+
+  it.each([0.3, 1.2, 1.9, 2.1, 3.98])('goes on without a gap or a double, whenever Stop is pressed: %d s after Play (rule P4)', async (after) => {
+    localStorage.setItem(METRONOME, JSON.stringify({ bpm: 120, subdivision: 2 }))
+    open('/exercises/rock-8ths')
+    await tap('Click')
+    await sound.pass(0.7)
+    await play()
+    await sound.pass(after)
+    await tap('Stop')
+    await sound.pass(3)
+    expect(clicks()).toEqual(every(250, 50, 50 + Math.floor((after * 1000 + 3700 + 150) / 250) * 250))
+  })
+
+  it('is joined at its bar line also when the tempo changes before it comes (rules P3 and P6)', async () => {
+    open('/exercises/rock-8ths')
+    await tap('Click')
+    await sound.pass(0.2)
+    await play()
+    for (let i = 0; i < 6; i++) await tap('5 BPM faster')
+    await sound.pass(4)
+    // The beat after the one at 50 was going to come at 550; from there on a beat lasts 400 ms.
+    expect(clicks()).toEqual([50, ...every(400, 550, 4150)])
+    expect(strokes('kick')).toEqual(every(800, 1750, 4150))
+  })
+
+  it('is part of playback when it is switched on and off meanwhile, and in time (rule P4)', async () => {
+    settings({ countIn: false })
+    open('/exercises/rock-8ths')
+    const from = await play()
+    await sound.pass(1)
+    expect(clicks()).toEqual([])
+    await tap('Click')
+    await sound.pass(2)
+    await tap('Click')
+    const off = ms(sound.now - from)
+    await sound.pass(1)
+    expect(clicks(from)).toEqual([1600, 2100, 2600])
+    expect(Math.max(...clicks(from))).toBeLessThanOrEqual(off)
+    await tap('Stop')
+    await sound.pass(1)
+    expect(clicks(from)).toHaveLength(3)
+  })
+
+  it('switched off does not take the count-in away (rule P2)', async () => {
+    open('/exercises/rock-8ths')
+    const from = await play()
+    await sound.pass(0.7)
+    await tap('Click')
+    await tap('Click')
+    await sound.pass(3)
+    expect(clicks(from)).toEqual([100, 600, 1100, 1600])
+  })
+
+  it('goes on in time when playback ends by itself (rules P4 and P5)', async () => {
+    settings({ loop: false })
+    open('/exercises/rock-8ths')
+    await tap('Click')
+    await sound.pass(0.2)
+    await play()
+    await sound.pass(12)
+    expect(button('Play')).toBeTruthy()
+    expect(strokes('kick').at(-1)).toBe(9050)
+    expect(clicks()).toEqual(every(500, 50, 12050))
+  })
+
+  it('switched off in the last moment before the end, stays off (rules P4 and P5)', async () => {
+    settings({ loop: false, countIn: false })
+    open('/exercises/rock-8ths')
+    const from = await play()
+    await tap('Click')
+    await sound.pass(8)
+    await tap('Click')
+    await sound.pass(2)
+    expect(clicks(from)).toEqual(every(500, 600, 7600))
+    expect(click(false)).toBeTruthy()
+    expect(button('Play')).toBeTruthy()
+  })
+})
+
+describe('playback stops', () => {
+  const heardLater = async () => {
+    const stopped = sound.now
+    await sound.pass(1)
+    return sound.heard.filter(({ at }) => at > stopped).length
+  }
+
+  it('when another exercise is chosen, and the click goes on (rules P9 and P4)', async () => {
+    open('/exercises/rock-8ths')
+    await tap('Click')
+    await play()
+    await sound.pass(3)
+    await tap('Shuffle')
+    expect(button('Play')).toBeTruthy()
+    expect(click(true)).toBeTruthy()
+    const stopped = sound.now
+    await sound.pass(1)
+    expect(sound.heard.filter(({ kind, at }) => kind === 'stroke' && at > stopped)).toEqual([])
+    expect(clicks()).toEqual(every(500, 50, 4050))
+  })
+
+  it('when the page is left (rule P9)', async () => {
+    const page = open('/exercises/rock-8ths')
+    await play()
+    await sound.pass(3)
+    await page.goTo('/metronome')
+    expect(await heardLater()).toBe(0)
+    await page.goTo('/exercises/rock-8ths')
+    expect(button('Play')).toBeTruthy()
+  })
+
+  it('when the browser takes the sound away, and the click with it, and starts again when asked (rule C5)', async () => {
+    open('/exercises/rock-8ths')
+    await tap('Click')
+    await play()
+    await sound.pass(3)
+    const { contexts } = sound
+    await sound.interrupt()
+    expect(button('Play')).toBeTruthy()
+    expect(click(false)).toBeTruthy()
+    expect(await heardLater()).toBe(0)
+    expect([sound.ticking, sound.contexts]).toEqual([false, contexts])
+    await play()
+    expect(await heardLater()).toBeGreaterThan(0)
+    // The sounds are kept, whatever became of the context.
+    expect(sound.decoded).toBe(3)
+  })
+
+})
+
+describe('the screen', () => {
+  it('stays awake while playback or the click runs, with one lock for both (rule C6)', async () => {
+    open('/exercises/rock-8ths')
+    await play()
+    expect(locks).toBe(1)
+    await tap('Click')
+    expect(locks).toBe(1)
+    await tap('Stop')
+    expect(locks).toBe(1)
+    await tap('Click')
+    expect(locks).toBe(0)
+  })
+
+  it('works in strict mode, where every effect runs twice at first', async () => {
+    open('/exercises/rock-8ths', { strict: true })
+    await play()
+    await sound.pass(3)
+    expect(strokes('kick').length).toBeGreaterThan(0)
+    await tap('Stop')
+    expect(locks).toBe(0)
+  })
+})

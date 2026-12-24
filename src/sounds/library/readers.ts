@@ -1,6 +1,9 @@
-import { type LibraryFile, UnusableFile } from '../archive/files'
+import { type LibraryFile, startOf, UnusableFile } from '../archive/files'
 import type { Library } from './library'
+import { sf2 } from './sf2'
 import { sfz } from './sfz'
+
+export { startOf }
 
 /** Reads one format. It is given all the files of what the user chose: of an archive, of a folder, or the one file. */
 export interface LibraryReader {
@@ -20,7 +23,7 @@ export interface Program {
  * Every format that can be imported. The first reader that can read the files gets them, so one that takes any sound
  * file comes last.
  */
-export const READERS: LibraryReader[] = [sfz]
+export const READERS: LibraryReader[] = [sfz, sf2]
 
 /** The programs in the files that the user chose. */
 export async function programsIn(files: LibraryFile[], readers = READERS): Promise<Program[]> {
@@ -30,10 +33,4 @@ export async function programsIn(files: LibraryFile[], readers = READERS): Promi
     if (programs.length > 0) return programs
   }
   throw new UnusableFile('No sounds were found in a format that can be read here.')
-}
-
-/** The first bytes of a file, which tell its format. */
-export async function startOf(file: LibraryFile, bytes: number): Promise<Uint8Array> {
-  const start = file.slice ? await file.slice(0, bytes) : await file.read()
-  return new Uint8Array(start).subarray(0, bytes)
 }

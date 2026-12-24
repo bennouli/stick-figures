@@ -39,10 +39,16 @@ Terms used in the code and the specs. Code names in `backticks`.
 - **Timeline** (`Timeline`): an exercise as playback needs it: its bars in playing order, repeats written out, and its strokes, all in ticks. It has no tempo.
 - **Stroke** (`Stroke`): one sounding hit on the timeline. A note can have several (flam, roll).
 - **Played bar** (`PlayedBar`): one time that a bar is played. A repeated bar has one for each time.
+- **Run** (`Run`): playback from Play to Stop or to its end. The app has one at a time. It counts its own ticks, which go on when the exercise is played again, and the count-in is before 0. Not the **sync run**.
+- **Count-in**: the bar of clicks before playback starts. It is heard with the click off, too. A run that joins a running click at its bar line has none.
+- **Click switch** (`ClickSwitch`): on means that it clicks now. While playback runs, playback makes the clicks, in the bars of the exercise, and gives them back to the metronome when it ends.
 - **Sound set** (`SoundSet`): the samples playback uses. One is built in; others are imported from a sample library. Never "kit": `KIT` is the list of drums that can be written.
 - **Imported sound sets** (`SoundSetStore`): the sound sets the user has added on this device, in an IndexedDB database of their own. They belong to no account and never sync. Without a usable IndexedDB they are kept in memory until the app is closed.
 - **Chosen sound set**: the one playback uses, a device setting. When it is not on the device, the built-in one is used and the setting stays as it is.
 - **Leftovers**: samples in that database whose sound set was never completed, because its import was cut off. The next import removes them first.
+- **Take**: one of several recordings of the same drum at the same loudness, played in turn. The turns start over with each run.
+- **Stand-in** (`standIns.ts`): the sound a drum borrows when a sound set has none for it. Not the stand-in server.
+- **Choke**: a stroke stops another sound, as closing the hi-hat stops the open one.
 - **Room** (of a grace note): the time there is before its beat, from the last stroke of the same part (hands or feet). Grace notes are 30 ms apart, and closer together where the room is less.
 - **Sample library** (`Library`; short: **library**): a file or folder in a common format that a sound set is imported from, described in one way whatever the format.
 - **Program** (`Program`): one playable set of sounds in a library, where it has several: a program of SFZ, a preset of SF2.
