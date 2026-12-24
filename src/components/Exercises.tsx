@@ -139,7 +139,7 @@ function ExerciseDetail({ exercise, ownItem, onEdit, onEditCopy, onDelete }: Det
       <MetronomeBar className={clsx(playback.state !== 'stopped' && 'sticky top-0 z-10 -my-2 bg-bg py-2')}>
         <PlayButton playback={playback} className="h-13 min-w-28 rounded-xl px-3 text-lg font-semibold" />
       </MetronomeBar>
-      <Score exercise={exercise} />
+      <Score exercise={exercise} playback={playback} />
     </article>
   )
 }

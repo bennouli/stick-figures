@@ -41,6 +41,9 @@ Terms used in the code and the specs. Code names in `backticks`.
 - **Played bar** (`PlayedBar`): one time that a bar is played. A repeated bar has one for each time.
 - **Run** (`Run`): playback from Play to Stop or to its end. The app has one at a time. It counts its own ticks, which go on when the exercise is played again, and the count-in is before 0. Not the **sync run**.
 - **Count-in**: the bar of clicks before playback starts. It is heard with the click off, too. A run that joins a running click at its bar line has none.
+- **Playhead** (`Playhead`): the line that shows where playback is in the notation, with a tint on the bar that plays. It goes by the heard time. Never "cursor", which is the editor's.
+- **Drawn notation** (`DrawnNotation`): where alphaTab has put the lines of music, bars and beats of its last drawing. The playhead goes by it.
+- **Following** (`Following`): scrolling whatever the notation is in, so that the line of music that plays and the one after it stay in view. Scrolling by hand ends it until the next Play.
 - **Click switch** (`ClickSwitch`): on means that it clicks now. While playback runs, playback makes the clicks, in the bars of the exercise, and gives them back to the metronome when it ends.
 - **Sound set** (`SoundSet`): the samples playback uses. One is built in; others are imported from a sample library. Never "kit": `KIT` is the list of drums that can be written.
 - **Imported sound sets** (`SoundSetStore`): the sound sets the user has added on this device, in an IndexedDB database of their own. They belong to no account and never sync. Without a usable IndexedDB they are kept in memory until the app is closed.

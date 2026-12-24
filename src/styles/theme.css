@@ -69,6 +69,9 @@
   --color-paper-warn-soft: color-mix(in oklab, var(--color-amber-400) 10%, transparent);
   --color-paper-warn-ring: color-mix(in oklab, var(--color-amber-400) 60%, transparent);
   --color-paper-danger-soft: color-mix(in oklab, var(--color-red-400) 12%, transparent);
+  /* The playhead: a line over the staff and a tint on its bar. Blue, since violet and teal are the editor's cursor, amber and red the bar marks. */
+  --color-paper-playhead: var(--color-sky-600);
+  --color-paper-playhead-soft: color-mix(in oklab, var(--color-sky-500) 12%, transparent);
   /* Quiet controls on paper (the Hide/Show controls toggle). */
   --color-paper-subtle: color-mix(in oklab, var(--color-paper-fg) 6%, transparent);
 
