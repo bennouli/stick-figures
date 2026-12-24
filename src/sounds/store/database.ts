@@ -14,22 +14,34 @@ const VERSION = 1
 const SETS = 'sets'
 const SAMPLES = 'samples'
 
-/** What an import gives of a sample. */
-export type Pcm16 = Extract<SampleData, { kind: 'pcm16' }>
-
 export interface StoredSet {
   set: SoundSet
-  /** When it was added, by the device's clock. */
+  /** When it was added, by the device's clock, and always later than the sets before it. */
   added: number
 }
 
 /** A sample as it is stored: its bytes are an ArrayBuffer, since browsers have lost what was stored as a blob. */
-interface StoredSample {
-  rate: number
-  channels: 1 | 2
-  bytes: ArrayBuffer
+export type StoredSample = { kind: 'encoded'; bytes: ArrayBuffer } | { kind: 'pcm16'; rate: number; channels: 1 | 2; bytes: ArrayBuffer }
+
+/** The sample with a copy of its own bytes and nothing else, also when it is a view of something larger. */
+export const toStore = (data: SampleData): StoredSample =>
+  data.kind === 'encoded' ? { kind: 'encoded', bytes: data.bytes.slice(0) } : { kind: 'pcm16', rate: data.rate, channels: data.channels, bytes: data.samples.slice().buffer }
+
+export const fromStored = (stored: StoredSample): SampleData =>
+  stored.kind === 'encoded' ? stored : { kind: 'pcm16', rate: stored.rate, channels: stored.channels, samples: new Int16Array(stored.bytes) }
+
+/** The keys of the samples that a set's takes name. */
+const keysOf = (set: SoundSet) => new Set(Object.values(set.drums).flatMap(({ layers }) => layers.flatMap(({ takes }) => takes.map(({ sample }) => sample))))
+
+/** Which of the samples `there` the set does not use. Fails when one that it uses is not there. */
+export function unusedBy(set: SoundSet, there: Iterable<string>): string[] {
+  const used = keysOf(set)
+  const unused = [...there].filter((key) => !used.delete(key))
+  if (used.size > 0) throw new Error(`The sound set ${set.name} came without ${[...used].join(', ')}`)
+  return unused
 }
 
+type SampleKey = [id: string, key: string]
 const samplesOf = (id: string) => IDBKeyRange.bound([id], [id, []])
 
 interface Stores {
@@ -69,11 +81,11 @@ export interface SoundDatabase {
   /** The complete sets, in the order in which they were added. */
   sets(): Promise<StoredSet[]>
   set(id: string): Promise<StoredSet | undefined>
-  sample(id: string, key: string): Promise<Pcm16 | undefined>
+  sample(id: string, key: string): Promise<StoredSample | undefined>
   /** Stores samples of a set, in one transaction. */
-  putSamples(id: string, samples: ReadonlyMap<string, Pcm16>): Promise<void>
-  /** Stores a set whose samples are stored. Fails when there are not `count` of them. */
-  putSet(stored: StoredSet, count: number): Promise<void>
+  putSamples(id: string, samples: ReadonlyMap<string, StoredSample>): Promise<void>
+  /** Stores a set whose samples are stored, and removes those that it does not use. Fails when one that it uses is not there. */
+  putSet(set: SoundSet): Promise<void>
   /** Removes a set and its samples, also when only samples are there. */
   remove(id: string): Promise<void>
   /** Removes the samples that belong to no set. */
@@ -85,6 +97,8 @@ export interface SoundDatabase {
 export function createSoundDatabase(openLimit: number): SoundDatabase {
   let opening: Promise<IDBDatabase> | undefined
   let closed = false
+  /** Whether it could be opened once. A browser that did not let the app do so at first is not asked again on this visit: it may take `openLimit` to say nothing. */
+  let wasOpen = false
 
   function letGo() {
     // Transactions that are going on are still carried out.
@@ -109,24 +123,26 @@ export function createSoundDatabase(openLimit: number): SoundDatabase {
       whenNewer: letGo,
     })
     opening = mine
-    // Whoever needs it next tries again.
-    mine.catch(() => {
-      if (opening === mine) opening = undefined
-    })
+    mine.then(
+      () => (wasOpen = true),
+      () => {
+        // Whoever needs it next tries again.
+        if (wasOpen && opening === mine) opening = undefined
+      },
+    )
     return mine
   }
 
   /**
    * One transaction, made once more over a new connection when it fails: browsers drop the connection of an app in the
-   * background. Everything below can be done twice with the same result. No room stays no room.
+   * background. Everything below can be done twice with the same result.
    */
   async function run<T>(mode: IDBTransactionMode, ask: (stores: Stores) => () => T): Promise<T> {
     const connection = connected()
     const db = await connection
     try {
       return await transact(db, mode, ask)
-    } catch (why) {
-      if (isNoRoom(why)) throw why
+    } catch {
       if (opening === connection) letGo()
       return transact(await connected(), mode, ask)
     }
@@ -151,19 +167,21 @@ export function createSoundDatabase(openLimit: number): SoundDatabase {
     sample: (id, key) =>
       run('readonly', ({ samples }) => {
         const one: IDBRequest<StoredSample | undefined> = samples.get([id, key])
-        return () => one.result && { kind: 'pcm16', rate: one.result.rate, channels: one.result.channels, samples: new Int16Array(one.result.bytes) }
+        return () => one.result
       }),
     putSamples: (id, given) =>
       run('readwrite', ({ samples }) => {
-        // The copy has the sample's own bytes and nothing else, also when it is a view of something larger.
-        for (const [key, { rate, channels, samples: values }] of given) samples.put({ rate, channels, bytes: values.slice().buffer } satisfies StoredSample, [id, key])
+        for (const [key, sample] of given) samples.put(sample, [id, key])
         return () => {}
       }),
-    putSet: (stored, count) =>
+    putSet: (set) =>
       run('readwrite', ({ sets, samples, after }) => {
-        after(samples.count(samplesOf(stored.set.id)), (there) => {
-          if (there !== count) throw new Error(`Of ${count} samples ${there} are stored`)
-          sets.put(stored)
+        const others: IDBRequest<StoredSet[]> = sets.getAll()
+        // The later request: when it has its result, the one before it has too.
+        after(samples.getAllKeys(samplesOf(set.id)), (keys) => {
+          for (const key of unusedBy(set, (keys as SampleKey[]).map(([, name]) => name))) samples.delete([set.id, key])
+          const added = Math.max(Date.now(), ...others.result.map((other) => other.added + 1))
+          sets.put({ set, added } satisfies StoredSet)
         })
         return () => {}
       }),
@@ -178,7 +196,7 @@ export function createSoundDatabase(openLimit: number): SoundDatabase {
         const complete = sets.getAllKeys()
         // The later request: when it has its result, the one before it has too.
         after(samples.getAllKeys(), (keys) => {
-          const left = new Set((keys as [id: string, key: string][]).map(([id]) => id))
+          const left = new Set((keys as SampleKey[]).map(([id]) => id))
           for (const id of complete.result) left.delete(String(id))
           for (const id of left) samples.delete(samplesOf(id))
         })

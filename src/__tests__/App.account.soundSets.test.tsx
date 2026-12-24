@@ -27,7 +27,7 @@ afterEach(() => vi.restoreAllMocks())
 async function annasDevice() {
   const device = await signedInAs('anna@example.com')
   await push(device.elsewhere, [create('exercise', 'own-0', own('own-0', 'My fill'))])
-  const set = await imported('studio')
+  const set = await imported('Studio')
   chooseSoundSet(set.id)
   open('/account')
   await device.network.atRest()
@@ -79,7 +79,7 @@ describe('an imported sound set stays on the device, complete and chosen (rule K
 
     // As the app finds it when it is started again.
     const later = createSoundSetStore()
-    const source = await later.open('studio')
+    const source = await later.open(device.set.id)
     expect(source?.set).toEqual(device.set)
     for (const [key, data] of itsSamples()) expect(await source?.sample(key)).toEqual(data)
     later.close()
