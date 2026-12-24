@@ -1,6 +1,6 @@
 /** Reads SF2 files, which are also called SoundFonts. Their modulators and filters are left out. */
 
-import { type LibraryFile, startOf, UnusableFile } from '../archive/files'
+import { checkSize, type LibraryFile, startOf, UnusableFile } from '../archive/files'
 import { bySquare, type Envelope, type Library, type LibrarySound, type Region } from './library'
 import { LONGEST } from './mix'
 import type { LibraryReader, Program } from './readers'
@@ -30,13 +30,17 @@ export const sf2: LibraryReader = {
   },
 }
 
+/** How many SF2 files an archive or a folder may have. */
+const MOST_FONTS = 50
+
 /** An archive or a folder can have one among other files. Those are not opened only to look: they can be thousands. */
 async function soundFontsIn(files: LibraryFile[]): Promise<LibraryFile[]> {
+  const named = files.length > 1 ? files.filter(({ name }) => /\.sf[23]$/i.test(name)) : files
+  if (named.length > MOST_FONTS) throw new UnusableFile(`The library has more than ${MOST_FONTS} SF2 files.`)
+  // A packed one is unpacked whole, and stays in memory. Small archives can have large files.
+  checkSize(named.reduce((sum, file) => sum + (file.slice ? 0 : file.size), 0))
   const found: LibraryFile[] = []
-  for (const file of files) {
-    if (files.length > 1 && !/\.sf[23]$/i.test(file.name)) continue
-    if (isSoundFont(await startOf(file, 12))) found.push(file)
-  }
+  for (const file of named) if (isSoundFont(await startOf(file, 12))) found.push(file)
   return found
 }
 
@@ -72,18 +76,28 @@ function namesOfPresets(presets: Preset[]): string[] {
   return presets.map(({ name, bank, program }) => (name && counts.get(name) === 1 ? name : `${name || 'Preset'} (bank ${bank}, program ${program})`))
 }
 
-/** How many regions a preset may come to, where a zone counts once for each key, and how many a single key. Large pianos have some thousands. */
+/**
+ * How many regions a preset may come to. Every pair of its zones and an instrument's counts, also one that plays nothing,
+ * and once for each key. Large pianos have some thousands.
+ */
 const MOST_REGIONS = 200_000
-const MOST_ON_A_KEY = 5000
+/** How many regions may sound at once. Each is mixed, and that takes time. Two instruments in stereo are 4. */
+const MOST_AT_ONCE = 32
+/** How many frames of one sample are read. At 44.1 kHz it is 7 minutes. */
+const MOST_FRAMES = 20_000_000
+/** How many frames may be played in a second. This is 4 octaves up at 48 kHz: what is faster is a mistake, and takes long to mix. */
+const FASTEST = 768_000
 
 function libraryOf(font: SoundFont, preset: Preset, name: string): Library {
-  const keys = new Map<number, { regions: Region[]; samples: Set<number>; instruments: Set<string>; groups: Set<number> }>()
+  const keys = new Map<number, { regions: Region[]; samples: Set<number>; instruments: Set<string>; groups: Set<number>; atVelocity: number[] }>()
   const samples = new Map<string, SampleInUse>()
+  const nameFor = namesApart()
   const sampleKeys = new Map<number, string>()
   let tried = 0
   const tooMany = () => new UnusableFile(`“${preset.name}” is made of too many parts to be read here.`)
 
   for (const presetZone of preset.zones()) {
+    if (++tried > MOST_REGIONS) throw tooMany()
     const instrument = font.instruments[presetZone.plays]
     if (!instrument) continue
     const zones = instrument.zones()
@@ -95,7 +109,7 @@ function libraryOf(font: SoundFont, preset: Preset, name: string): Library {
       if (tried > MOST_REGIONS) throw tooMany()
       if (!sample || !isHere(sample)) continue
 
-      const key = sampleKeys.get(zone.plays) ?? keyFor(sample.name, zone.plays, samples)
+      const key = sampleKeys.get(zone.plays) ?? nameFor(sample.name || `Sample ${zone.plays + 1}`)
       sampleKeys.set(zone.plays, key)
       const inUse = samples.get(key) ?? { header: sample, frames: 0 }
       samples.set(key, inUse)
@@ -108,9 +122,13 @@ function libraryOf(font: SoundFont, preset: Preset, name: string): Library {
         const region = regionOf(presetZone, zone, sample, note)
         if (!region) continue
         inUse.frames = Math.max(inUse.frames, framesHeard(region, sample))
-        const at = keys.get(note) ?? { regions: [], samples: new Set(), instruments: new Set(), groups: new Set() }
+        const at = keys.get(note) ?? { regions: [], samples: new Set(), instruments: new Set(), groups: new Set(), atVelocity: [] }
         keys.set(note, at)
-        if (at.regions.length === MOST_ON_A_KEY) throw tooMany()
+        const [softest, hardest] = region.velocities
+        for (let velocity = softest; velocity <= hardest; velocity++) {
+          at.atVelocity[velocity] = (at.atVelocity[velocity] ?? 0) + 1
+          if (at.atVelocity[velocity] > MOST_AT_ONCE) throw tooMany()
+        }
         at.regions.push({ sample: key, ...region, ...side })
         at.samples.add(zone.plays)
         at.instruments.add(instrument.name)
@@ -141,7 +159,7 @@ function libraryOf(font: SoundFont, preset: Preset, name: string): Library {
       const { header, frames } = samples.get(key)!
       // What is played at a rate that no sound has takes ages to mix, or is no sound.
       if (header.rate < 100 || header.rate > 200_000) throw new UnusableFile(`The sample “${key}” is broken.`)
-      const all = await font.frames(header.start, Math.min(header.end, header.start + frames))
+      const all = await font.frames(header.start, Math.min(header.end, header.start + Math.min(MOST_FRAMES, frames)))
       return { kind: 'pcm16', rate: header.rate, channels: 1, samples: all }
     },
   }
@@ -153,15 +171,25 @@ interface SampleInUse {
   frames: number
 }
 
-/** The user is told the names of samples that cannot be read. Two can have the same, or none. */
-function keyFor(name: string, index: number, taken: Map<string, unknown>): string {
-  let key = name || `Sample ${index + 1}`
-  for (let number = index + 1; taken.has(key); number++) key = `${name} (${number})`
-  return key
+/**
+ * Gives every sample a name of its own, since the user is told the names of those that cannot be read, and two can have
+ * the same. For each name it goes on counting where it was, so that thousands of the same do not take ages.
+ */
+function namesApart(): (name: string) => string {
+  const taken = new Set<string>()
+  const counts = new Map<string, number>()
+  return (name) => {
+    let count = counts.get(name) ?? 1
+    let apart = name
+    while (taken.has(apart)) apart = `${name} (${++count})`
+    counts.set(name, count)
+    taken.add(apart)
+    return apart
+  }
 }
 
 /** Longer is not heard: the import cuts there. A second more lets it see that there is something to cut. */
-const framesHeard = ({ offset = 0, cents = 0 }: Omit<Region, 'sample'>, { rate }: SampleHeader) => Math.ceil(offset + (LONGEST + 1) * rate * 2 ** (Math.min(cents, 4800) / 1200))
+const framesHeard = ({ offset = 0, cents = 0 }: Omit<Region, 'sample'>, { rate }: SampleHeader) => Math.ceil(offset + (LONGEST + 1) * rate * 2 ** (within(cents, -4800, 4800) / 1200))
 
 /** The generators that are read, by their number in SF2. */
 const Generator = {
@@ -214,8 +242,10 @@ const ATTENUATION = 0.4
 /** In centibels. A loop under an envelope that ends below this is heard as one that ends in silence. */
 const AS_GOOD_AS_SILENT = 600
 
+type PlayedOnKey = Omit<Region, 'sample'> & Required<Pick<Region, 'velocities'>>
+
 /** How a zone plays its sample on a key, or null when it does not. */
-function regionOf(presetZone: Zone, zone: Zone, sample: SampleHeader, note: number): Omit<Region, 'sample'> | null {
+function regionOf(presetZone: Zone, zone: Zone, sample: SampleHeader, note: number): PlayedOnKey | null {
   /** What only an instrument can say. */
   const own = (generator: number) => zone.generators.get(generator) ?? DEFAULTS[generator] ?? 0
   /** What a preset adds to. */
@@ -231,6 +261,7 @@ function regionOf(presetZone: Zone, zone: Zone, sample: SampleHeader, note: numb
   const key = isMidi(own(Generator.fixedKey)) ? own(Generator.fixedKey) : note
   const root = [own(Generator.rootKey), sample.rootKey].find(isMidi) ?? 60
   const cents = (key - root) * sum(Generator.scaleTuning) + sum(Generator.coarseTune) * 100 + sum(Generator.fineTune) + sample.correction
+  if (sample.rate * 2 ** (cents / 1200) > FASTEST) return null
   const velocity = own(Generator.fixedVelocity)
 
   const seconds = (timecents: number, most: number) => (timecents <= -12000 ? 0 : 2 ** (Math.min(timecents, most) / 1200))
@@ -280,7 +311,7 @@ function overlap(presetZone: Zone, zone: Zone, generator: number): [lowest: numb
  * drums. Where they say nothing, the instrument may.
  */
 function namesOf(samples: SampleHeader[], instruments: string[]): string[] {
-  const names = [...new Set([commonName(samples), ...instruments])].filter(Boolean)
+  const names = [...new Set([commonName(samples), ...instruments.slice(0, 5)])].filter(Boolean)
   const best = names.find((name) => meaningOf(name)) ?? names[0] ?? 'Sound'
   return [best, ...names.filter((name) => name !== best)].slice(0, 3)
 }
@@ -295,7 +326,9 @@ function commonName(samples: SampleHeader[]): string {
     // Only of a stereo pair: "Crash L" can also be the cymbal on the left.
     const plain = (side ? name.replace(/[-_. ]*(\((l|r|left|right)\)|[-_. ](l|r|left|right))$/i, '') : name).replace(/[-_ ]+v(el)?[-_. ]?\d+$/i, '')
     const shape = plain.replace(/\d+/g, '0')
-    alike.set(shape, [...(alike.get(shape) ?? []), plain])
+    const others = alike.get(shape)
+    if (others) others.push(plain)
+    else alike.set(shape, [plain])
   }
   const [first = '', ...others] = [...alike.values()].reduce((most, names) => (names.length > most.length ? names : most), [])
   const numbers = others.map((name) => name.match(/\d+/g) ?? [])

@@ -172,6 +172,11 @@ describe('generators', () => {
     expect((await regionOf({}, { rootKey: 255 }, 61)).cents).toBe(100)
   })
 
+  test('what would be played more than 4 octaves up is left out, since it takes long to mix (rule I4)', async () => {
+    expect(await regionOf({ 51: 48 }, { rate: 48000 })).toBeDefined()
+    expect(await regionOf({ 51: 49 }, { rate: 48000 })).toBeUndefined()
+  })
+
   test('the two sides of a stereo pair are panned by their zones, or else by the samples (rule I9)', async () => {
     const pair = [sample('Snare(L)', { type: 4, link: 'Snare(R)' }), sample('Snare(R)', { type: 2, link: 'Snare(L)' })]
     const pans = async (left: Sf2Zone, right: Sf2Zone) => (await regionsOn(38, [left, right], pair)).map(({ pan }) => pan)
@@ -249,10 +254,67 @@ describe('files that are not as they should be (rule I4)', () => {
     expect(await refusal(odd.sample('Snare'))).toBe('The sample “Snare” is broken.')
   })
 
-  test('zones that would come to millions of regions are refused', async () => {
-    const zones = Array.from({ length: 600 }, (): Sf2Zone => ({ plays: 'Snare' }))
-    const presets = [{ name: 'Kit', zones: Array.from({ length: 600 }, () => ({ plays: 'Drums' })) }]
-    expect(await refusal(read(kitOf(zones, [sample('Snare')], { presets })))).toBe('“Kit” is made of too many parts to be read here.')
+  describe('that would take ages are refused at once', () => {
+    const many = <T>(count: number, make: (index: number) => T) => Array.from({ length: count }, (_, index) => make(index))
+    /** Fails when it takes longer than a page may stand still. Without its limits each of these takes many seconds, or never ends. */
+    const quickly = async <T>(work: () => Promise<T>): Promise<T> => {
+      const start = performance.now()
+      const result = await work()
+      expect(performance.now() - start).toBeLessThan(1000)
+      return result
+    }
+    const tooMany = '“Kit” is made of too many parts to be read here.'
+
+    test.each<[string, Sf2Zone]>([
+      ['all sound together', { plays: 'Snare', keys: [38, 38] }],
+      ['are for no key at all', { plays: 'Snare', keys: [90, 10] }],
+      ['play a sample that is not in the file', { plays: 'In ROM', keys: [38, 38] }],
+      ['are for no velocity', { plays: 'Snare', keys: [38, 38], velocities: [90, 10] }],
+    ])('thousands of zones that point at one instrument whose thousands of zones %s', async (_, zone) => {
+      const zones = [on(36, 'Kick'), ...many(8000, () => zone)]
+      const bank = kitOf(zones, [sample('Kick'), sample('Snare'), sample('In ROM', { type: 0x8001 })], { presets: [{ name: 'Kit', zones: many(8000, () => ({ plays: 'Drums' })) }] })
+      const [program] = await programsOf(bank)
+      expect(await quickly(() => refusal(program.read()))).toBe(tooMany)
+    })
+
+    test('regions that sound together, each of which would be mixed', async () => {
+      const zones = (count: number) => many(count, () => on(38, 'Snare'))
+      expect((await regionsOn(38, zones(32), [sample('Snare')])).length).toBe(32)
+      expect(await refusal(read(kitOf(zones(33), [sample('Snare')])))).toBe(tooMany)
+    })
+
+    test('presets that all point at one large instrument are listed quickly', async () => {
+      const bank = kitOf(many(8000, () => on(38, 'Snare')), [sample('Snare')], { presets: many(8000, () => ({ name: 'Kit', zones: [{ plays: 'Drums' }] })) })
+      const file = fileWith(sf2Of(bank))
+      expect(await quickly(() => programsIn([file]))).toHaveLength(8000)
+    })
+
+    test('samples with names made to be mistaken for each other are told apart quickly', async () => {
+      const names = many(16_000, (index) => (index < 8000 ? `S (${index + 2})` : 'S'))
+      const zones = names.map((_, index): Sf2Zone => ({ plays: 'S', keys: [index % 128, index % 128], velocities: [1 + (index % 127), 1 + (index % 127)], generators: { 53: index } }))
+      const [program] = await programsOf(kitOf(zones, names.map((name) => sample(name, { frames: [1], rootKey: 100 }))))
+      const { sounds } = await quickly(() => program.read())
+      expect(new Set(sounds.flatMap(({ regions }) => regions.map((region) => region.sample))).size).toBe(16_000)
+    })
+
+    test('more SF2 files than a library has, or more in them than memory, before any is opened', async () => {
+      const packed = (size: number) => (_: unknown, index = 0): LibraryFile => ({ name: `${index}.sf2`, size, read: () => Promise.reject(new Error('opened')) })
+      expect(await refusal(programsIn(many(51, packed(100))))).toBe('The library has more than 50 SF2 files.')
+      expect(await refusal(programsIn(many(2, packed(300_000_000))))).toBe('The file is larger than 500 MB.')
+    })
+
+    test('chunks without end', async () => {
+      const whole = sf2Of(bank)
+      const empty = new Uint8Array(8 * 5000).fill(0x20)
+      for (let at = 0; at < empty.length; at += 8) empty.fill(0, at + 4, at + 8)
+      const file = new Uint8Array([...whole.slice(0, 12), ...empty, ...whole.slice(12)])
+      new DataView(file.buffer).setUint32(4, file.length - 8, true)
+      const { slice, ...rest } = fileWith(file)
+      let slices = 0
+      const counted: LibraryFile = { ...rest, slice: (from, to) => (slices++, slice!(from, to)) }
+      expect(await refusal(programsIn([counted]))).toMatch(/is broken/)
+      expect(slices).toBeLessThan(200)
+    })
   })
 
   test('a bank without a sound says so', async () => {

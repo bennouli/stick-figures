@@ -56,10 +56,11 @@ const LAST_GENERATOR = 60
 
 /** The tables point at each other with 16 bits, so more than this cannot be reached. One record more marks the end. */
 const MOST_RECORDS = 65_537
-/** SF2 has 3 chunks in the file and about 10 in each of them. */
+/** In the whole file. SF2 has 3 parts with about 10 chunks each. */
 const MOST_CHUNKS = 100
-/** The longest text that the description may have. */
+/** The longest text that the description may have, and the longest name. */
 const LONGEST_TEXT = 65_536
+const LONGEST_NAME = 100
 
 /** What a file of this format starts with. */
 export const isSoundFont = (start: Uint8Array) => start.length >= 12 && textOf(start.subarray(0, 4)) === 'RIFF' && textOf(start.subarray(8, 12)) === 'sfbk'
@@ -67,7 +68,11 @@ export const isSoundFont = (start: Uint8Array) => start.length >= 12 && textOf(s
 export async function readSoundFont(file: LibraryFile): Promise<SoundFont> {
   const broken = () => new UnusableFile(`“${file.name}” is broken, or a part of it is missing.`)
   const read = readerOf(file, broken)
-  const chunks = (from: number, to: number) => chunksIn(read, from, to, broken)
+  let chunkCount = 0
+  const count = () => {
+    if (++chunkCount > MOST_CHUNKS) throw broken()
+  }
+  const chunks = (from: number, to: number) => chunksIn(read, from, to, count, broken)
   // What comes after the end that the file itself gives is not part of it.
   const size = 8 + new DataView(await read(4, 8)).getUint32(0, true)
 
@@ -154,7 +159,7 @@ export async function readSoundFont(file: LibraryFile): Promise<SoundFont> {
   const instruments = await holders('inst', 22, 20, 'ibag', 'igen', SAMPLE)
 
   return {
-    name: (await text('INAM')) || file.name.replace(/^.*\//, '').replace(/\.\w+$/, ''),
+    name: ((await text('INAM')) || file.name.replace(/^.*\//, '').replace(/\.\w+$/, '')).slice(0, LONGEST_NAME),
     licence: (await Promise.all(['ICOP', 'ICMT'].map(text))).filter(Boolean).join('\n') || undefined,
     presets: presets.holders.map((preset, index) => ({
       ...preset,
@@ -189,14 +194,15 @@ function readerOf(file: LibraryFile, broken: () => UnusableFile): Read {
 }
 
 /** The chunks that lie one after the other in a part of a file, by their name. The first of a name counts, but for lists, which all have the same. */
-async function chunksIn(read: Read, from: number, to: number, broken: () => UnusableFile): Promise<Map<string, Chunk>> {
+async function chunksIn(read: Read, from: number, to: number, count: () => void, broken: () => UnusableFile): Promise<Map<string, Chunk>> {
   const chunks = new Map<string, Chunk>()
   // A list may end with a byte that fills it up.
   for (let at = from; at + 8 <= to; ) {
+    count()
     const head = new DataView(await read(at, at + 8))
     const id = textOf(new Uint8Array(head.buffer, 0, 4))
     const chunk = { id, from: at + 8, to: at + 8 + head.getUint32(4, true) }
-    if (chunk.to > to || chunks.size === MOST_CHUNKS) throw broken()
+    if (chunk.to > to) throw broken()
     chunks.set(id === 'LIST' || chunks.has(id) ? `${id} ${at}` : id, chunk)
     at = chunk.to + ((chunk.to - chunk.from) % 2)
   }
