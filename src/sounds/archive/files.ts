@@ -9,6 +9,8 @@ export interface LibraryFile {
   /** Its size unpacked, in bytes. */
   size: number
   read(): Promise<ArrayBuffer>
+  /** Reads a part of it, for a file that lies open. One that is packed has none, and is read whole. */
+  slice?(from: number, to: number): Promise<ArrayBuffer>
 }
 
 /** A file that cannot be used. The message is a sentence for the user. */
@@ -27,6 +29,19 @@ export function checkSize(size: number, name?: string): void {
 
 export function checkCount(count: number): void {
   if (count > MOST_FILES) throw new UnusableFile('The library has more than 20,000 files.')
+}
+
+/** A file that the user chose, alone or in a folder. It is read only when it is asked for. */
+export function fileOf(blob: Blob, name: string): LibraryFile {
+  checkSize(blob.size, name)
+  const read = async (part: Blob) => {
+    try {
+      return await part.arrayBuffer()
+    } catch {
+      throw new UnusableFile(`“${name}” could not be read. It may have been moved or changed.`)
+    }
+  }
+  return { name: checkedName(name), size: blob.size, read: () => read(blob), slice: (from, to) => read(blob.slice(from, to)) }
 }
 
 /**
