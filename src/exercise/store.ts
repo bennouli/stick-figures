@@ -2,7 +2,7 @@ import { useCallback, useMemo } from 'react'
 import { parseContent, type StoredExercise, type StoredRoutine } from '../store/content'
 import { deviceStore } from '../store/deviceStore'
 import { type Edited, saveEdited, savingEdited, UNOPENED } from '../store/editing'
-import { contentsOf, hasUnreadableSwap, type Held, heldAt, type Listed, listedOf, nameOf, removing, saving, takesNoSave, toEdit } from '../store/held'
+import { contentsOf, hasUnreadableSwap, type Held, heldAt, type Listed, listedOf, nameOf, removing, saving, type Step, takesNoSave, toEdit } from '../store/held'
 import { type RecordKey, shown } from '../store/record'
 import { useRecords, useUnreadable } from '../store/useRecords'
 import { fieldsOf } from '../sync/protocol'
@@ -90,6 +90,12 @@ export function mayMakeExercise(held: Held, id: string, unreadable: ReadonlySet<
   return record ? record.state === 'swapped' : !shipsWithTheApp(id) && !namedByRoutineItem(held, id)
 }
 
+/** The user saves an exercise: a new one, or the one with its id. `edited` is what the editor that saves it says with it. */
+export function savingExercise(item: StoredExercise, edited: Edited, now: number): Step {
+  const key = keyOf(item.exercise.id)
+  return savingEdited(key, edited, (id, opened) => saving(keyOf(id), withId(id, item), opened, now, edited.changed))
+}
+
 /** The exercises: those that ship with the app, and the user's own, which are kept in the device store. */
 export function useExercises() {
   const records = useRecords()
@@ -102,14 +108,10 @@ export function useExercises() {
   /**
    * Stores what is saved as an exercise: a new one, or the one with its id. `edited` is what the editor
    * that saves it remembers of the record and whether it has unsaved changes (rules Y12 and Y17), and the id
-   * it is stored under if the record cannot be read any more (rule D10); a save that comes from no editor of
+   * it is stored under if the record does not take it (`savingEdited`); a save that comes from no editor of
    * that exercise, as a copy does, says nothing. Gives what the editor remembers of the record from now on.
    */
-  const save = useCallback((item: StoredExercise, edited: Edited = UNOPENED) => {
-    const key = keyOf(item.exercise.id)
-    const now = Date.now()
-    return saveEdited(key, edited.opened, savingEdited(key, edited, (id, opened) => saving(keyOf(id), withId(id, item), opened, now, edited.changed)))
-  }, [])
+  const save = useCallback((item: StoredExercise, edited: Edited = UNOPENED) => saveEdited(keyOf(item.exercise.id), edited.opened, savingExercise(item, edited, Date.now())), [])
 
   const remove = useCallback((id: string) => deviceStore().change(removing(keyOf(id), Date.now())), [])
 

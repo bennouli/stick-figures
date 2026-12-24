@@ -96,11 +96,11 @@ export async function otherDevice(): Promise<DeviceStore> {
  * Another tab that has stored what `change` told it to, while the app's tab was asleep: the app has not
  * heard of it, and is behind until it reads the store again or writes to it.
  */
-export async function behindTab(change: (tab: DeviceStore) => void) {
+export async function behindTab(change: (tab: DeviceStore) => unknown) {
   const tab = await otherTab()
   asleep = true
   try {
-    change(tab)
+    await change(tab)
     await tab.settled()
   } finally {
     asleep = false

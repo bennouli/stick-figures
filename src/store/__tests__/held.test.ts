@@ -122,6 +122,15 @@ describe('a step', () => {
   })
 })
 
+describe('a step that is made of several, for a change that had to wait', () => {
+  it('Y12: tells each of them what the tab showed then: what another tab has changed since stays, and the rest is done', () => {
+    const [a, b] = [unsent('exercise', 'a', own('a')), unsent('exercise', 'b', own('b'))]
+    const newer = unsent('exercise', 'a', own('a', 'Newer'))
+    const held = holding(newer, b)
+    expect([...applied(held, together(removing(a, NOW), removing(b, NOW))(held, ALL_READ, holding(a, b))).values()]).toEqual([newer])
+  })
+})
+
 describe('what the records show', () => {
   const held = holding(
     unsent('exercise', 'b', own('b')),
