@@ -66,6 +66,12 @@ export interface Beat {
   text?: string
 }
 
+/**
+ * The note of a beat that its grace notes belong to: the first drum played by hand, since a hand plays them.
+ * They are on its drum unless the beat names another one. The beat has to have a note.
+ */
+export const mainNote = (b: Beat): Note => b.notes.find((n) => KIT[n.instrument].voice === 0) ?? b.notes[0]
+
 export interface TimeSignature {
   beats: number
   unit: 2 | 4 | 8 | 16
