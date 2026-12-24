@@ -177,6 +177,30 @@ test('Naked Drums: names that only tell the microphone leave it to the notes (ru
   })
 })
 
+test('Naked Drums: the edge of a crash comes before its bell, and the ride\'s bell stays a drum (rule I5)', () => {
+  const sounds = soundsOf(
+    '36 Kick Center', '38 Snare1 Center', '50 China1 Edge', '51 Ride Bow', '52 China2 Edge', '53 Ride Bell', '54 Splash1 Edge', '55 Crash1 Edge', '56 Splash2 Edge', '57 Crash2 Edge', '58 Crash1 Bell', '59 Crash2 Bell',
+  )
+  expect(notesOf(sounds)).toMatchObject({ ride: 51, rideBell: 53, crash: 55, crash2: 57 })
+  // The program for an electronic kit has the bells on the usual notes.
+  expect(notesOf(soundsOf('49 Crash1 Bell', '51 Ride Bow', '52 Crash2 Edge', '53 Ride Bell', '55 Crash1 Edge', '57 Crash2 Bell'))).toMatchObject({ ride: 51, rideBell: 53, crash: 55, crash2: 52 })
+  expect(mappingOf(named('Crash Bell'))).toEqual({ crash: 'Crash Bell' })
+})
+
+test('Big Rusty Drums: the plain crash comes before the one with a sizzle, which is not struck like a ride (rule I5)', () => {
+  const sounds = soundsOf(
+    '36 kick k', '38 sn center', '49 crash_17 cr', '50 crash_17 cr choke', '51 ride_22 rd', '52 ride_22 rd ed', '53 ride_22 rd bl', '57 china_18 cn', '60 ride_sizzle_19 rds', '62 ride_sizzle_19 rds bl',
+    '64 crash_sizzle_17 crs rd', '65 crash_sizzle_17 crs', '67 crash_sizzle_17 crs bl', '69 crash_sizzle_17 crs ed choke',
+  )
+  expect(notesOf(sounds)).toMatchObject({ ride: 51, rideBell: 53, crash: 49, crash2: 65, china: 57 })
+})
+
+test('a crash without a size comes after the others when it is not on a usual note (rule I5)', () => {
+  expect(notesOf(soundsOf('36 Kick', '38 Snare', '49 Crash 18', '60 Crash dark'))).toMatchObject({ crash: 49, crash2: 60 })
+  // Numbers say more.
+  expect(notesOf(soundsOf('36 Kick', '38 Snare', '55 Crash 1', '57 Crash 2'))).toMatchObject({ crash: 55, crash2: 57 })
+})
+
 test('Audiophob: the same note on every sound says nothing (rule I5)', () => {
   const names = ['Kick', 'Stick', 'Snare Jazz', 'Hand Clap', 'Snare Rock', 'Tom Low', 'Closed HH', 'Tom Mid', 'Pedal HH', 'Tom Hi', 'Open HH', 'Cowbell', 'Ride Jazz', 'Crash']
   expect(mappingOf(names.map((name) => librarySound(name, { note: 60 })))).toEqual({

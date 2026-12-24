@@ -121,7 +121,12 @@ function refuseWithout(missing: Instrument[], problem: string): void {
 /** Reads, decodes and mixes the regions of one take, one after the other. */
 async function mix(library: Library, regions: Region[], velocity: number, { decode, signal, unreadable }: Pick<Making, 'decode' | 'signal'> & { unreadable: Set<string> }): Promise<Mixed | null> {
   const mixing = startMix(velocity)
+  let since = performance.now()
   for (const region of regions) {
+    if (performance.now() - since > LONG) {
+      await pause()
+      since = performance.now()
+    }
     signal?.throwIfAborted()
     if (unreadable.has(region.sample)) continue
     const read = await readSample(library, region.sample, decode)
@@ -164,8 +169,10 @@ function channelsOf({ channels, samples }: Extract<SampleData, { kind: 'pcm16' }
  * stops another gets a group of its own.
  */
 function chokesOf(drums: { drum: Instrument; sound: LibrarySound }[]): Map<Instrument, Pick<DrumSound, 'chokeGroup' | 'chokedBy'>> {
-  const chokersOf = (stopped: LibrarySound) =>
-    drums.flatMap(({ sound }, index) => (sound.chokeGroups?.some((group) => stopped.chokedBy?.includes(group)) ? [index + 1] : []))
+  const chokersOf = (stopped: LibrarySound) => {
+    const groups = new Set(stopped.chokedBy)
+    return drums.flatMap(({ sound }, index) => (sound.chokeGroups?.some((group) => groups.has(group)) ? [index + 1] : []))
+  }
   const chokedBy = drums.map(({ sound }) => chokersOf(sound))
   const chokers = new Set(chokedBy.flat())
   return new Map(
@@ -173,5 +180,7 @@ function chokesOf(drums: { drum: Instrument; sound: LibrarySound }[]): Map<Instr
   )
 }
 
-/** Lets the page draw and take a tap on Cancel between two takes. */
+/** In milliseconds. After this the page gets its turn within a take as well. A pause can last 4 ms, too long for one after every region. */
+const LONG = 50
+/** Lets the page draw and take a tap on Cancel. */
 const pause = () => new Promise<void>((resolve) => setTimeout(resolve))
