@@ -183,6 +183,14 @@ test('regions cannot take over more than there is work for (rule I4)', { timeout
   expect(await refusal(programsIn(filesOf({ 'kit.sfz': [...sounds, ...keys].join('\n') }, 'kick.wav'), [sfz]))).toMatch(/2,000 sounds/)
 })
 
+test('a region that is faded by many controllers looks each of them up once (rule I4)', { timeout: QUICK }, async () => {
+  // Under two headers, whose opcodes have to be brought together.
+  const fades = Array.from({ length: 800 }, (_, index) => `xfin_locc${200 + index}=0 xfin_hicc${200 + index}=0`).join(' ')
+  const sounds = await soundsIn(`<global> ${fades}\n<master> ${fades}\n${'<region> key=38 sample=snare.wav\n'.repeat(2000)}`)
+  expect(sounds[0].regions).toHaveLength(2000)
+  expect(sounds[0].regions[0]).toEqual({ sample: 'snare.wav' })
+})
+
 test('velocities, controllers and curves have only the numbers there can be (rule I4)', { timeout: QUICK }, async () => {
   const beyond = Array.from({ length: 5000 }, (_, index) => `amp_velcurve_${200 + index}=1 volume_oncc${2000 + index}=1`).join(' ')
   const curves = '<curve> v000=1 v200=1\n'.repeat(200_000)

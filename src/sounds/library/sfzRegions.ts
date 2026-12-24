@@ -374,21 +374,26 @@ function fadeAt(edges: Edges, curve: string | undefined): (at: number) => number
   }
 }
 
-/** Reads edges with what gives the value of an opcode. undefined: the region is not faded. */
-function edgesOf(valueOf: (name: string) => number | undefined): Edges | undefined {
-  const [inFrom, inTo, outFrom, outTo] = ['xfin_lo', 'xfin_hi', 'xfout_lo', 'xfout_hi'].map(valueOf)
+/** What the names of the opcodes for the four edges begin with. */
+const EDGES = ['xfin_lo', 'xfin_hi', 'xfout_lo', 'xfout_hi']
+
+/** The edges, from the values of their opcodes in that order. undefined: the region is not faded. */
+function edgesOf([inFrom, inTo, outFrom, outTo]: (number | undefined)[]): Edges | undefined {
   return [inFrom, inTo, outFrom, outTo].some((edge) => edge !== undefined) ? { in: [inFrom, inTo], out: [outFrom, outTo] } : undefined
 }
 
 /** How the velocity and the controllers fade a region in and out. */
 function fadesOf(region: WrittenRegion, placeOf: (controller: number, velocity: number) => number): Change[] {
   const numberIn = (value: string | undefined) => (value === undefined ? undefined : numberOf(value, 0))
-  const byVelocity = edgesOf((name) => numberIn(written(region, `${name}vel`)))
-  const controllers = new Set(['xfin_lo', 'xfin_hi', 'xfout_lo', 'xfout_hi'].flatMap((name) => [...writtenByController(region, name).keys()]))
+  const byVelocity = edgesOf(EDGES.map((name) => numberIn(written(region, `${name}vel`))))
+  // Brought together once: a region can take over thousands of them from several headers.
+  const byController = EDGES.map((name) => writtenByController(region, name))
+  const controllers = new Set(byController.flatMap((values) => [...values.keys()]))
+  const curve = written(region, 'xf_cccurve')
   return [
     ...(byVelocity ? [{ isByVelocity: true, at: fadeAt(byVelocity, written(region, 'xf_velcurve')) }] : []),
     ...[...controllers].map((controller): Change => {
-      const fade = fadeAt(edgesOf((name) => numberIn(writtenByController(region, name).get(controller)))!, written(region, 'xf_cccurve'))
+      const fade = fadeAt(edgesOf(byController.map((values) => numberIn(values.get(controller))))!, curve)
       return { isByVelocity: controller === VELOCITY, at: (velocity) => fade(placeOf(controller, velocity)) }
     }),
   ]
@@ -396,10 +401,12 @@ function fadesOf(region: WrittenRegion, placeOf: (controller: number, velocity: 
 
 /** How much of a region is heard on a key that it is faded in or out on. */
 function keyFadeOf(region: WrittenRegion, key: number): number {
-  const edges = edgesOf((name) => {
-    const note = noteOf(written(region, `${name}key`) ?? '')
-    return note === null ? undefined : note + region.noteOffset
-  })
+  const edges = edgesOf(
+    EDGES.map((name) => {
+      const note = noteOf(written(region, `${name}key`) ?? '')
+      return note === null ? undefined : note + region.noteOffset
+    }),
+  )
   return edges ? fadeAt(edges, written(region, 'xf_keycurve'))(key) : 1
 }
 
