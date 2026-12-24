@@ -325,6 +325,40 @@ describe('signing in with a code sent by mail', () => {
     expect(await browser.account()).toBeNull()
   })
 
+  test('A12: signing out that is refused because it was asked for too often is answered 429, not as an error inside the Worker', async () => {
+    const written = terminal()
+    const on = server()
+    const address = '203.0.113.9'
+    const email = newAddress()
+    const [browser, neighbour] = [on.browser(undefined, { address }), on.browser(undefined, { address })]
+    await browser.askForCode(email)
+    await browser.enterCode(email, await on.codeFor(email))
+    let refused = await neighbour.post('/api/auth/sign-out', {})
+    for (let asked = 0; asked < 150 && refused.status !== 429; asked++) refused = await neighbour.post('/api/auth/sign-out', {})
+    expect(refused.status).toBe(429)
+
+    const answer = await browser.post('/api/auth/sign-out', {})
+
+    expect(answer.status).toBe(429)
+    expect(browser.sessionCookie()).toBeDefined()
+    expect(written()).toEqual([])
+  })
+
+  test('A6: signing out that fails is no use of the session: it runs out when it would have', async () => {
+    terminal()
+    const { DB, failOn } = breakable()
+    const browser = await signIn(server({ DB }))
+    const user = (await browser.account())?.id
+    // Last renewed so long ago that any use would renew it.
+    const until = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString()
+    await env.DB?.prepare('UPDATE session SET expiresAt = ?2 WHERE userId = ?1').bind(user, until).run()
+    failOn('delete from "session"', new Error('D1_ERROR: the database is not there'))
+
+    expect((await browser.post('/api/auth/sign-out', {})).status).toBe(500)
+
+    expect(await env.DB?.prepare('SELECT expiresAt FROM session WHERE userId = ?1').bind(user).first('expiresAt')).toBe(until)
+  })
+
   test('A6: signing out ends the session', async () => {
     const browser = await signIn(server())
 

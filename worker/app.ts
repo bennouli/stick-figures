@@ -56,10 +56,11 @@ function signedIn(accounts: Accounts) {
  * Whether the session that a request names is there. Better Auth says that a browser is signed out also when it
  * could not delete the session, and takes the cookie from it. The session would then go on although the user was
  * told that it has ended. So signing out is looked at again (rule A12): while the session is there, or if that
- * cannot be said, it has failed, and the browser keeps its cookie and can ask again.
+ * cannot be said, it has failed, and the browser keeps its cookie and can ask again. Looking is no use of the
+ * session: it does not renew it (rule A6).
  */
 async function isSignedIn({ auth }: Accounts, c: Context): Promise<boolean> {
-  return (await auth.api.getSession({ headers: c.req.raw.headers })) !== null
+  return (await auth.api.getSession({ headers: c.req.raw.headers, query: { disableRefresh: true } })) !== null
 }
 
 /**
@@ -96,7 +97,7 @@ function addAccountRoutes(app: Hono, accounts: Accounts, limit: RateLimit | unde
   app.all('/api/auth/*', accountRoutesOnly, noLargerThan(MAX_ACCOUNT_REQUEST_BYTES, 'too-large'), async (c) => {
     const answer = await accounts.auth.handler(c.req.raw)
     if (answer.status >= 500) return serverError(c, `Better Auth answered ${answer.status}`)
-    if (c.req.path === SIGN_OUT && (await isSignedIn(accounts, c))) return serverError(c, 'the session is still there')
+    if (answer.ok && c.req.path === SIGN_OUT && (await isSignedIn(accounts, c))) return serverError(c, 'the session is still there')
     return answer
   })
   // Sync (rules S6 to S18). Every request names the account its device is connected to. A device that has
