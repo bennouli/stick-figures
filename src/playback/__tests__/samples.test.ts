@@ -40,6 +40,20 @@ it('lets go of what was not asked for the longest, once there is too much (rule 
   expect(sound.decoded).toBe(5)
 })
 
+it('keeps 128 MB in the app, which are three of these and not four (rule S5)', async () => {
+  const samples = new DecodedSamples()
+  // 200 seconds are 38.4 MB.
+  const from: SoundSource = { ...source(), sample: vi.fn(async (key: string) => encoded(key, 200)) }
+  for (const each of ['1', '2', '3']) await samples.load(from, [each], await ctx(), goesOn)
+  await samples.load(from, ['1', '2', '3'], await ctx(), goesOn)
+  expect(sound.decoded).toBe(3)
+  await samples.load(from, ['4'], await ctx(), goesOn)
+  await samples.load(from, ['2', '3', '4'], await ctx(), goesOn)
+  expect(sound.decoded).toBe(4)
+  await samples.load(from, ['1'], await ctx(), goesOn)
+  expect(sound.decoded).toBe(5)
+})
+
 it('decodes four at a time at most', async () => {
   sound.decoding = 'when let'
   const from = source()
