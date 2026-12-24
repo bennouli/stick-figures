@@ -39,6 +39,10 @@ Terms used in the code and the specs. Code names in `backticks`.
 - **Timeline** (`Timeline`): an exercise as playback needs it: its bars in playing order, repeats written out, and its strokes, all in ticks. It has no tempo.
 - **Stroke** (`Stroke`): one sounding hit on the timeline. A note can have several (flam, roll).
 - **Played bar** (`PlayedBar`): one time that a bar is played. A repeated bar has one for each time.
+- **Sound set** (`SoundSet`): the samples playback uses. One is built in; others are imported from a sample library. Never "kit": `KIT` is the list of drums that can be written.
+- **Imported sound sets** (`SoundSetStore`): the sound sets the user has added on this device, in an IndexedDB database of their own. They belong to no account and never sync. Without a usable IndexedDB they are kept in memory until the app is closed.
+- **Chosen sound set**: the one playback uses, a device setting. When it is not on the device, the built-in one is used and the setting stays as it is.
+- **Leftovers**: samples in that database whose sound set was never completed, because its import was cut off. The next import removes them first.
 - **Room** (of a grace note): the time there is before its beat, from the last stroke of the same part (hands or feet). Grace notes are 30 ms apart, and closer together where the room is less.
 
 ## Editor
@@ -78,7 +82,7 @@ Terms used in the code and the specs. Code names in `backticks`.
 - **Dropped delete**: a delete that the account did not take because it holds a newer edit of the record. The record is kept on the device, and the user is told.
 - **Stand-in server**: the sync server in memory that the app's tests sync with. It answers every scenario of the contract suite as the real server does.
 - **User settings**: the settings that belong to the person and sync with the account: the editor's autofill and voice mode.
-- **Device settings**: the settings that belong to the device and never sync: whether the dock is shown, the metronome's settings and the analytics consent.
+- **Device settings**: the settings that belong to the device and never sync: whether the dock is shown, the metronome's settings, those of playback and the analytics consent.
 - **Device store** (`DeviceStore`): the device's own copy of every exercise and routine, the user settings and each routine's Keep running, kept in the browser's IndexedDB. Everything the app shows of them comes from it.
 - **Record** (`DeviceRecord`): one entry of the device store, under its kind and its id: one exercise, one routine, the user settings, or one routine's Keep running.
 - **Step** (`Step`): a change to the device store, said as a function of the records it is made to. It is made at once to what the tab shows, and then to the records as IndexedDB holds them at that moment.

@@ -14,8 +14,9 @@
  */
 
 import { createListeners } from '../lib/listeners'
+import { OPEN_LIMIT } from '../lib/openIndexedDB'
 import { fieldsOf } from '../sync/protocol'
-import { type Database, OPEN_LIMIT, openDatabase, type Stored, type Writes } from './database'
+import { type Database, openDatabase, type Stored, type Writes } from './database'
 import { type Connected, type DeviceStep, onRecords, readRemembered, REMOVALS, rememberedWrites, removalsIn } from './device'
 import { applied, type Held, nameOf, type Step } from './held'
 import { type DeviceRecord, parseDeviceRecord } from './record'
