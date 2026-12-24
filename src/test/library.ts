@@ -12,11 +12,11 @@ export const librarySound = (name: string, more: Partial<LibrarySound> = {}): Li
 export const libraryOf = (sounds: LibrarySound[], samples: Record<string, SampleData> = {}): Library => ({
   name: 'Test library',
   sounds,
-  sample: async (key) => samples[key] ?? pcm([0.5, -0.5, 0.25, -0.25]),
+  sample: async (key) => samples[key] ?? pcmOf([0.5, -0.5, 0.25, -0.25]),
 })
 
 /** Raw samples from numbers between -1 and 1, one list for each channel. */
-export function pcm(left: number[] | Float32Array, right?: number[] | Float32Array, rate = 48000): Pcm {
+export function pcmOf(left: number[] | Float32Array, right?: number[] | Float32Array, rate = 48000): Pcm {
   const channels = right ? 2 : 1
   const samples = new Int16Array(left.length * channels)
   for (let frame = 0; frame < left.length; frame++) {

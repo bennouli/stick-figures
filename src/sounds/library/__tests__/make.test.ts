@@ -1,8 +1,9 @@
 import { expect, test, vi } from 'vitest'
-import { libraryOf, librarySound, pcm, regionFor } from '@/test/library'
+import { libraryOf, librarySound, pcmOf, regionFor } from '@/test/library'
 import { refusal } from '@/test/zip'
 import { UnusableFile } from '../../archive/files'
 import type { SampleData } from '../../model'
+import { soundSetStore } from '../../store/soundSetStore'
 import type { Library } from '../library'
 import { type Decode, make, trySound } from '../make'
 import type { Mapping } from '../match'
@@ -39,7 +40,7 @@ test('a sound set with every drum\'s layers and takes, and a sample for each (ru
 })
 
 test('every sample is stored at one peak, and the gains keep the drums as far apart as in the library', async () => {
-  const library = libraryOf([librarySound('Kick'), librarySound('Snare', { regions: [{ sample: 'Snare', level: -20 }] })], { Kick: pcm([0.5]), Snare: pcm([0.5]) })
+  const library = libraryOf([librarySound('Kick'), librarySound('Snare', { regions: [{ sample: 'Snare', level: -20 }] })], { Kick: pcmOf([0.5]), Snare: pcmOf([0.5]) })
   const { set, samples } = await made(library)
   const peaks = [...samples.values()].map((data) => data.kind === 'pcm16' && Math.max(...data.samples) / 32767)
   expect(peaks).toEqual([expect.closeTo(STORED_PEAK, 3), expect.closeTo(STORED_PEAK, 3)])
@@ -102,6 +103,16 @@ test('a sound that two drums have is made once', async () => {
   expect(samples.size).toBe(2)
 })
 
+test('what is made can be kept in the store and read again, with a sound that two drums have (rule K1)', async () => {
+  const library = libraryOf(kickAndSnare, { Snare: pcmOf([0.5, 0.25]) })
+  const added = await soundSetStore().add(async (keep) => (await make(library, { ...both, snareRim: 'Snare' }, { decode: cannotDecode, keep })).set)
+  if (added.ended === 'no-room') throw new Error('No room for a test')
+  const source = (await soundSetStore().open(added.set.id))!
+  const [snare, rim] = [source.set.drums.snare!, source.set.drums.snareRim!].map(({ layers }) => layers[0].takes[0].sample)
+  expect(rim).toBe(snare)
+  expect(await source.sample(snare)).toMatchObject({ kind: 'pcm16', rate: 48000, channels: 1, samples: { length: 2 } })
+})
+
 test('choke groups are kept, in the direction the library has them (rule S3)', async () => {
   const sounds = [...kickAndSnare, librarySound('Closed', { chokeGroups: [7] }), librarySound('Open', { chokeGroups: [8], chokedBy: [7, 99] }), librarySound('Crash', { chokeGroups: [2], chokedBy: [2] })]
   const { drums } = (await made(libraryOf(sounds), { ...both, hihat: 'Closed', hihatOpen: 'Open', crash: 'Crash' })).set
@@ -136,7 +147,7 @@ test('it can be cancelled, and nothing is made after that (rule I8)', async () =
 
 test('one loud stroke of any sound can be tried (rule I6)', async () => {
   const cowbell = librarySound('Cowbell', { regions: [regionFor('soft', 1, 60), regionFor('loud', 61, 127)] })
-  const library = libraryOf([cowbell, librarySound('Broken')], { soft: pcm([0.1]), loud: pcm([0.5, 0.5]), Broken: encoded('Vorbis') })
+  const library = libraryOf([cowbell, librarySound('Broken')], { soft: pcmOf([0.1]), loud: pcmOf([0.5, 0.5]), Broken: encoded('Vorbis') })
   const { sample } = await trySound(library, 'Cowbell', { decode: cannotDecode })
   expect(sample).toMatchObject({ kind: 'pcm16', samples: { length: 2 } })
   expect(await trySound(library, 'Broken', { decode: cannotDecode })).toEqual({ sample: null, unreadable: ['Broken'] })
