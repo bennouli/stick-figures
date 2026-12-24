@@ -134,6 +134,19 @@ export function createSoundSetStore({ openLimit = OPEN_LIMIT, locks }: { openLim
   }
 
   /**
+   * Removes what imports have left that were cut off, as by closing the tab: nobody sees it, but it takes room. Not while
+   * a set is being added, whose samples look the same. Where the tabs cannot wait for one another it is left to the next
+   * import. Nobody waits for it.
+   */
+  async function cleanUp() {
+    try {
+      await (locks ?? browsersLocks())?.request(NAME, () => database.removeLeftovers())
+    } catch {
+      // The next import tries again.
+    }
+  }
+
+  /**
    * Carries `run` out while no other tab adds a set. A browser that refuses its lock is like one that has none: the tab's
    * own is taken. Then another tab's import can take this one's samples for leftovers, which `putSet` notices.
    */
@@ -206,7 +219,7 @@ export function createSoundSetStore({ openLimit = OPEN_LIMIT, locks }: { openLim
   return {
     sets: () => shown,
     subscribe(listener) {
-      if (!lastRead) void refresh()
+      if (!lastRead) void refresh().then(cleanUp)
       return listeners.add(listener)
     },
     async add(make, signal) {
