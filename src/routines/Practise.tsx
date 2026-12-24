@@ -70,18 +70,19 @@ export function Practise({ routine, find, onLeave, onKeepRunning }: Props) {
         Where the row is wide enough, the place is beside Next: the room left over is halved, one half
         before Play and one after the metronome, and the line has the second. Where it is not, the place is
         a line of its own above the row's right end. Wide enough is 77rem: the buttons and the metronome
-        take about 910 px of it, which leaves the line some 150 px, two short lines.
-        Below 57rem, a phone, a tablet held upright or a narrow window, the metronome does not fit between
+        take about 915 px of it, which leaves the line some 150 px, two short lines.
+        Below 60rem, a phone, a tablet held upright or a narrow window, the metronome does not fit between
         Previous and Next: it goes above them in rows of its own, and the line sits right above Next. Play
         and its settings stay between the two, where a phone of 320 px has just enough room for them.
       */}
-      <div className="@container flex shrink-0 flex-wrap items-center justify-between gap-x-1.5 gap-y-3 sm:gap-x-3">
+      <div className="@container flex shrink-0 flex-wrap items-center justify-between gap-x-1 gap-y-3 sm:gap-x-3">
         <Button variant="secondary" size="icon" aria-label="Previous exercise" disabled={practice.isFirst} onClick={() => practice.go(index - 1)}>
           <ArrowLeftIcon aria-hidden />
         </Button>
         <span className="hidden flex-1 @[77rem]:block" />
         <div className="flex items-center gap-1 sm:gap-2">
-          <PlayButton playback={playback} className="h-11" />
+          {/* The padding leaves room for "Loading": with more of it the button would grow for that word. */}
+          <PlayButton playback={playback} className="h-11 px-2" />
           <PlaybackSettingsPopover exercise={exercise} className="size-11" />
         </div>
         <PractiseMetronome tempo={practice.tempo} itemTempo={item.tempo} onTempo={practice.tryTempo} keepRunning={practice.keepRunning} onKeepRunning={practice.setKeepRunning} />
