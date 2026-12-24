@@ -28,6 +28,36 @@ test('files that no reader knows are refused with a sentence', async () => {
   expect(await refusal(programsIn([], []))).toMatch(/No sounds/)
 })
 
+/** A file that counts how often it is read, and gives up the reading of them all with the third time. */
+function cancelledAtThird() {
+  const cancelling = new AbortController()
+  let reads = 0
+  const counted = (file: LibraryFile): LibraryFile => {
+    const count = <T>(reading: Promise<T>) => {
+      if (++reads === 3) cancelling.abort()
+      return reading
+    }
+    return { ...file, read: () => count(file.read()), slice: (from, to) => count(file.slice!(from, to)) }
+  }
+  return { signal: cancelling.signal, counted, reads: () => reads }
+}
+
+test.each([
+  ['SFZ', (index: number) => fileOf(new Blob(['<region> key=36 sample=kick.wav']), `${index}.sfz`)],
+  ['Hydrogen', (index: number) => fileOf(new Blob(['<drumkit_info/>']), `${index}/drumkit.xml`)],
+  ['SF2', (index: number) => fileOf(new Blob(['RIFF    sfbk']), `${index}.sf2`)],
+])('nothing more is read of a library in %s when it is cancelled (rule I8)', async (_, fileFor) => {
+  const { signal, counted, reads } = cancelledAtThird()
+  const many = Array.from({ length: 40 }, (_, index) => counted(fileFor(index)))
+  await expect(programsIn([...many, ...files('kick.wav')], undefined, signal)).rejects.toThrow(/abort/i)
+  expect(reads()).toBeLessThanOrEqual(4)
+})
+
+test('a program that is being read can be cancelled as well (rule I8)', async () => {
+  const [program] = await programsIn([fileOf(new Blob(['<region> key=36 sample=kick.wav']), 'kit.sfz'), ...files('kick.wav')])
+  await expect(program.read(AbortSignal.abort())).rejects.toThrow(/abort/i)
+})
+
 test('the first bytes of a file, read alone where that is possible', async () => {
   const text = async (file: LibraryFile) => new TextDecoder().decode(await startOf(file, 4))
   const [open] = files('bank.sf2')

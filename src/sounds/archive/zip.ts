@@ -1,5 +1,5 @@
 import { unpacked, viewOf } from './bytes'
-import { checkCount, checkedName, checkSize, type LibraryFile, UnusableFile } from './files'
+import { checkCount, checkedName, checkSize, type LibraryFile, quoted, UnusableFile } from './files'
 
 /** What begins each part of a zip, and how long the part is before its names and comments. */
 const FILE = 0x04034b50
@@ -30,7 +30,7 @@ interface Entry {
   at: number
 }
 
-const broken = (name?: string) => new UnusableFile(name === undefined ? 'The zip file is broken.' : `“${name}” is broken.`)
+const broken = (name?: string) => new UnusableFile(name === undefined ? 'The zip file is broken.' : `${quoted(name)} is broken.`)
 const isZip64 = () => new UnusableFile('The zip file is in the format for very large files (zip64), which cannot be read here.')
 
 /**
@@ -98,8 +98,8 @@ async function readEnd(zip: Blob): Promise<{ count: number; start: number; size:
 
 async function readEntry(zip: Blob, { name, isEncrypted, method, crc, packedSize, size, at }: Entry): Promise<ArrayBuffer> {
   checkSize(size, name)
-  if (isEncrypted) throw new UnusableFile(`“${name}” is protected with a password.`)
-  if (method !== STORED && method !== DEFLATED) throw new UnusableFile(`“${name}” is compressed in a way that cannot be read here.`)
+  if (isEncrypted) throw new UnusableFile(`${quoted(name)} is protected with a password.`)
+  if (method !== STORED && method !== DEFLATED) throw new UnusableFile(`${quoted(name)} is compressed in a way that cannot be read here.`)
 
   // The file's own header repeats what the list says, but its name and extra part can have another length.
   const header = await viewOf(zip.slice(at, at + FILE_BYTES))

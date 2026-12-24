@@ -210,6 +210,8 @@ export function keysOf(region: WrittenRegion): Keys | null {
 
 /** The pedal of the hi-hat. */
 const PEDAL = 4
+/** SFZ 2 goes on where the controllers of MIDI end. This one is at the velocity of the stroke, so no program sets it. */
+const VELOCITY = 131
 
 /** Where the pedal of the hi-hat has to be for a region. undefined: anywhere. */
 export const pedalOf = (region: WrittenRegion) => conditionsOf(region).find(({ controller }) => controller === PEDAL)
@@ -258,7 +260,7 @@ export function isStruck(region: WrittenRegion, { controllers, switched }: Setti
   return conditionsOf(region).every(({ controller, lowest, highest }) => {
     // A controller can be between two numbers. Then it belongs to the lower one.
     const at = Math.floor(controllers.get(controller) ?? 0)
-    return controller === PEDAL || (lowest <= at && at <= highest)
+    return controller === PEDAL || controller === VELOCITY || (lowest <= at && at <= highest)
   })
 }
 
@@ -283,23 +285,29 @@ const SILENCE = -100
 /** A region as it sounds on a key. null: it is not heard as the controllers are. */
 export function regionOn(key: number, center: number, region: WrittenRegion, sample: string, { controllers, curves }: Setting): Region | null {
   const own = (name: string, otherwise: number) => numberOf(written(region, name), otherwise)
-  /** What the controllers change it by, each. */
-  const changes = (name: string) => {
+  const struckAt = conditionsOf(region).find(({ controller }) => controller === VELOCITY)
+  const [lowest, highest] = [Math.max(1, own('lovel', 1), struckAt?.lowest ?? 1), Math.min(127, own('hivel', 127), struckAt?.highest ?? 127)]
+  const placeOf = (controller: number, velocity: number) => (controller === VELOCITY ? velocity : Math.min(127, Math.max(0, controllers.get(controller) ?? 0)))
+
+  /** What the controllers change it by, each at a velocity. */
+  const changesOf = (name: string): Change[] => {
     const depths = writtenByController(region, name)
     if (depths.size === 0) return []
     const shapes = writtenByController(region, `${name}_curve`)
     return [...depths].map(([controller, depth]) => {
       const curve = curves.get(numberOf(shapes.get(controller), 0)) ?? PREDEFINED[0]
-      return numberOf(depth, 0) * curve(Math.min(127, Math.max(0, controllers.get(controller) ?? 0)))
+      return { isByVelocity: controller === VELOCITY, at: (velocity) => numberOf(depth, 0) * curve(placeOf(controller, velocity)) }
     })
   }
-  const changed = (name: string, otherwise: number) => changes(name).reduce((sum, change) => sum + change, own(name, otherwise))
+  // Only the loudness can follow each stroke. The rest is as the hardest stroke has it, which is the one that is kept.
+  const changed = (name: string, otherwise: number) => changesOf(name).reduce((sum, { at }) => sum + at(highest), own(name, otherwise))
 
-  const [lowest, highest] = [Math.max(1, own('lovel', 1)), Math.min(127, own('hivel', 127))]
+  const [volumes, amplitudes, fades] = [changesOf('volume'), changesOf('amplitude'), fadesOf(region, placeOf)]
+  const fixed = (changes: Change[]) => changes.filter(({ isByVelocity }) => !isByVelocity).map(({ at }) => at(highest))
   // An amplitude is a share of the whole, so the shares are multiplied. Everything else is added up.
-  const shares = [...['amplitude', 'global_amplitude', 'master_amplitude', 'group_amplitude'].map((name) => own(name, 100)), ...changes('amplitude')]
-  const amplitude = shares.reduce((product, share) => product * (share / 100), 1)
-  const volume = changed('volume', 0) + own('global_volume', 0) + own('master_volume', 0) + own('group_volume', 0)
+  const shares = [...['amplitude', 'global_amplitude', 'master_amplitude', 'group_amplitude'].map((name) => own(name, 100)), ...fixed(amplitudes)]
+  const amplitude = shares.reduce((product, share) => product * (share / 100), 1) * fixed(fades).reduce((product, fade) => product * fade, keyFadeOf(region, key))
+  const volume = fixed(volumes).reduce((sum, change) => sum + change, own('volume', 0)) + own('global_volume', 0) + own('master_volume', 0) + own('group_volume', 0)
   const level = volume + 20 * Math.log10(Math.max(0, amplitude))
   if (lowest > highest || level < SILENCE) return null
 
@@ -322,11 +330,84 @@ export function regionOn(key: number, center: number, region: WrittenRegion, sam
     ...(end > 0 && { end: end + 1 }),
     ...(loop && { loop }),
     ...(level !== 0 && { level }),
-    ...loudnessOf(region),
+    ...loudnessOf(region, factorsOf(volumes, amplitudes, fades)),
     ...(pan !== 0 && { pan: Math.min(1, Math.max(-1, pan)) }),
     ...(cents !== 0 && { cents }),
     ...(envelope && { envelope }),
   }
+}
+
+/** Something that a controller changes, by how much at a velocity. Only controller 131 makes a difference between them. */
+interface Change {
+  isByVelocity: boolean
+  at(velocity: number): number
+}
+
+/** What makes a stroke louder or softer by its velocity, beside the usual curve: as factors. */
+function factorsOf(volumes: Change[], amplitudes: Change[], fades: Change[]): ((velocity: number) => number)[] {
+  const [louder, shares, faded] = [volumes, amplitudes, fades].map((changes) => changes.filter(({ isByVelocity }) => isByVelocity))
+  return [
+    // Beyond that a level is a mistake, and would come out as infinite.
+    ...louder.map(({ at }) => (velocity: number) => 10 ** (Math.min(144, Math.max(-144, at(velocity))) / 20)),
+    ...shares.map(({ at }) => (velocity: number) => Math.max(0, at(velocity)) / 100),
+    ...faded.map(({ at }) => at),
+  ]
+}
+
+/** Where a region is faded in and out, by the velocity, by the key or by a controller. */
+interface Edges {
+  in: [from?: number, to?: number]
+  out: [from?: number, to?: number]
+}
+
+/** How much of a region is heard at a place: nothing up to where it is faded in and from where it is faded out. */
+function fadeAt(edges: Edges, curve: string | undefined): (at: number) => number {
+  // Where only one end is written, the other is at the end of the scale. An end before its beginning makes a step.
+  const [inFrom, outTo] = [edges.in[0] ?? 0, edges.out[1] ?? 127]
+  const [inTo, outFrom] = [Math.max(inFrom, edges.in[1] ?? 0), Math.min(outTo, edges.out[0] ?? 127)]
+  // At equal power, unless it says otherwise.
+  const shape = curve?.toLowerCase() === 'gain' ? (share: number) => share : Math.sqrt
+  return (at) => {
+    const isIn = at >= inTo ? 1 : at <= inFrom ? 0 : (at - inFrom) / (inTo - inFrom)
+    const isOut = at <= outFrom ? 1 : at >= outTo ? 0 : (outTo - at) / (outTo - outFrom)
+    return shape(isIn) * shape(isOut)
+  }
+}
+
+/** What the names of the opcodes for the four edges begin with. */
+const EDGES = ['xfin_lo', 'xfin_hi', 'xfout_lo', 'xfout_hi']
+
+/** The edges, from the values of their opcodes in that order. undefined: the region is not faded. */
+function edgesOf([inFrom, inTo, outFrom, outTo]: (number | undefined)[]): Edges | undefined {
+  return [inFrom, inTo, outFrom, outTo].some((edge) => edge !== undefined) ? { in: [inFrom, inTo], out: [outFrom, outTo] } : undefined
+}
+
+/** How the velocity and the controllers fade a region in and out. */
+function fadesOf(region: WrittenRegion, placeOf: (controller: number, velocity: number) => number): Change[] {
+  const numberIn = (value: string | undefined) => (value === undefined ? undefined : numberOf(value, 0))
+  const byVelocity = edgesOf(EDGES.map((name) => numberIn(written(region, `${name}vel`))))
+  // Brought together once: a region can take over thousands of them from several headers.
+  const byController = EDGES.map((name) => writtenByController(region, name))
+  const controllers = new Set(byController.flatMap((values) => [...values.keys()]))
+  const curve = written(region, 'xf_cccurve')
+  return [
+    ...(byVelocity ? [{ isByVelocity: true, at: fadeAt(byVelocity, written(region, 'xf_velcurve')) }] : []),
+    ...[...controllers].map((controller): Change => {
+      const fade = fadeAt(edgesOf(byController.map((values) => numberIn(values.get(controller))))!, curve)
+      return { isByVelocity: controller === VELOCITY, at: (velocity) => fade(placeOf(controller, velocity)) }
+    }),
+  ]
+}
+
+/** How much of a region is heard on a key that it is faded in or out on. */
+function keyFadeOf(region: WrittenRegion, key: number): number {
+  const edges = edgesOf(
+    EDGES.map((name) => {
+      const note = noteOf(written(region, `${name}key`) ?? '')
+      return note === null ? undefined : note + region.noteOffset
+    }),
+  )
+  return edges ? fadeAt(edges, written(region, 'xf_keycurve'))(key) : 1
 }
 
 const loopOf = (from: number, end: number) => end > from && { from, end: end + 1 }
@@ -352,15 +433,15 @@ function velocityCurveOf(scopes: Opcodes[]): Curve | undefined {
 }
 
 /** How loud each velocity is, unless it is by the square as everywhere. */
-function loudnessOf(region: WrittenRegion): Pick<Region, 'loudness'> {
+function loudnessOf(region: WrittenRegion, factors: ((velocity: number) => number)[]): Pick<Region, 'loudness'> {
   const track = Math.min(100, Math.max(-100, numberOf(written(region, 'amp_veltrack'), 100))) / 100
   const curved = region.scopes.filter(({ velocities }) => velocities.size > 0)
-  if (track === 1 && curved.length === 0) return {}
+  if (track === 1 && curved.length === 0 && factors.length === 0) return {}
   const curve = velocityCurveOf(curved) ?? PREDEFINED[4]
   return {
     loudness(velocity) {
       const missing = Math.abs(track) * (1 - curve(velocity))
-      return track < 0 ? missing : 1 - missing
+      return factors.reduce((loudness, factor) => loudness * factor(velocity), track < 0 ? missing : 1 - missing)
     },
   }
 }

@@ -135,6 +135,7 @@ test('nothing outside of the library is read, and nothing without end (rule I4)'
   expect(await problem({ 'Kit/a.txt': '#include "/etc/passwd"' })).toMatch(/outside of what you chose/)
   expect(await problem({ 'Kit/a.txt': '#include "C:\\keys.txt"' })).toMatch(/outside of what you chose/)
   expect(await problem({})).toBe('“Kit/kit.sfz” needs “Kit/a.txt”, which is not in the library.')
+  for (const place of ['a', '../..']) expect((await problem({ 'Kit/a.txt': `#include "${place}/${'long/'.repeat(200_000)}b.txt"` })).length).toBeLessThan(400)
   expect(await problem({ 'Kit/a.txt': '#include "b.txt"', 'Kit/b.txt': '#include "a.txt"' })).toBe('“Kit/a.txt” includes itself.')
 
   const chain = Object.fromEntries(Array.from({ length: 20 }, (_, index) => [`Kit/${index}.txt`, `#include "${index + 1}.txt"`]))
@@ -181,6 +182,14 @@ test('regions cannot take over more than there is work for (rule I4)', { timeout
   const sounds = Array.from({ length: 128 }, (_, pedal) => `<region> sample=kick.wav lokey=0 hikey=127 locc4=${pedal} hicc4=${pedal}`)
   const keys = Array.from({ length: 128 }, (_, key) => `<region> sample=kick.wav key=${key}`)
   expect(await refusal(programsIn(filesOf({ 'kit.sfz': [...sounds, ...keys].join('\n') }, 'kick.wav'), [sfz]))).toMatch(/2,000 sounds/)
+})
+
+test('a region that is faded by many controllers looks each of them up once (rule I4)', { timeout: QUICK }, async () => {
+  // Under two headers, whose opcodes have to be brought together.
+  const fades = Array.from({ length: 800 }, (_, index) => `xfin_locc${200 + index}=0 xfin_hicc${200 + index}=0`).join(' ')
+  const sounds = await soundsIn(`<global> ${fades}\n<master> ${fades}\n${'<region> key=38 sample=snare.wav\n'.repeat(2000)}`)
+  expect(sounds[0].regions).toHaveLength(2000)
+  expect(sounds[0].regions[0]).toEqual({ sample: 'snare.wav' })
 })
 
 test('velocities, controllers and curves have only the numbers there can be (rule I4)', { timeout: QUICK }, async () => {
@@ -281,6 +290,58 @@ test('how loud a velocity is, by amp_veltrack and amp_velcurve (rule I9)', async
   expect([10, 20, 40, 60, 127].map((velocity) => curve.loudness!(velocity))).toEqual([0.25, 0.5, 0.75, 1, 1])
   const turned = await regionWith('amp_veltrack=-100')
   expect(turned.loudness!(127)).toBe(0)
+})
+
+test('controller 131 is the velocity of the stroke, and changes how loud it is (rule I9)', async () => {
+  // As in a public kit: the velocity takes away what a curve of its own says, and nothing at 127.
+  const curve = '<curve> curve_index=9 v000=1 v064=0.5 v127=0'
+  const region = await regionIn(`<region> key=38 sample=snare.wav amp_veltrack=0 volume=-3 volume_oncc131=-40 volume_curvecc131=9\n${curve}`)
+  expect(region.level).toBe(-3)
+  expect([64, 127].map((velocity) => region.loudness!(velocity))).toEqual([expect.closeTo(0.1), 1])
+  // On top of what the velocity does anyway.
+  const both = await regionWith('volume_cc131=6.0206 amplitude_oncc131=100')
+  expect(both).not.toHaveProperty('level')
+  expect(both.loudness!(127)).toBeCloseTo(2)
+  expect(both.loudness!(63.5)).toBeCloseTo(0.25 * 2 ** 0.5 * 0.5)
+  // However much it says, a level stays a number.
+  expect((await regionWith('volume_oncc131=99999999')).loudness!(127)).toBeLessThan(1e8)
+})
+
+test('what cannot change from stroke to stroke is as controller 131 has it for the hardest one of the region (rule I9)', async () => {
+  expect(await regionWith('hivel=100 offset=1500 offset_oncc131=-1270')).toMatchObject({ velocities: [1, 100], offset: 500 })
+  expect(await regionWith('lovel=10 locc131=64 hicc131=100')).toMatchObject({ velocities: [64, 100] })
+})
+
+test('recordings are faded into one another over the velocities, at equal power unless it says otherwise (rule I9)', async () => {
+  const loudnessWith = async (opcodes: string, ...velocities: number[]) => {
+    const { loudness } = await regionWith(`amp_veltrack=0 ${opcodes}`)
+    return velocities.map((velocity) => loudness!(velocity))
+  }
+  // Silent at the one end, as loud as ever at the other.
+  expect(await loudnessWith('xfin_lovel=66 xfin_hivel=82', 1, 66, 74, 82, 127)).toEqual([0, 0, expect.closeTo(Math.SQRT1_2), 1, 1])
+  expect(await loudnessWith('xfout_lovel=66 xfout_hivel=82', 1, 66, 74, 82, 127)).toEqual([1, 1, expect.closeTo(Math.SQRT1_2), 0, 0])
+  expect(await loudnessWith('xfin_lovel=20 xfin_hivel=40 xfout_lovel=60 xfout_hivel=100 xf_velcurve=gain', 25, 50, 90)).toEqual([0.25, 1, 0.25])
+  // One end alone, and both at the same place, are a step.
+  expect(await loudnessWith('xfin_hivel=100', 50)).toEqual([expect.closeTo(Math.SQRT1_2)])
+  expect(await loudnessWith('xfin_lovel=60', 59, 60, 61)).toEqual([0, 1, 1])
+  expect(await loudnessWith('xfout_lovel=60 xfout_hivel=60', 60, 61)).toEqual([1, 0])
+  expect((await regionWith('xfin_lovel=0 xfin_hivel=127')).loudness!(127)).toBe(1)
+  expect(await regionWith('xf_velcurve=gain')).not.toHaveProperty('loudness')
+})
+
+test('recordings are faded by a controller and by the key as well (rule I9)', async () => {
+  const sounds = await soundsIn(`
+    <control> set_cc1=64
+    <group> key=38
+    <region> sample=low.wav xfout_locc1=32 xfout_hicc1=64
+    <region> sample=mid.wav xfin_locc1=32 xfin_hicc1=64 xfout_locc1=64 xfout_hicc1=96
+    <region> sample=high.wav xfin_locc1=48 xfin_hicc1=80
+    <region> sample=soft.wav amp_veltrack=0 xfout_locc131=20 xfout_hicc131=100 xf_cccurve=gain
+    <region> sample=key.wav xfin_lokey=c2 xfin_hikey=e2 xf_keycurve=gain
+    <region> sample=above.wav xfin_lokey=d2 xfin_hikey=60
+  `)
+  const said = sounds[0].regions.map(({ sample, level, loudness }) => [sample, level, loudness?.(40)])
+  expect(said).toEqual([['mid.wav', undefined, undefined], ['high.wav', expect.closeTo(-3.01), undefined], ['soft.wav', undefined, 0.75], ['key.wav', expect.closeTo(-6.02), undefined]])
 })
 
 test('an envelope that falls, and a loop under it (rule I9)', async () => {

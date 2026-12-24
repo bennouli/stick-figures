@@ -200,6 +200,45 @@ describe('an import that does not get to its end', () => {
     expect(await keysIn('samples')).toHaveLength(6)
   })
 
+  test('leaves nothing for long when it is cut off: the next tab that reads the sets removes it (rule K1)', async () => {
+    const a = await imported('a')
+    await leaveSample('cut-off', 'kick-1-1')
+    expect(await namesIn(newTab({ locks: tabLocks() }))).toEqual(['a'])
+    await waitFor(async () => expect(await keysIn('samples')).toEqual(itsSamples().map(([key]) => [a.id, key])))
+  })
+
+  test('is removed also when the first to read the sets is not a list of them (rule K1)', async () => {
+    const a = await imported('a')
+    await leaveSample('cut-off', 'kick-1-1')
+    await newTab({ locks: tabLocks() }).remove(a.id)
+    await waitFor(async () => expect(await keysIn('samples')).toEqual([]))
+  })
+
+  test('is not taken for one by a tab that is opened meanwhile, which shows the others at once (rule K1)', async () => {
+    const locks = tabLocks()
+    await imported('a')
+    async function* samples(): AsyncGenerator<Sample> {
+      yield ['kick-1-1', big()]
+      yield ['kick-1-2', big()]
+      expect(await namesIn(newTab({ locks }))).toEqual(['a'])
+      // As long as the other one needs when it does not wait.
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(await keysIn('samples')).toHaveLength(4)
+      yield ['snare-1-1', pcm(1)]
+    }
+    expect(await newTab({ locks }).add(making('b', samples()))).toMatchObject({ ended: 'stored' })
+    expect(await keysIn('samples')).toHaveLength(6)
+  })
+
+  test('is left to the next import where the tabs cannot wait for one another (rule K1)', async () => {
+    await imported('a')
+    await leaveSample('cut-off', 'kick-1-1')
+    const refusing = { request: () => Promise.reject(new DOMException('No locks here', 'SecurityError')) }
+    for (const tab of [newTab(), newTab({ locks: refusing })]) expect(await namesIn(tab)).toEqual(['a'])
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(await keysIn('samples')).toHaveLength(4)
+  })
+
   test('is not taken for one by another tab’s import, which waits for it (rule K1)', async () => {
     const locks = tabLocks()
     const [here, there] = [newTab({ locks }), newTab({ locks })]

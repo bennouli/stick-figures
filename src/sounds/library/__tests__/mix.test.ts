@@ -7,7 +7,7 @@ const sound = (left: number[] | Float32Array, right?: number[] | Float32Array, r
 const tone = (frequency: number, frames: number, rate = RATE) => Float32Array.from({ length: frames }, (_, frame) => Math.sin((2 * Math.PI * frequency * frame) / rate) / 2)
 const mixOf = (velocity: number, ...parts: [region: Partial<Region>, sound: Decoded, fileRate?: number][]) => {
   const mixing = startMix(velocity)
-  for (const [region, decoded, fileRate] of parts) mixing.add({ sample: '', ...region }, decoded, fileRate)
+  for (const [region, decoded, fileRate] of parts) Array.from(mixing.add({ sample: '', ...region }, decoded, fileRate))
   return mixing.finish()
 }
 

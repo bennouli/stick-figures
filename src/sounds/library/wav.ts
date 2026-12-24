@@ -4,11 +4,12 @@
  */
 
 import { type LibraryFile, UnusableFile } from '../archive/files'
-import type { LibrarySound, Region } from './library'
+import { directoryOf, fileNameOf } from '../archive/folder'
+import { byVelocity, type LibrarySound, type Region } from './library'
 import { licenceIn } from './licence'
 import type { LibraryReader } from './readers'
-import { directoryOf, fileNameOf } from './sfzText'
 import { shortNames } from './shortNames'
+import { contentOf } from './soundFile'
 import { meaningOf } from './words'
 
 /** What a browser may be able to decode. Whether it is, is found out when the sound is needed (rule I10). */
@@ -16,6 +17,8 @@ const SOUND_FILE = /\.(wave?|aif[fc]?|flac|og[ga]|opus|mp3|m4a|aac|caf)$/i
 /** So many are a collection of libraries, in which nobody finds a drum. */
 const MOST_SOUNDS = 2000
 const LONGEST_PATH = 1000
+/** What is longer is no name, and is not searched for marks. */
+const LONGEST_NAME = 200
 
 // macOS puts a file of its own beside each one, with the same name after "._".
 const isSound = ({ name }: LibraryFile) => name.length <= LONGEST_PATH && SOUND_FILE.test(name) && !fileNameOf(name).startsWith('.')
@@ -23,11 +26,12 @@ const isSound = ({ name }: LibraryFile) => name.length <= LONGEST_PATH && SOUND_
 export const wav: LibraryReader = {
   canRead: async (files) => files.some(isSound),
 
-  async programs(files) {
+  async programs(files, signal) {
+    signal?.throwIfAborted()
     const byPath = new Map(files.filter(isSound).map((file) => [file.name, file]))
-    const paths = [...byPath.keys()].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
+    const paths = [...byPath.keys()]
     const sounds = soundsIn(paths)
-    if (sounds.length > MOST_SOUNDS) throw new UnusableFile('There are more than 2,000 sounds in it. Choose a folder with fewer of them.')
+    if (sounds.length > MOST_SOUNDS) throw tooMany()
     // Without a folder around them all there is only the name of what the user chose.
     const [folder] = paths[0].split('/')
     const name = paths.every((path) => path.startsWith(`${folder}/`)) ? folder : ''
@@ -36,11 +40,9 @@ export const wav: LibraryReader = {
         name,
         read: async () => ({
           name,
-          ...(await licenceIn(files, byPath.get(paths[0])!)),
+          ...(await licenceIn(files, byPath.get(sounds[0].id)!)),
           sounds,
-          async sample(key) {
-            return { kind: 'encoded', bytes: await byPath.get(key)!.read() }
-          },
+          sample: (key) => contentOf(byPath.get(key)!),
         }),
       },
     ]
@@ -81,13 +83,14 @@ const NORMAL = 5
 
 /** Takes a part out of a name, and leaves one mark between what was on both sides of it. */
 function without(name: string, at: number, length: number): string {
-  const [before, after] = [name.slice(0, at).replace(/[-_. (]+$/, ''), name.slice(at + length).replace(/^[-_. )]+/, '')]
+  const [before, after] = [name.slice(0, at).replace(/(?<![-_. (])[-_. (]+$/, ''), name.slice(at + length).replace(/^[-_. )]+/, '')]
   return before && after ? `${before}-${after}` : before || after
 }
 
 function marksOf(path: string): Marks {
   const directory = directoryOf(path)
   let name = fileNameOf(path).replace(SOUND_FILE, '')
+  if (name.length > LONGEST_NAME) return { path, sound: path.replace(SOUND_FILE, '') }
   const found: Omit<Marks, 'path' | 'sound'> = {}
   const take = (pattern: RegExp) => {
     const match = pattern.exec(name)
@@ -117,17 +120,24 @@ function marksOf(path: string): Marks {
   return { path, sound: [directory, name].filter(Boolean).join('/') || path.replace(SOUND_FILE, ''), ...found }
 }
 
+const byPath = (a: Marks, b: Marks) => a.path.localeCompare(b.path, 'en', { numeric: true })
+const tooMany = () => new UnusableFile('There are more than 2,000 sounds in it. Choose a folder with fewer of them.')
+
 /** Files whose names differ only in their marks are one sound. All others are sounds of their own. */
 function soundsIn(paths: string[]): LibrarySound[] {
   const alike = new Map<string, Marks[]>()
-  for (const marks of paths.map(marksOf)) {
+  for (const path of paths) {
+    const marks = marksOf(path)
     const key = marks.sound.toLowerCase().replace(/[-_. ]+/g, ' ')
     const others = alike.get(key)
     if (others) others.push(marks)
     else alike.set(key, [marks])
+    // Before anything else is done with them, for a whole disk can have been chosen.
+    if (alike.size > MOST_SOUNDS) throw tooMany()
   }
 
-  const found = [...alike.values()].flatMap((files): { path: string; files: string[]; regions: Region[] }[] => {
+  const inOrder = [...alike.values()].map((files) => files.sort(byPath)).sort(([a], [b]) => byPath(a, b))
+  const found = inOrder.flatMap((files): { path: string; files: string[]; regions: Region[] }[] => {
     const layers = layersOf(files)
     if (layers) return [{ path: files[0].sound, files: files.map(({ path }) => path), regions: regionsOf(layers) }]
     // The marks were none: "Medium tom" is a tom, and a number that no other file has says nothing.
@@ -160,18 +170,14 @@ function layersOf(files: Marks[]): { upTo: number; files: string[] }[] | null {
   }))
 }
 
-/**
- * A recording that was struck softer is softer already. How much is for the library to say, and this one cannot: with
- * the square of the velocity on top, the soft layers would hardly be heard, so it is the velocity itself, as in Hydrogen.
- */
-const byVelocity = (velocity: number) => velocity / 127
-
 const regionsOf = (layers: { upTo: number; files: string[] }[]): Region[] =>
   layers.flatMap(({ upTo, files }, index) => {
     const lowest = index === 0 ? 1 : layers[index - 1].upTo + 1
     return files.map((sample, at) => ({
       sample,
       velocities: [lowest, upTo],
+      // A recording that was struck softer is softer already. How much is for the library to say, and this one cannot: with
+      // the square of the velocity on top, the soft layers would hardly be heard, so it is the velocity itself.
       ...(layers.length > 1 && { loudness: byVelocity }),
       ...(files.length > 1 && { turn: { at, of: files.length } }),
     }))

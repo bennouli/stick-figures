@@ -57,6 +57,16 @@ test('a softer layer is as much quieter as the library plays it at that velocity
   expect(soft / hard).toBeCloseTo((64 / 127) ** 2, 3)
 })
 
+test('of recordings that are faded into one another only those that are heard at the top of a layer are read', async () => {
+  const fade = (from: number, to: number) => (velocity: number) => Math.min(1, Math.max(0, (velocity - from) / (to - from)))
+  const kick = librarySound('Kick', { regions: [regionFor('soft', 1, 82, { loudness: fade(82, 66) }), regionFor('hard', 66, 127, { loudness: fade(66, 82) })] })
+  const library = libraryOf([kick, kickAndSnare[1]])
+  const read: string[] = []
+  const { set } = await made({ ...library, sample: (key) => (read.push(key), library.sample(key)) })
+  expect(set.drums.kick!.layers.map(({ upTo }) => upTo)).toEqual([65, 82, 127])
+  expect(read).toEqual(['soft', 'hard', 'hard', 'Snare'])
+})
+
 test('files are decoded at their own rate and one at a time', async () => {
   let atOnce = 0
   const decode = vi.fn<Decode>(async (_bytes, rate) => {
@@ -83,6 +93,24 @@ test('what cannot be read or decoded is named once, and the rest is used (rule I
   expect(Object.keys(set.drums)).toEqual(['kick', 'snare'])
 })
 
+test('a small file that would become a very large sound is not decoded, and named (rules I4, I10)', async () => {
+  // A header alone, which says that it has 4 minutes of silence in stereo at 96 kHz, or 2.
+  const silence = (minutes: number): SampleData => {
+    const flac = new DataView(new ArrayBuffer(42))
+    new Uint8Array(flac.buffer).set(new TextEncoder().encode('fLaC'))
+    flac.setUint32(18, (96000 << 12) | (1 << 9) | (15 << 4))
+    flac.setUint32(22, minutes * 60 * 96000)
+    return { kind: 'encoded', bytes: flac.buffer }
+  }
+  const decode = vi.fn<Decode>(async (_bytes, rate) => ({ rate, channels: [Float32Array.of(0.5)] }))
+  const library = libraryOf([...kickAndSnare, librarySound('Crash'), librarySound('Ride')], { Crash: silence(4), Ride: silence(2) })
+  const { set, unreadable } = await made(library, { ...both, crash: 'Crash', ride: 'Ride' }, decode)
+  expect(unreadable).toEqual(['Crash'])
+  expect(Object.keys(set.drums)).toEqual(['kick', 'snare', 'ride'])
+  expect(decode).toHaveBeenCalledOnce()
+  expect(await trySound(library, 'Crash', { decode })).toEqual({ sample: null, unreadable: ['Crash'] })
+})
+
 test('a file that is broken in the archive counts as one that cannot be read, another error does not (rule I10)', async () => {
   const library = libraryOf([...kickAndSnare, librarySound('Ride')])
   const failing = (error: Error): Library => ({ ...library, sample: (key) => (key === 'Ride' ? Promise.reject(error) : library.sample(key)) })
@@ -94,7 +122,17 @@ test('without a kick or a snare it is refused with a sentence, also when they ca
   const library = libraryOf(kickAndSnare, { Snare: encoded('Vorbis') })
   expect(await refusal(made(library, { snare: 'Snare' }))).toBe('The library has no sound for the kick.')
   expect(await refusal(made(library, {}))).toBe('The library has no sound for the kick and the snare.')
-  expect(await refusal(made(library))).toBe('The library has no sound that can be read for the snare.')
+  expect(await refusal(made(library))).toBe('The library has no sound that can be read for the snare. “Snare” could not be read here.')
+  // Silence is no fault of a file.
+  expect(await refusal(made(libraryOf(kickAndSnare, { Kick: pcmOf([0]) })))).toBe('The library has no sound that can be read for the kick.')
+})
+
+test('of the files of a missing drum some are named, and no others (rule I10)', async () => {
+  const files = Array.from({ length: 12 }, (_, index) => `kick ${index + 1}.ogg`)
+  const library = libraryOf([librarySound('Kick', { regions: files.map((sample) => ({ sample })) }), kickAndSnare[1], librarySound('Crash')], Object.fromEntries([...files, 'Crash'].map((file) => [file, encoded('Vorbis')])))
+  expect(await refusal(made(library, { ...both, crash: 'Crash' }))).toBe('The library has no sound that can be read for the kick. “kick 1.ogg”, “kick 2.ogg”, “kick 3.ogg” and 9 more files could not be read here.')
+  const two = libraryOf([librarySound('Kick', { regions: files.slice(0, 2).map((sample) => ({ sample })) }), kickAndSnare[1]], Object.fromEntries(files.map((file) => [file, encoded('Vorbis')])))
+  expect(await refusal(made(two))).toMatch(/kick\. “kick 1.ogg” and “kick 2.ogg” could not be read here\.$/)
 })
 
 test('a sound that two drums have is made once', async () => {

@@ -21,6 +21,8 @@ export const STORED_PEAK = 10 ** (-1 / 20)
 /** What rings longer is cut, and fades out before that. In seconds. */
 export const LONGEST = 10
 const FADE = 0.5
+/** How many frames are mixed before a pause. Four octaves up it takes some milliseconds. */
+const PIECE = 4096
 
 /** A mix that regions are added to one after the other, so that only one of them is in memory at a time. */
 export function startMix(velocity: number) {
@@ -31,8 +33,11 @@ export function startMix(velocity: number) {
   let isCut = false
 
   return {
-    /** Adds a region of a sound. `fileRate` is what its frames are counted at. */
-    add(region: Region, sound: Decoded, fileRate = sound.rate): void {
+    /**
+     * Adds a region of a sound. `fileRate` is what its frames are counted at. It stops after every piece of it, for the
+     * page to get its turn: a sound that is played much higher than it is takes long.
+     */
+    *add(region: Region, sound: Decoded, fileRate = sound.rate): Generator<void, void> {
       const [first, second = first] = sound.channels
       if (!first || !(sound.rate > 0)) return
       if (rate === 0) {
@@ -59,6 +64,7 @@ export function startMix(velocity: number) {
       const [firstAt, secondAt] = [readerOf(first, read), readerOf(second, read)]
       const envelopeAt = region.envelope && envelopeOf(region.envelope)
       for (let frame = 0; frame < frames; frame++) {
+        if (frame % PIECE === PIECE - 1) yield
         const gain = envelopeAt ? envelopeAt(frame / rate) : 1
         const value = firstAt(frame) * gain
         left[frame] += value * toLeft

@@ -44,12 +44,17 @@ const FAMILIES = [
 ] as const
 type Family = (typeof FAMILIES)[number][0]
 
+/** What is longer is no name, and libraries have fewer folders in one another. What is beyond is not looked at (rule I4). */
+const LONGEST = 200
+const MOST_FOLDERS = 8
+
 /** What the path of a file says. The file comes before its folders: "snare/rimshot.wav" is a rimshot. */
 export const meaningOfPath = (path: string): Meaning | null =>
   meaningIn(
     path
       .replace(/\.\w{3,4}$/, '')
       .split('/')
+      .slice(-MOST_FOLDERS)
       .map(wordsOf)
       .reverse(),
   )
@@ -84,8 +89,10 @@ function meaningIn(parts: string[]): Meaning | null {
 function wordsOf(name: string): string {
   return (
     name
-      // The number of a note or of a recording before the name: "47-Pearl13Tom2". Not where it is the only number, "13-Tom".
-      .replace(/^\d+[-_](?=.*\d)/, '')
+      .slice(0, LONGEST)
+      // The number of a note or of a recording before the name: "47-Pearl13Tom2". Not where it is the only number, "13-Tom",
+      // or comes again: then it is a size, "18-Crash-SABIAN-18".
+      .replace(/^(\d+)[-_](?=.*\d)(?!.*(?<!\d)\1(?!\d))/, '')
       .replace(/([a-z])([A-Z])/g, '$1 $2')
       .replace(/([A-Z])([A-Z][a-z])/g, '$1 $2')
       .replace(/(\d) ?("|''|”|in(ch(es)?)?(?![a-z]))/gi, '$1 inch ')

@@ -127,6 +127,11 @@ test('names in which UTF-8 was encoded twice are put right, and their files foun
   expect(library.sounds.map(({ name, regions }) => [name, regions[0].sample])).toEqual([['Maçaneta', 'Kit/maçaneta.wav'], ['Kick', 'Kit/kick.wav']])
 })
 
+test('a licence of any length is cut, for it is stored with the set (rule I4)', async () => {
+  const { licence } = await read(kitOf(instrument('Kick', layer('kick.wav'))).replace('CC0', 'free '.repeat(200_000)))
+  expect(licence).toHaveLength(100_000)
+})
+
 test('several kits in one archive are several programs, and one that is broken does not hide the others (rule I2)', async () => {
   const files = ['A', 'B', 'C'].flatMap((name) => [
     fileOf(new Blob([name === 'B' ? '<drumkit_info>' : kitOf(instrument('Kick', layer('kick.wav'))).replace('My kit', name)]), `${name}/drumkit.xml`),

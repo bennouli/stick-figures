@@ -1,13 +1,14 @@
 /** Makes a sound set of a library, once it is known which sound belongs to which drum. */
 
 import { type Instrument, KIT } from '@/exercise/model'
-import { UnusableFile } from '../archive/files'
+import { quoted, UnusableFile } from '../archive/files'
 import type { DrumSound, SampleData, SoundSet } from '../model'
-import type { Library, LibrarySound, Region } from './library'
+import { bySquare, type Library, type LibrarySound, type Region } from './library'
 import { type Mapping, missingFrom } from './match'
 import { type Decoded, type Mixed, startMix, STORED_PEAK } from './mix'
+import { pausing } from './pausing'
 import { plan } from './select'
-import { rateOf } from './rate'
+import { MOST_VALUES, readSoundFile } from './soundFile'
 
 /**
  * Decodes a sound file, at best at this rate, so that nothing is lost by changing it. Fails when it cannot. The bytes
@@ -52,6 +53,7 @@ export async function make(library: Library, mapping: Mapping, { decode, keep, o
   )
 
   const takes = [...planned.values()].flatMap(({ layers }) => layers.flatMap((layer) => layer.takes)).length
+  const pause = pausing(signal)
   let done = 0
   let loudest = 0
   const made = new Map<LibrarySound, DrumSound['layers']>()
@@ -69,7 +71,6 @@ export async function make(library: Library, mapping: Mapping, { decode, keep, o
         }
         onProgress?.(++done, takes)
         await pause()
-        signal?.throwIfAborted()
       }
       if (madeTakes.length > 0) madeLayers.push({ upTo: layer.upTo, takes: madeTakes })
     }
@@ -81,7 +82,9 @@ export async function make(library: Library, mapping: Mapping, { decode, keep, o
     const layers = made.get(sound)
     return layers ? [{ drum, sound, layers }] : []
   })
-  refuseWithout(missingFrom(Object.fromEntries(heard.map(({ drum, sound }) => [drum, sound.id]))), 'has no sound that can be read for')
+  const missing = missingFrom(Object.fromEntries(heard.map(({ drum, sound }) => [drum, sound.id])))
+  const theirs = new Set(missing.flatMap((drum) => soundOf(library, mapping[drum]!).regions.map(({ sample }) => sample)))
+  refuseWithout(missing, 'has no sound that can be read for', [...unreadable].filter((file) => theirs.has(file)))
 
   // Only now is it known which stroke is the loudest. It peaks at full level, and the others keep their distance to it.
   const levelled = (layers: DrumSound['layers']) =>
@@ -113,31 +116,38 @@ function soundOf(library: Library, id: string): LibrarySound {
   return sound
 }
 
-function refuseWithout(missing: Instrument[], problem: string): void {
+/** `unreadable`: the files that are to blame, which the user is told (rule I10). */
+function refuseWithout(missing: Instrument[], problem: string, unreadable: string[] = []): void {
   if (missing.length === 0) return
-  throw new UnusableFile(`The library ${problem} the ${missing.map((drum) => KIT[drum].label.toLowerCase()).join(' and the ')}.`)
+  const reason = unreadable.length > 0 ? ` ${listed(unreadable)} could not be read here.` : ''
+  throw new UnusableFile(`The library ${problem} the ${missing.map((drum) => KIT[drum].label.toLowerCase()).join(' and the ')}.${reason}`)
+}
+
+/** So many files are named in a sentence. A drum can have hundreds. */
+const MOST_NAMED = 3
+function listed(files: string[]): string {
+  const more = files.length - MOST_NAMED
+  const names = files.slice(0, MOST_NAMED).map(quoted)
+  if (more > 0) names.push(`${more} more file${more === 1 ? '' : 's'}`)
+  return [names.slice(0, -1).join(', '), names.at(-1)].filter(Boolean).join(' and ')
 }
 
 /** Reads, decodes and mixes the regions of one take, one after the other. */
 async function mix(library: Library, regions: Region[], velocity: number, { decode, signal, unreadable }: Pick<Making, 'decode' | 'signal'> & { unreadable: Set<string> }): Promise<Mixed | null> {
   const mixing = startMix(velocity)
-  let since = performance.now()
+  const pause = pausing(signal)
   for (const region of regions) {
-    if (performance.now() - since > LONG) {
-      await pause()
-      since = performance.now()
-    }
-    signal?.throwIfAborted()
-    if (unreadable.has(region.sample)) continue
+    await pause()
+    if (unreadable.has(region.sample) || (region.loudness ?? bySquare)(velocity) === 0) continue
     const read = await readSample(library, region.sample, decode)
-    if (read) mixing.add(region, read.sound, read.fileRate)
+    if (read) for (const _ of mixing.add(region, read.sound, read.fileRate)) await pause()
     else unreadable.add(region.sample)
   }
   signal?.throwIfAborted()
   return mixing.finish()
 }
 
-/** A sample as numbers, and the rate its library counts in. null: it is broken, or in a format the browser cannot decode. */
+/** A sample as numbers, and the rate its library counts in. null: it is broken, far too long, or in a format the browser cannot decode. */
 async function readSample(library: Library, key: string, decode: Decode): Promise<{ sound: Decoded; fileRate?: number } | null> {
   let data: SampleData
   try {
@@ -147,10 +157,11 @@ async function readSample(library: Library, key: string, decode: Decode): Promis
     throw reason
   }
   if (data.kind === 'pcm16') return { sound: { rate: data.rate, channels: channelsOf(data) } }
-  const fileRate = rateOf(data.bytes)
+  const { rate: fileRate, decodedAt, values } = readSoundFile(data.bytes)
+  // Whatever it is, it is no sound of a drum, and decoding it could end the app.
+  if (values > MOST_VALUES) return null
   try {
-    // Browsers decode at 8 kHz and more. Above 48 kHz there is nothing to hear.
-    return { sound: await decode(data.bytes, Math.min(48000, Math.max(8000, fileRate ?? 44100))), fileRate }
+    return { sound: await decode(data.bytes, decodedAt), fileRate }
   } catch {
     return null
   }
@@ -179,8 +190,3 @@ function chokesOf(drums: { drum: Instrument; sound: LibrarySound }[]): Map<Instr
     drums.map(({ drum }, index) => [drum, { ...(chokers.has(index + 1) && { chokeGroup: index + 1 }), ...(chokedBy[index].length > 0 && { chokedBy: chokedBy[index] }) }]),
   )
 }
-
-/** In milliseconds. After this the page gets its turn within a take as well. A pause can last 4 ms, too long for one after every region. */
-const LONG = 50
-/** Lets the page draw and take a tap on Cancel. */
-const pause = () => new Promise<void>((resolve) => setTimeout(resolve))

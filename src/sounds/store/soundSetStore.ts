@@ -127,10 +127,26 @@ export function createSoundSetStore({ openLimit = OPEN_LIMIT, locks }: { openLim
     listeners.tell()
   }
 
-  /** Reads the sets anew, after every read that was asked for before. */
+  /** Reads the sets anew, after every read that was asked for before. The first one is followed by the cleaning up. */
   function refresh() {
     others ??= hearOthers(refresh)
-    return (lastRead = (lastRead ?? Promise.resolve()).then(read))
+    const isFirst = !lastRead
+    lastRead = (lastRead ?? Promise.resolve()).then(read)
+    if (isFirst) void lastRead.then(cleanUp)
+    return lastRead
+  }
+
+  /**
+   * Removes what imports have left that were cut off, as by closing the tab: nobody sees it, but it takes room. Not while
+   * a set is being added, whose samples look the same. Where the tabs cannot wait for one another it is left to the next
+   * import. Nobody waits for it.
+   */
+  async function cleanUp() {
+    try {
+      await (locks ?? browsersLocks())?.request(NAME, () => database.removeLeftovers())
+    } catch {
+      // The next import tries again.
+    }
   }
 
   /**
@@ -183,7 +199,7 @@ export function createSoundSetStore({ openLimit = OPEN_LIMIT, locks }: { openLim
       await database.putSet(set)
       return { ended: 'stored', set }
     } catch (why) {
-      // Should this fail too, the next import removes what is left.
+      // Should this fail too, what is left is removed later, as after an import that was cut off.
       await database.remove(id).catch(() => {})
       if (isNoRoom(failed ?? why)) return { ended: 'no-room' }
       throw why

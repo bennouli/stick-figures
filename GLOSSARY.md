@@ -51,7 +51,7 @@ Terms used in the code and the specs. Code names in `backticks`.
 - **Sound set** (`SoundSet`): the samples playback uses. One is built in; others are imported from a sample library. Never "kit": `KIT` is the list of drums that can be written, and otherwise the word is only for what Hydrogen calls so.
 - **Imported sound sets** (`SoundSetStore`): the sound sets the user has added on this device, in an IndexedDB database of their own. They belong to no account and never sync. Without a usable IndexedDB they are kept in memory until the app is closed.
 - **Chosen sound set**: the one playback uses, a device setting. When it is not on the device, the built-in one is used and the setting stays as it is.
-- **Leftovers**: samples in that database whose sound set was never completed, because its import was cut off. The next import removes them first.
+- **Leftovers**: samples in that database whose sound set was never completed, because its import was cut off. They are removed when the app next reads the sets, unless a tab is importing, and by the next import before it begins.
 - **Layer** (`Layer`): the recordings of a drum struck about equally hard, up to a highest velocity. Not an instrument's layer of Hydrogen, which is a region.
 - **Take**: one of several recordings of the same drum at the same loudness, played in turn. The turns start over with each run.
 - **Stand-in** (`standIns.ts`): the sound a drum borrows when a sound set has none for it. Not the stand-in server.

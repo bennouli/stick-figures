@@ -6,7 +6,7 @@
 import { toast } from 'sonner'
 import type { Instrument } from '@/exercise/model'
 import { createListeners } from '@/lib/listeners'
-import { UnusableFile } from '../archive/files'
+import { readableName, UnusableFile } from '../archive/files'
 import { openFiles } from '../archive/open'
 import { decode } from '../library/decode'
 import type { Library } from '../library/library'
@@ -96,8 +96,11 @@ async function run(first: Importing, work: (signal: AbortSignal) => Promise<Impo
   if (watching === 0) notify(next)
 }
 
+/** What is said when an import is done, in the dialog or in a notice. */
+export const importedText = ({ name }: SoundSet) => `“${name}” is imported and is used from the next Play on.`
+
 function notify(next: Importing) {
-  if (next.step === 'done') toast.success(`“${next.set.name}” is imported and is used from the next Play on.`)
+  if (next.step === 'done') toast.success(importedText(next.set))
   else if (next.step === 'failed' || ('problem' in next && next.problem)) toast.error('The import did not work. Open Sounds to see why.')
   else toast('The library is read. Open Sounds to go on with the import.')
 }
@@ -111,9 +114,9 @@ export function importFiles(chosen: File[]): Promise<void> {
     { step: 'reading', name: shown },
     async (signal) => {
       const { name, files } = await openFiles(chosen, signal)
-      const programs = await programsIn(files)
+      const programs = await programsIn(files, undefined, signal)
       signal.throwIfAborted()
-      return programs.length === 1 ? { step: 'drums', matching: await matchingOf(programs[0], name) } : { step: 'program', among: { name, programs } }
+      return programs.length === 1 ? { step: 'drums', matching: await matchingOf(programs[0], name, signal) } : { step: 'program', among: { name, programs } }
     },
     failed,
   )
@@ -125,13 +128,13 @@ export function importProgram(program: Program): Promise<void> {
   const { among } = now
   return run(
     { step: 'reading', name: program.name || among.name },
-    async () => ({ step: 'drums', matching: { ...(await matchingOf(program, among.name)), among } }),
+    async (signal) => ({ step: 'drums', matching: { ...(await matchingOf(program, among.name, signal)), among } }),
     (problem) => ({ step: 'program', among, problem }),
   )
 }
 
-async function matchingOf(program: Program, chosen: string): Promise<Matching> {
-  const library = await program.read()
+async function matchingOf(program: Program, chosen: string, signal: AbortSignal): Promise<Matching> {
+  const library = await program.read(signal)
   const { mapping, candidates } = guess(library)
   return { library, candidates, mapping, name: nameApart(library.name || chosen) }
 }
@@ -144,7 +147,7 @@ function nameApart(name: string): string {
   while (taken.has(apart)) apart = `${plain} (${++count})`
   return apart
 }
-const nameOf = (name: string) => name.replace(/\s+/g, ' ').trim().slice(0, LONGEST_NAME) || NO_NAME
+const nameOf = (name: string) => readableName(name.replace(/\s+/g, ' ')).trim().slice(0, LONGEST_NAME) || NO_NAME
 
 export function backToPrograms() {
   if (now.step === 'drums' && now.matching.among) become({ step: 'program', among: now.matching.among })

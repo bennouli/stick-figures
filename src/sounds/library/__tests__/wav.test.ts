@@ -27,6 +27,11 @@ test('a zip of sound files gives a sound for each, matched by name or by folder 
   expect(await library.sample('snare.WAV')).toEqual({ kind: 'encoded', bytes: await new Blob(['snare.WAV']).arrayBuffer() })
 })
 
+test('a licence that is not in UTF-8 is read as Windows wrote it', async () => {
+  const licence = fileOf(new Blob([Uint8Array.from([0xa9, 0x20, 0x4d, 0xfc, 0x6c, 0x6c, 0x65, 0x72])]), 'LICENSE.txt')
+  expect(await (await programsIn([licence, fileOf(new Blob([]), 'kick.wav')]))[0].read()).toMatchObject({ licence: '© Müller' })
+})
+
 test('a folder gives its name, and its licence', async () => {
   const library = await (await programsIn([fileOf(new Blob(['Free to use']), 'My kit/LICENSE.txt'), fileOf(new Blob([]), 'My kit/kick.wav'), fileOf(new Blob([]), 'My kit/Snares/snare.wav')]))[0].read()
   expect(library).toMatchObject({ name: 'My kit', licence: 'Free to use' })
@@ -74,6 +79,18 @@ test('words and numbers that no other file has are part of the name', async () =
 
 test('the same drum in two folders keeps its folder in the name', async () => {
   expect((await soundsIn('Dry/kick.wav', 'Room/kick.wav')).map(([name]) => name)).toEqual(['Dry/kick', 'Room/kick'])
+})
+
+test('a name that is too long to be one is not searched for marks, and what it says is taken from its beginning (rule I4)', async () => {
+  const long = 'x'.repeat(200)
+  expect(await soundsIn(`${long}_v1.wav`, `${long}_v2.wav`)).toEqual([[`${long}_v1`, `${long}_v1.wav`], [`${long}_v2`, `${long}_v2.wav`]])
+  expect(await drumsIn(`kick ${long}.wav`, `${long} snare.wav`)).toEqual({ kick: `kick ${long}` })
+})
+
+// Each is a run of what one of the patterns for names goes through. Without a limit some of these take a minute.
+test.each(['.', ' ', '1', 'a', 'aB', '(', 'v1_', 'a/'])('20,000 long names of nothing but "%s" are refused at once (rule I4)', async (run) => {
+  const files = Array.from({ length: 20_000 }, (_, index) => ({ name: `${index}${run.repeat(900 / run.length)}x_v1.wav`, size: 1, read: async () => new ArrayBuffer(1) }))
+  expect(await refusal(programsIn(files))).toMatch(/more than 2,000 sounds/)
 })
 
 test('a collection of thousands of sounds is refused with what to do instead (rule I4)', async () => {

@@ -3,10 +3,14 @@
  * follows Hydrogen's own source, in Note.cpp and Sampler.cpp. Its filters and effects are left out.
  */
 
-import { type LibraryFile, UnusableFile } from '../archive/files'
-import type { Envelope, Library, LibrarySound, Region } from './library'
+import { type LibraryFile, quoted, UnusableFile } from '../archive/files'
+import { directoryOf, fileNameOf, type Folder, folderOf } from '../archive/folder'
+import { textOf } from '../archive/text'
+import { byVelocity, type Envelope, type Library, type LibrarySound, type Region } from './library'
+import { LONGEST_LICENCE } from './licence'
+import { pausing } from './pausing'
 import type { LibraryReader, Program } from './readers'
-import { directoryOf, fileNameOf, type Folder, folderOf } from './sfzText'
+import { sampleFinder } from './sampleFinder'
 
 /** How many kits an archive or a folder may have, and how large their texts may be together. The largest free kit has 200 kB. */
 const MOST_KITS = 100
@@ -26,7 +30,7 @@ const isKit = ({ name }: LibraryFile) => fileNameOf(name).toLowerCase() === 'dru
 export const hydrogen: LibraryReader = {
   canRead: async (files) => files.some(isKit),
 
-  async programs(files) {
+  async programs(files, signal) {
     const folder = folderOf(files)
     const kits = files.filter(isKit).sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }))
     if (kits.length > MOST_KITS || kits.reduce((sum, { size }) => sum + size, 0) > MOST_XML_BYTES) {
@@ -35,9 +39,9 @@ export const hydrogen: LibraryReader = {
     const found: Program[] = []
     const work: Work = { tags: 0, layers: 0, regions: 0 }
     let problem: UnusableFile | undefined
+    const pause = pausing(signal)
     for (const kit of kits) {
-      // The page has to stay usable when there are many.
-      await new Promise<void>((resolve) => setTimeout(resolve))
+      await pause()
       try {
         const library = libraryOf(kit, rootOf(new Uint8Array(await kit.read()), kit.name, work), folder, work)
         found.push({ name: library.name, read: async () => library })
@@ -58,7 +62,7 @@ interface Work {
   regions: number
 }
 
-const tooLarge = (kit: string) => new UnusableFile(`“${kit}” is made of too many parts to be read here.`)
+const tooLarge = (kit: string) => new UnusableFile(`${quoted(kit)} is made of too many parts to be read here.`)
 
 /** The root element of a kit's text. */
 function rootOf(bytes: Uint8Array, name: string, work: Work): Element {
@@ -67,11 +71,11 @@ function rootOf(bytes: Uint8Array, name: string, work: Work): Element {
   const begins = rootIn(text)
   // Entities are declared in a document type. They can grow without end or point to other files, so there may be none.
   // The one of HTML that the description of many kits has in it is text, and comes after the root begins.
-  if (text.startsWith('<!', begins)) throw new UnusableFile(`“${name}” declares a document type, which is not read here.`)
+  if (text.startsWith('<!', begins)) throw new UnusableFile(`${quoted(name)} declares a document type, which is not read here.`)
 
   const parsed = new DOMParser().parseFromString(text.slice(begins), 'application/xml')
   const root = parsed.documentElement
-  if (parsed.getElementsByTagName('parsererror').length > 0 || root?.localName !== 'drumkit_info') throw new UnusableFile(`“${name}” is broken.`)
+  if (parsed.getElementsByTagName('parsererror').length > 0 || root?.localName !== 'drumkit_info') throw new UnusableFile(`${quoted(name)} is broken.`)
   return root
 }
 
@@ -102,7 +106,7 @@ const isMuted = (element: Element) => textIn(element, 'isMuted') === 'true'
 
 function libraryOf(kit: LibraryFile, root: Element, folder: Folder, work: Work): Library {
   const directory = directoryOf(kit.name)
-  const files = finderIn(folder, directory)
+  const files = sampleFinder(folder, directory, decodedAgain)
   // Until format 2 the volume of a component is in a list of the kit's.
   const list = childIn(root, 'componentList')
   const volumes = new Map((list ? childrenIn(list, 'drumkitComponent') : []).map((component) => [textIn(component, 'id'), numberIn(component, 'volume', 1)]))
@@ -114,8 +118,8 @@ function libraryOf(kit: LibraryFile, root: Element, folder: Folder, work: Work):
     const regions = isMuted(instrument) ? [] : regionsOf(instrument, { volumes, keyOf: files.keyOf, work, kit: kit.name })
     return regions.length > 0 ? [{ instrument, index, regions, group: numberIn(instrument, 'muteGroup', -1) }] : []
   })
-  if (read.length === 0) throw new UnusableFile(`“${kit.name}” has no sounds.`)
-  if (!files.isAnyThere()) throw new UnusableFile(`The sound files of “${kit.name}” are not in what you chose. Choose the whole kit, as one file or a folder.`)
+  if (read.length === 0) throw new UnusableFile(`${quoted(kit.name)} has no sounds.`)
+  if (!files.isAnyThere()) throw new UnusableFile(`The sound files of ${quoted(kit.name)} are not in what you chose. Choose the whole kit, as one file or a folder.`)
 
   const groups = new Map<number, number[]>()
   for (const { index, group } of read) {
@@ -140,34 +144,12 @@ function libraryOf(kit: LibraryFile, root: Element, folder: Folder, work: Work):
     }
   })
 
-  const licence = ['license', 'author'].map((name) => readable(textIn(root, name))).filter(Boolean).join('\n')
+  const licence = ['license', 'author'].map((name) => readable(textIn(root, name))).filter(Boolean).join('\n').slice(0, LONGEST_LICENCE)
   return {
     name: nameIn(root) || fileNameOf(directory),
     ...(licence && { licence }),
     sounds,
-    async sample(key) {
-      const sample = folder.find(key)
-      if (!sample) throw new UnusableFile(`“${key}” is not in the library.`)
-      return { kind: 'encoded', bytes: await sample.read() }
-    },
-  }
-}
-
-/** Finds the file of a layer. Its key is the path in the library, or what is written when there is no such file. */
-function finderIn(folder: Folder, directory: string) {
-  let isAnyThere = false
-  return {
-    keyOf(written: string): string {
-      for (const name of [written, decodedAgain(written)]) {
-        const path = name && folder.resolve(directory, name)
-        const file = path ? folder.find(path) : undefined
-        if (!file) continue
-        isAnyThere = true
-        return file.name
-      }
-      return written
-    },
-    isAnyThere: () => isAnyThere,
+    sample: files.sample,
   }
 }
 
@@ -206,6 +188,7 @@ function regionsOf(instrument: Element, { volumes, keyOf, work, kit }: Reading):
   const pitch = numberIn(instrument, 'pitchOffset', 0)
   const { pan, factor } = panOf(instrument)
   const envelope = envelopeOf(instrument)
+  // Hydrogen multiplies by the velocity itself.
   const loudness = textIn(instrument, 'applyVelocity') === 'false' ? () => 1 : byVelocity
   const choice = textIn(instrument, 'sampleSelectionAlgo')
 
@@ -241,9 +224,6 @@ function regionsOf(instrument: Element, { volumes, keyOf, work, kit }: Reading):
     })
   })
 }
-
-/** Hydrogen multiplies by the velocity itself. */
-const byVelocity = (velocity: number) => velocity / 127
 
 /**
  * Which layer plays at which velocity. Of several that are for the same one the first plays, or each in its turn.
@@ -300,12 +280,4 @@ function envelopeOf(instrument: Element): Envelope | undefined {
   // Hydrogen's decay ends at the sustain. Ours is the time it takes to fall by 100 dB.
   const fall = sustain > 0 ? Math.min(100, -20 * Math.log10(sustain)) : 100
   return { attack, decay: (seconds('Decay') * 100) / fall, sustain }
-}
-
-function textOf(bytes: Uint8Array): string {
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-  } catch {
-    return new TextDecoder('windows-1252').decode(bytes)
-  }
 }

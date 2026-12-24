@@ -4,7 +4,8 @@
  * every number in it that says where something is, or how much of it there is, is checked before it is used.
  */
 
-import { type LibraryFile, UnusableFile } from '../archive/files'
+import { type LibraryFile, quoted, UnusableFile } from '../archive/files'
+import { textUpTo0 } from '../archive/text'
 
 /** What a preset or an instrument has for some keys and velocities: its generators by their number, as they are in the file. */
 export interface Zone {
@@ -63,10 +64,10 @@ const LONGEST_TEXT = 65_536
 const LONGEST_NAME = 100
 
 /** What a file of this format starts with. */
-export const isSoundFont = (start: Uint8Array) => start.length >= 12 && textOf(start.subarray(0, 4)) === 'RIFF' && textOf(start.subarray(8, 12)) === 'sfbk'
+export const isSoundFont = (start: Uint8Array) => start.length >= 12 && textUpTo0(start.subarray(0, 4)) === 'RIFF' && textUpTo0(start.subarray(8, 12)) === 'sfbk'
 
 export async function readSoundFont(file: LibraryFile): Promise<SoundFont> {
-  const broken = () => new UnusableFile(`“${file.name}” is broken, or a part of it is missing.`)
+  const broken = () => new UnusableFile(`${quoted(file.name)} is broken, or a part of it is missing.`)
   const read = readerOf(file, broken)
   let chunkCount = 0
   const count = () => {
@@ -79,14 +80,14 @@ export async function readSoundFont(file: LibraryFile): Promise<SoundFont> {
   const parts = new Map<string, Map<string, Chunk>>()
   for (const { id, from, to } of (await chunks(12, Math.min(size, file.size))).values()) {
     if (id !== 'LIST' || to - from < 4) continue
-    parts.set(textOf(new Uint8Array(await read(from, from + 4))), await chunks(from + 4, to))
+    parts.set(textUpTo0(new Uint8Array(await read(from, from + 4))), await chunks(from + 4, to))
   }
   const [info, sound, tables] = ['INFO', 'sdta', 'pdta'].map((id) => parts.get(id))
   if (!tables) throw broken()
 
   const text = async (id: string) => {
     const chunk = info?.get(id)
-    return chunk ? textOf(new Uint8Array(await read(chunk.from, Math.min(chunk.to, chunk.from + LONGEST_TEXT)))).trim() : ''
+    return chunk ? textUpTo0(new Uint8Array(await read(chunk.from, Math.min(chunk.to, chunk.from + LONGEST_TEXT)))).trim() : ''
   }
   const version = info?.get('ifil')
   const major = version && version.to - version.from >= 2 ? new DataView(await read(version.from, version.from + 2)).getUint16(0, true) : 2
@@ -97,7 +98,7 @@ export async function readSoundFont(file: LibraryFile): Promise<SoundFont> {
     // Every table ends with a record that only says where the one before it ends.
     if (!chunk || count < 1 || count > MOST_RECORDS || !Number.isInteger(count)) throw broken()
     const view = new DataView(await read(chunk.from, chunk.to))
-    return { count: count - 1, view, name: (index: number) => textOf(new Uint8Array(view.buffer, index * recordSize, 20)).trim() }
+    return { count: count - 1, view, name: (index: number) => textUpTo0(new Uint8Array(view.buffer, index * recordSize, 20)).trim() }
   }
 
   const headers = await table('shdr', 46)
@@ -121,7 +122,7 @@ export async function readSoundFont(file: LibraryFile): Promise<SoundFont> {
     }
   })
   if (major >= 3 || samples.some(({ isPacked }) => isPacked)) {
-    throw new UnusableFile(`“${file.name}” is an SF3 file. Its sounds are compressed, and only SF2 files can be read here.`)
+    throw new UnusableFile(`${quoted(file.name)} is an SF3 file. Its sounds are compressed, and only SF2 files can be read here.`)
   }
   const data = sound?.get('smpl')
   if (!data) throw broken()
@@ -200,24 +201,13 @@ async function chunksIn(read: Read, from: number, to: number, count: () => void,
   for (let at = from; at + 8 <= to; ) {
     count()
     const head = new DataView(await read(at, at + 8))
-    const id = textOf(new Uint8Array(head.buffer, 0, 4))
+    const id = textUpTo0(new Uint8Array(head.buffer, 0, 4))
     const chunk = { id, from: at + 8, to: at + 8 + head.getUint32(4, true) }
     if (chunk.to > to) throw broken()
     chunks.set(id === 'LIST' || chunks.has(id) ? `${id} ${at}` : id, chunk)
     at = chunk.to + ((chunk.to - chunk.from) % 2)
   }
   return chunks
-}
-
-/** Text up to the first 0. Older programs did not write UTF-8. */
-function textOf(bytes: Uint8Array): string {
-  const end = bytes.indexOf(0)
-  const text = end < 0 ? bytes : bytes.subarray(0, end)
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(text)
-  } catch {
-    return new TextDecoder('windows-1252').decode(text)
-  }
 }
 
 function once<T>(make: () => T): () => T {

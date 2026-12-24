@@ -223,6 +223,18 @@ test('GSCW: flams, rolls and chokes are left out, and shortened names are unders
   })
 })
 
+test('GSCW as WAV files: a number at both ends of a name is the size of the cymbal (rule I5)', () => {
+  const kit = named('14-Crash-SABIAN-14', '18-Crash-SABIAN-18', '18-CrshCHOKE-SABIAN-18', '6-Splash-SABIAN-HH-6', 'HHats-Crash-SABIAN-AAX')
+  expect(mappingOf(kit)).toMatchObject({ crash: '14-Crash-SABIAN-14', crash2: '18-Crash-SABIAN-18', splash: '6-Splash-SABIAN-HH-6' })
+})
+
+test('GMRockKit as WAV files: of two that are as likely the one with layers comes before a single recording (rule I5)', () => {
+  const layered = librarySound('Ride', { regions: ['Ride-Soft.wav', 'Ride-Hard.wav'].map((sample) => ({ sample })) })
+  expect(mappingOf([...named('24Ride-1', '24Ride-2', '24Ride-3'), layered])).toEqual({ ride: 'Ride' })
+  // What the name says counts more.
+  expect(mappingOf([...named('Snare'), { ...layered, id: 'Snare edge', name: 'Snare edge' }])).toMatchObject({ snare: 'Snare' })
+})
+
 test('drum machines: the codes at the end of a folder (rule I5)', () => {
   const codes = ['bd', 'sd', 'hh', 'oh', 'ht', 'mt', 'lt', 'cr', 'rd', 'cp']
   const sounds = codes.map((code) => librarySound(code, { otherNames: [`rolandtr909-${code}/${code}01.wav`] }))
