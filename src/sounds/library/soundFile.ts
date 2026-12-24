@@ -16,7 +16,7 @@ const USUAL_RATE = 44100
 
 /** The most numbers, over all channels, that a file may become: 128 MB. In stereo at 96 kHz it is almost three minutes. */
 export const MOST_VALUES = 32_000_000
-/** The most bytes of a file. What has more of them than this for each number is no sound for drums. */
+/** The most bytes of a file. No format needs more than 4 for each number, but for one that is hardly ever used. */
 export const MOST_SAMPLE_BYTES = 4 * MOST_VALUES
 
 /** The content of a sound file in a library. One that is too large in any format is not unpacked first (rule I4). */
