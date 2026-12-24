@@ -52,7 +52,7 @@ function watchFocus(reached: Set<Element>, signal: AbortSignal) {
 /**
  * The button that was clicked before would show the focus from now on, as if Space were for it. It gets the focus anew and
  * not shown, so that Tab goes on from there: Safari would begin at the top of the page after a mere `blur`. A browser that
- * does not know `focusVisible` shows it all the same.
+ * does not know `focusVisible` may show it all the same.
  */
 function hideFocus(button: HTMLElement) {
   button.blur()
@@ -90,12 +90,12 @@ export function useSpaceBar({ state, play, stop }: Pick<PlaybackControls, 'state
       if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return
       if (isTaken(event) || document.querySelector(OPEN_OVER_PAGE)) return
       take(event)
+      // Held down, it is still one press.
+      if (event.repeat) return
       if (event.target instanceof HTMLElement && event.target.closest(BUTTON)) {
         hideFocus(event.target)
         reached.delete(event.target)
       }
-      // Held down, it is still one press.
-      if (event.repeat) return
       held.current = true
       if (state === 'stopped') play()
       else stop()
