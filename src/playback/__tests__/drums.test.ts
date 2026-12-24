@@ -104,6 +104,55 @@ describe('the hi-hat', () => {
   })
 })
 
+describe('a muted drum', () => {
+  const only = (muted: Instrument) => (drum: Instrument) => drum === muted
+
+  it('is not heard, until it is no longer muted', async () => {
+    const d = await drums(soundSetOf('kick', 'snare'))
+    d.mute(only('kick'))
+    d.hit('kick', 1)
+    d.hit('snare', 1)
+    d.mute(() => false)
+    d.hit('kick', 2)
+    expect(struck()).toEqual([
+      ['snare-1-1', 1000, Infinity],
+      ['kick-1-1', 2000, Infinity],
+    ])
+  })
+
+  it('is silent at once, also what was handed to the browser before', async () => {
+    const d = await drums(soundSetOf('ride', 'snare'))
+    d.hit('ride', 0)
+    d.hit('snare', 0.05)
+    d.hit('ride', 0.1)
+    d.mute(only('ride'))
+    expect(struck()).toEqual([
+      ['ride-1-1', 0, 20],
+      ['snare-1-1', 50, Infinity],
+      ['ride-1-1', 100, 20],
+    ])
+  })
+
+  it('still closes the hi-hat, as it does for whoever plays it: the pedal stops an open one (rule S3)', async () => {
+    const d = await drums(soundSetOf('hihatOpen', 'hihatPedal'))
+    d.mute(only('hihatPedal'))
+    d.hit('hihatOpen', 1)
+    d.hit('hihatPedal', 1.5)
+    expect(struck()).toEqual([['hihatOpen-1-1', 1000, 1520]])
+  })
+
+  it('stops nothing else: not by a choke group of the sound set', async () => {
+    const set = soundSetOf('crash', 'hihatOpen')
+    set.drums.hihatOpen!.chokeGroup = 7
+    set.drums.crash!.chokedBy = [7]
+    const d = await drums(set)
+    d.mute(only('hihatOpen'))
+    d.hit('crash', 1)
+    d.hit('hihatOpen', 1.5)
+    expect(struck()).toEqual([['crash-1-1', 1000, Infinity]])
+  })
+})
+
 describe('the choke groups of a sound set', () => {
   it('stop the sounds that say so (rule S3)', async () => {
     const set = soundSetOf('crash', 'china', 'ride')

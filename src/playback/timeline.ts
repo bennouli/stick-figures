@@ -41,11 +41,6 @@ export interface Timeline {
   written: WrittenBar[]
 }
 
-export interface Parts {
-  hands: boolean
-  feet: boolean
-}
-
 /** A stroke within its bar. */
 interface WrittenStroke {
   /** From the start of the bar. */
@@ -62,7 +57,7 @@ interface WrittenStroke {
 
 interface WrittenBar {
   strokes: WrittenStroke[]
-  /** The tick of the last stroke of the hands and of the feet, when they have one. It counts also for a part that is left out. */
+  /** The tick of the last stroke of the hands and of the feet, when they have one. */
   last: [number | undefined, number | undefined]
 }
 
@@ -182,7 +177,7 @@ function withoutDoubles(strokes: WrittenStroke[]): WrittenStroke[] {
 }
 
 /** What is hit in each bar as it is written. A dynamic goes on into the next bar, whichever bar is played next. */
-function writtenBars(ex: Exercise, parts: Parts): WrittenBar[] {
+function writtenBars(ex: Exercise): WrittenBar[] {
   const signatures = timeSignatures(ex)
   const dynamics: [Dynamic, Dynamic] = ['mf', 'mf']
 
@@ -209,17 +204,17 @@ function writtenBars(ex: Exercise, parts: Parts): WrittenBar[] {
       const before = previous[voice]
       if (before !== undefined) stroke.since = stroke.tick - before
     }
-    // Left out only now, so that what is left sounds at the same time as with everything.
-    return { strokes: strokes.filter(({ drum }) => (KIT[drum].voice === 0 ? parts.hands : parts.feet)), last }
+    return { strokes, last }
   })
 }
 
 // ---------------------------------------------------------------------------
 // The timeline
 
-export function timeline(ex: Exercise, parts: Parts = { hands: true, feet: true }): Timeline {
+/** The timeline has every stroke. What is muted is left out only when it would sound (rule T6). */
+export function timeline(ex: Exercise): Timeline {
   const bars = playedBars(ex)
-  const written = writtenBars(ex, parts)
+  const written = writtenBars(ex)
   const end = bars.at(-1)
   return {
     bars,

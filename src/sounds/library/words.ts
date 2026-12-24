@@ -127,7 +127,7 @@ function inFamily(family: Family, parts: string[]): Meaning {
 function distanceOf(words: string): number {
   if (/chok|\bchk\b|\bmuted?\b|flam|\bdrags?\b|\bruffs?\b|\brolls?\b|\bstir|\breturn|groan|\bgrab/.test(words)) return UNFIT
   if (/\boff\b(?! cent)|\brest\b|whisker|brush|scratch|revers/.test(words)) return 3
-  if (/edge|shank|off ?cent/.test(words)) return 1
+  if (/edge|shank|off ?cent|sizzle/.test(words)) return 1
   return 0
 }
 
@@ -157,13 +157,15 @@ function hihat(parts: string[], distance: number): Meaning {
 function cymbal(words: string, distance: number): Meaning {
   if (/china|chinese/.test(words)) return { drum: 'china', distance }
   if (/splash/.test(words)) return { drum: 'splash', distance }
-  const ride = words.search(/ride/)
+  const ride = words.search(/ride|\brd\b/)
   const crash = words.search(/crash|\bcrsh\b/)
   // A cymbal for both, or one struck as if it were the other.
   const mixed = ride >= 0 && crash >= 0 ? 2 : 0
-  if (/bell|\bcup\b|\bbl\b/.test(words) && (ride >= 0 || crash < 0)) return { drum: 'rideBell', distance: distance + mixed }
+  const isBell = /bell|\bcup\b|\bbl\b/.test(words)
+  if (isBell && (ride >= 0 || crash < 0)) return { drum: 'rideBell', distance: distance + mixed }
   if (ride >= 0 && (crash < 0 || ride < crash)) return { drum: 'ride', distance: distance + mixed }
-  if (crash >= 0) return { drum: 'crash', distance: distance + mixed }
+  // Its bell is further from the plain sound than its edge, even when the edge is on another note than usual.
+  if (crash >= 0) return { drum: 'crash', distance: distance + mixed + (isBell ? 3 : 0) }
   return { drum: 'crash', distance: distance + 2 }
 }
 

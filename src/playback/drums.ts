@@ -24,6 +24,8 @@ const STOPS: Partial<Record<Instrument, Instrument[]>> = {
   hihatOpen: ['hihatHalf'],
 }
 
+const isClosed = (each: Sounding, striking: Instrument) => STOPS[striking]?.includes(each.written)
+
 /** A stroke that was handed to the browser. */
 interface Sounding {
   /** The drum that is written, and the one whose sound it is, its own or its stand-in's. */
@@ -45,6 +47,11 @@ interface Sounding {
 export interface Drums {
   /** Plays a stroke at a time on the context's clock. Strokes come in the order they sound. */
   strike: (stroke: Pick<Stroke, 'drum' | 'velocity'>, at: number) => void
+  /**
+   * Which drums are not heard, from now on. What of them sounds, or was handed to the browser for later, fades out.
+   * Their strokes still close the hi-hat: whoever plays along plays them, and an open one would ring on.
+   */
+  mute: (isMuted: (drum: Instrument) => boolean) => void
   /** How loud the drums are, 0 to 1, at once. */
   setVolume: (volume: number) => void
   /** Silent within 10 ms, also what was handed to the browser for later (rule P8). The drums are of no use afterwards. */
@@ -60,15 +67,21 @@ export function openDrums(sound: Sound, set: SoundSet, samples: ReadonlyMap<stri
   const bus = openBus(sound, DRUMS_LEVEL * volume)
   const choose = startChoosing(set, (sample) => samples.has(sample))
   let soundings: Sounding[] = []
+  let isMuted: Parameters<Drums['mute']>[0] = () => false
 
   /** Whether a stroke of `striking` stops what sounds. The choke groups are the sound set's, so they go by the drum whose sound it is. */
   const isStopped = (each: Sounding, striking: Pick<Sounding, 'written' | 'drum'>) => {
     const group = set.drums[striking.drum]?.chokeGroup
-    return STOPS[striking.written]?.includes(each.written) || (group !== undefined && set.drums[each.drum]?.chokedBy?.includes(group))
+    return isClosed(each, striking.written) || (group !== undefined && set.drums[each.drum]?.chokedBy?.includes(group))
   }
 
   return {
     strike({ drum: written, velocity }, at) {
+      if (isMuted(written)) {
+        // Not by the choke groups of the sound set: nobody would know why a crash breaks off.
+        for (const each of soundings) if (each.at < at && isClosed(each, written)) fadeOut(each, at, CHOKE_S)
+        return
+      }
       const chosen = choose(written, velocity)
       const buffer = chosen && samples.get(chosen.sample)
       if (!buffer) return
@@ -97,6 +110,10 @@ export function openDrums(sound: Sound, set: SoundSet, samples: ReadonlyMap<stri
         source.stop(ends)
       }
       soundings.push(sounding)
+    },
+    mute(which) {
+      isMuted = which
+      for (const each of soundings) if (isMuted(each.written)) fadeOut(each, ctx.currentTime, CHOKE_S)
     },
     setVolume(volume) {
       bus.input.gain.value = DRUMS_LEVEL * volume

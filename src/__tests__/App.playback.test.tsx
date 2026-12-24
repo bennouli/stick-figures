@@ -1,11 +1,13 @@
 import { act, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Instrument } from '../exercise/model'
+import type { Beat, Instrument, Measure } from '../exercise/model'
+import type { DrumSwitch } from '../playback/drumSwitches'
 import { changePlaybackSettings, type PlaybackSettings } from '../playback/settings'
 import { aMoment, button, notices, open, tap } from '../test/app'
 import { imported } from '../test/importedSets'
 import { METRONOME } from '../test/metronomeEngine'
+import { own, storeOwn } from '../test/routines'
 import { removeSound, sound, standInSound } from '../test/sound'
 import { answerWithSounds, soundSetOf } from '../test/sounds'
 import { chooseSoundSet } from '../sounds/store/chosen'
@@ -141,17 +143,13 @@ describe('Play on the Exercises page', () => {
     expect(strokes('hihat', nudged + 0.2)).toEqual(expect.arrayContaining(later))
   })
 
-  it('plays only the hands or only the feet, as loud as it is set, while it runs (rule P11)', async () => {
+  it('is as loud as it is set, while it runs (rule P11)', async () => {
     settings({ countIn: false })
     open('/exercises/rock-8ths')
-    const from = await play()
+    await play()
     await sound.pass(1)
-    settings({ feet: false, volume: 0.4 })
-    await sound.pass(2)
-    settings({ feet: true, hands: false })
-    await sound.pass(2)
-    expect(strokes('kick', from)).toEqual([100, 1100, 4100, 5100])
-    expect(strokes('hihat', from)).toEqual(every(250, 100, 3100))
+    settings({ volume: 0.4 })
+    await sound.pass(1)
     const [first] = sound.heard
     expect(sound.heard.at(-1)!.level! / first.level!).toBeCloseTo(0.5)
   })
@@ -177,6 +175,67 @@ describe('Play on the Exercises page', () => {
     // Its samples are 16-bit ones, which need no decoding.
     expect(sound.decoded).toBe(0)
     expect(sound.heard.filter(({ kind }) => kind === 'stroke').length).toBeGreaterThan(3)
+  })
+})
+
+describe('muted drums', () => {
+  const hit = (...drums: Instrument[]): Beat => ({ duration: 4, notes: drums.map((instrument) => ({ instrument })) })
+  const rest: Beat = { duration: 4, notes: [] }
+
+  /** Plays one bar of the user's own, again and again, and gives when Play was pressed. A beat is half a second, the first at 100 ms. */
+  async function playBar(voices: Measure['voices'], muted: DrumSwitch[] = []) {
+    const { exercise } = own('own-1', 'Mine')
+    storeOwn({ exercise: { ...exercise, measures: [{ voices }] } })
+    network = await answerWithSounds(soundSetOf('kick', 'snare', 'snareRim', 'hihat', 'hihatOpen', 'hihatPedal'))
+    settings({ countIn: false, muted })
+    open('/exercises/own-1')
+    return play()
+  }
+
+  it('are left out and heard again while it runs, and the others go on (rules T6 and P11)', async () => {
+    settings({ countIn: false })
+    open('/exercises/rock-8ths')
+    const from = await play()
+    await sound.pass(1)
+    settings({ muted: ['kick'] })
+    await sound.pass(2)
+    settings({ muted: ['hihat'] })
+    await sound.pass(2)
+    expect(strokes('kick', from)).toEqual([100, 4100, 5100])
+    expect(strokes('hihat', from)).toEqual(every(250, 100, 2850))
+    expect(strokes('snare', from)).toEqual([600, 1600, 2600, 3600, 4600])
+  })
+
+  it('go by the drum and not by the voice it is written in: a kick in either is the kick (rule T6)', async () => {
+    const from = await playBar([[hit('snare', 'kick'), hit('snare'), hit('kick'), hit('snare')], [rest, hit('kick'), rest, hit('hihatPedal')]], ['kick'])
+    await sound.pass(2)
+    expect(strokes('kick')).toEqual([])
+    expect(strokes('snare', from)).toEqual([100, 600, 1600, 2100])
+    expect(strokes('hihatPedal', from)).toEqual([1600])
+  })
+
+  it('go by the drum also when hands and feet share one voice (rule T6)', async () => {
+    const from = await playBar([[hit('hihat', 'kick'), hit('hihat', 'snare'), hit('hihat', 'kick'), hit('hihat', 'snare')]], ['snare'])
+    await sound.pass(1.9)
+    expect([strokes('kick', from), strokes('snare', from), strokes('hihat', from)]).toEqual([[100, 1100], [], [100, 600, 1100, 1600]])
+  })
+
+  it('are muted however they are struck: a rimshot with the snare (rule P11)', async () => {
+    const from = await playBar([[hit('snare'), hit('snareRim'), hit('kick'), hit('snareRim')]], ['snare'])
+    await sound.pass(1.9)
+    expect([strokes('snare', from), strokes('snareRim', from), strokes('kick', from)]).toEqual([[], [], [1100]])
+  })
+
+  it('that are all of the exercise leave it to go on in silence, with its click (rule P11)', async () => {
+    const from = await playBar([[hit('snare', 'kick'), rest, rest, rest]], ['snare', 'kick'])
+    await tap('Click')
+    await sound.pass(3.8)
+    expect(button('Stop')).toBeTruthy()
+    expect(sound.heard.filter(({ kind }) => kind === 'stroke')).toEqual([])
+    expect(clicks(from)).toEqual(every(500, 600, 3600))
+    settings({ muted: [] })
+    await sound.pass(1)
+    expect(strokes('kick', from)).toEqual([4100])
   })
 })
 
@@ -273,6 +332,57 @@ describe('Click', () => {
     // The beat after the one at 50 was going to come at 550; from there on a beat lasts 400 ms.
     expect(clicks()).toEqual([50, ...every(400, 550, 4150)])
     expect(strokes('kick')).toEqual(every(800, 1750, 4150))
+  })
+
+  it('switched off and on again while Play waits for the bar line, clicks on in time up to it (rules P3 and P4)', async () => {
+    open('/exercises/rock-8ths')
+    await tap('Click')
+    await sound.pass(0.2)
+    await play()
+    await tap('Click')
+    expect(click(false)).toBeTruthy()
+    await sound.pass(0.5)
+    expect(clicks()).toEqual([50])
+    await tap('Click')
+    expect(click(true)).toBeTruthy()
+    await sound.pass(3.2)
+    expect(clicks()).toEqual([50, ...every(500, 1050, 4050)])
+    expect(strokes('kick')).toEqual([2050, 3050, 4050])
+    expect(sound.heard.filter(({ pitch }) => pitch === 1800).map(({ at }) => ms(at))).toEqual([50, 2050, 4050])
+  })
+
+  it('switched off while Play waits for the bar line, stays off, also after Stop (rule P4)', async () => {
+    open('/exercises/rock-8ths')
+    await tap('Click')
+    await sound.pass(0.2)
+    await play()
+    await tap('Click')
+    await sound.pass(0.5)
+    await tap('Stop')
+    await sound.pass(3)
+    expect([clicks(), strokes('kick'), sound.ticking]).toEqual([[50], [], false])
+  })
+
+  it('switched off while Play waits for the bar line, does not change when that is, also at another tempo (rules P3 and P6)', async () => {
+    open('/exercises/rock-8ths')
+    await tap('Click')
+    await sound.pass(0.2)
+    await play()
+    await tap('Click')
+    for (let i = 0; i < 6; i++) await tap('5 BPM faster')
+    await sound.pass(2)
+    expect(strokes('kick')).toEqual([1750])
+  })
+
+  it('has the beats of an exercise that was opened by its address, so that Play joins at its bar line (rules P3 and P7)', async () => {
+    open('/exercises/six-eight')
+    await tap('Click')
+    await sound.pass(0.2)
+    await play()
+    await sound.pass(4)
+    // At 120 an eighth is 250 ms and a bar of 6/8 is 1500: the click begins at 50.
+    expect(sound.heard.filter(({ pitch }) => pitch === 1800).map(({ at }) => ms(at))).toEqual([50, 1550, 3050])
+    expect(strokes('kick')).toEqual([1550, 3050])
   })
 
   it('is part of playback when it is switched on and off meanwhile, and in time (rule P4)', async () => {

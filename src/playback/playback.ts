@@ -1,6 +1,5 @@
 import { toast } from 'sonner'
-import type { Exercise } from '@/exercise/model'
-import { KIT } from '@/exercise/model'
+import type { Exercise, Instrument } from '@/exercise/model'
 import { createListeners } from '@/lib/listeners'
 import { BUILT_IN } from '@/sounds/builtIn'
 import type { SoundSource } from '@/sounds/model'
@@ -12,6 +11,7 @@ import { type ClickEvent, defaultSettings, type MetronomeSettings } from '../aud
 import { heardNow, onTick, openSound, type Sound } from '../audio/output'
 import type { ClickLoan } from '../audio/useMetronome'
 import { type Drums, openDrums } from './drums'
+import { switchOf } from './drumSwitches'
 import { type Place, Run } from './run'
 import { DecodedSamples } from './samples'
 import { type PlaybackSettings, playbackSettings } from './settings'
@@ -149,6 +149,7 @@ export class Playback {
     this.settings = settings
     this.playing?.run.setLoop(settings.loop)
     this.playing?.drums.setVolume(settings.volume)
+    this.playing?.drums.mute(isMutedIn(settings))
   }
 
   /** The metronome's settings, and whether the click is switched on. */
@@ -192,13 +193,14 @@ export class Playback {
       loan,
       stopTicks: onTick(() => this.tick()),
     }
+    this.playing.drums.mute(isMutedIn(settings))
     this.tick()
     this.become('playing')
   }
 
   /** Hands on what is due, and notices the end. */
   private tick() {
-    const { playing, settings } = this
+    const { playing } = this
     if (!playing) return
     const { run, loan, drums, sound } = playing
     // The bar line that it joins at moves with the tempo.
@@ -206,7 +208,7 @@ export class Playback {
     if (joinAt !== undefined) run.moveTo(joinAt)
 
     const { strokes, clicks } = run.due(sound.ctx.currentTime)
-    for (const { at, ...stroke } of strokes) if (KIT[stroke.drum].voice === 0 ? settings.hands : settings.feet) drums.strike(stroke, at)
+    for (const { at, ...stroke } of strokes) drums.strike(stroke, at)
     for (const each of clicks) {
       this.clicks.push(each)
       const bus = each.countsIn ? playing.countIn : this.click.isOn ? playing.clicks : null
@@ -244,7 +246,12 @@ export class Playback {
   }
 }
 
-/** The samples that are needed to play all of it, also what is left out now and can be switched on meanwhile. */
+const isMutedIn =
+  ({ muted }: PlaybackSettings) =>
+  (drum: Instrument) =>
+    muted.includes(switchOf(drum))
+
+/** The samples that are needed to play all of it, also what is muted now and can be heard again meanwhile. */
 function samplesOf({ written }: Timeline, { set }: SoundSource, { ctx }: Sound): string[] {
   return samplesToDecode(set, written.flatMap(({ strokes }) => strokes), ctx.sampleRate)
 }

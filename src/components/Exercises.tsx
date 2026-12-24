@@ -3,8 +3,10 @@ import { useEffect } from 'react'
 import { useMetronomeContext } from '../audio/MetronomeContext'
 import type { Exercise } from '../exercise/model'
 import type { ListedExercise, StoredExercise } from '../exercise/store'
+import { PlaybackSettingsPopover } from '../playback/PlaybackSettingsPopover'
 import { PlayButton } from '../playback/PlayButton'
 import { usePlayback } from '../playback/usePlayback'
+import { useSpaceBar } from '../playback/useSpaceBar'
 import { SwapMark } from '../swap/SwapMark'
 import { Button } from '../ui/Button'
 import { Toggle } from '../ui/Toggle'
@@ -36,7 +38,7 @@ export function Exercises({ builtIn, own, selectedId, onSelect, ...actions }: Pr
   const select = (ex: Exercise) => {
     onSelect(ex.id)
     // Take over the exercise's time signature; keep the user's tempo.
-    if (ex.timeSignature.beats !== m.settings.beats) m.setBeats(ex.timeSignature.beats)
+    m.setBeats(ex.timeSignature.beats)
   }
 
   /**
@@ -96,16 +98,17 @@ function ExerciseDetail({ exercise, ownItem, onEdit, onEditCopy, onDelete }: Det
   const m = useMetronomeContext()
   const { start, target } = exercise.tempo
 
-  // While the notation is on the screen, a click is a beat as it is written there (rule P7).
-  const { setBeatUnit } = m
-  const { unit } = exercise.timeSignature
+  // While the notation is on the screen, the click has the beats and the bars that are written there (rule P7).
+  const { beatAs } = m
+  const { beats, unit } = exercise.timeSignature
   useEffect(() => {
-    setBeatUnit(unit)
-    return () => setBeatUnit(undefined)
-  }, [setBeatUnit, unit])
+    beatAs({ beats, unit })
+    return () => beatAs(undefined)
+  }, [beatAs, beats, unit])
 
   // At the user's tempo, which the row below shows, and not at the one the exercise suggests.
   const playback = usePlayback({ exercise, bpm: m.settings.bpm })
+  useSpaceBar(playback)
 
   return (
     <article className="flex min-w-0 flex-1 flex-col gap-4">
@@ -138,6 +141,7 @@ function ExerciseDetail({ exercise, ownItem, onEdit, onEditCopy, onDelete }: Det
       {/* The page scrolls under the row while it plays, so that Stop stays within reach (rule P13). */}
       <MetronomeBar className={clsx(playback.state !== 'stopped' && 'sticky top-0 z-10 -my-2 bg-bg py-2')}>
         <PlayButton playback={playback} className="h-13 min-w-28 rounded-xl px-3 text-lg font-semibold" />
+        <PlaybackSettingsPopover exercise={exercise} className="size-13 rounded-xl" />
       </MetronomeBar>
       <Score exercise={exercise} playback={playback} />
     </article>
