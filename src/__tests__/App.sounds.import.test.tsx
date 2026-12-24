@@ -271,7 +271,7 @@ describe('an import that does not get to its end', () => {
     await choose(await kit('Garage.zip', { ...KIT_FILES, 'kick.wav': 'broken' }))
     await step('Check the drums')
     await tap('Import')
-    expect((await screen.findByRole('alert')).textContent).toBe('The library has no sound that can be read for the kick.')
+    expect((await screen.findByRole('alert')).textContent).toBe('The library has no sound that can be read for the kick. “kick.wav” could not be read here.')
     expect(await sets()).toEqual([])
     // The user can take another sound for it.
     expect(rowOf('Kick')).toBe('Kickkick')

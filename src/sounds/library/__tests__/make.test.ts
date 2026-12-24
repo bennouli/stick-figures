@@ -122,7 +122,17 @@ test('without a kick or a snare it is refused with a sentence, also when they ca
   const library = libraryOf(kickAndSnare, { Snare: encoded('Vorbis') })
   expect(await refusal(made(library, { snare: 'Snare' }))).toBe('The library has no sound for the kick.')
   expect(await refusal(made(library, {}))).toBe('The library has no sound for the kick and the snare.')
-  expect(await refusal(made(library))).toBe('The library has no sound that can be read for the snare.')
+  expect(await refusal(made(library))).toBe('The library has no sound that can be read for the snare. “Snare” could not be read here.')
+  // Silence is no fault of a file.
+  expect(await refusal(made(libraryOf(kickAndSnare, { Kick: pcmOf([0]) })))).toBe('The library has no sound that can be read for the kick.')
+})
+
+test('of the files of a missing drum some are named, and no others (rule I10)', async () => {
+  const files = Array.from({ length: 12 }, (_, index) => `kick ${index + 1}.ogg`)
+  const library = libraryOf([librarySound('Kick', { regions: files.map((sample) => ({ sample })) }), kickAndSnare[1], librarySound('Crash')], Object.fromEntries([...files, 'Crash'].map((file) => [file, encoded('Vorbis')])))
+  expect(await refusal(made(library, { ...both, crash: 'Crash' }))).toBe('The library has no sound that can be read for the kick. “kick 1.ogg”, “kick 2.ogg”, “kick 3.ogg” and 9 more files could not be read here.')
+  const two = libraryOf([librarySound('Kick', { regions: files.slice(0, 2).map((sample) => ({ sample })) }), kickAndSnare[1]], Object.fromEntries(files.map((file) => [file, encoded('Vorbis')])))
+  expect(await refusal(made(two))).toMatch(/kick\. “kick 1.ogg” and “kick 2.ogg” could not be read here\.$/)
 })
 
 test('a sound that two drums have is made once', async () => {

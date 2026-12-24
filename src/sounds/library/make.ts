@@ -1,7 +1,7 @@
 /** Makes a sound set of a library, once it is known which sound belongs to which drum. */
 
 import { type Instrument, KIT } from '@/exercise/model'
-import { UnusableFile } from '../archive/files'
+import { quoted, UnusableFile } from '../archive/files'
 import type { DrumSound, SampleData, SoundSet } from '../model'
 import { bySquare, type Library, type LibrarySound, type Region } from './library'
 import { type Mapping, missingFrom } from './match'
@@ -81,7 +81,9 @@ export async function make(library: Library, mapping: Mapping, { decode, keep, o
     const layers = made.get(sound)
     return layers ? [{ drum, sound, layers }] : []
   })
-  refuseWithout(missingFrom(Object.fromEntries(heard.map(({ drum, sound }) => [drum, sound.id]))), 'has no sound that can be read for')
+  const missing = missingFrom(Object.fromEntries(heard.map(({ drum, sound }) => [drum, sound.id])))
+  const theirs = new Set(missing.flatMap((drum) => soundOf(library, mapping[drum]!).regions.map(({ sample }) => sample)))
+  refuseWithout(missing, 'has no sound that can be read for', [...unreadable].filter((file) => theirs.has(file)))
 
   // Only now is it known which stroke is the loudest. It peaks at full level, and the others keep their distance to it.
   const levelled = (layers: DrumSound['layers']) =>
@@ -113,9 +115,20 @@ function soundOf(library: Library, id: string): LibrarySound {
   return sound
 }
 
-function refuseWithout(missing: Instrument[], problem: string): void {
+/** `unreadable`: the files that are to blame, which the user is told (rule I10). */
+function refuseWithout(missing: Instrument[], problem: string, unreadable: string[] = []): void {
   if (missing.length === 0) return
-  throw new UnusableFile(`The library ${problem} the ${missing.map((drum) => KIT[drum].label.toLowerCase()).join(' and the ')}.`)
+  const reason = unreadable.length > 0 ? ` ${listed(unreadable)} could not be read here.` : ''
+  throw new UnusableFile(`The library ${problem} the ${missing.map((drum) => KIT[drum].label.toLowerCase()).join(' and the ')}.${reason}`)
+}
+
+/** So many files are named in a sentence. A drum can have hundreds. */
+const MOST_NAMED = 3
+function listed(files: string[]): string {
+  const more = files.length - MOST_NAMED
+  const names = files.slice(0, MOST_NAMED).map(quoted)
+  if (more > 0) names.push(`${more} more file${more === 1 ? '' : 's'}`)
+  return [names.slice(0, -1).join(', '), names.at(-1)].filter(Boolean).join(' and ')
 }
 
 /** Reads, decodes and mixes the regions of one take, one after the other. */
