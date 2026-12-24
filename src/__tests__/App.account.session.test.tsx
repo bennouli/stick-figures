@@ -70,6 +70,25 @@ describe('the account page of a device that is signed in', () => {
     expect(screen.queryByText(/not sent yet/)).toBeNull()
   })
 
+  it('Y13: when the account has sent too much for now, the page says what is not sent yet and nothing of a network, and the next ordinary run sends it', async () => {
+    const { network, elsewhere: phone } = await signedInAs(ANNA)
+    network.answerWith(429, { error: 'too-many' })
+    storeOwn(own('own-1', 'My fill'))
+    await whenStored()
+    open('/account')
+    await network.atRest()
+    expect(network.requests).toEqual(['POST /api/sync'])
+    expect(screen.getByText('1 change not sent yet')).toBeTruthy()
+    expect(screen.queryByText('All synced')).toBeNull()
+    expect(screen.queryByText(/network/)).toBeNull()
+    expect(notices()).toEqual([])
+
+    network.mend()
+    comesToTheFront()
+    expect(await screen.findByText('All synced')).toBeTruthy()
+    expect((await pull(phone)).live).toEqual([['exercise', 'own-1']])
+  })
+
   it('Y14: a swap is counted in a line of its own: “All synced” is not said beside it, and what is not sent yet is', async () => {
     const { network, elsewhere: phone } = await signedInAs(ANNA)
     storeOwn(own('own-1', 'My fill'))

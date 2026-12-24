@@ -205,6 +205,7 @@ describe('a request that brought nothing to go on with', () => {
 
   it.each(each)('A4: %s that is answered 429 was one too many, whatever the answer’s words', async (_, request) => {
     expect(await request(answeredWith(() => json({ message: 'Zu viele Anfragen.' }, 429)))).toEqual({ ok: false, why: 'too-many' })
+    expect(await request(answeredWith(() => json({ error: 'too-many' }, 429)))).toEqual({ ok: false, why: 'too-many' })
   })
 
   it('P9: a refusal is told by the code of the route it answers and by nothing else: a code of entering says nothing to asking, and the words say nothing at all', async () => {

@@ -444,7 +444,7 @@ describe('receiving', () => {
 })
 
 describe('when it does not work', () => {
-  const failures = ['no-answer', 'server-error', 'wrong-account', 'not-signed-in', 'auth-not-configured'] as const
+  const failures = ['no-answer', 'too-many', 'server-error', 'wrong-account', 'not-signed-in', 'auth-not-configured'] as const
 
   it.each(failures)('Y13: a push that comes back with %s ends the run and says so, nothing is lost, and nothing is received', async (failure) => {
     const { line, sync, held, save, connected } = await device()

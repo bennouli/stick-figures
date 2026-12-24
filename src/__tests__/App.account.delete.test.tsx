@@ -353,6 +353,7 @@ describe('the sync run before the account is deleted', () => {
   it.each<[string, (network: Network) => unknown, string]>([
     ['gets no answer', (network) => network.cut(), NEEDS_NETWORK],
     ['fails inside the server', (network) => network.answerWith(500, { error: 'server-error' }), NOT_FETCHED],
+    ['is refused, as the account has sent very much', (network) => network.answerWith(429, { error: 'too-many' }), NOT_FETCHED],
     ['is refused, as accounts are not set up', (network) => network.answerWith(503, { error: 'auth-not-configured' }), NOT_FETCHED],
     ['is refused, as it comes from elsewhere', (network) => network.answerWith(403, { error: 'bad-origin' }), NOT_FETCHED],
     ['cannot be stored', (network) => network.whileNextIsOnItsWay(storesNothing, PULL), NOT_FETCHED],
