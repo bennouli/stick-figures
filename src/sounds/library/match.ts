@@ -167,11 +167,11 @@ function tomSet(toms: Read[]): { all: Read[]; chosen: Partial<Record<Tom, Read>>
     if (tom.number !== undefined) return 1 + tom.number / 2
     return HEIGHT_ON[tom.note ?? 0] ?? 3
   }
-  const inOrder = (some: Read[]) => some.sort((a, b) => heightOf(a) - heightOf(b) || a.distance - b.distance)
-  const all = [...inOrder([...plain]), ...toms.filter(({ distance }) => distance >= UNFIT)]
+  plain.sort((a, b) => heightOf(a) - heightOf(b) || a.distance - b.distance)
+  const all = [...plain, ...toms.filter(({ distance }) => distance >= UNFIT)]
 
   // One of each height: a tom that is struck in two ways, or lies on two notes, is one tom.
-  const set = all.filter((tom, index) => tom.distance < UNFIT && (index === 0 || heightOf(tom) !== heightOf(all[index - 1])))
+  const set = plain.filter((tom, index) => index === 0 || heightOf(tom) !== heightOf(plain[index - 1]))
   if (set.length === 0) return { all, chosen: {} }
   if (set.length === 1) return { all, chosen: { [aloneAs(set[0])]: set[0] } }
   const between = set.slice(1, -1)
