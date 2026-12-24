@@ -22,10 +22,24 @@ export const LATE_S = 0.03
 
 const TICK_MS = 25
 const RESUME_WITHIN_MS = 1000
+/**
+ * How long a start waits for a new context. A slow phone needs a second or two after the tap, and whoever has waited for
+ * five believes that nothing will come.
+ */
+const OPEN_WITHIN_MS = 5000
 /** A clock that has not moved for this long stands still, whatever the context says of its state. */
 const STANDS_STILL_MS = 1000
 
+/** The browser has not started the sound in time. Its message is the sentence for the user. */
+export class SoundNotStarted extends Error {
+  constructor() {
+    super('The browser did not start the sound. Try again.')
+  }
+}
+
 let sound: Sound | null = null
+/** Whether the context was only just made: it has not run yet, and nobody has waited for it in vain. */
+let isNew = false
 let clock: HeardClock | null = null
 /** Whether the context runs, as far as anyone was told. */
 let running = false
@@ -43,24 +57,28 @@ const interruptionListeners = new Set<() => void>()
 /**
  * Opens the sound, and comes back once it runs. Must be called from a user gesture (iOS/Safari autoplay
  * rules), before anything else is waited for. A context that was interrupted is resumed, and one that does
- * not run within a second is replaced (rule C5). A new one takes as long as the browser needs; a second call
- * meanwhile gives it another second. Sounds that are decoded already fit the new one, too.
+ * not run within a second is replaced (rule C5). A new one has five seconds, whether it is the first or takes the
+ * place of another. When it does not run by then this fails with `SoundNotStarted`, and the next call gives the same
+ * one a second more before it is replaced. Sounds that are decoded already fit a new one, too.
  */
 export async function openSound(): Promise<Sound> {
   if (sound && stuck) discard(sound)
-  const known = sound
   const asked = sound ?? make()
   if (asked.ctx.state === 'running') {
     changed(asked)
     return asked
   }
-  const opened = new Promise<Sound>((done) => waiting.add(done))
+  let start!: (opened: Sound) => void
+  const opened = new Promise<Sound>((done) => waiting.add((start = done)))
   resume(asked)
-  if (known && !(await within(RESUME_WITHIN_MS, opened)) && sound === known) {
-    discard(known)
+  if (!isNew && !(await within(RESUME_WITHIN_MS, opened)) && sound === asked) {
+    discard(asked)
     resume(make())
   }
-  return opened
+  if (await within(OPEN_WITHIN_MS, opened)) return opened
+  waiting.delete(start)
+  isNew = false
+  throw new SoundNotStarted()
 }
 
 /** Calls `listener` every 25 ms until the returned function is called. For when the sound is open. */
@@ -105,6 +123,7 @@ function make(): Sound {
   clock = new HeardClock(ctx)
   running = false
   stuck = false
+  isNew = true
   return made
 }
 
@@ -127,6 +146,7 @@ function changed(of: Sound): void {
   if (of !== sound) return
   if (of.ctx.state === 'running') {
     running = true
+    isNew = false
     const starts = [...waiting]
     waiting.clear()
     starts.forEach((start) => start(of))

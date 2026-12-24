@@ -8,6 +8,8 @@ const rest: Beat = { duration: 4, notes: [] }
 const bar = (...beats: Beat[]): Measure => ({ voices: [beats] })
 const exercise = (measures: Measure[], timeSignature: Exercise['timeSignature'] = { beats: 4, unit: 4 }): Exercise => ({ id: 'x', title: 'X', tempo: { start: 60 }, timeSignature, measures })
 
+/** The ticks of a bar of 4/4. */
+const BAR = 4 * 3360
 /** Four different drums, one on each beat. */
 const FOUR = exercise([bar(quarter('snare'), quarter('tomHigh'), quarter('tomMid'), quarter('tomFloor'))])
 /** A flam on one, and nothing after it. */
@@ -109,6 +111,12 @@ describe('the count-in', () => {
     expect(times()).toEqual([3000, 3500])
   })
 
+  it('has every beat, also those that are muted after it, and its accents where they are set (rule P2)', () => {
+    const { to, clicks } = running(FOUR, { countIn: true, click: { accents: [0, 2, 0, 1], subdivision: 1 } })
+    to(3.4)
+    expect(clicks.map(({ level }) => level)).toEqual([1, 2, 1, 1, 0, 2])
+  })
+
   it("has the first played bar's time signature (rules P2 and P7)", () => {
     const eighths = Array.from({ length: 6 }, (): Beat => ({ duration: 8, notes: [{ instrument: 'hihat' }] }))
     const sixEight: Measure = { timeSignature: { beats: 6, unit: 8 }, voices: [eighths] }
@@ -162,7 +170,7 @@ describe('a change while it runs', () => {
   it('switches the loop off: it ends when the exercise has been played through this time (rule P5)', () => {
     const { to, run, times } = running(FOUR)
     to(3.4)
-    run.setLoop(false)
+    expect(run.setLoop(false, 3.4)).toBe(2 * BAR)
     to(9)
     expect(run.endsAt).toBeCloseTo(5)
     expect(times()).toEqual([1000, 1500, 2000, 2500, 3000, 3500, 4000, 4500])
@@ -171,14 +179,39 @@ describe('a change while it runs', () => {
   it('switches the loop on: it goes on without a gap, as long as it has not ended (rule P5)', () => {
     const { to, run, times } = running(FLAM, { loop: false })
     to(2.7)
-    run.setLoop(true)
+    run.setLoop(true, 2.7)
     to(4)
     expect(times()).toEqual([970, 1000, 2970, 3000])
     const ended = running(FLAM, { loop: false })
     ended.to(2.9)
-    ended.run.setLoop(true)
+    ended.run.setLoop(true, 2.9)
     ended.to(4)
     expect(ended.times()).toEqual([970, 1000])
+  })
+
+  it.each([
+    ['of which only the grace note was handed out', 2.78, 2.78],
+    ['of which the first stroke was handed out', 2.9, 2.9],
+    ['which has begun and is not heard yet', 3.1, 2.95],
+  ])('switches the loop off right before the next pass, %s: it ends with the one that is heard, and says what to take back (rule P5)', (_what, now, heard) => {
+    const { to, run, strokes } = running(FLAM)
+    to(now)
+    const end = run.setLoop(false, heard)
+    expect(end).toBe(BAR)
+    to(9)
+    expect(run.endsAt).toBeCloseTo(3)
+    expect(strokes.filter(({ tick }) => tick < end!).map(({ at }) => Math.round(at * 1000))).toEqual([970, 1000])
+    expect(run.placeAt(4)).toMatchObject({ measure: 0, tickInBar: BAR, next: undefined })
+  })
+
+  it('leaves the end as it is when another setting changes, however late (rule P5)', () => {
+    const { to, run } = running(FOUR)
+    to(3.4)
+    run.setLoop(false, 3.4)
+    to(4)
+    expect(run.setLoop(false, 4)).toBeUndefined()
+    to(9)
+    expect(run.endsAt).toBeCloseTo(5)
   })
 
   it('moves the start as long as it has not begun (rule P3)', () => {

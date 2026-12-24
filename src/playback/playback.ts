@@ -5,10 +5,10 @@ import { BUILT_IN } from '@/sounds/builtIn'
 import type { SoundSource } from '@/sounds/model'
 import { openChosen } from '@/sounds/store/chosen'
 import { samplesToDecode } from '@/sounds/toDecode'
-import { type Bus, openBus } from '../audio/bus'
+import { BEGUN_S, type Bus, openBus } from '../audio/bus'
 import { click } from '../audio/click'
 import { type ClickEvent, defaultSettings, type MetronomeSettings } from '../audio/metronome'
-import { heardNow, onTick, openSound, type Sound } from '../audio/output'
+import { heardNow, onTick, openSound, type Sound, SoundNotStarted } from '../audio/output'
 import type { ClickLoan } from '../audio/useMetronome'
 import { type Drums, openDrums } from './drums'
 import { switchOf } from './drumSwitches'
@@ -42,6 +42,13 @@ const CANNOT_LOAD = 'The drum sounds could not be loaded.'
 /** From Play to the first click or stroke: more than `LONGEST_LEAD`, so that there is room for grace notes before the first beat. */
 const START_IN_S = 0.1
 
+/**
+ * The least volume of the count-in, a quarter of what the metronome has at first: whoever has turned the click down still
+ * has to hear when to begin (rule P2).
+ */
+const COUNT_IN_LEAST = 0.2
+const countInVolume = (volume: number) => Math.max(COUNT_IN_LEAST, volume)
+
 /** What there is of a run while it plays. */
 interface Playing {
   sound: Sound
@@ -49,8 +56,9 @@ interface Playing {
   drums: Drums
   countIn: Bus
   clicks: Bus
-  /** null: the metronome makes its clicks itself again, as the run has handed out all of its own. */
-  loan: ClickLoan | null
+  loan: ClickLoan
+  /** The run has handed out all of its clicks, and the metronome makes those that follow (see `ClickLoan`). */
+  isHandedOver: boolean
   stopTicks: () => void
 }
 
@@ -116,7 +124,8 @@ export class Playback {
       if (loading.signal.aborted) return
       console.error(reason)
       this.become('stopped')
-      toast.error(CANNOT_LOAD, { id: CANNOT_LOAD })
+      const problem = reason instanceof SoundNotStarted ? reason.message : CANNOT_LOAD
+      toast.error(problem, { id: problem })
     }
   }
 
@@ -125,7 +134,7 @@ export class Playback {
     if (owner !== this.owner || this.state === 'stopped') return
     const { playing } = this
     this.silence()
-    playing?.loan?.giveBack(playing.run.nextClick(playing.sound.ctx.currentTime))
+    playing?.loan.giveBack(playing.run.nextClick(playing.sound.ctx.currentTime))
     this.end()
   }
 
@@ -133,7 +142,7 @@ export class Playback {
   interrupt(): void {
     if (this.state === 'stopped') return
     this.silence()
-    this.playing?.loan?.giveBack()
+    this.playing?.loan.giveBack()
     this.end()
   }
 
@@ -147,9 +156,22 @@ export class Playback {
   /** The settings of playback. All but the count-in and the sound set hold for what plays already (rule P11). */
   setSettings(settings: PlaybackSettings): void {
     this.settings = settings
-    this.playing?.run.setLoop(settings.loop)
-    this.playing?.drums.setVolume(settings.volume)
-    this.playing?.drums.mute(isMutedIn(settings))
+    const { playing } = this
+    if (!playing) return
+    const { run, drums, clicks } = playing
+    drums.setVolume(settings.volume)
+    drums.mute(isMutedIn(settings))
+    const end = run.setLoop(settings.loop, heardNow())
+    if (end === undefined) return
+    drums.takeBack(end)
+    // Those that have begun by now stay, and the metronome goes on after them.
+    if (run.endsAt !== undefined) {
+      const { endsAt } = run
+      clicks.cutFrom(endsAt)
+      this.clicks = this.clicks.filter(({ time }) => time < endsAt)
+    }
+    // Now and not at the next tick, or a click could be left out.
+    this.tick()
   }
 
   /** The metronome's settings, and whether the click is switched on. */
@@ -164,7 +186,8 @@ export class Playback {
       playing.clicks = openBus(playing.sound, settings.volume)
     }
     playing.run.click = settings
-    for (const bus of [playing.countIn, playing.clicks]) bus.input.gain.value = settings.volume
+    playing.countIn.input.gain.value = countInVolume(settings.volume)
+    playing.clicks.input.gain.value = settings.volume
   }
 
   /** Returns and removes all clicks whose time has passed, for the beat lights. They are there with the click switched off, too. */
@@ -188,9 +211,10 @@ export class Playback {
       sound,
       run: new Run({ timeline: played, at, bpm, countIn: joinAt === undefined && settings.countIn, loop: settings.loop, click, startBar }),
       drums: openDrums(sound, source.set, samples, settings.volume),
-      countIn: openBus(sound, click.volume),
+      countIn: openBus(sound, countInVolume(click.volume)),
       clicks: openBus(sound, click.volume),
       loan,
+      isHandedOver: false,
       stopTicks: onTick(() => this.tick()),
     }
     this.playing.drums.mute(isMutedIn(settings))
@@ -204,10 +228,11 @@ export class Playback {
     if (!playing) return
     const { run, loan, drums, sound } = playing
     // The bar line that it joins at moves with the tempo.
-    const joinAt = loan?.joinAt()
+    const joinAt = loan.joinAt()
     if (joinAt !== undefined) run.moveTo(joinAt)
 
-    const { strokes, clicks } = run.due(sound.ctx.currentTime)
+    const now = sound.ctx.currentTime
+    const { strokes, clicks } = run.due(now)
     for (const { at, ...stroke } of strokes) drums.strike(stroke, at)
     for (const each of clicks) {
       this.clicks.push(each)
@@ -218,18 +243,20 @@ export class Playback {
     const { endsAt } = run
     if (endsAt === undefined) return
     // The metronome goes on from the bar line at the end, before it is reached, so that there is no gap (rule P4).
-    playing.loan?.giveBack({ at: endsAt })
-    playing.loan = null
-    // What still sounds rings out (rule P5).
-    if (heardNow() >= endsAt) this.end()
+    if (!playing.isHandedOver) loan.goOnFrom(endsAt > now + BEGUN_S ? { at: endsAt } : run.nextClick(now))
+    playing.isHandedOver = true
+    if (heardNow() < endsAt) return
+    // What still sounds rings out (rule P5). The beat lights were those of playback up to here.
+    loan.giveBack()
+    this.end()
   }
 
-  /** Silences what the run has handed to the browser. Clicks that the metronome goes on from stay: they are its own by now. */
+  /** Silences what the run has handed to the browser. Clicks that the metronome goes on from stay: it does not make them again. */
   private silence() {
     this.loading?.abort()
     this.playing?.drums.silence()
     this.playing?.countIn.silence()
-    if (this.playing?.loan) this.playing.clicks.silence()
+    if (!this.playing?.isHandedOver) this.playing?.clicks.silence()
   }
 
   private end() {

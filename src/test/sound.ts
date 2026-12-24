@@ -24,8 +24,8 @@ export interface Sounded {
   buffer?: AudioBuffer | null
   /** Its name: what `soundsOf` in `src/test/sounds.ts` calls it. */
   sample?: string
-  /** How loud a stroke is when it is handed over, with every gain on its way out but the master. */
-  level?: number
+  /** How loud it is when it is handed over, at its loudest, with every gain on its way out but the master. */
+  level: number
 }
 
 /** A decoded sample. Its name is what its file or its first value says: see `soundsOf`. */
@@ -34,17 +34,18 @@ class SilentBuffer {
   length: number
   sampleRate: number
   sample = ''
-  private data: Float32Array[]
+  /** Made when it is asked for: a test may have samples of many megabytes that nobody looks into. */
+  private data: Float32Array[] | undefined
   constructor(numberOfChannels: number, length: number, sampleRate: number) {
     this.numberOfChannels = numberOfChannels
     this.length = length
     this.sampleRate = sampleRate
-    this.data = Array.from({ length: numberOfChannels }, () => new Float32Array(length))
   }
   get duration() {
     return this.length / this.sampleRate
   }
   getChannelData(channel: number) {
+    this.data ??= Array.from({ length: this.numberOfChannels }, () => new Float32Array(this.length))
     return this.data[channel]
   }
 }
@@ -154,9 +155,20 @@ const drawn = () => new Promise<void>((done) => requestAnimationFrame(() => requ
 
 class SilentParam {
   value = 0
-  setValueAtTime() {}
-  linearRampToValueAtTime() {}
-  exponentialRampToValueAtTime() {}
+  /** The highest of what it was told to be later. */
+  private planned = 0
+  get highest() {
+    return Math.max(this.value, this.planned)
+  }
+  setValueAtTime(value: number) {
+    this.planned = Math.max(this.planned, value)
+  }
+  linearRampToValueAtTime(value: number) {
+    this.setValueAtTime(value)
+  }
+  exponentialRampToValueAtTime(value: number) {
+    this.setValueAtTime(value)
+  }
   cancelScheduledValues() {}
 }
 
@@ -173,7 +185,7 @@ class SilentNode {
   }
   /** How loud something is that goes through here, up to the master, which is the same for all. */
   get level(): number {
-    return this.to && !(this.to instanceof SilentShaper) ? this.gain.value * this.to.level : 1
+    return this.to && !(this.to instanceof SilentShaper) ? this.gain.highest * this.to.level : 1
   }
   disconnect() {}
 }
@@ -195,7 +207,7 @@ class SilentSource extends SilentNode {
     this.playbackRate.value = 1
   }
   start(at = 0) {
-    this.sounded = { kind: this.kind, at, askedAt: this.context.currentTime, until: Infinity, ...(this.kind === 'click' ? { pitch: this.frequency.value } : { buffer: this.buffer, sample: (this.buffer as unknown as SilentBuffer).sample, level: this.level }) }
+    this.sounded = { kind: this.kind, at, askedAt: this.context.currentTime, until: Infinity, level: this.level, ...(this.kind === 'click' ? { pitch: this.frequency.value } : { buffer: this.buffer, sample: (this.buffer as unknown as SilentBuffer).sample }) }
     asked.push(this.sounded)
   }
   stop(at = 0) {

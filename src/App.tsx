@@ -446,7 +446,7 @@ function EditExercise({
   onGoOn,
   ...editor
 }: EditExerciseProps) {
-  const { setBeats } = useMetronomeContext();
+  const { takeBeats } = useMetronomeContext();
   const { copyOf, original } = useCopyOf(exerciseStore);
   const navigate = useNavigate();
   // What the editor remembers of the record it edits: as it was when it opened, and after each of its
@@ -495,7 +495,7 @@ function EditExercise({
   const close = () => {
     const shown = exerciseStore.find(id) ?? original;
     // As when it is picked from the list.
-    if (shown) setBeats(shown.timeSignature.beats);
+    if (shown) takeBeats(shown.timeSignature.beats);
     navigate(shown ? exercisePath(shown.id) : TABS.exercises, {
       state: CLOSED_EDITOR,
     });

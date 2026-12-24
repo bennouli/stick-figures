@@ -1,4 +1,5 @@
 import type { ClickEvent, MetronomeSettings, StartOptions } from '../audio/metronome'
+import { BEGUN_S } from '../audio/bus'
 import { AHEAD_S, LATE_S } from '../audio/output'
 import { barsBetween, clicksOf, leadOf, LONGEST_LEAD, placeAt, type PlayedBar, secondsOf, type Stroke, strokesBetween, ticksOf, type Timeline } from './timeline'
 
@@ -26,6 +27,8 @@ export interface Place {
 export interface DueStroke extends Pick<Stroke, 'drum' | 'velocity'> {
   /** When it sounds, on the context's clock. */
   at: number
+  /** The tick of the run that it belongs to: for a grace note the one of its beat, which is later than it sounds. */
+  tick: number
 }
 
 export interface DueClick extends ClickEvent {
@@ -108,14 +111,16 @@ export class Run {
     const strokes = timed
       .filter((stroke) => stroke.at < horizon && inTime(stroke))
       .sort((a, b) => a.at - b.at)
-      .map(({ stroke: { drum, velocity }, at }) => ({ drum, velocity, at }))
+      .map(({ stroke: { drum, velocity }, tick, at }) => ({ drum, velocity, at, tick }))
 
     const hand = Math.min(this.end, this.tickAt(horizon))
     const clicks: DueClick[] = []
     if (hand > this.handed) {
       for (const { tick, beat, sub, level } of this.clicks(this.handed, hand)) {
         const at = this.timeOf(tick)
-        if (inTime({ at })) clicks.push({ time: at, beat, sub, bar: 0, level, countsIn: tick < 0 })
+        const countsIn = tick < 0
+        // To count in, every beat has to be heard, also one that is muted in the metronome (rule P2).
+        if (inTime({ at })) clicks.push({ time: at, beat, sub, bar: 0, level: countsIn && level === 0 ? 1 : level, countsIn })
       }
       this.handed = hand
     }
@@ -138,12 +143,22 @@ export class Run {
     this.anchors.push(anchor)
   }
 
-  /** Whether the exercise is played again when it is over. Without that the run ends when it has been played through this time. */
-  setLoop(loop: boolean): void {
-    if (this.endsAt !== undefined) return
-    this.end = loop ? Infinity : this.length * Math.max(1, Math.ceil(this.handed / this.length))
+  /**
+   * Whether the exercise is played again when it is over. Without that the run ends when the pass that is heard now, at
+   * `heard`, has been played through. Some of the next one may have been handed out by then. It has to be taken back:
+   * everything from the tick on that this gives, which is the end.
+   */
+  setLoop(loop: boolean, heard: number): number | undefined {
+    if (this.endsAt !== undefined || loop === (this.end === Infinity)) return undefined
+    if (loop) {
+      this.end = Infinity
+      return undefined
+    }
+    this.end = this.length * (Math.max(0, Math.floor(this.tickAt(heard) / this.length)) + 1)
     this.waiting = this.waiting.filter(({ tick }) => tick < this.end)
     this.taken = Math.min(this.taken, this.end)
+    this.handed = Math.min(this.handed, this.end)
+    return this.end
   }
 
   /** Begins at another time, as long as it has not begun. */
@@ -162,8 +177,8 @@ export class Run {
   }
 
   /** The first click after a time, for whoever goes on with the clicks from there. One that begins at that very time has been heard. */
-  nextClick(time: number): Required<StartOptions> {
-    const tick = this.tickAt(time + 0.001)
+  nextClick(time: number): Required<Pick<StartOptions, 'at' | 'beat' | 'sub'>> {
+    const tick = this.tickAt(time + BEGUN_S)
     if (tick < this.countIn.start) return { at: this.timeOf(this.countIn.start), beat: 0, sub: 0 }
     const { bar, shift } = this.barAt(tick)
     const next = this.clicksIn(bar, shift).find((click) => click.tick > tick)

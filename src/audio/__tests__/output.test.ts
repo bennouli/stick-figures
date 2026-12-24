@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { removeSound, sound, standInSound } from '../../test/sound'
-import { heardNow, onInterrupted, onTick, openSound, softClip } from '../output'
+import { heardNow, onInterrupted, onTick, openSound, softClip, SoundNotStarted } from '../output'
 
 beforeEach(standInSound)
 afterEach(removeSound)
@@ -43,6 +43,59 @@ describe('the one output of the app', () => {
     expect(softClip(4)).toBeLessThanOrEqual(1)
     // No corner where the bend begins.
     expect((softClip(0.801) - softClip(0.8)) / 0.001).toBeCloseTo(1, 1)
+  })
+})
+
+describe('an output that does not start (rule C5)', () => {
+  beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }))
+  afterEach(() => void vi.useRealTimers())
+  /** How a start ends, once it has. */
+  const watched = (opening: Promise<unknown>) => {
+    const ended = vi.fn()
+    opening.then(() => ended('runs'), (reason: unknown) => ended(reason instanceof SoundNotStarted))
+    return ended
+  }
+
+  it('is given up after five seconds, also the first one', async () => {
+    sound.resuming = 'never'
+    const ended = watched(openSound())
+    await vi.advanceTimersByTimeAsync(4900)
+    expect([ended.mock.calls, sound.contexts]).toEqual([[], 1])
+    await vi.advanceTimersByTimeAsync(200)
+    expect(ended.mock.calls).toEqual([[true]])
+  })
+
+  it('is given up as well when it has taken the place of an interrupted one', async () => {
+    await openSound()
+    await sound.interrupt()
+    sound.resuming = 'never'
+    const ended = watched(openSound())
+    await vi.advanceTimersByTimeAsync(5900)
+    expect([ended.mock.calls, sound.contexts]).toEqual([[], 2])
+    await vi.advanceTimersByTimeAsync(200)
+    expect(ended.mock.calls).toEqual([[true]])
+  })
+
+  it('has all of its time when it is asked for again meanwhile, and is not replaced', async () => {
+    sound.resuming = 'when let'
+    const first = watched(openSound())
+    await vi.advanceTimersByTimeAsync(500)
+    const second = watched(openSound())
+    await vi.advanceTimersByTimeAsync(2000)
+    await sound.letOpen()
+    expect([first.mock.calls, second.mock.calls, sound.contexts]).toEqual([[['runs']], [['runs']], 1])
+  })
+
+  it('is replaced at the next start, unless it runs within a second then', async () => {
+    sound.resuming = 'never'
+    watched(openSound())
+    await vi.advanceTimersByTimeAsync(5100)
+    const again = watched(openSound())
+    await vi.advanceTimersByTimeAsync(900)
+    expect(sound.contexts).toBe(1)
+    sound.resuming = 'at once'
+    await vi.advanceTimersByTimeAsync(200)
+    expect([again.mock.calls, sound.contexts, sound.closed]).toEqual([[['runs']], 2, 1])
   })
 })
 

@@ -1,7 +1,7 @@
 import type { Instrument } from '@/exercise/model'
 import { startChoosing } from '@/sounds/choose'
 import type { SoundSet } from '@/sounds/model'
-import { openBus } from '../audio/bus'
+import { BEGUN_S, openBus } from '../audio/bus'
 import type { Sound } from '../audio/output'
 import type { Stroke } from './timeline'
 
@@ -32,6 +32,8 @@ interface Sounding {
   written: Instrument
   drum: Instrument
   at: number
+  /** The tick of the run that it belongs to, if it is part of one. */
+  tick?: number
   /** When it is over, faded out or at the end of its sample. */
   ends: number
   gain: number
@@ -46,7 +48,9 @@ interface Sounding {
 /** The drums of one run, or of a single stroke to listen to. */
 export interface Drums {
   /** Plays a stroke at a time on the context's clock. Strokes come in the order they sound. */
-  strike: (stroke: Pick<Stroke, 'drum' | 'velocity'>, at: number) => void
+  strike: (stroke: Pick<Stroke, 'drum' | 'velocity'> & { tick?: number }, at: number) => void
+  /** Strokes from this tick of the run on are not played after all. One that has begun fades out. */
+  takeBack: (from: number) => void
   /**
    * Which drums are not heard, from now on. What of them sounds, or was handed to the browser for later, fades out.
    * Their strokes still close the hi-hat: whoever plays along plays them, and an open one would ring on.
@@ -75,8 +79,16 @@ export function openDrums(sound: Sound, set: SoundSet, samples: ReadonlyMap<stri
     return isClosed(each, striking.written) || (group !== undefined && set.drums[each.drum]?.chokedBy?.includes(group))
   }
 
+  /** Ends a stroke now. One that has not begun is not heard at all: faded, its beginning would be. */
+  const drop = (each: Sounding) => {
+    const now = ctx.currentTime
+    if (each.at <= now + BEGUN_S) return fadeOut(each, now, CHOKE_S)
+    each.source.stop()
+    each.ends = now
+  }
+
   return {
-    strike({ drum: written, velocity }, at) {
+    strike({ drum: written, velocity, tick }, at) {
       if (isMuted(written)) {
         // Not by the choke groups of the sound set: nobody would know why a crash breaks off.
         for (const each of soundings) if (each.at < at && isClosed(each, written)) fadeOut(each, at, CHOKE_S)
@@ -101,7 +113,7 @@ export function openDrums(sound: Sound, set: SoundSet, samples: ReadonlyMap<stri
       source.connect(node).connect(bus.input)
       bus.start(source, at)
       const ends = at + Math.min(seconds, buffer.duration / rate)
-      const sounding: Sounding = { written, drum, at, ends, gain, source, level: node.gain }
+      const sounding: Sounding = { written, drum, at, tick, ends, gain, source, level: node.gain }
       if (seconds < buffer.duration / rate) {
         // Over its second half, so that a stroke that is cut short still begins as it is.
         sounding.fades = at + seconds / 2
@@ -113,7 +125,10 @@ export function openDrums(sound: Sound, set: SoundSet, samples: ReadonlyMap<stri
     },
     mute(which) {
       isMuted = which
-      for (const each of soundings) if (isMuted(each.written)) fadeOut(each, ctx.currentTime, CHOKE_S)
+      for (const each of soundings) if (isMuted(each.written)) drop(each)
+    },
+    takeBack(from) {
+      for (const each of soundings) if (each.tick !== undefined && each.tick >= from) drop(each)
     },
     setVolume(volume) {
       bus.input.gain.value = DRUMS_LEVEL * volume

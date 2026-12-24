@@ -38,7 +38,7 @@ export function Exercises({ builtIn, own, selectedId, onSelect, ...actions }: Pr
   const select = (ex: Exercise) => {
     onSelect(ex.id)
     // Take over the exercise's time signature; keep the user's tempo.
-    m.setBeats(ex.timeSignature.beats)
+    m.takeBeats(ex.timeSignature.beats)
   }
 
   /**

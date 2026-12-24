@@ -1,6 +1,7 @@
 import { act, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { MetronomeSettings } from '../audio/metronome'
 import type { Beat, Instrument, Measure } from '../exercise/model'
 import type { DrumSwitch } from '../playback/drumSwitches'
 import { changePlaybackSettings, type PlaybackSettings } from '../playback/settings'
@@ -37,6 +38,12 @@ beforeEach(async () => {
 afterEach(removeSound)
 afterEach(() => void Reflect.deleteProperty(navigator, 'wakeLock'))
 
+/** Sets the metronome up as the user has left it. */
+const metronome = (settings: Partial<MetronomeSettings>) => localStorage.setItem(METRONOME, JSON.stringify({ bpm: 120, ...settings }))
+/** The pitches of the clicks that are heard: 1800 is an accent, 1200 a normal beat. */
+const pitches = () => sound.heard.filter(({ kind }) => kind === 'click').map(({ pitch }) => pitch)
+/** Which of the beat lights is on, from 0; -1 when none is. */
+const light = () => [...document.querySelectorAll('span[aria-hidden] > i')].findIndex(({ className }) => className.includes('bg-brand'))
 const click = (pressed: boolean) => screen.getByRole('button', { name: 'Click', pressed })
 const settings = (changes: Partial<PlaybackSettings>) => act(() => changePlaybackSettings(changes))
 const ms = (seconds: number) => Math.round(seconds * 1000)
@@ -79,6 +86,38 @@ describe('Play on the Exercises page', () => {
     expect(strokes('snare', from)).toEqual(every(1000, 2600, 19600))
     expect(strokes('hihat', from)).toEqual(every(250, 2100, 20100))
     expect(click(false)).toBeTruthy()
+  })
+
+  it.each<[MetronomeSettings['accents'], number[]]>([
+    [[2, 0, 0, 0], [1800, 1200, 1200, 1200]],
+    [[0, 0, 0, 0], [1200, 1200, 1200, 1200]],
+    [[1, 0, 2, 0], [1200, 1200, 1800, 1200]],
+  ])('counts in with every beat of the bar, also with those that are muted in the metronome: %j (rule P2)', async (accents, expected) => {
+    metronome({ accents })
+    open('/exercises/rock-8ths')
+    const from = await play()
+    await sound.pass(4)
+    expect(clicks(from)).toEqual([100, 600, 1100, 1600])
+    expect(pitches()).toEqual(expected)
+  })
+
+  it('counts in so that it is heard also with the volume of the metronome at 0, and whatever is switched meanwhile (rule P2)', async () => {
+    metronome({ volume: 0 })
+    open('/exercises/rock-8ths')
+    const from = await play()
+    await sound.pass(0.7)
+    await tap('Click')
+    await sound.pass(3)
+    const levels = sound.heard.filter(({ kind }) => kind === 'click').map(({ at, level }) => [ms(at - from), level > 0.1])
+    // The clicks after it are the metronome's, which was turned down.
+    expect(levels).toEqual([...[100, 600, 1100, 1600].map((at) => [at, true]), ...[2100, 2600, 3100, 3600].map((at) => [at, false])])
+  })
+
+  it('counts in as loud as the metronome is set, where that can be heard (rule P2)', async () => {
+    metronome({ volume: 0.5, accents: [2, 1, 1, 1] })
+    open('/exercises/rock-8ths')
+    await play()
+    expect(sound.heard[0].level).toBeCloseTo(0.5)
   })
 
   it('without the count-in begins at once (rule P2)', async () => {
@@ -163,6 +202,55 @@ describe('Play on the Exercises page', () => {
     await sound.pass(9)
     expect(button('Play')).toBeTruthy()
     expect(strokes('kick', from)).toEqual(every(1000, 100, 7100))
+  })
+
+  // A pass takes eight seconds, and the next one is handed to the browser 200 ms before it begins.
+  it.each([
+    ['before the next pass begins', 7.95, 0],
+    ['after it has begun, which is not heard yet', 8.2, 0.15],
+  ])('has the loop switched off in the last moment, and ends with this pass all the same: %s (rule P5)', async (_when, after, latency) => {
+    sound.latency = latency
+    settings({ countIn: false })
+    open('/exercises/rock-8ths')
+    const from = await play()
+    await sound.pass(after)
+    const switched = sound.now
+    settings({ loop: false })
+    await sound.pass(0.5)
+    expect(button('Play')).toBeTruthy()
+    await sound.pass(2)
+    // What had begun is faded out at once, and nothing else of the next pass is heard.
+    for (const { at, until } of sound.heard.filter(({ at }) => at > from + 8.05)) expect([at <= switched, until <= switched + 0.021]).toEqual([true, true])
+    expect(strokes('kick', from).filter((at) => at < 8050)).toEqual(every(1000, 100, 7100))
+    // What sounds of this pass rings out.
+    expect(sound.heard.findLast(({ at }) => at < from + 8.05)!.until).toBe(Infinity)
+  })
+
+  it.each([
+    ['before the next pass begins', 7.95, 0],
+    ['after it has begun, which is not heard yet', 8.2, 0.15],
+  ])('has the loop switched off in the last moment, and a click that is on goes on without a gap or a double: %s (rules P4 and P5)', async (_when, after, latency) => {
+    sound.latency = latency
+    settings({ countIn: false })
+    open('/exercises/rock-8ths')
+    const from = await play()
+    await tap('Click')
+    await sound.pass(after)
+    settings({ loop: false })
+    await sound.pass(3)
+    expect(button('Play')).toBeTruthy()
+    expect(clicks(from)).toEqual(every(500, 600, 600 + Math.floor((after * 1000 + 3200 - 600) / 500) * 500))
+  })
+
+  it('has the loop switched off and on again long before the end, and goes on (rule P5)', async () => {
+    settings({ countIn: false })
+    open('/exercises/rock-8ths')
+    const from = await play()
+    await sound.pass(3)
+    settings({ loop: false })
+    settings({ loop: true })
+    await sound.pass(8)
+    expect(strokes('kick', from)).toEqual(every(1000, 100, 11100))
   })
 
   it('plays the chosen sound set, and the built-in one is not loaded', async () => {
@@ -322,6 +410,41 @@ describe('Click', () => {
     expect(clicks()).toEqual(every(250, 50, 50 + Math.floor((after * 1000 + 3700 + 150) / 250) * 250))
   })
 
+  it('does not sound twice when Stop is pressed right before a beat (rules P4 and P8)', async () => {
+    open('/exercises/rock-8ths')
+    await tap('Click')
+    await play()
+    // The next beat is 4 ms away.
+    await sound.pass(3.046 - sound.now)
+    await tap('Stop')
+    await sound.pass(1)
+    expect(clicks()).toEqual(every(500, 50, 4050))
+  })
+
+  it.each([
+    ['opened by its address', '/exercises/six-eight', async () => {}],
+    ['chosen from the list', '/exercises/rock-8ths', () => tap('6/8 groove')],
+  ])('accents the one of an exercise in 6/8 when the accents of the metronome do not fit, before, during and after playback: %s (rule T7)', async (_how, url, choose) => {
+    metronome({ beats: 4, accents: [1, 2, 1, 2] })
+    open(url)
+    await choose()
+    await tap('Click')
+    await sound.pass(0.2)
+    await play()
+    await sound.pass(3.5)
+    await tap('Stop')
+    await sound.pass(2)
+    // A bar of 6/8 takes a second and a half at 120.
+    expect(sound.heard.filter(({ pitch }) => pitch === 1800).map(({ at }) => ms(at))).toEqual([50, 1550, 3050, 4550])
+    // They are still the user's.
+    await tap('Click')
+    await tap('Rock beat – eighths')
+    const from = sound.now
+    await tap('Click')
+    await sound.pass(2)
+    expect(sound.heard.filter(({ pitch, at }) => pitch === 1800 && at > from).map(({ at }) => ms(at - from))).toEqual([550, 1550])
+  })
+
   it('is joined at its bar line also when the tempo changes before it comes (rules P3 and P6)', async () => {
     open('/exercises/rock-8ths')
     await tap('Click')
@@ -423,6 +546,51 @@ describe('Click', () => {
     expect(button('Play')).toBeTruthy()
     expect(strokes('kick').at(-1)).toBe(9050)
     expect(clicks()).toEqual(every(500, 50, 12050))
+  })
+
+  it.each([
+    ['before the metronome has gone on', 7.85],
+    ['after that', 7.95],
+    ['when only the ear is not there yet', 8.2],
+  ])('switched on in the last moment before the end, is in time with what was played: %s (rules P4 and P5)', async (_when, after) => {
+    sound.latency = 0.15
+    settings({ loop: false, countIn: false })
+    open('/exercises/rock-8ths')
+    const from = await play()
+    await sound.pass(after)
+    expect(button('Stop')).toBeTruthy()
+    await tap('Click')
+    await sound.pass(2.5)
+    expect(button('Play')).toBeTruthy()
+    // On the beats of the exercise, from the first one on that was still to come.
+    expect(clicks(from)).toEqual(every(500, after < 8.1 ? 8100 : 8600, Math.floor((after + 2.5 + 0.1) * 2) * 500 + 100))
+  })
+
+  it('switched off in the last moment and on again, is still in time (rules P4 and P5)', async () => {
+    sound.latency = 0.15
+    settings({ loop: false, countIn: false })
+    open('/exercises/rock-8ths')
+    const from = await play()
+    await tap('Click')
+    await sound.pass(7.95)
+    await tap('Click')
+    await tap('Click')
+    await sound.pass(2)
+    expect(clicks(from)).toEqual(every(500, 600, 10100))
+  })
+
+  it.each([[true], [false]])('has its lights on the beat up to the last one of playback, also at the fastest tempo (rule C4): click on: %j', async (isOn) => {
+    metronome({ bpm: 300 })
+    sound.latency = 0.15
+    settings({ loop: false, countIn: false })
+    open('/exercises/rock-8ths')
+    await play()
+    if (isOn) await tap('Click')
+    // Four bars of 800 ms, and 100 ms before them. The last beat is heard from 3250 to 3450.
+    await sound.pass(3.35)
+    expect([light(), button('Stop') !== null]).toEqual([3, true])
+    await sound.pass(0.2)
+    expect(light()).toBe(isOn ? 0 : -1)
   })
 
   it('switched off in the last moment before the end, stays off (rules P4 and P5)', async () => {

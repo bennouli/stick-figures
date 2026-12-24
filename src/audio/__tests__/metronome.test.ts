@@ -139,6 +139,17 @@ describe('joining another sound', () => {
     expect(times()).toEqual([50, 550, 1050, 1550, 2050, 2550])
   })
 
+  it('keeps the time in silence, and clicks from the next click on that is still to come (rule P4)', async () => {
+    const m = metronome()
+    await m.start({ at: 0.25, muted: true })
+    await sound.pass(0.65)
+    expect([times(), m.isRunning]).toEqual([[], true])
+    // The one at 750 is 100 ms away, and its time was kept already.
+    m.mute(false)
+    await sound.pass(0.7)
+    expect(times()).toEqual([750, 1250])
+  })
+
   it('starts between two beats (rule P4)', async () => {
     await metronome({ subdivision: 2 }).start({ at: 0.25, beat: 3, sub: 1 })
     await sound.pass(0.9)

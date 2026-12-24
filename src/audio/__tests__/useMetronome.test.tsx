@@ -162,6 +162,35 @@ describe('the time signature', () => {
     expect(m.current.settings).toEqual({ ...defaultSettings, bpm: 91 })
   })
 
+  it('has an accent on one where the accents of the user are for another number of beats, and theirs where they fit (rule T7)', () => {
+    localStorage.setItem('stick-figures.metronome', JSON.stringify({ beats: 4, accents: [1, 2, 0, 2] }))
+    const m = metronome()
+    act(() => m.current.beatAs({ beats: 6, unit: 8 }))
+    expect(m.current.settings.accents).toEqual([2, 1, 1, 1, 1, 1])
+    act(() => m.current.pointAt(72, { beats: 3, unit: 4 }))
+    expect(m.current.settings.accents).toEqual([2, 1, 1])
+    act(() => m.current.pointAt(72, { beats: 4, unit: 4 }))
+    expect(m.current.settings.accents).toEqual([1, 2, 0, 2])
+    act(() => m.current.release())
+    act(() => m.current.beatAs(undefined))
+    expect(m.current.settings.accents).toEqual([1, 2, 0, 2])
+  })
+
+  it('whose beats are taken over leaves the accents of the user for when they fit again (rule T7)', () => {
+    localStorage.setItem('stick-figures.metronome', JSON.stringify({ beats: 4, accents: [1, 2, 0, 2] }))
+    const m = metronome()
+    act(() => m.current.takeBeats(6))
+    expect(m.current.settings).toMatchObject({ beats: 6, accents: [2, 1, 1, 1, 1, 1] })
+    act(() => m.current.takeBeats(4))
+    expect(m.current.settings).toMatchObject({ beats: 4, accents: [1, 2, 0, 2] })
+    // What the user changes goes by what is shown.
+    act(() => m.current.takeBeats(3))
+    act(() => m.current.cycleAccent(1))
+    expect(m.current.settings.accents).toEqual([2, 0, 1])
+    act(() => m.current.setBeats(4))
+    expect(m.current.settings.accents).toEqual([2, 0, 1, 1])
+  })
+
   it('is the one the metronome is pointed at while it is (rule P7)', () => {
     const m = metronome()
     act(() => m.current.pointAt(72, { beats: 6, unit: 8 }))

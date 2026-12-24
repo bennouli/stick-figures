@@ -69,6 +69,8 @@ export interface StartOptions {
   beat?: number
   /** Which click of that beat it is, from 0. */
   sub?: number
+  /** Whether it keeps the time in silence at first: see `mute`. */
+  muted?: boolean
 }
 
 export class Metronome {
@@ -110,19 +112,25 @@ export class Metronome {
   /**
    * Must be called from a user gesture (iOS/Safari autoplay rules). The browser may take a moment to open
    * the sound. A stop in that time cancels the start, and another start takes its place. Says whether the
-   * metronome clicks because of this call.
+   * metronome clicks because of this call. Fails when the sound cannot be opened, unless nobody waits for that any more.
    */
-  async start({ at, beat = 0, sub = 0 }: StartOptions = {}): Promise<boolean> {
+  async start({ at, beat = 0, sub = 0, muted = false }: StartOptions = {}): Promise<boolean> {
     if (this.isRunning) return false
     const turn = ++this.turn
-    const sound = await openSound()
+    let sound: Sound
+    try {
+      sound = await openSound()
+    } catch (reason) {
+      if (turn !== this.turn) return false
+      throw reason
+    }
     if (turn !== this.turn) return false
 
     this.beat = beat % this.settings.beats
     this.sub = sub % this.settings.subdivision
     this.bar = 0
     this.endsAtBar = false
-    this.muted = false
+    this.muted = muted
     this.queue = []
     this.nextTime = at ?? sound.ctx.currentTime + START_IN_S
     this.sound = sound
@@ -143,13 +151,17 @@ export class Metronome {
 
   /**
    * Keeps the time in silence, so that it can click again in time, and `nextBarTime` stays as it is. The clicks that
-   * were handed to the browser already are cut off. false: clicks again, from the next click on.
+   * were handed to the browser already are cut off. false: clicks again, from the next click on that is still to come.
    */
   mute(muted = true): void {
     if (!this.bus || muted === this.muted) return
     this.muted = muted
-    if (!muted) return
     const { bus } = this
+    if (!muted) {
+      // Its time was kept already, up to `AHEAD_S` from now.
+      for (const { time, level } of this.queue) if (time > bus.ctx.currentTime) click(bus, time, level, this.settings.subdivisionVolume)
+      return
+    }
     this.bus = openBus(this.sound!, this.settings.volume)
     bus.silence()
   }

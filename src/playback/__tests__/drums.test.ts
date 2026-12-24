@@ -15,7 +15,7 @@ async function drums(set: SoundSet, { seconds = 1, volume = 1 } = {}) {
   const names = Object.values(set.drums).flatMap(({ layers }) => layers.flatMap(({ takes }) => takes.map(({ sample }) => sample)))
   const samples = new Map(names.map((sample) => [sample, Object.assign(opened.ctx.createBuffer(1, seconds * 48000, 48000), { sample })]))
   const made = openDrums(opened, set, samples, volume)
-  return { ...made, hit: (drum: Instrument, at: number, velocity = 127) => made.strike({ drum, velocity }, at) }
+  return { ...made, hit: (drum: Instrument, at: number, velocity = 127, tick?: number) => made.strike({ drum, velocity, tick }, at) }
 }
 
 /** What was struck: the sample, when it begins, and when it is cut off, in milliseconds. */
@@ -129,7 +129,7 @@ describe('a muted drum', () => {
     expect(struck()).toEqual([
       ['ride-1-1', 0, 20],
       ['snare-1-1', 50, Infinity],
-      ['ride-1-1', 100, 20],
+      ['ride-1-1', 100, 0],
     ])
   })
 
@@ -150,6 +150,25 @@ describe('a muted drum', () => {
     d.hit('crash', 1)
     d.hit('hihatOpen', 1.5)
     expect(struck()).toEqual([['crash-1-1', 1000, Infinity]])
+  })
+})
+
+describe('strokes that are taken back (rule P5)', () => {
+  it('are those from a tick on: what has begun fades out, what has not is not heard, and the others ring out', async () => {
+    const d = await drums(soundSetOf('ride', 'snare'))
+    d.hit('ride', 0, 127, 0)
+    // A grace note sounds before its beat, and before the last stroke that stays.
+    d.hit('snare', 0.08, 60, 200)
+    d.hit('ride', 0.09, 127, 100)
+    d.hit('snare', 0.1, 127, 200)
+    await sound.pass(0.085)
+    d.takeBack(200)
+    expect(struck()).toEqual([
+      ['ride-1-1', 0, Infinity],
+      ['snare-1-1', 80, 105],
+      ['ride-1-1', 90, Infinity],
+      ['snare-1-1', 100, 85],
+    ])
   })
 })
 
@@ -200,5 +219,5 @@ it('are silent within 10 ms, also what was to sound later (rule P8)', async () =
   d.hit('ride', 0)
   d.hit('ride', 0.1)
   d.silence()
-  expect(struck()).toEqual([['ride-1-1', 0, 10], ['ride-1-1', 100, 10]])
+  expect(struck()).toEqual([['ride-1-1', 0, 10], ['ride-1-1', 100, 0]])
 })
