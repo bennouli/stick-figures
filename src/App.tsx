@@ -4,6 +4,7 @@ import { Link, Navigate, Route, Routes, useLocation, useNavigate, useNavigationT
 import { MetronomeProvider, useMetronomeContext } from './audio/MetronomeContext'
 import { Exercises } from './components/Exercises'
 import { Impressum, Privacy } from './components/Legal'
+import { Logo } from './components/Logo'
 import { Metronome } from './components/Metronome'
 import { AnalyticsConsent } from './consent/AnalyticsConsent'
 import { HEADER_SLOT_ID } from './editor/HeaderActions'
@@ -38,7 +39,9 @@ export default function App() {
       <div className="flex h-full flex-col">
         {!practising && (
           <header className="flex flex-wrap items-center gap-4 page-px page-pt pb-4">
-            <h1 className="text-xl font-bold">Stick Figures</h1>
+            <h1>
+              <Logo className="h-8 w-auto" />
+            </h1>
             {/* Four tabs are wider than a phone. There they take a row of their own, share what room is left
                 over, and scroll inside the row before they would make the page wider than the screen. */}
             <nav className="order-last flex w-full min-w-0 gap-1 overflow-x-auto sm:order-none sm:ml-4 sm:w-auto sm:gap-1.5 sm:overflow-visible">
