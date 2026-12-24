@@ -6,13 +6,13 @@ Question: how do good practice and notation apps present playback, and how does 
 
 ## Summary
 
-- **One Play button** beside Click on the Exercises and Practise screens, and an icon in the editor's header. Play starts, the same button stops, the next Play starts from the beginning again.
-- **Tempo is the BPM the screen already shows**, not a percentage.
-- **One beat grid for playback and click.** Click stays its own switch and is off unless the user turns it on.
+- **One Play button** beside Click on the Exercises and Practise screens, and an icon in the editor's header. Play starts, the same button stops, the next Play starts at the same place again: the first bar, in the editor the bar with the cursor.
+- **Tempo is the BPM the screen already shows**, not a percentage. The editor shows none and uses the exercise's start tempo.
+- **One beat grid for playback and click.** That presumes one audio clock for samples and click; the metronome has an `AudioContext` of its own today, so this limits the choice of engine. Click stays its own switch and is off unless the user turns it on.
 - **Defaults: count-in of one bar on, loop of the whole exercise on, repeats played, playhead a smoothly moving line with a tinted bar.** Notation apps have count-in off by default; it is on here because the user sits at a kit with sticks in the hands.
 - **Five things in the code decide the work:**
   1. **6/8 runs at two speeds.** At 60, alphaTab plays a 6/8 bar in 3 s, as the printed "quarter = 60" says. The metronome takes 6 s for it. This must be settled before the two can sound together.
-  2. **alphaTab's tap-to-seek and auto-scroll are wrong on scaled paper**, which is what Practise uses. Measured below. The playhead itself is placed correctly.
+  2. **alphaTab's tap-to-seek and auto-scroll are wrong on scaled paper**, which is what Practise uses. Measured below. alphaTab's bar tint is on the right line there.
   3. **What scrolls differs by screen and width**, so following needs its own scroll code.
   4. **"Cursor" and "kit" are taken** in the glossary and the code. Use **playhead** and **sound set**.
   5. **Two buttons that both turn into "Stop"** cannot stand side by side.
@@ -128,6 +128,7 @@ The whole routine as one sheet, at 35 to 86 %, no metronome at any width. **No p
   - Tapping the sheet moves the cursor. It must not seek.
   - The violet box is the cursor. The playhead needs another look, and the box should be hidden while playing.
   - The sheet scrolls to keep the cursor in view (`useKeepInView`). Only one of the two may scroll at a time.
+  - The click may still be running at the metronome's BPM, started on another screen. Play then points the metronome at the exercise's start tempo and bars for as long as playback lasts, as Practise does (`pointAt`, `release`), so there is one tempo. The click restarts with the count-in. Runner-up: Play stops the click.
   - An edit stops playback. Runner-up: Groove Scribe lets notes be changed while it plays [V8].
 
 ### Everywhere else
@@ -157,8 +158,9 @@ A 24-bar score in a scrolling box of 300 px, 200 px of other content above it, t
 | 0.5 | **bar 1, beat 1** | **line above the view** | in view, not scrolled |
 | 1.5 | **bar 7, beat 1** | line 72 px too low | **not scrolled, line out of view** |
 
-- The tinted bar was on the right line in every case, so alphaTab's playhead can be used on scaled paper.
+- The tinted bar was on the right line in every case, measured by its top edge in a test box, not on the Practise screen. The line's sideways position was not measured. It is drawn inside the same scaled page, so it should fit.
 - Reasons in core.mjs: mouse positions are screen pixels and bounds are layout pixels (`BrowserMouseEventArgs.getX`); `VerticalOffScreenScrollHandler` compares positions inside the notation with the box's `scrollTop` and ignores what is above the notation.
+- The invisible notes that stand for feet rests (`{hide}` in `toAlphaTex.ts`) make no sound in alphaTab's MIDI, and a repeat with ×4 is written out as four passes (both measured).
 - alphaTab listens to mouse events only (`mousedown`, `mousemove`, `mouseup`), so dragging a range is not made for touch.
 - Consequence: turn `enableSeekToClick` and `enablePlaybackRangeSelection` off, set `ScrollMode.Off` or a `customScrollHandler`, and do taps and following in the app. `SheetSurface.tsx` already has its own hit test.
 
@@ -171,7 +173,7 @@ A 24-bar score in a scrolling box of 300 px, 200 px of other content above it, t
 | Space | Plays and stops on Exercises and Practise, unless a text field, a control that uses Space, or a dialog has the focus. None in the editor. | Always, as in Groove Scribe: handier after a tap with the mouse, but keyboard users lose Space on every button. |
 | Starts at | First bar. In the editor the cursor's bar. | Tap a bar to start there: worth adding for long exercises, needs the app's own hit test. |
 | Count-in | One bar, on, only at the start, with the click's sound. | Off, as in notation apps: faster to hear, no time to get ready. |
-| Click already running when Play is pressed | Playback enters at the click's next bar line. The running click is the count-in. | Restart both: simpler, but breaks the beat the user is playing to. |
+| Click already running when Play is pressed | Playback enters at the click's next bar line. The running click is the count-in. In the editor the tempo can differ, so there the click restarts with a count-in. | Restart both: simpler, but breaks the beat the user is playing to. |
 | Click with playback | Off unless Click is on. It can be switched while playing and stays in time. | Always on: hides the groove. |
 | Loop | Whole exercise, on. | Off: exercises are one or a few bars. A range of bars comes later. |
 | Repeats | Played as written. | Ignored. |
@@ -205,6 +207,7 @@ If the first version has to be smaller, leave out Hands and Feet first, then pla
 ## Not verified
 
 - Touch on a real iPad. The screens were looked at in Chromium only, and alphaTab's touch behaviour is read from its source.
+- Where alphaTab's moving line stands sideways on scaled paper.
 - Focus after a tap in Safari: WebKit could not be started here.
 - Any behaviour with a screen reader.
 - Star-marked defaults in the overview, and the defaults of Songsterr and Guitar Pro.
