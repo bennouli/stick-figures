@@ -152,6 +152,14 @@ describe('following (rule H5)', () => {
     expect(asked).toHaveBeenCalledOnce()
   })
 
+  it('stops also when it never arrives, since somebody took the scrollbar meanwhile', () => {
+    plays(2)
+    isScrolledTo(50)
+    now += 2000
+    plays(5)
+    expect(asked).toHaveBeenCalledOnce()
+  })
+
   it('takes its own glide for no hand, also when it is turned back on its way and runs past', () => {
     plays(2)
     for (const top of [50, 150, 250]) isScrolledTo(top)

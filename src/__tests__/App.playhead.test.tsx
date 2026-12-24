@@ -42,7 +42,8 @@ const line = async () => {
 it('moves through the notation from Play to Stop, at the tempo of the page (rules H1 and H6)', async () => {
   changePlaybackSettings({ countIn: true })
   open('/exercises/rock-8ths')
-  await waitFor(() => expect(document.querySelector('.bg-paper')).toBeTruthy())
+  // alphaTab comes with a file of its own.
+  await waitFor(() => expect(screen.queryByText('Loading notation…')).toBeNull())
   expect(screen.queryByTestId('playhead')).toBeNull()
   await tap('Play')
   await screen.findByRole('button', { name: 'Stop' })

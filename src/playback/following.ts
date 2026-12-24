@@ -93,6 +93,7 @@ export class Following {
     if (this.stopped) return
     const isSeen = this.shown?.playing === playing && this.shown.after === after && x >= this.seen.from && x <= this.seen.to
     if (isSeen && !this.outdated) return
+    if (!this.outdated && this.isElsewhere()) return this.stop()
     this.shown = { playing, after }
     this.outdated = false
     this.scrollTo(playing, after, x)
@@ -150,6 +151,12 @@ export class Following {
       area.glidesUntil = now + (area.arrived ? SETTLES_MS : GLIDE_MS)
     } else if (sizesOf(el) !== area.sizes) this.outdated = true
     else if (!isAt(el, area)) this.stop()
+  }
+
+  /** Whether an area is not where it was left: a glide never arrived, since somebody took the scrollbar or a key meanwhile. */
+  private isElsewhere(): boolean {
+    const now = performance.now()
+    return [...this.areas].some(([el, area]) => !isGliding(area, now) && !isAt(el, area) && sizesOf(el) === area.sizes)
   }
 
   /** Somebody scrolls while it glides: the browser then lets go of the glide, and so does this. */
