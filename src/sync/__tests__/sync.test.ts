@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { type Locks, tabLocks } from '../../lib/locks'
 import { connecting } from '../../store/device'
 import { type DeviceStore, deviceStore } from '../../store/deviceStore'
 import { contentsOf, saving } from '../../store/held'
@@ -7,7 +8,7 @@ import { accountOf, newAccount, pulls } from '../../test/sync'
 import { create, pull, push } from '../../test/sync.contract'
 import { otherTab } from '../../test/tabs'
 import type { SyncRoutes } from '../server'
-import { createSync, type Locks, requestSync, tabLocks } from '../sync'
+import { createSync, requestSync } from '../sync'
 
 // Asking for a sync run: one run at a time for the device, across its tabs, and one more after a run that
 // was going on when it was asked for (rule Y2).
