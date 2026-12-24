@@ -15,15 +15,15 @@ vi.mock('../editor/SheetEditor', () => import('../test/EditorWithChanges'))
 
 const KEY = 'stick-figures.analytics-consent.cloudflare'
 
-/** What the device holds each time the page is reloaded, and whether the browser asked the user first. */
-let reloads: Array<{ asked: boolean; names: Promise<string[]> }> = []
+/** Each time the page is reloaded: whether the browser asked the user first, and whether something would have been lost. */
+let reloads: Array<{ asked: boolean; onlyHere: boolean }> = []
 
 const namesStored = async () => (await inIndexedDB()).records.map((record) => String((record as { doc: { name?: string } }).doc.name))
 
 beforeEach(() => {
   reloads = []
   localStorage.setItem(KEY, 'granted')
-  const reload = () => void reloads.push({ asked: !window.dispatchEvent(new Event('beforeunload', { cancelable: true })), names: namesStored() })
+  const reload = () => void reloads.push({ asked: !window.dispatchEvent(new Event('beforeunload', { cancelable: true })), onlyHere: deviceStore().isOnlyHere() })
   vi.stubGlobal('location', { ...window.location, reload })
 })
 afterEach(() => {
@@ -56,8 +56,8 @@ describe('withdrawing consent to analytics in another tab', () => {
 
     await tap('Save')
     await waitFor(() => expect(reloads).not.toEqual([]))
-    expect(reloads[0].asked).toBe(false)
-    expect(await reloads[0].names).toEqual(['Warm-up, changed'])
+    expect(reloads[0]).toEqual({ asked: false, onlyHere: false })
+    expect(await namesStored()).toEqual(['Warm-up, changed'])
   })
 
   it('reloads once the user has discarded the changes', async () => {
@@ -80,6 +80,7 @@ describe('withdrawing consent to analytics in another tab', () => {
     isWithdrawn()
     expect(reloads).toEqual([])
     await waitFor(() => expect(reloads).not.toEqual([]))
+    expect(reloads[0].onlyHere).toBe(false)
     expect((await inIndexedDB()).records).toHaveLength(1)
   })
 
@@ -99,6 +100,7 @@ describe('withdrawing consent to analytics in another tab', () => {
     connection.answer()
     act(comesToTheFront)
     await waitFor(() => expect(reloads).not.toEqual([]))
+    expect(reloads[0].onlyHere).toBe(false)
     expect((await inIndexedDB()).records).toHaveLength(1)
   })
 

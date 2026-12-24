@@ -302,6 +302,18 @@ describe('the carry-over from localStorage', () => {
       await nothingLeft()
     })
 
+    it('A14: nor does it take the count beside it, in a browser that has no room to write it down', async () => {
+      await does(connecting(ANNA))
+      oldTabWrites()
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new DOMException('No room', 'QuotaExceededError')
+      })
+      await does(removingAccountData)
+      await start()
+      expect(deviceStore().records().size).toBe(0)
+      expect(Object.keys(localStorage)).toEqual([])
+    })
+
     it('A17: on a device that only forgot a deleted account it is carried over as ever: nothing was removed', async () => {
       await does(connecting(ANNA))
       await does(forgettingAccount(() => 'fresh'))
