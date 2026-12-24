@@ -4,7 +4,7 @@ Date: 2026-12-24
 
 ## Summary
 
-- **Ship a cut-down Big Rusty Drums** (Karoryfer Samples, CC0 1.0). It is a real kit from one recording session, covers 16 of the 17 `KIT` sounds with sticks, keeps its natural dynamics in the files, and asks for nothing in return: no credit, no share-alike, no limit on a paid part. The missing splash is made from its own 17" crash.
+- **Ship a cut-down Big Rusty Drums** (Karoryfer Samples, CC0 1.0). It is one real kit, covers 16 of the 17 `KIT` sounds with sticks, keeps its natural dynamics in the files, and asks for nothing in return: no credit, no share-alike, no limit on a paid part. The missing splash is made from its own 17" crash.
 - **Trial build, measured: 112 files, 3,114,930 bytes (2.97 MiB)** as AAC-LC 128 kbit/s in MP4. 2 to 4 velocity layers, 2 to 4 round robins, 0.5 to 5 s, stereo except the kick.
 - **Codec: AAC-LC in MP4, with an `mp4*` brand in the file header.** In every engine tested the attack is where it was (0 to 1 sample off). **Not MP3**: WebKit's Linux build returned it 1105 samples (25 ms) late, Chromium and Firefox did not.
 - **Runner-up: Naked Drums** (CC BY 4.0). A conventional studio kit with a real splash and properly stepped toms. It has no rimshot, only one velocity layer for cross-stick, ride bell and hi-hat pedal, and it needs a credit.
@@ -143,7 +143,7 @@ Each file is a mix of that hit's microphones, cut to length with a cosine fade. 
 
 ## Loudness: keeping the natural balance
 
-Do not normalise the sounds against each other. The kit was recorded at fixed levels: its mapping files hold no gain per sample (checked in all mappings of the sticks kit), so the level differences between layers and drums are the drummer's.
+Do not normalise the sounds against each other. The kit's mapping files hold no gain per sample (checked in all mappings of the strokes used here), so the level differences between layers are in the files themselves, and the balance between drums is the maker's mix.
 
 1. **Mix with the maker's own faders.** The gains and pans come from the default controller values in [Programs/01-full.sfz](https://github.com/sfzinstruments/karoryfer.big-rusty-drums/blob/f07ce00df34a46b6b08375be56fe116cf15782bc/Programs/01-full.sfz) and the `*_map*.sfz` files, as amplitude x value / 127. Close microphone / overheads: snare bottom 0.79, top 0.31 / 0.47; hi-hat 0.55 / 0.55; toms 0.79 / 0.55; ride 0.19 / 0.47; crash and china 0.22 / 0.55; sizzle crash 0.19 / 0.47. The close microphones of the toms are panned -0.68, -0.37 and 0.38, ride 0.53, crash -0.52, sizzle crash -0.16, china -0.21; the overheads are left as recorded.
 2. **Store at full level, play back at the natural one.** Each file is stored at a -1 dBFS peak, because a lossy encoder treats very quiet input badly. `kit.json` holds the gain in dB that undoes it, with one common offset for the whole kit.
