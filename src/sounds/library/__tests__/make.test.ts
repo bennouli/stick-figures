@@ -57,6 +57,16 @@ test('a softer layer is as much quieter as the library plays it at that velocity
   expect(soft / hard).toBeCloseTo((64 / 127) ** 2, 3)
 })
 
+test('of recordings that are faded into one another only those that are heard at the top of a layer are read', async () => {
+  const fade = (from: number, to: number) => (velocity: number) => Math.min(1, Math.max(0, (velocity - from) / (to - from)))
+  const kick = librarySound('Kick', { regions: [regionFor('soft', 1, 82, { loudness: fade(82, 66) }), regionFor('hard', 66, 127, { loudness: fade(66, 82) })] })
+  const library = libraryOf([kick, kickAndSnare[1]])
+  const read: string[] = []
+  const { set } = await made({ ...library, sample: (key) => (read.push(key), library.sample(key)) })
+  expect(set.drums.kick!.layers.map(({ upTo }) => upTo)).toEqual([65, 82, 127])
+  expect(read).toEqual(['soft', 'hard', 'hard', 'Snare'])
+})
+
 test('files are decoded at their own rate and one at a time', async () => {
   let atOnce = 0
   const decode = vi.fn<Decode>(async (_bytes, rate) => {

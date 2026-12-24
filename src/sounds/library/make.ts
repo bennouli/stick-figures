@@ -3,7 +3,7 @@
 import { type Instrument, KIT } from '@/exercise/model'
 import { UnusableFile } from '../archive/files'
 import type { DrumSound, SampleData, SoundSet } from '../model'
-import type { Library, LibrarySound, Region } from './library'
+import { bySquare, type Library, type LibrarySound, type Region } from './library'
 import { type Mapping, missingFrom } from './match'
 import { type Decoded, type Mixed, startMix, STORED_PEAK } from './mix'
 import { plan } from './select'
@@ -128,7 +128,7 @@ async function mix(library: Library, regions: Region[], velocity: number, { deco
       since = performance.now()
     }
     signal?.throwIfAborted()
-    if (unreadable.has(region.sample)) continue
+    if (unreadable.has(region.sample) || (region.loudness ?? bySquare)(velocity) === 0) continue
     const read = await readSample(library, region.sample, decode)
     if (read) mixing.add(region, read.sound, read.fileRate)
     else unreadable.add(region.sample)
