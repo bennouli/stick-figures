@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { APP_NAME } from '../appName'
 import { AnalyticsChoice } from '../consent/AnalyticsConsent'
 
 /** The person responsible for the app, named in the Impressum and the privacy policy. */
@@ -11,7 +12,7 @@ const OPERATOR = {
 }
 
 const DOMAIN = 'stickfigures.online'
-const LAST_UPDATED = { de: '22. Dezember 2026', en: '22 December 2026' }
+const LAST_UPDATED = { de: '24. Dezember 2026', en: '24 December 2026' }
 
 type Lang = keyof typeof LAST_UPDATED
 
@@ -34,7 +35,7 @@ export function Impressum() {
           </Section>
           <Section title="Hinweis">
             <p>
-              Stick Figures ({DOMAIN}) ist ein privates, nicht-kommerzielles Projekt. Die App zeigt keine Werbung und verkauft nichts.
+              {APP_NAME} ({DOMAIN}) ist ein privates, nicht-kommerzielles Projekt. Die App zeigt keine Werbung und verkauft nichts.
             </p>
           </Section>
         </>
@@ -54,7 +55,7 @@ export function Impressum() {
             <Address lang="en" />
           </Section>
           <Section title="Note">
-            <p>Stick Figures ({DOMAIN}) is a private, non-commercial project. The app shows no ads and sells nothing.</p>
+            <p>{APP_NAME} ({DOMAIN}) is a private, non-commercial project. The app shows no ads and sells nothing.</p>
           </Section>
         </>
       }
@@ -70,7 +71,7 @@ export function Privacy() {
           <h2 className="text-2xl font-bold">Datenschutzerklärung</h2>
           <Section title="Kurz gesagt">
             <p>
-              Stick Figures hat keine Benutzerkonten und setzt keine Cookies. Deine Übungen, Routinen und Einstellungen bleiben auf deinem Gerät. Beim
+              {APP_NAME} hat keine Benutzerkonten und setzt keine Cookies. Deine Übungen, Routinen und Einstellungen bleiben auf deinem Gerät. Beim
               Laden der App verarbeitet unser Hosting-Anbieter technisch notwendige Daten. Besuche zählen wir mit Cloudflare Web Analytics nur, wenn
               du es erlaubst.
             </p>
@@ -151,7 +152,7 @@ export function Privacy() {
           <h2 className="text-2xl font-bold">Privacy policy</h2>
           <Section title="In short">
             <p>
-              Stick Figures has no user accounts and sets no cookies. Your exercises, routines and settings stay on your device. When the app loads, our
+              {APP_NAME} has no user accounts and sets no cookies. Your exercises, routines and settings stay on your device. When the app loads, our
               hosting provider processes technically necessary data. We count visits with Cloudflare Web Analytics only if you allow it.
             </p>
           </Section>

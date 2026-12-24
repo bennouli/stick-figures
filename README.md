@@ -1,4 +1,4 @@
-# Stick Figures
+# Gruv
 
 Drum practice PWA, tablet first.
 
