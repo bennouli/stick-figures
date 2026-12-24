@@ -40,8 +40,20 @@ async function soundFontsIn(files: LibraryFile[]): Promise<LibraryFile[]> {
   // A packed one is unpacked whole, and stays in memory. Small archives can have large files.
   checkSize(named.reduce((sum, file) => sum + (file.slice ? 0 : file.size), 0))
   const found: LibraryFile[] = []
-  for (const file of named) if (isSoundFont(await startOf(file, 12))) found.push(file)
+  for (const file of named.map(unpackedOnce)) if (isSoundFont(await startOf(file, 12))) found.push(file)
   return found
+}
+
+/** The packed files that were asked for, each as one that lies open. */
+const opened = new WeakMap<LibraryFile, LibraryFile>()
+
+/** One that is packed can only be read whole. It is unpacked once, and stays in memory as long as the library is in use. */
+function unpackedOnce(file: LibraryFile): LibraryFile {
+  if (file.slice) return file
+  let whole: Promise<ArrayBuffer> | undefined
+  const known = opened.get(file) ?? { ...file, slice: async (from, to) => (await (whole ??= file.read())).slice(from, to) }
+  opened.set(file, known)
+  return known
 }
 
 /** The bank that MIDI has for percussion. */

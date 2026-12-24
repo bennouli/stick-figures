@@ -1,7 +1,9 @@
 import { type LibraryFile, startOf, UnusableFile } from '../archive/files'
+import { hydrogen } from './hydrogen'
 import type { Library } from './library'
 import { sf2 } from './sf2'
 import { sfz } from './sfz'
+import { wav } from './wav'
 
 export { startOf }
 
@@ -15,6 +17,7 @@ export interface LibraryReader {
 
 /** One playable set of sounds in a library: a program of SFZ, a preset of SF2. */
 export interface Program {
+  /** Empty when nothing in the library has a name for it, as in a zip of sound files. Its library has the same one. */
   name: string
   read(): Promise<Library>
 }
@@ -23,7 +26,7 @@ export interface Program {
  * Every format that can be imported. The first reader that can read the files gets them, so one that takes any sound
  * file comes last.
  */
-export const READERS: LibraryReader[] = [sfz, sf2]
+export const READERS: LibraryReader[] = [sfz, sf2, hydrogen, wav]
 
 /** The programs in the files that the user chose. */
 export async function programsIn(files: LibraryFile[], readers = READERS): Promise<Program[]> {

@@ -60,6 +60,8 @@ Terms used in the code and the specs. Code names in `backticks`.
 - **Library sound** (`LibrarySound`): one thing in a library that can be struck: a drum, or one way of striking it. It is not a note: several can be on one.
 - **Region** (`Region`): a sample of a library sound and when it is played. All the regions that fit a stroke sound together, such as the microphones of one recording. An import mixes them down to one take.
 - **Mapping** (`Mapping`): which library sound each drum has. It is guessed from types, names and notes, and the user can correct it.
+- **Import** (`importing.ts`): the way from the file the user chooses to a stored sound set. The app has one at a time. It is not part of the dialog that shows it, so it goes on when that is closed.
+- **Hearing a sound** (`hear.ts`): one stroke of a library sound, before anything is stored, as the drum will sound with it. It stops playback.
 
 ## Editor
 
