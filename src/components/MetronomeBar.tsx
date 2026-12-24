@@ -15,7 +15,7 @@ export function MetronomeBar({ className, children }: { className?: string; chil
     <div className={clsx('flex flex-wrap items-center gap-2', className)}>
       {children}
       <ClickSwitch on={m.running} onToggle={m.toggle} className={clsx(control, 'rounded-xl bg-surface px-3')} />
-      {/* On a phone the tempo has a row of its own, and the lights are beside Click. */}
+      {/* On a phone the tempo has a row of its own, below the lights. Those are beside Click where there is room, else under it. */}
       <div className="order-last flex items-center gap-1.5 sm:order-none sm:gap-2">
         <IconButton label="5 BPM slower" className={nudge} onClick={() => m.nudgeBpm(-5)}>
           −5
