@@ -1,6 +1,9 @@
 import { createMiddleware } from 'hono/factory'
 import { errorAnswer } from './errors'
 
+/** Where a browser signs out. */
+export const SIGN_OUT = '/api/auth/sign-out'
+
 /**
  * The account routes there are: those of Better Auth's that the app uses. This list alone decides it. The
  * library has many more, which are not there, and two kinds of them must not be:
@@ -15,7 +18,7 @@ import { errorAnswer } from './errors'
 const ROUTES = [
   'POST /api/auth/email-otp/send-verification-otp',
   'POST /api/auth/sign-in/email-otp',
-  'POST /api/auth/sign-out',
+  `POST ${SIGN_OUT}`,
   'GET /api/auth/get-session',
   'POST /api/auth/delete-user',
 ]

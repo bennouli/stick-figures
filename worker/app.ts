@@ -2,7 +2,7 @@ import { type Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { createMiddleware } from 'hono/factory'
 import { type ErrorCode, MAX_PUSH_BYTES, parsePullQuery, parsePushBody } from '../src/sync/protocol'
-import { accountRoutesOnly, MAX_ACCOUNT_REQUEST_BYTES } from './accountRoutes'
+import { accountRoutesOnly, MAX_ACCOUNT_REQUEST_BYTES, SIGN_OUT } from './accountRoutes'
 import { type Accounts, createAccounts } from './auth'
 import { errorAnswer } from './errors'
 import { ownPagesOnly } from './origin'
@@ -54,6 +54,16 @@ function signedIn(accounts: Accounts | null) {
 }
 
 /**
+ * Whether the session that a request names is there. Better Auth says that a browser is signed out also when it
+ * could not delete the session, and takes the cookie from it. The session would then go on although the user was
+ * told that it has ended. So signing out is looked at again (rule A12): while the session is there, or if that
+ * cannot be said, it has failed, and the browser keeps its cookie and can ask again.
+ */
+async function isSignedIn({ auth }: Accounts, c: Context): Promise<boolean> {
+  return (await auth.api.getSession({ headers: c.req.raw.headers, query: { disableRefresh: true } })) !== null
+}
+
+/**
  * Refuses a request whose body is larger than `bytes`, before anything has looked at it: a body that says it
  * is larger is not read at all, one that does not say is given up when it runs over.
  */
@@ -78,7 +88,9 @@ export function createApp(env: Cloudflare.Env): Hono {
     // To whoever asked they are an error inside the Worker too.
     app.all('/api/auth/*', accountRoutesOnly, noLargerThan(MAX_ACCOUNT_REQUEST_BYTES, 'too-large'), async (c) => {
       const answer = await accounts.auth.handler(c.req.raw)
-      return answer.status < 500 ? answer : serverError(c, `Better Auth answered ${answer.status}`)
+      if (answer.status >= 500) return serverError(c, `Better Auth answered ${answer.status}`)
+      if (c.req.path === SIGN_OUT && (await isSignedIn(accounts, c))) return serverError(c, 'the session is still there')
+      return answer
     })
   } else {
     app.all('/api/auth/*', () => errorAnswer('auth-not-configured'))

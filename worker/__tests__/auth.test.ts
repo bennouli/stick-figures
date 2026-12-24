@@ -302,6 +302,31 @@ describe('signing in with a code sent by mail', () => {
     expect(await env.DB?.prepare('SELECT userAgent FROM session WHERE userId = ?').bind(user).first('userAgent')).toBe(kept)
   })
 
+  test.each([
+    ['cannot be deleted', 'delete from "session"', 'POST /api/auth/sign-out failed: the session is still there'],
+    ['can neither be deleted nor looked up', 'session', 'POST /api/auth/sign-out failed: APIError'],
+  ])('A12: when the session %s, signing out is answered 500 server-error, the browser keeps its cookie, and signing out again ends the session', async (_, statement, logged) => {
+    const written = terminal()
+    const { DB, failOn, mend } = breakable()
+    const browser = await signIn(server({ DB }))
+    const cookie = browser.sessionCookie()
+    failOn(statement, new Error('D1_ERROR: the database is not there'))
+
+    const answer = await browser.post('/api/auth/sign-out', {})
+
+    expect(answer.status).toBe(500)
+    expect(await answer.json()).toEqual({ error: 'server-error' })
+    expect(answer.headers.getSetCookie()).toEqual([])
+    expect(browser.sessionCookie()).toBe(cookie)
+    expect(written()).toEqual([logged])
+
+    mend()
+    expect(await browser.account()).not.toBeNull()
+    expect((await browser.post('/api/auth/sign-out', {})).status).toBe(200)
+    expect(browser.sessionCookie()).toBeUndefined()
+    expect(await browser.account()).toBeNull()
+  })
+
   test('A6: signing out ends the session', async () => {
     const browser = await signIn(server())
 
