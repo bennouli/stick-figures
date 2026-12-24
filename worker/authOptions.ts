@@ -44,6 +44,9 @@ export interface SignInCode {
 
 const DAY = 24 * 60 * 60
 
+/** How much of a browser's identification (its user agent) is kept with a session, in characters. The browsers' own are well below. */
+const LONGEST_USER_AGENT = 512
+
 /** Sign-in with a six-digit code sent by mail. An address that is new gets its account on first sign-in. */
 export function authOptions(setup: AuthSetup) {
   return {
@@ -67,6 +70,10 @@ export function authOptions(setup: AuthSetup) {
         // left to remove, and ends the browser's cookie.
         beforeDelete: (user) => setup.deleteAccount(user),
       },
+    },
+    // Better Auth keeps what the browser says of itself with the session, as long as it comes.
+    databaseHooks: {
+      session: { create: { before: async (session) => ({ data: { ...session, userAgent: session.userAgent?.slice(0, LONGEST_USER_AGENT) } }) } },
     },
     // On by hand, for the same NODE_ENV reason. In the database, because a Worker's memory is neither
     // shared between its instances nor kept.

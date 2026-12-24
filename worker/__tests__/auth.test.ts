@@ -287,6 +287,21 @@ describe('signing in with a code sent by mail', () => {
     expect(await laptop.account()).toMatchObject({ email })
   })
 
+  test.each([
+    ['of 512 characters is kept as it is', 'x'.repeat(512), 'x'.repeat(512)],
+    ['that is longer is cut to 512 characters', `${'x'.repeat(512)}y`, 'x'.repeat(512)],
+    ['that is missing is kept as nothing', undefined, ''],
+  ])('A6: the browser’s identification in the record of its session %s', async (_, agent, kept) => {
+    const on = server()
+    const email = newAddress()
+    const browser = on.browser(undefined, agent)
+    await browser.askForCode(email)
+    await browser.enterCode(email, await on.codeFor(email))
+    const user = (await browser.account())?.id
+
+    expect(await env.DB?.prepare('SELECT userAgent FROM session WHERE userId = ?').bind(user).first('userAgent')).toBe(kept)
+  })
+
   test('A6: signing out ends the session', async () => {
     const browser = await signIn(server())
 

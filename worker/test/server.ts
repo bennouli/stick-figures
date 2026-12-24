@@ -39,8 +39,8 @@ export function server(bindings: Partial<Cloudflare.Env> = {}) {
     mailbox.findLast((message) => message.to === email)?.text ?? written().findLast((line) => line.includes(email))
 
   return {
-    /** A browser with the app open at `origin`. */
-    browser: (origin: string = PRODUCTION) => browser(app, origin),
+    /** A browser with the app open at `origin`, which says what it is with `agent`, if it says so. */
+    browser: (origin: string = PRODUCTION, agent?: string) => browser(app, origin, agent),
     /** Every mail the server has sent so far. */
     mailbox: mailbox as readonly EmailMessageBuilder[],
     /** The last sign-in code sent to an address. A code goes out after the response, so this waits for it. */
@@ -69,7 +69,7 @@ function networkAddress(n: number): string {
  * Requests to the account routes go through one of these. A bare `new Request(url)` has no Host header, which
  * every real request has and the session check reads.
  */
-function browser(app: Hono, origin: string) {
+function browser(app: Hono, origin: string, agent?: string) {
   const address = networkAddress(++browsers)
   /** By name, each cookie as the server set it (`name=value; attributes`), and the instant it runs out. */
   const cookies = new Map<string, { set: string; until: number }>()
@@ -95,6 +95,7 @@ function browser(app: Hono, origin: string) {
   ) {
     const headers = new Headers({ host: new URL(origin).host, 'cf-connecting-ip': address })
     if (held().length > 0) headers.set('cookie', held().map((cookie) => cookie.split(';')[0]).join('; '))
+    if (agent !== undefined) headers.set('user-agent', agent)
     if (page !== null) headers.set('origin', page)
     if (body !== undefined) headers.set('content-type', 'application/json')
     if (bytes !== undefined) headers.set('content-length', String(bytes))
