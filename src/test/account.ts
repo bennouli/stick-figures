@@ -1,9 +1,12 @@
 import { act, configure, fireEvent, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, vi } from 'vitest'
+import { newExerciseId } from '../editor/sheet'
+import { savingExercise } from '../exercise/store'
 import { type Account, type Connected, connecting } from '../store/device'
 import { type DeviceStore, deviceStore } from '../store/deviceStore'
-import { heldAt, saving } from '../store/held'
+import { insteadOf } from '../store/editing'
+import { heldAt } from '../store/held'
 import { type RecordKey, seen } from '../store/record'
 import type { StandInBrowser, StandInServer } from './standInServer'
 import { standInServer } from './standInServer'
@@ -139,7 +142,8 @@ export const networkIsBack = () => void fireEvent(window, new Event('online'))
  */
 export function saveOwn(id: string, title: string, tab: DeviceStore = deviceStore()) {
   const key: RecordKey = { kind: 'exercise', id }
-  tab.change(saving(key, own(id, title), seen(heldAt(tab.records(), key)), 1000))
+  const edited = { opened: seen(heldAt(tab.records(), key)), changed: true, instead: insteadOf(key, newExerciseId, tab) }
+  tab.change(savingExercise(own(id, title), edited, 1000))
 }
 
 // The account page, as the user works it.

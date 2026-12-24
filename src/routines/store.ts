@@ -3,7 +3,7 @@ import { hasExercise } from '../exercise/store'
 import type { RoutinePrefs, StoredRoutine } from '../store/content'
 import { deviceStore } from '../store/deviceStore'
 import { type Edited, saveEdited, savingEdited } from '../store/editing'
-import { contentAt, type Held, type Listed, listedOf, nameOf, removing, saving, setting, type Step, toEdit, together } from '../store/held'
+import { contentAt, type Held, type Listed, listedOf, nameOf, removing, saving, setting, type Step, toEdit } from '../store/held'
 import type { RecordKey } from '../store/record'
 import { useRecords } from '../store/useRecords'
 import type { Routine } from './model'
@@ -50,8 +50,8 @@ export const routinesOf = (held: Held): Routine[] => listedRoutines(held).flatMa
 
 /**
  * The user saves a routine from its edit state: a new one is stored, one that is there is replaced.
- * `edited` is what the edit state remembers of the record and whether it has unsaved changes (rules Y12
- * and Y17).
+ * `edited` is what the edit state remembers of the record, whether it has unsaved changes (rules Y12 and
+ * Y17), and the id the routine is stored under if its record does not take it (`savingEdited`).
  *
  * It is stored with the items whose exercise is there at that moment, as the records the step is made to
  * have it. This is the only place an item goes because its exercise is missing (rule E4): everywhere else
@@ -65,10 +65,13 @@ export const routinesOf = (held: Held): Routine[] => listedRoutines(held).flatMa
  * Only the routine itself is stored, never its Keep running, which stays as it is: the routine handed in
  * may be older than the last toggle.
  */
-export const savingRoutine =
-  ({ id, name, items }: Routine, { opened, changed }: Edited, now: number): Step =>
-  (held, unreadable) =>
-    saving(keyOf(id), { id, name, items: items.filter((item) => hasExercise(held, item.exerciseId, unreadable)) }, opened, now, changed)(held, unreadable)
+export const savingRoutine = ({ id: opens, name, items }: Routine, edited: Edited, now: number): Step =>
+  savingEdited(
+    keyOf(opens),
+    edited,
+    (id, opened) => (held, unreadable) =>
+      saving(keyOf(id), { id, name, items: items.filter((item) => hasExercise(held, item.exerciseId, unreadable)) }, opened, now, edited.changed)(held, unreadable),
+  )
 
 /**
  * The user toggles a routine's Keep running. It is stored at once and on its own, and never makes the
@@ -76,8 +79,8 @@ export const savingRoutine =
  */
 export const settingKeepRunning =
   (id: string, keepRunning: boolean, now: number): Step =>
-  (held, unreadable) =>
-    contentAt(held, 'routine', id) ? setting(prefsKeyOf(id), { keepRunning }, now)(held, unreadable) : []
+  (held, unreadable, shownThen) =>
+    contentAt(held, 'routine', id) ? setting(prefsKeyOf(id), { keepRunning }, now)(held, unreadable, shownThen) : []
 
 /**
  * The user deletes a routine. Its Keep running goes with it (rule E6). A routine whose record this version of
@@ -85,8 +88,8 @@ export const settingKeepRunning =
  */
 export const removingRoutine =
   (id: string, now: number): Step =>
-  (held, unreadable) =>
-    unreadable.has(nameOf(keyOf(id))) ? [] : together(removing(keyOf(id), now), removing(prefsKeyOf(id), now))(held, unreadable)
+  (held, unreadable, shownThen) =>
+    unreadable.has(nameOf(keyOf(id))) ? [] : removing(keyOf(id), now, prefsKeyOf(id))(held, unreadable, shownThen)
 
 /**
  * The user's routines, kept in the device store like their exercises. None ship with the app.
@@ -103,14 +106,9 @@ export function useRoutines() {
   /**
    * Stores a routine from its edit state, without the items whose exercise is not there at that moment
    * (rule E4). `edited` is what the edit state says with the save: without unsaved changes nothing is
-   * stored and no item goes (rule Y17). See `savingRoutine`. If the routine cannot be read any more, it is
-   * stored as a new one (rule D10: `savingEdited`).
+   * stored and no item goes (rule Y17). See `savingRoutine`.
    */
-  const save = useCallback((routine: Routine, edited: Edited) => {
-    const key = keyOf(routine.id)
-    const now = Date.now()
-    return saveEdited(key, edited.opened, savingEdited(key, edited, (id, opened) => savingRoutine({ ...routine, id }, { ...edited, opened }, now)))
-  }, [])
+  const save = useCallback((routine: Routine, edited: Edited) => saveEdited(keyOf(routine.id), edited.opened, savingRoutine(routine, edited, Date.now())), [])
 
   /** Sets a stored routine's Keep running, at once and on its own: it is not part of what edit state saves. */
   const setKeepRunning = useCallback((id: string, keepRunning: boolean) => deviceStore().change(settingKeepRunning(id, keepRunning, Date.now())), [])

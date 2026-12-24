@@ -5,10 +5,10 @@
 
 import { useState } from 'react'
 import type { Kind } from '../sync/protocol'
-import { deviceStore } from './deviceStore'
-import { hasUnreadableSwap, heldAt, type Step, takesNoSave } from './held'
+import { type DeviceStore, deviceStore } from './deviceStore'
+import { hasUnreadableSwap, heldAt, nameOf, type Step, takesNoSave, undoes } from './held'
 import { type Opened, type RecordKey, seen } from './record'
-import { useRecords } from './useRecords'
+import { useRecords, useStoreMode } from './useRecords'
 
 /** What whoever saves a record says with the save. */
 export interface Edited {
@@ -16,7 +16,7 @@ export interface Edited {
   opened: Opened
   /** Whether it has unsaved changes, as it says itself for its warning on leaving (rule Y17). */
   changed: boolean
-  /** The id for what it saves if the record it opened cannot be read any more (rule D10). It is nobody else's, and the same for every save until one was stored under it. */
+  /** The id for what it saves if the record it opened does not take that (`insteadOf`). */
   instead?: string
 }
 
@@ -35,18 +35,44 @@ export const UNOPENED: Edited = { opened: null, changed: true }
 /** What an editor that opens the record `key` now remembers of it. */
 export const openedNow = (key: RecordKey): Opened => seen(heldAt(deviceStore().records(), key))
 
+/** For each store the ids that `insteadOf` has given, each under the name of the record it is for. */
+const insteads = new WeakMap<DeviceStore, Map<string, string>>()
+
+/**
+ * The id under which a save of the record `key` is stored that the record does not take (`savingEdited`). It is
+ * nobody else's: `freshId` makes one that nothing has. It is the same for every editor of the record in this
+ * tab until something is held under it: so several saves that wait end as one record, also when the editor was
+ * closed and opened again between them (rule Y12).
+ */
+export function insteadOf(key: RecordKey, freshId: () => string, store = deviceStore()): string {
+  const ids = insteads.get(store) ?? new Map<string, string>()
+  const known = ids.get(nameOf(key))
+  if (known !== undefined && !heldAt(store.records(), { ...key, id: known })) return known
+  const id = freshId()
+  insteads.set(store, ids.set(nameOf(key), id))
+  return id
+}
+
 /**
  * The save of an editor or an edit state that opened the record `key`. `under` is the step that saves its
- * content under an id. That is the record's own, unless the record has become one that this version of the
- * app cannot read: then it is the id `instead`, and the record stays as it is (rule D10). It is decided
- * where the save is stored, since only IndexedDB may know of it. Without unsaved changes nothing is stored
- * then: there is a record under the id (rule Y17).
+ * content under an id. That is the record's own, unless the record does not take the save:
+ * - it has become one that this version of the app cannot read (rule D10);
+ * - the save had to wait, and would undo what another tab has done to the record since (rule Y12);
+ * - an earlier save is stored under `instead` already: that record is what the editor shows.
+ *
+ * Then it is the id `instead`, and the record stays as it is. It is decided where the save is stored, since
+ * only IndexedDB may know of it. Without unsaved changes nothing is stored then: there is a record under the
+ * id (rule Y17).
  */
 export const savingEdited =
   (key: RecordKey, { opened, changed, instead }: Edited, under: (id: string, opened: Opened) => Step): Step =>
-  (held, unreadable) => {
-    if (instead === undefined || !takesNoSave(held, key, unreadable)) return under(key.id, opened)(held, unreadable)
-    return changed ? under(instead, seen(heldAt(held, { ...key, id: instead })))(held, unreadable) : []
+  (held, unreadable, shownThen) => {
+    const itself = under(key.id, opened)(held, unreadable)
+    if (instead === undefined) return itself
+    const other = heldAt(held, { ...key, id: instead })
+    const late = shownThen !== undefined && undoes(key, itself, held, shownThen)
+    if (!other && !late && !takesNoSave(held, key, unreadable)) return itself
+    return changed ? under(instead, seen(other))(held, unreadable) : []
   }
 
 /**
@@ -67,6 +93,13 @@ export function saveEdited(key: RecordKey, opened: Opened, step: Step): Opened {
 }
 
 /**
+ * Whether an editor or an edit state may save. It may not in a tab that is outdated: nothing is stored there
+ * any more, so nothing may say that it was saved, and what is unsaved has to stay so (rule D8). This is the
+ * one place that decides it. While the store runs from memory a save counts: it waits to be stored.
+ */
+export const useMaySave = () => useStoreMode() !== 'outdated'
+
+/**
  * What an editor or an edit state remembers of the record it edits (rule Y12): the record as it was when
  * the editor opened, whatever arrives after that. The second value is for the editor to remember the
  * record anew, with what its own save gave back.
@@ -77,14 +110,14 @@ export const useOpened = (kind: Kind, id: string) => useState(() => openedNow({ 
  * The record that an editor edits, for an editor that stays open after a save: its `id`, what the editor
  * remembers of it (`useOpened`), and the id `instead` for the next save. It begins with the record at the
  * editor's `address`. When a save was stored under `instead`, the editor goes on with that record at once,
- * also when it hears of it only after the save (rule D10). `freshId` makes an id that nothing has.
+ * also when it hears of it only after the save (rules D10 and Y12). `freshId` makes an id that nothing has.
  */
 export function useEditedRecord(kind: Kind, address: string, freshId: () => string) {
-  const [{ id, instead }, goOn] = useState(() => ({ id: address, instead: freshId() }))
+  const [{ id, instead }, goOn] = useState(() => ({ id: address, instead: insteadOf({ kind, id: address }, freshId) }))
   const [opened, remember] = useOpened(kind, address)
   const savedInstead = heldAt(useRecords(), { kind, id: instead })
   if (savedInstead) {
-    goOn({ id: instead, instead: freshId() })
+    goOn({ id: instead, instead: insteadOf({ kind, id: instead }, freshId) })
     remember(seen(savedInstead))
   }
   return { id, instead, opened, remember }

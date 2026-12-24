@@ -9,7 +9,8 @@
  * every write and every read, and loses nothing of its own on the way.
  *
  * A database that fails is opened again (`work.ts`). While that does not work the store runs from memory,
- * and this tab's changes wait, in their order. They are stored as soon as the database works again (rule D8).
+ * and this tab's changes wait, in their order. They are stored as soon as the database works again (rule D8),
+ * and undo nothing that another tab has changed since (rule Y12).
  */
 
 import { fieldsOf } from '../sync/protocol'
@@ -190,6 +191,21 @@ interface Under {
   removals: number
 }
 
+/** A change that this tab has made and IndexedDB has not confirmed yet. */
+interface Made {
+  step: Step
+  /** What the tab showed when the user made it. */
+  shownThen: Held
+  /** It had to wait: the work was given up before it was stored, or before one that it comes after. */
+  waited: boolean
+}
+
+/** The step that a change is at this moment. One that had to wait is told what it was made on (rule Y12). */
+const asMade =
+  (made: Made): Step =>
+  (held, unreadable) =>
+    made.step(held, unreadable, made.waited ? made.shownThen : undefined)
+
 /**
  * A change of the user's as a step on the device, made while the device was as `under` says. If it was
  * connected to an account, the change is that account's: when the account's data was removed from the device
@@ -258,7 +274,7 @@ function createShown() {
   /** What IndexedDB held when this tab last looked. */
   let committed: Held = new Map()
   /** This tab's steps that IndexedDB has not confirmed yet, oldest first. */
-  let pending: Array<{ step: Step }> = []
+  let pending: Made[] = []
   /** `committed` with `pending` made to it. */
   let showing: Held = committed
   /** The account IndexedDB named when this tab last looked. Only a step that is stored changes it, so there is nothing to show ahead. */
@@ -274,7 +290,7 @@ function createShown() {
     const names = sameNames(unread, unreadable)
     const records = shared(
       showing,
-      pending.reduce((held, { step }) => applied(held, step(held, names)), committed),
+      pending.reduce((held, made) => applied(held, asMade(made)(held, names)), committed),
     )
     const named = sameAccount(account, connected)
     if (records === showing && next === mode && named === account && names === unread && removals === removed) return
@@ -294,8 +310,8 @@ function createShown() {
     removals: () => removed,
     mode: () => mode,
     /** This tab makes a step. It is shown at once and waits to be confirmed. Gives back what to confirm it with. */
-    make(step: Step) {
-      const made = { step }
+    make(step: Step): Made {
+      const made = { step, shownThen: showing, waited: pending.some(({ waited }) => waited) }
       pending = [...pending, made]
       show(mode)
       return made
@@ -305,13 +321,16 @@ function createShown() {
      * `here` says that this tab has just removed an account's data. Once no step waits any more, everything
      * that is shown is stored.
      */
-    take({ held, removals, ...holds }: Holds, confirmed?: { step: Step }, here = false) {
+    take({ held, removals, ...holds }: Holds, confirmed?: Made, here = false) {
       committed = held
       pending = pending.filter((made) => made !== confirmed)
       show(pending.length === 0 ? 'stored' : mode, { ...holds, removals: removals === removed.times ? removed : { times: removals, here } })
     },
     /** IndexedDB fails, or there is none. What waits to be confirmed goes on waiting. */
-    fail: () => show('memory'),
+    fail() {
+      for (const made of pending) made.waited = true
+      show('memory')
+    },
     /** There is no IndexedDB, or none any more, that could confirm anything: what is shown is all there is. */
     settleForThis(next: Mode = mode) {
       committed = showing
@@ -446,7 +465,7 @@ export function createDeviceStore(openLimit: number = OPEN_LIMIT): DeviceStore {
    * holds then, `confirmed` being the step of this tab's that is part of it, the other tabs are told, and
    * `follows` gets what the step gives back.
    */
-  function carrying<T>(step: DeviceStep<T>, follows: (answer: T) => void, confirmed?: { step: Step }) {
+  function carrying<T>(step: DeviceStep<T>, follows: (answer: T) => void, confirmed?: Made) {
     const carry = carriedOutOnce(step)
     return async (database: Database) => {
       const { holds, wrote, clear, answer } = await database.transact(carry)
@@ -464,7 +483,7 @@ export function createDeviceStore(openLimit: number = OPEN_LIMIT): DeviceStore {
   function change(step: Step) {
     const made = shown.make(step)
     // Whether it could be stored shows in the store's mode: whoever made the change does not wait for it.
-    if (behind) work.add({ with: carrying(changeUnder({ account: shown.connected()?.account, removals: shown.removals().times }, step), whenStored.tell, made) })
+    if (behind) work.add({ with: carrying(changeUnder({ account: shown.connected()?.account, removals: shown.removals().times }, asMade(made)), whenStored.tell, made) })
     else shown.settleForThis()
   }
 

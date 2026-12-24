@@ -6,7 +6,7 @@
  * carried out: at once on what a tab shows, and then on what IndexedDB holds (rule D11).
  */
 
-import type { Content, Kind } from '../sync/protocol'
+import { type Content, type Kind, sameContent } from '../sync/protocol'
 import { type Contents, parseContent } from './content'
 import { type DeviceRecord, discard, type Opened, type RecordKey, remove, save, seen, showing, shown } from './record'
 
@@ -25,8 +25,11 @@ export type Change = [key: RecordKey, record: DeviceRecord | undefined]
 /**
  * A change to the records, said as a function of the records it is made to. `unreadable` names what is
  * stored beside them and is no record that this version of the app can read: it is there, too.
+ *
+ * `shownThen` is given to a change that had to wait because the device could store nothing: the records as
+ * the tab showed them when the user made it. What another tab has changed since is newer (`undoes`).
  */
-export type Step = (held: Held, unreadable: ReadonlySet<string>) => Change[]
+export type Step = (held: Held, unreadable: ReadonlySet<string>, shownThen?: Held) => Change[]
 
 /** The records after the changes. The same records when the changes change nothing. */
 export function applied(held: Held, changes: Change[]): Held {
@@ -43,10 +46,34 @@ export function applied(held: Held, changes: Change[]): Held {
 /** Makes one step of several. Each is made to the records as the ones before it leave them. */
 export const together =
   (...steps: Step[]): Step =>
-  (held, unreadable) => {
+  (held, unreadable, shownThen) => {
     const changes: Change[] = []
-    for (const step of steps) changes.push(...step(applied(held, changes), unreadable))
+    for (const step of steps) changes.push(...step(applied(held, changes), unreadable, shownThen))
     return changes
+  }
+
+/** What a record holds that a user saved: its content, or both versions of a swapped one. null: nothing, as where there is no record or a deleted one. */
+const contentsIn = (record: DeviceRecord | undefined) => (record?.state === 'swapped' ? [record.account?.doc ?? null, record.swap.doc] : [record?.doc ?? null])
+
+/**
+ * Whether `changes`, which had to wait, would undo what another tab has done to the record `key` since (rule
+ * Y12): the record holds something that they take away and that it did not hold in `shownThen`. That it was
+ * deleted counts too. What only a sync run did to it, without changing its content, is nothing to undo, and
+ * neither is a version of the account's that a save is set aside beside.
+ *
+ * The contents are compared, and no times: a record can carry the clock of another device.
+ */
+export function undoes(key: RecordKey, changes: Change[], held: Held, shownThen: Held) {
+  const kept = [applied(held, changes), shownThen].flatMap((records) => contentsIn(heldAt(records, key)))
+  return contentsIn(heldAt(held, key)).some((content) => !kept.some((other) => sameContent(content, other)))
+}
+
+/** A change of the record `key` that does nothing when it had to wait and would undo what another tab has done since. */
+const givingWay =
+  (key: RecordKey, change: (held: Held) => Change[]): Step =>
+  (held, _unreadable, shownThen) => {
+    const changes = change(held)
+    return shownThen && undoes(key, changes, held, shownThen) ? [] : changes
   }
 
 /**
@@ -64,6 +91,8 @@ const isThere = (record: DeviceRecord | undefined) => record !== undefined && (r
  * Y17). That holds for every swap, whatever has become of the account's version since the editor opened: a
  * save that is to end one comes from an editor that shows the swap as unsaved changes (rules W6 and W9). A
  * record that is not there is made by it like by any save.
+ *
+ * Whether the save had to wait makes no difference here: `savingEdited` decides under which id it is stored then.
  */
 export const saving =
   (key: RecordKey, doc: Content, opened: Opened, now: number, changed = true): Step =>
@@ -74,19 +103,13 @@ export const saving =
  * `doc` becomes the content of the record `key`, whatever the record holds: the save of something that has
  * no editor, where the last save counts.
  */
-export const setting =
-  (key: RecordKey, doc: Content, now: number): Step =>
-  (held) => [[key, save(heldAt(held, key), key, doc, seen(heldAt(held, key)), now)]]
+export const setting = (key: RecordKey, doc: Content, now: number): Step => givingWay(key, (held) => [[key, save(heldAt(held, key), key, doc, seen(heldAt(held, key)), now)]])
 
-/** The user deletes the record `key`. */
-export const removing =
-  (key: RecordKey, now: number): Step =>
-  (held) => [[key, remove(heldAt(held, key), now)]]
+/** The user deletes the record `key`, and with it the records `along`, which are nothing without it. */
+export const removing = (key: RecordKey, now: number, ...along: RecordKey[]): Step => givingWay(key, (held) => [key, ...along].map((each): Change => [each, remove(heldAt(held, each), now)]))
 
 /** The user discards the swap of the record `key` (rules W8 and W9). */
-export const discarding =
-  (key: RecordKey): Step =>
-  (held) => [[key, discard(heldAt(held, key))]]
+export const discarding = (key: RecordKey): Step => givingWay(key, (held) => [[key, discard(heldAt(held, key))]])
 
 /** What the record `key` shows, when it is there and its content passes the parser of its kind (rule D10). */
 export function contentAt<K extends Kind>(held: Held, kind: K, id: string): Contents[K] | undefined {

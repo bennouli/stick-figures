@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import App from '../App'
 import { comesToTheFront } from '../test/account'
-import { aMoment, heading, notices, open, tap } from '../test/app'
+import { aMoment, notices, open, tap } from '../test/app'
 import { breakableConnection, newerVersion, recordsIn } from '../test/connection'
 import { own, store, storedOwn, storeOwn, warmUpOfTwo, whenStored } from '../test/routines'
 import { inIndexedDB, startAgain } from '../test/tabs'
@@ -139,7 +139,7 @@ describe('what a notice is to the page below it', () => {
 })
 
 describe('the bar that says that a newer version of the app is open in another tab', () => {
-  const RELOAD = 'A newer version of Stick Figures is open in another tab. Reload to keep saving your changes.'
+  const RELOAD = 'A newer version of Stick Figures is open in another tab. Nothing is saved in this tab any more. Reload to go on.'
   /** The bar, once it is there. */
   const theBar = async () => {
     const bar = await screen.findByRole('alert')
@@ -147,7 +147,7 @@ describe('the bar that says that a newer version of the app is open in another t
     return bar
   }
 
-  it('D8: says that a reload is needed to go on saving, when the newer version needs to change the database: what was saved before is stored, and what is saved after is shown', async () => {
+  it('D8: says that nothing is saved any more and that a reload is needed to go on, when the newer version needs to change the database: what was saved before is stored', async () => {
     open('/routines')
     await tap('New routine')
     await tap('Save')
@@ -156,10 +156,6 @@ describe('the bar that says that a newer version of the app is open in another t
 
     await theBar()
     expect(await recordsIn(newer)).toHaveLength(1)
-    await tap('Edit')
-    await userEvent.type(screen.getByRole('textbox', { name: 'Routine name' }), ' two')
-    await tap('Save')
-    expect(await heading('New routine two')).toBeTruthy()
   })
 
   it('D8: its button reloads the page, and the bar stays until then: the browser may have asked, and the user may have stayed', async () => {

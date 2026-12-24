@@ -5,6 +5,7 @@ import type { Exercise } from '../../exercise/model'
 import { deviceStore } from '../../store/deviceStore'
 import { contentAt, heldAt } from '../../store/held'
 import { changingUserSetting, USER_SETTINGS } from '../../store/userSettings'
+import { newerVersion } from '../../test/connection'
 import { startAgain } from '../../test/tabs'
 import { newSheetExercise } from '../sheet'
 import { useSheetEditor } from '../useSheetEditor'
@@ -46,6 +47,19 @@ describe('useSheetEditor', () => {
     getByRole('textbox').focus()
     await userEvent.keyboard('{Control>}z{/Control}')
     expect(result.current.canUndo).toBe(true)
+  })
+
+  it('D8: in a tab that is outdated neither a save nor a save as a copy hands anything over or says that it did, whatever it was asked with', async () => {
+    const { result, onSave } = setup()
+    act(() => result.current.dispatch({ type: 'enter', drum: 'snare', chord: false }))
+    await act(newerVersion)
+
+    act(() => result.current.save())
+    act(() => expect(result.current.saveCopy('own-2')).toBe(false))
+
+    expect(onSave).not.toHaveBeenCalled()
+    expect(result.current.dirty).toBe(true)
+    expect(result.current.state.justSaved).toBe(false)
   })
 
   it('E7: remembers autofill and voice mode as the user settings, one record in the device store, and the hidden controls on the device (rule E10)', async () => {

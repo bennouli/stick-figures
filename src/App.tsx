@@ -292,7 +292,8 @@ interface EditExerciseProps extends Pick<ComponentProps<typeof SheetEditor>, 'us
  * that becomes swapped while its editor is open asks there at once (rules W4 and W12: `useSwapEditing`).
  *
  * An exercise that becomes one this version of the app cannot read while its editor is open stays as it is:
- * the next save is stored as a new exercise, and the editor goes on with that one (rule D10).
+ * the next save is stored as a new exercise, and the editor goes on with that one (rule D10). So it does when
+ * a save had to wait and another tab has changed the exercise since (rule Y12).
  */
 function EditExercise({ address, exerciseStore, onGoOn, ...editor }: EditExerciseProps) {
   const { setBeats } = useMetronomeContext()

@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
 import { Navigate, Route, Routes, useLocation, useMatch, useNavigate, useParams } from 'react-router'
 import type { ExerciseStore } from '../exercise/store'
-import { useOpened } from '../store/editing'
+import { insteadOf, useOpened } from '../store/editing'
 import type { Swap } from '../store/held'
 import { SwapQuestion } from '../swap/SwapQuestion'
 import { useSwapEditing } from '../swap/useSwapEditing'
@@ -36,8 +36,8 @@ interface Started {
 const NOT_STARTED = { routine: undefined, from: CATALOG_PATH }
 
 /**
- * The id of the new routine that the Save of the open one has made, if it did because that one could not be
- * read any more (rule D10). The tab may find that out only after the Save, on the read view it has led to.
+ * The id of the new routine that the Save of the open one has made, if it did because that one did not take
+ * it (rules D10 and Y12). The tab may find that out only after the Save, on the read view it has led to.
  * It is forgotten when that is left.
  */
 function useSavedAs(openId: string | undefined, routineStore: RoutineStore) {
@@ -182,7 +182,7 @@ interface EditStateProps extends RoutineAt {
   started: Started | typeof NOT_STARTED
   /** Carries on with the edit state of a copy that was made of a routine. */
   onCopy: (copy: Routine, of: string) => void
-  /** The routine `id` was saved. If it could not be read any more, that was stored under the id `instead`. */
+  /** The routine `id` was saved. If it did not take that, it was stored under the id `instead`. */
   onSaved: (id: string, instead: string) => void
   /** Edit state is being left by one of its own buttons. */
   onLeave: () => void
@@ -200,7 +200,7 @@ function EditState({ id, routineStore, exerciseStore, started, onCopy, onSaved, 
   const navigate = useNavigate()
   // The record as it was when edit state began: a save onto one that has arrived since is a conflict (rule Y12).
   const [opened, remember] = useOpened('routine', id)
-  const [instead] = useState(newRoutineId)
+  const [instead] = useState(() => insteadOf({ kind: 'routine', id }, newRoutineId))
   // The routine as it was then, too: a change from another tab does not reach into the editing.
   const swap = useSwapEditing('routine', id, {
     open: () => routineStore.findToEdit(id) ?? started.routine,
