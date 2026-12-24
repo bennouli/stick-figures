@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field'
 import type { Connected } from '../store/device'
 import { deleteAccount, letBe, requestCode, type SignedIn } from './account'
-import { afterEntering, type CodeStep, forgetCodeStep } from './codeStep'
+import { type CodeStep, forgetCodeStep } from './codeStep'
 import { EnterCode } from './EnterCode'
 import { confirmWithCode, DELETING_ACCOUNT, NOT_DELETED, NOT_DELETED_SESSION_ENDED, NOT_FORGOTTEN, notDeleted, WHY, type Why } from './texts'
 import { useCodeStep } from './useCodeStep'
@@ -41,7 +41,7 @@ const problem = (connected: Connected, { busy, why }: { busy: boolean; why: Why 
  * way the dialog stays: what is cancelled then would go on nonetheless.
  */
 function useDeleting(connected: Connected) {
-  const [remembered, go] = useCodeStep('deleting')
+  const [remembered, go, goOnFrom] = useCodeStep('deleting')
   const step = deletes(remembered, connected.account) ? remembered : undefined
   const [open, setOpen] = useState(step !== undefined)
   const [over, setOver] = useState<string>()
@@ -69,7 +69,7 @@ function useDeleting(connected: Connected) {
     }
   }
   const entered = (at: CodeStep, came: SignedIn) => {
-    go(afterEntering(at, came))
+    goOnFrom(at, came)
     if (came.ok) void goOn()
   }
   return { step, open, over, request, ask, close, goOn, entered, sent: go }

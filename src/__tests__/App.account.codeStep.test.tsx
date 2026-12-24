@@ -9,7 +9,7 @@ import { deviceStore } from '../store/deviceStore'
 import { connectedNow, enterCode, field, saveOwn, sendCode, signedInAs } from '../test/account'
 import { aMoment, open, tap } from '../test/app'
 import { withSession } from '../test/sync'
-import { behindTab, heardFrom, otherTab, shownAgain, storesNothing } from '../test/tabs'
+import { behindTab, heardFrom, otherTab, shownAgain, storesNothing, unheardIn } from '../test/tabs'
 
 // A code that was asked for on a device goes with the account the device was connected to (rule A14).
 // alphaTab does not run in jsdom: the notation is left out.
@@ -45,6 +45,78 @@ async function expectNoStep() {
 const remember = (deleting?: string) => rememberCodeStep(askedFor(ANNA, Date.now(), deleting))
 
 describe('a code that was asked for on a device whose account goes', () => {
+  describe('and whose answer arrives after that', () => {
+    /** Another tab that removes the account's data: this one hears of it, or is asleep. */
+    async function removingTab(hears: boolean) {
+      const tab = await otherTab()
+      const remove = (other: typeof tab) => other.carryOut(removingData(0))
+      return async () => void (await (hears ? remove(tab) : unheardIn(tab, remove)))
+    }
+    const HEARS: Array<[string, boolean]> = [
+      ['hears of it', true],
+      ['is asleep', false],
+    ]
+
+    it.each(HEARS)('A14: the step after asking for a code is not stored, in a tab that %s', async (_, hears) => {
+      const { network } = await annasDevice('ended')
+      network.whileNextIsOnItsWay(await removingTab(hears))
+      await sendCode(ANNA)
+      await network.atRest()
+      expect(network.requests).toContain('POST /api/auth/email-otp/send-verification-otp')
+      expect(storedStep()).toBeNull()
+    })
+
+    it.each(HEARS)('A14: the step after asking for a new code is not stored, in a tab that %s', async (_, hears) => {
+      const { network } = await annasDevice('ended')
+      await sendCode(ANNA)
+      await field('Code')
+      const remove = await removingTab(hears)
+      network.whileNextIsOnItsWay(async () => {
+        await remove()
+        // What the tab that removes the data does with the step that is stored.
+        localStorage.removeItem('stick-figures.account.code-step')
+      })
+      await tap('Send a new code')
+      await network.atRest()
+      expect(storedStep()).toBeNull()
+    })
+
+    it.each(HEARS)('A14: the step after a wrong code is not stored again, in a tab that %s', async (_, hears) => {
+      const { network, server } = await annasDevice('ended')
+      await sendCode(ANNA)
+      await field('Code')
+      const remove = await removingTab(hears)
+      network.whileNextIsOnItsWay(async () => {
+        await remove()
+        localStorage.removeItem('stick-figures.account.code-step')
+      })
+      await enterCode(server.codeNow(ANNA) === '111111' ? '222222' : '111111')
+      await network.atRest()
+      expect(storedStep()).toBeNull()
+    })
+
+    it.each(HEARS)('A14: the right code does not bring the account back to the device, and its new session is ended, in a tab that %s', async (_, hears) => {
+      const { network, server } = await annasDevice('ended')
+      await sendCode(ANNA)
+      await field('Code')
+      network.whileNextIsOnItsWay(await removingTab(hears))
+      await enterCode(server.codeNow(ANNA) ?? '')
+      await network.atRest()
+      const tab = await otherTab()
+      expect(tab.connected()).toBeUndefined()
+      expect(tab.records().size).toBe(0)
+      expect(await (await fetch('/api/auth/get-session')).json()).toBeNull()
+    })
+
+    it('A14: nor is it when the device could not say any more whether something was removed', async () => {
+      const { network } = await annasDevice('ended')
+      network.whileNextIsOnItsWay(() => storesNothing())
+      await sendCode(ANNA)
+      await network.atRest()
+      expect(storedStep()).toBeNull()
+    })
+  })
+
   it('A14: is forgotten with the data that the user removes from the device, on the page and in storage', async () => {
     await annasDevice('ended')
     await sendCode(ANNA)

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useStoreMode } from '../store/useRecords'
 import { requestCode, type SignedIn } from './account'
-import { afterEntering, type CodeStep } from './codeStep'
+import type { CodeStep } from './codeStep'
 import { EnterCode } from './EnterCode'
 import { OneFieldForm } from './OneFieldForm'
 import { codeSentTo, WHY } from './texts'
@@ -42,7 +42,7 @@ function AskForCode({ address, autoFocus, onSent }: { address: string; autoFocus
  */
 export function SignIn({ address = '' }: { address?: string }) {
   const stores = useStoreMode() === 'stored'
-  const [step, go] = useCodeStep('signing-in')
+  const [step, go, goOnFrom] = useCodeStep('signing-in')
   const entering = useRequest()
   const [changing, setChanging] = useState(false)
   // Kept here: the store that failed takes the form away, which would say it otherwise.
@@ -54,7 +54,7 @@ export function SignIn({ address = '' }: { address?: string }) {
   }
   const entered = (at: CodeStep, came: SignedIn) => {
     setLeftOver(!came.ok && came.why === 'not-signed-out')
-    go(afterEntering(at, came))
+    goOnFrom(at, came)
   }
   if (!stores) return <p role="alert">{WHY[leftOver ? 'not-signed-out' : 'not-available']}</p>
   if (!step) return <AskForCode address={address} autoFocus={changing} onSent={go} />

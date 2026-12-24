@@ -58,6 +58,11 @@ const canBeValid = ({ askedAt }: CodeStep, now: number) => askedAt <= now && now
 export const rememberCodeStep = (step: CodeStep) => localStorage.setItem(KEY, JSON.stringify(step))
 export const forgetCodeStep = () => localStorage.removeItem(KEY)
 
+/** Remembers what became of a step once its code was entered, unless the device has forgotten the step since, or remembers a later one (rule A14). */
+export function updateCodeStep(step: CodeStep) {
+  if (parsed(localStorage.getItem(KEY))?.askedAt === step.askedAt) rememberCodeStep(step)
+}
+
 /** The step the device remembers at `now`, whatever its code is for. What is stored and is none, or none any more, is removed. */
 function stepAt(now: number): CodeStep | undefined {
   const step = parsed(localStorage.getItem(KEY))

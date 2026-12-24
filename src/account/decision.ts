@@ -97,7 +97,8 @@ export const decide = (connected: Connected | undefined, said: Said): Decision =
  * exercises and routines the device held then, which were made without an account and which the first
  * sync run adds to this one (rule A11). `renew` ends as a `connect`, too: once the device has forgotten its
  * account, what it holds was made without one. `refused`: the device was to be connected and could not be,
- * because it names no account and yet holds a record of one, which no step of this app leaves.
+ * because it names no account and yet holds a record of one, which no step of this app leaves, or because an
+ * account's data was removed from it since the user began to sign in (`unlessRemovedSince`).
  */
 export type Heard = { did: 'connect'; made: RecordKey[] } | { did: Exclude<Decision, 'connect' | 'renew'> | 'refused' }
 
@@ -164,6 +165,12 @@ export const hearing =
     const decision = about !== undefined && connected?.account !== about ? 'nothing' : decide(connected, said)
     return carriedOut(decision, device, typeof said === 'string' ? undefined : said.account, freshId)
   }
+
+/** `step`, unless an account's data was removed from the device since it counted `removals`: then the device is `refused` (rule A14). */
+export const unlessRemovedSince =
+  (removals: number, step: DeviceStep<Heard>): DeviceStep<Heard> =>
+  (device) =>
+    device.removals > removals ? { changes: [], answer: { did: 'refused' } } : step(device)
 
 /** The account that waits for the user's answer on a device, if one does. */
 const waitingOn = (connected: Connected | undefined): Account | undefined => (typeof connected?.session === 'object' ? connected.session.waiting : undefined)

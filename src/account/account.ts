@@ -14,7 +14,7 @@ import type { RecordKey } from '../store/record'
 import type { Ended, Outcome } from '../sync/run'
 import { requestRun } from './again'
 import { askedFor, type CodeStep } from './codeStep'
-import { askingToDelete, declining, type Heard, hearing, lettingBe, type Removal, removingData, type Said, signingOut, takingOver } from './decision'
+import { askingToDelete, declining, type Heard, hearing, lettingBe, type Removal, removingData, type Said, signingOut, takingOver, unlessRemovedSince } from './decision'
 import { freshIds } from './freshIds'
 import { accountRoutes, type Asked, type Deleted, type Entered, type SignedOut, type Unanswered } from './server'
 import { addedTo, nameAt } from './status'
@@ -36,7 +36,8 @@ const carried = <T>(step: DeviceStep<T>): Promise<T | undefined> =>
  * again for this (rule D8), and one that is outdated cannot. Then the server is not to be asked, or it would do
  * what the device cannot (rule A14).
  */
-const rememberedNow = () => carried((device): Done<Pick<Remembered, 'connected'>> => ({ changes: [], answer: { connected: device.remembered.connected } }))
+const rememberedNow = () =>
+  carried((device): Done<Pick<Remembered, 'connected'> & { removals: number }> => ({ changes: [], answer: { connected: device.remembered.connected, removals: device.removals } }))
 
 /** What comes of a request that is not made, as the device could store nothing of what it brings. */
 const NOT_STORING = { ok: false, why: 'not-available' } as const
@@ -117,12 +118,19 @@ export async function sync(): Promise<Outcome> {
 /**
  * Asks for a code to be sent to an address (rule A1). Gives the step that follows, when it was sent. `deleting`
  * is the id of the account that the code is entered to delete, if it is entered for that (rule A16).
+ *
+ * The step names the address, so there is none when the device's account went from it while the answer was on
+ * its way (rule A14). It is asked what it holds, as this tab may not have heard of that.
  */
 export async function requestCode(email: string, deleting?: string): Promise<{ ok: true; step: CodeStep } | Extract<Asked, { ok: false }>> {
-  if (!(await rememberedNow())) return NOT_STORING
+  const before = await rememberedNow()
+  if (!before) return NOT_STORING
   const now = Date.now()
   const asked = await accountRoutes().askForCode(email)
-  return asked.ok ? { ok: true, step: askedFor(email, now, deleting) } : asked
+  if (!asked.ok) return asked
+  const after = await rememberedNow()
+  const isAsItWas = after?.removals === before.removals && after.connected?.account === before.connected?.account
+  return isAsItWas ? { ok: true, step: askedFor(email, now, deleting) } : NOT_STORING
 }
 
 /** The first sync run after signing in, and the notice of how many of the records `made` without an account it added to the account (rule A11). */
@@ -141,14 +149,16 @@ export type SignedIn = Entered | { ok: false; why: 'not-signed-out' }
  * resumes, or the account waits for the user's answer (rules A2, A9 and A10).
  *
  * A device that cannot take the account, because its store fails just then or holds what no step leaves, is
- * signed out again. `not-available` says that signing in is not available on it, `not-signed-out` that the
+ * signed out again. So is one from which an account's data was removed while the code was on its way: the answer
+ * would bring it back (rule A14). `not-available` says that signing in is not available on it, `not-signed-out` that the
  * new session could not be ended either.
  */
 export async function signIn(email: string, code: string): Promise<SignedIn> {
-  if (!(await rememberedNow())) return NOT_STORING
+  const before = await rememberedNow()
+  if (!before) return NOT_STORING
   const entered = await accountRoutes().enterCode(email, code)
   if (!entered.ok) return entered
-  const heard = await carried(hearing({ account: entered.account }, freshIds()))
+  const heard = await carried(unlessRemovedSince(before.removals, hearing({ account: entered.account }, freshIds())))
   if (heard === undefined || heard.did === 'refused') {
     const { ok: ended } = await accountRoutes().signOut()
     return { ok: false, why: ended ? 'not-available' : 'not-signed-out' }
