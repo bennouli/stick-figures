@@ -91,7 +91,8 @@ export function createApp(env: Cloudflare.Env): Hono {
     const body = parsePushBody(await c.req.json<unknown>().catch(() => undefined))
     if (!body.ok) return errorAnswer('bad-request')
     if (body.value.account !== c.var.user) return errorAnswer('wrong-account')
-    return c.json(await push(c.var.database, c.var.user, body.value.mutations, Date.now()))
+    const answers = await push(c.var.database, c.var.user, body.value.mutations, Date.now())
+    return answers === 'too-many' ? errorAnswer(answers) : c.json(answers)
   })
   app.get('/api/sync', signedIn(accounts), async (c) => {
     const query = parsePullQuery(c.req.query())

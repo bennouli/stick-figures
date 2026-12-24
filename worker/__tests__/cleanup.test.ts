@@ -1,9 +1,9 @@
 import { createScheduledController } from 'cloudflare:test'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { create, deletion, paradiddle, pull, push, versionIn } from '../../src/test/sync.contract'
+import { create, deletion, exercises, paradiddle, pull, push, versionIn } from '../../src/test/sync.contract'
 import { cleanUp, dailyCleanup } from '../cleanup'
 import worker from '../index'
-import { database } from '../test/database'
+import { breakable, database } from '../test/database'
 import { newAddress, server, signIn } from '../test/server'
 import { device } from '../test/syncServer'
 
@@ -153,6 +153,47 @@ test('S15: cleaning up twice leaves what cleaning up once left', async () => {
     ['drag', deleted],
     ['flam', deleted],
   ])
+})
+
+/** What the server counts for an account: its records, its deletion marks and the bytes of its contents. */
+const totalsOf = (account: string) => database().prepare('SELECT records, deletion_marks AS marks, bytes FROM account_sync WHERE user_id = ?1').bind(account).first()
+
+test('S15: deletion marks and applied mutations that are too many for one portion are all removed, portion after portion, and each account’s totals count what is left', async () => {
+  const [one, other] = [await device(await signIn(server())), await device(await signIn(server()))]
+  for (const [account, ids] of [[one, exercises(5)], [other, exercises(3)]] as const) {
+    const made = (await push(account, ids.map((id) => create('exercise', id, 1)))).map(versionIn)
+    await push(account, ids.map((id, at) => deletion('exercise', id, made[at])))
+    vi.setSystemTime(start + 20 * DAY)
+    await push(account, [create('exercise', 'stays', 'text')])
+    vi.setSystemTime(start)
+  }
+  expect([await totalsOf(one.account), await totalsOf(other.account)]).toEqual([{ records: 1, marks: 5, bytes: 6 }, { records: 1, marks: 3, bytes: 6 }])
+
+  await cleanUp(database(), start + 40 * DAY, 2)
+
+  for (const { account } of [one, other]) {
+    expect(await totalsOf(account)).toEqual({ records: 1, marks: 0, bytes: 6 })
+    expect(await instants('record', 'saved_at', 'user_id', account)).toHaveLength(1)
+    expect(await instants('applied_mutation', 'applied_at', 'user_id', account)).toEqual([start + 20 * DAY])
+  }
+})
+
+test.each([
+  ['a session cannot be removed', 'session', { sessions: 1, marks: 0, notes: 0 }],
+  ['deletion marks cannot be removed', 'record', { sessions: 0, marks: 1, notes: 0 }],
+  ['applied mutations cannot be forgotten', 'applied_mutation', { sessions: 0, marks: 0, notes: 2 }],
+])('S15: when %s the rest is cleaned up all the same, and the cleanup says that it failed', async (_, table, left) => {
+  const account = await device(await signIn(server()))
+  const [made] = (await push(account, [create('exercise', 'paradiddle', paradiddle())])).map(versionIn)
+  await push(account, [deletion('exercise', 'paradiddle', made)])
+  const { DB, failOn } = breakable()
+  const failure = new Error('D1_ERROR: the database is not there')
+  failOn(table, failure)
+
+  await expect(cleanUp(DB, start + 100 * DAY)).rejects.toBe(failure)
+
+  const kept = async (from: string, column: string, by: string) => (await instants(from, column, by, account.account)).length
+  expect({ sessions: await kept('session', 'expiresAt', 'userId'), marks: await kept('record', 'deleted_at', 'user_id'), notes: await kept('applied_mutation', 'applied_at', 'user_id') }).toEqual(left)
 })
 
 test('S15: the Worker’s scheduled handler cleans up as of the time it was scheduled for', async () => {

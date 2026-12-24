@@ -1,7 +1,10 @@
 import {
   contentSize,
+  MAX_ACCOUNT_BYTES,
+  MAX_ACCOUNT_ROWS,
   MAX_CONTENT_BYTES,
   MAX_LIVE_RECORDS,
+  MAX_MUTATIONS_PER_DAY,
   MAX_PULL_RECORDS,
   type Mutation,
   type Parsed,
@@ -12,23 +15,47 @@ import {
   type RejectReason,
 } from '../src/sync/protocol'
 
+const DAY = 24 * 60 * 60 * 1000
+
 /** A content as the table keeps it: its JSON, which nothing here looks into (rule S17). No text: deleted. */
 const contentOf = (doc: unknown): unknown => (typeof doc === 'string' ? JSON.parse(doc) : null)
 
-/** Raises the account's counter by one. The first push of an account starts it, at 1. */
-const RAISE = 'INSERT INTO account_sync (user_id, seq) VALUES (?1, 1) ON CONFLICT (user_id) DO UPDATE SET seq = seq + 1'
+/**
+ * Begins a push: raises the account's counter by one, and settles whether the account may have the push's
+ * mutations applied today (rule S13). The first push of an account starts its counter, at 1.
+ *
+ * `applied` counts the mutations applied on `day`, and starts at 0 with a new day. `over_the_day` says for the
+ * push that is running whether its mutations would take that past the limit, were all of them applied that have
+ * not been before. It is settled here, before any is applied, so it is one answer for the whole push.
+ */
+const begin = (mutationIds: number) => {
+  const known = Array.from({ length: mutationIds }, (_, at) => `?${at + 4}`).join()
+  const today = 'CASE WHEN excluded.day > day THEN 0 ELSE applied END'
+  return `
+    INSERT INTO account_sync (user_id, seq, day) VALUES (?1, 1, ?2)
+    ON CONFLICT (user_id) DO UPDATE SET
+      seq = seq + 1,
+      day = max(day, excluded.day),
+      applied = ${today},
+      over_the_day = ${today} + ${mutationIds}
+        - (SELECT count(*) FROM applied_mutation WHERE user_id = ?1 AND mutation_id IN (${known})) > ?3`
+}
 
 /** The account's counter as the push that runs this has raised it: the version of everything it writes. */
 const VERSION = '(SELECT seq FROM account_sync WHERE user_id = ?1)'
 
 /**
- * One row that holds what the account has for a mutation, if anything: the note that it was applied (`a`),
- * and its record (`r`).
+ * One row that holds what the account has for a mutation: its counter and its totals (`s`), and if there are
+ * any the note that the mutation was applied (`a`) and its record (`r`).
  */
 const AS_THE_ACCOUNT_HAS_IT = `
-  FROM (SELECT 1)
-  LEFT JOIN applied_mutation a ON a.user_id = ?1 AND a.mutation_id = ?2
-  LEFT JOIN record r ON r.user_id = ?1 AND r.kind = ?3 AND r.id = ?4`
+  FROM account_sync s
+  LEFT JOIN applied_mutation a ON a.user_id = s.user_id AND a.mutation_id = ?2
+  LEFT JOIN record r ON r.user_id = s.user_id AND r.kind = ?3 AND r.id = ?4
+  WHERE s.user_id = ?1`
+
+/** Whether the account has no trace of the record: neither its content nor its deletion mark. */
+const NO_TRACE = 'r.version IS NULL'
 
 /**
  * Whether a mutation was made from the record as the account has it. With a base (rule S9): the record is
@@ -37,22 +64,35 @@ const AS_THE_ACCOUNT_HAS_IT = `
  */
 const MADE_FROM_THE_ACCOUNTS_VERSION = 'CASE WHEN ?5 IS NULL THEN r.doc IS NULL ELSE r.version IS ?5 END'
 
-/**
- * Whether applying a mutation would take the account past the records it may hold (rule S13). It would
- * when it gives content to a record that has none, whether the record is new or comes back from its deletion
- * mark, and the account is at the limit. Deletion marks are not counted.
- */
-const WOULD_FILL_THE_ACCOUNT = '?6 AND r.doc IS NULL AND (SELECT count(*) FROM record WHERE user_id = ?1 AND deleted_at IS NULL) >= ?7'
+/** By how many bytes a mutation changes what the account holds. */
+const MORE_BYTES = '(?6 - coalesce(r.size, 0))'
 
 /**
- * What is to happen to a mutation, by the rules S7 to S10 in their order, and then the limit of rule S13.
+ * Whether applying a mutation would take the account past what it may hold (rule S13):
+ *
+ * - the records with content, if it gives content to a record that has none, whether the record is new or comes
+ *   back from its deletion mark;
+ * - the records and deletion marks together, if the account has no trace of the record yet;
+ * - the bytes of all contents, if it makes the record's content larger.
+ *
+ * A delete does none of these.
+ */
+const WOULD_FILL_THE_ACCOUNT = `?6 > 0 AND (
+  (r.doc IS NULL AND s.records >= ?7)
+  OR (${NO_TRACE} AND s.records + s.deletion_marks >= ?8)
+  OR (${MORE_BYTES} > 0 AND s.bytes + ${MORE_BYTES} > ?9))`
+
+/**
+ * What is to happen to a mutation, by the rules S7 to S10 in their order, and then the limits of rule S13.
  * A mutation id that was applied to another record is no mutation sent again: no device makes one, and it is
- * rejected as invalid.
+ * rejected as invalid. A delete of a record that the account has no trace of has nothing to do.
  */
 const VERDICT = `
   CASE
     WHEN a.kind = ?3 AND a.id = ?4 THEN 'ok'
     WHEN a.version IS NOT NULL THEN 'invalid'
+    WHEN s.over_the_day THEN 'too-many'
+    WHEN ?6 = 0 AND ${NO_TRACE} THEN 'nothing-to-delete'
     WHEN NOT ${MADE_FROM_THE_ACCOUNTS_VERSION} THEN 'conflict'
     WHEN ${WOULD_FILL_THE_ACCOUNT} THEN 'account-full'
     ELSE 'apply'
@@ -61,38 +101,58 @@ const VERDICT = `
 /** Notes that a mutation is applied by this push, at this push's version, if it is to be applied. */
 const LOG = `
   INSERT INTO applied_mutation (user_id, mutation_id, kind, id, version, applied_at)
-  SELECT ?1, ?2, ?3, ?4, ${VERSION}, ?8 ${AS_THE_ACCOUNT_HAS_IT} WHERE ${VERDICT} = 'apply'`
+  SELECT ?1, ?2, ?3, ?4, s.seq, ?10 ${AS_THE_ACCOUNT_HAS_IT} AND ${VERDICT} = 'apply'`
 
 /**
- * Writes the record of a mutation that this push has noted as applied, and of no other: the note has to
- * carry the mutation's id, its record and this push's version. The record is asked for although a push
- * holds a mutation id once (`parsePushBody`): should the parser and the tables ever disagree on whether two
- * ids are one, the note of one mutation still cannot let the record of another be written.
+ * The note that this push has applied a mutation, and no other note: it has to carry the mutation's id, its
+ * record and this push's version. The record is asked for although a push holds a mutation id once
+ * (`parsePushBody`): should the parser and the tables ever disagree on whether two ids are one, the note of one
+ * mutation still cannot let the record of another be written.
  */
-const WRITE = `
-  INSERT INTO record (user_id, kind, id, version, doc, saved_at, deleted_at)
-  SELECT user_id, kind, id, version, ?5, ?6, ?7 FROM applied_mutation
-  WHERE user_id = ?1 AND mutation_id = ?2 AND kind = ?3 AND id = ?4 AND version = ${VERSION}
-  ON CONFLICT (user_id, kind, id) DO UPDATE
-  SET version = excluded.version, doc = excluded.doc, saved_at = excluded.saved_at, deleted_at = excluded.deleted_at`
+const NOTED = `a.user_id = ?1 AND a.mutation_id = ?2 AND a.kind = ?3 AND a.id = ?4 AND a.version = ${VERSION}`
 
 /**
- * Reads what a mutation is to be answered with, once it has been applied or left alone: the verdict, and
- * the record as the account has it now.
+ * Counts a mutation that this push has noted as applied into the account's totals: what the account will hold
+ * of the record, less what it held of it so far. So it runs before the record is written.
+ */
+const COUNT = `
+  UPDATE account_sync SET
+    applied = applied + 1,
+    records = records + (?5 > 0) - (r.deleted_at IS NULL AND r.version IS NOT NULL),
+    deletion_marks = deletion_marks + (?5 = 0) - (r.deleted_at IS NOT NULL),
+    bytes = bytes + ?5 - coalesce(r.size, 0)
+  FROM applied_mutation a LEFT JOIN record r ON r.user_id = a.user_id AND r.kind = a.kind AND r.id = a.id
+  WHERE account_sync.user_id = ?1 AND ${NOTED}`
+
+/** Writes the record of a mutation that this push has noted as applied. */
+const WRITE = `
+  INSERT INTO record (user_id, kind, id, version, doc, size, saved_at, deleted_at)
+  SELECT a.user_id, a.kind, a.id, a.version, ?5, ?6, ?7, ?8 FROM applied_mutation a WHERE ${NOTED}
+  ON CONFLICT (user_id, kind, id) DO UPDATE
+  SET version = excluded.version, doc = excluded.doc, size = excluded.size, saved_at = excluded.saved_at, deleted_at = excluded.deleted_at`
+
+/**
+ * Reads what a mutation is to be answered with, once it has been applied or left alone: the verdict, this
+ * push's version, and the record as the account has it now. Its content is read for a conflict alone, which is
+ * the one answer that carries it.
  */
 const READ = `
-  SELECT ${VERDICT} AS verdict, a.version AS applied, r.version AS version, r.doc AS doc, r.saved_at AS savedAt
-  ${AS_THE_ACCOUNT_HAS_IT}`
+  SELECT verdict, applied, now, version, CASE verdict WHEN 'conflict' THEN doc END AS doc, savedAt FROM (
+    SELECT ${VERDICT} AS verdict, a.version AS applied, s.seq AS now, r.version AS version, r.doc AS doc, r.saved_at AS savedAt
+    ${AS_THE_ACCOUNT_HAS_IT})`
 
 /** The statements that judge one mutation, apply it if it is to be applied, and read its answer. */
 function judged(database: D1Database, user: string, { mutationId, kind, id, base, doc, savedAt }: Mutation, now: number): D1PreparedStatement[] {
-  // In the order the verdict numbers them: whose, which mutation, which record, made from what, whether it
-  // gives the record content, and how many records with content an account may hold.
-  const mutation = [user, mutationId, kind, id, base, doc === null ? 0 : 1, MAX_LIVE_RECORDS]
+  const mutation = [user, mutationId, kind, id]
+  const size = doc === null ? 0 : contentSize(doc)
+  // In the order the verdict numbers them: whose, which mutation, which record, made from what, how many bytes
+  // of content it gives the record (none: a delete), and what an account may hold.
+  const toJudge = [...mutation, base, size, MAX_LIVE_RECORDS, MAX_ACCOUNT_ROWS, MAX_ACCOUNT_BYTES]
   return [
-    database.prepare(LOG).bind(...mutation, now),
-    database.prepare(WRITE).bind(user, mutationId, kind, id, doc === null ? null : JSON.stringify(doc), savedAt, doc === null ? now : null),
-    database.prepare(READ).bind(...mutation),
+    database.prepare(LOG).bind(...toJudge, now),
+    database.prepare(COUNT).bind(...mutation, size),
+    database.prepare(WRITE).bind(...mutation, doc === null ? null : JSON.stringify(doc), size, savedAt, doc === null ? now : null),
+    database.prepare(READ).bind(...toJudge),
   ]
 }
 
@@ -101,8 +161,9 @@ function judged(database: D1Database, user: string, { mutationId, kind, id, base
  * is once the mutation should have been applied, and no verdict at all give what no answer is: the push
  * then fails as a whole.
  */
-function answerTo({ verdict, applied, version, doc, savedAt }: Record<string, unknown> = {}): unknown {
+function answerTo({ verdict, applied, now, version, doc, savedAt }: Record<string, unknown> = {}): unknown {
   if (verdict === 'ok') return { status: 'ok', version: applied }
+  if (verdict === 'nothing-to-delete') return { status: 'ok', version: now }
   if (verdict === 'conflict') return { status: 'conflict', current: version === null ? null : { version, doc: contentOf(doc), savedAt } }
   return { status: 'rejected', reason: verdict }
 }
@@ -118,20 +179,23 @@ function rejectedUnseen(mutation: Parsed<Mutation>): RejectReason | Mutation {
 }
 
 /**
- * Applies a push at the server's time `now`, and gives each mutation its answer, in the order sent.
+ * Applies a push at the server's time `now`, and gives each mutation its answer, in the order sent. Or applies
+ * nothing and says `too-many`, when it could take the account past the mutations it may have applied in a day.
  *
  * The whole push is one batch, which D1 runs in order as one transaction: no other push can come between
  * a mutation being judged and its record being written. A mutation that is rejected unseen takes no part
  * in it, so it cannot touch the others.
  */
-export async function push(database: D1Database, user: string, mutations: Array<Parsed<Mutation>>, now: number): Promise<PushAnswers> {
+export async function push(database: D1Database, user: string, mutations: Array<Parsed<Mutation>>, now: number): Promise<PushAnswers | 'too-many'> {
   const sent = mutations.map(rejectedUnseen)
+  const seen = sent.filter((mutation) => typeof mutation !== 'string')
   const results = await database.batch<Record<string, unknown>>([
-    database.prepare(RAISE).bind(user),
-    ...sent.flatMap((mutation) => (typeof mutation === 'string' ? [] : judged(database, user, mutation, now))),
+    database.prepare(begin(seen.length)).bind(user, Math.floor(now / DAY), MAX_MUTATIONS_PER_DAY, ...seen.map(({ mutationId }) => mutationId)),
+    ...seen.flatMap((mutation) => judged(database, user, mutation, now)),
   ])
   // Only the statements that read a verdict give rows: one each, in the order of their mutations.
   const verdicts = results.flatMap((result) => result.results)
+  if (verdicts.some(({ verdict }) => verdict === 'too-many')) return 'too-many'
   const answers = parsePushAnswers(
     { answers: sent.map((mutation) => (typeof mutation === 'string' ? { status: 'rejected', reason: mutation } : answerTo(verdicts.shift()))) },
     mutations.length,

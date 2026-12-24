@@ -6,8 +6,11 @@ import {
   failed,
   isDoc,
   type Kind,
+  MAX_ACCOUNT_BYTES,
+  MAX_ACCOUNT_ROWS,
   MAX_CONTENT_BYTES,
   MAX_LIVE_RECORDS,
+  MAX_MUTATIONS_PER_DAY,
   MAX_PULL_RECORDS,
   MAX_PUSH_BYTES,
   type Mutation,
@@ -19,6 +22,7 @@ import {
   type PushAnswer,
   type PushAnswers,
   type PushBody,
+  type RejectReason,
 } from '../sync/protocol'
 import type { Failure, Reply, SyncRoutes } from '../sync/server'
 import { type Answer, type Browser, ROUTES, type SignInServer } from './signIn.contract'
@@ -40,6 +44,8 @@ interface Row {
   id: string
   version: number
   doc: string | null
+  /** How many bytes its content has, as `contentSize` measures them. A deleted one has none. */
+  size: number
   savedAt: number
   /** When it was deleted, by the server's clock. A record that is not deleted has none. */
   deletedAt: number | null
@@ -58,6 +64,8 @@ interface Account {
   counter: number
   records: Map<string, Row>
   applied: Map<string, Applied>
+  /** How many mutations were applied on the day of the last push, and which day by UTC that was. */
+  today: { day: number; applied: number }
 }
 
 const nameOf = (kind: Kind, id: string) => `${kind}/${id}`
@@ -80,26 +88,39 @@ const answeredBefore = (before: Applied, { kind, id }: Mutation): PushAnswer =>
 /** The account's version of a record as a conflict carries it. null: the account has no trace of the record. */
 const currentOf = (row: Row | undefined) => (row ? { version: row.version, doc: contentOf(row.doc), savedAt: row.savedAt } : null)
 
-/** Rule S13: whether the mutation would add a live record to an account that holds as many as it may. */
-const isFullFor = (account: Account, { doc }: Mutation, row: Row | undefined) => doc !== null && !isLive(row) && liveIn(account).length >= MAX_LIVE_RECORDS
+/** Rule S13: whether a content would take the account past the bytes it may hold. One that does not grow its record never does. */
+function isTooMuchFor(account: Account, doc: Content, row: Row | undefined) {
+  const more = contentSize(doc) - (row?.size ?? 0)
+  return more > 0 && liveIn(account).reduce((bytes, { size }) => bytes + size, more) > MAX_ACCOUNT_BYTES
+}
+
+/** Rule S13: whether the mutation would take the account past the records, the records and deletion marks, or the bytes it may hold. A delete never does. */
+function isFullFor(account: Account, { doc }: Mutation, row: Row | undefined) {
+  if (doc === null) return false
+  if (!isLive(row) && liveIn(account).length >= MAX_LIVE_RECORDS) return true
+  return (!row && account.records.size >= MAX_ACCOUNT_ROWS) || isTooMuchFor(account, doc, row)
+}
 
 /** What the account holds of a record once a mutation is applied: its content, or for a delete its deletion mark. */
-const leftBy = (doc: Content | null, now: number) => (doc === null ? { doc: null, deletedAt: now } : { doc: JSON.stringify(doc), deletedAt: null })
+const leftBy = (doc: Content | null, now: number) => (doc === null ? { doc: null, size: 0, deletedAt: now } : { doc: JSON.stringify(doc), size: contentSize(doc), deletedAt: null })
 
 /** Applies a mutation at `version`, and notes that it was applied (rule S7). */
 function apply(account: Account, { mutationId, kind, id, doc, savedAt }: Mutation, version: number, now: number) {
+  account.today.applied += 1
   account.applied.set(mutationId, { kind, id, version, appliedAt: now })
   account.records.set(nameOf(kind, id), { kind, id, version, savedAt, ...leftBy(doc, now) })
 }
 
 /**
  * Judges one mutation against what the account holds, by the rules S7 to S10 in their order and then the
- * limit of rule S13, and applies it at `version` if it is to be applied.
+ * limits of rule S13, and applies it at `version` if it is to be applied. A delete of a record that the account
+ * has no trace of has nothing to do, and leaves nothing.
  */
 function judged(account: Account, mutation: Mutation, version: number, now: number): PushAnswer {
   const before = account.applied.get(mutation.mutationId)
   if (before) return answeredBefore(before, mutation)
   const row = account.records.get(nameOf(mutation.kind, mutation.id))
+  if (mutation.doc === null && !row) return { status: 'ok', version }
   if (!madeFromTheAccountsVersion(mutation, row)) return { status: 'conflict', current: currentOf(row) }
   if (isFullFor(account, mutation, row)) return { status: 'rejected', reason: 'account-full' }
   apply(account, mutation, version, now)
@@ -108,27 +129,31 @@ function judged(account: Account, mutation: Mutation, version: number, now: numb
 
 const liveIn = (account: Account) => [...account.records.values()].filter(isLive)
 
-/**
- * What one mutation of a push is answered with. One that did not parse, or whose content is too large, is
- * rejected whatever the account holds (rule S13); any other is judged by what the account holds.
- */
-function answered(account: Account, mutation: Parsed<Mutation>, now: number): PushAnswer {
-  if (!mutation.ok) return { status: 'rejected', reason: 'invalid' }
+/** Why a mutation is rejected whatever the account holds (rule S13): it did not parse, or its content is too large. Any other is handed back. */
+function rejectedUnseen(mutation: Parsed<Mutation>): RejectReason | Mutation {
+  if (!mutation.ok) return 'invalid'
   const { doc } = mutation.value
-  if (doc !== null && contentSize(doc) > MAX_CONTENT_BYTES) return { status: 'rejected', reason: 'too-large' }
-  return judged(account, mutation.value, account.counter, now)
+  return doc !== null && contentSize(doc) > MAX_CONTENT_BYTES ? 'too-large' : mutation.value
 }
 
 /** The push that a body holds. A body that is larger than a push may be holds none: the server does not read it (rule S13). */
 const pushIn = (body: unknown) => (isDoc(body) && body !== null && contentSize(body) > MAX_PUSH_BYTES ? failed : parsePushBody(overTheWire(body)))
 
+/** Rule S13: whether the mutations of a push that were not applied before could take the account past those it may have applied in a day. */
+const isTooManyFor = ({ applied, today }: Account, mutations: Array<RejectReason | Mutation>) =>
+  today.applied + mutations.filter((mutation) => typeof mutation !== 'string' && !applied.has(mutation.mutationId)).length > MAX_MUTATIONS_PER_DAY
+
 /**
  * What a push is answered with, at the server's time `now`. It raises the account's counter once, whether
  * or not it applies anything, as the Worker does. All of it happens in one go: nothing can come between.
  */
-function pushed(account: Account, mutations: Array<Parsed<Mutation>>, now: number): PushAnswers {
+function pushed(account: Account, mutations: Array<Parsed<Mutation>>, now: number): Answered<PushAnswers> {
+  const sent = mutations.map(rejectedUnseen)
   account.counter += 1
-  return { answers: mutations.map((mutation) => answered(account, mutation, now)) }
+  const day = Math.floor(now / DAY)
+  if (day > account.today.day) account.today = { day, applied: 0 }
+  if (isTooManyFor(account, sent)) return { ok: false, error: 'too-many' }
+  return { ok: true, value: { answers: sent.map((mutation) => (typeof mutation === 'string' ? { status: 'rejected', reason: mutation } : judged(account, mutation, account.counter, now))) } }
 }
 
 /** What a pull is answered with (rule S14): the next records above `since`, whole versions only, and at the end the live ones. */
@@ -207,15 +232,15 @@ export function standInServer({ startingAt = Date.UTC(2027, 1, 1, 9), setUp = tr
   const newUser = (email: string) => {
     // Counted, so that an account which was deleted never shares its id with a later one.
     const id = `account-${++made}`
-    accounts.set(id, { counter: 0, records: new Map(), applied: new Map() })
+    accounts.set(id, { counter: 0, records: new Map(), applied: new Map(), today: { day: 0, applied: 0 } })
     return { id, email }
   }
   const signIn = standInSignIn(() => now, newUser, ({ id }) => accounts.delete(id))
 
   /** The session's user asks for something of the account a request names (rule S18). */
-  const asked = <T>(user: string, named: string, answer: (account: Account) => T): Answered<T> => {
+  const asked = <T>(user: string, named: string, answer: (account: Account) => Answered<T>): Answered<T> => {
     const account = accounts.get(user)
-    return account && named === user ? { ok: true, value: overTheWire(answer(account)) } : { ok: false, error: 'wrong-account' }
+    return account && named === user ? overTheWire(answer(account)) : { ok: false, error: 'wrong-account' }
   }
 
   function signedIn(user: string): SignedInDevice {
@@ -225,7 +250,7 @@ export function standInServer({ startingAt = Date.UTC(2027, 1, 1, 9), setUp = tr
         const push = pushIn(body)
         return push.ok ? asked(user, push.value.account, (account) => pushed(account, push.value.mutations, now)) : { ok: false, error: 'bad-request' }
       },
-      pull: async ({ account, since }) => asked(user, account, (held) => pulled(held, since)),
+      pull: async ({ account, since }) => asked(user, account, (held) => ({ ok: true, value: pulled(held, since) })),
     }
   }
 
@@ -280,6 +305,15 @@ export function standInServer({ startingAt = Date.UTC(2027, 1, 1, 9), setUp = tr
     letDaysPass: async (days) => {
       now += days * DAY
       for (const account of accounts.values()) cleanedUp(account, now)
+    },
+    leaveDeletionMarks: async (named, count) => {
+      const account = accounts.get(named)
+      if (!account) throw new Error(`There is no account ${named}`)
+      account.counter += 1
+      for (let at = 0; at < count; at++) {
+        const id = `deleted-${account.counter}-${at}`
+        account.records.set(nameOf('exercise', id), { kind: 'exercise', id, version: account.counter, savedAt: now, ...leftBy(null, now) })
+      }
     },
     browser: () => browser(),
     codeFor: async (email) => {
