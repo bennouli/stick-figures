@@ -42,12 +42,16 @@ test('every sample of it can be read, and is AAC in an MP4 file that Safari take
   }
 })
 
-test('it carries its name and its licence, the same that lies beside the file in the repo (rule S6)', async () => {
+test('it has the one shape of a sound set: layers with their levels and takes, a name and the licence (rules S1 and S6)', async () => {
   const { set } = await open()
   expect(set).toMatchObject(BUILT_IN)
   expect(set.licence).toBe(licence)
   expect(licence).toContain('Karoryfer')
   expect(licence).toContain('CC0 1.0 Universal')
+  expect(set.drums.kick!.layers[0]).toEqual({
+    upTo: 45,
+    takes: [1, 2, 3].map((take) => ({ sample: `kick-1-${take}.m4a`, gain: expect.closeTo(0.2, 1), seconds: 0.7, channels: 1 })),
+  })
 })
 
 test('rimshot, cross-stick, hi-hats and ride are raised over how they were recorded (rule S7)', async () => {
