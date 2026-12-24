@@ -51,6 +51,21 @@ describe('feet rests', () => {
   })
 })
 
+describe('an empty voice', () => {
+  /** A 7/8 bar without a beat, before one with feet in it, so that both voices are written. */
+  const bars: Exercise = { ...twoVoices([], []), timeSignature: { beats: 7, unit: 8 }, measures: [{ voices: [[], []] }, { voices: [[], [hit(2, 'kick'), rest(4), rest(8)]] }] }
+  /** The first bar of each voice, as it is written. */
+  const firstBars = (hideFeetRests: boolean) => [...toAlphaTex(bars, { mergeVoices: false, hideFeetRests }).matchAll(/\\voice\n(.*) \|/g)].map(([, bar]) => bar)
+
+  it('is filled with rests, the longest first', () => {
+    expect(firstBars(false)).toEqual(['\\ts 7 8 r.2 r.4 r.8', 'r.2{restdisplaypitch D4} r.4{restdisplaypitch D4} r.8{restdisplaypitch D4}'])
+  })
+
+  it('draws nothing for the feet when their rests are hidden', () => {
+    expect(firstBars(true)).toEqual(['\\ts 7 8 r.2 r.4 r.8', 'kickhit{hide}.2 kickhit{hide}.4 kickhit{hide}.8'])
+  })
+})
+
 describe('merging feet into the hands voice', () => {
   it('puts a kick on the hands beat that starts at the same time, sharing its stem', () => {
     const ex = twoVoices(eighthHats(), [hit(4, 'kick'), rest(4), hit(4, 'kick'), rest(4)])
