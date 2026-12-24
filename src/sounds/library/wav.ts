@@ -27,7 +27,7 @@ export const wav: LibraryReader = {
     const byPath = new Map(files.filter(isSound).map((file) => [file.name, file]))
     const paths = [...byPath.keys()].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
     const sounds = soundsIn(paths)
-    if (sounds.length > MOST_SOUNDS) throw new UnusableFile('There are more than 2,000 sounds in it. Choose only the folder of one kit.')
+    if (sounds.length > MOST_SOUNDS) throw new UnusableFile('There are more than 2,000 sounds in it. Choose a folder with fewer of them.')
     // Without a folder around them all there is only the name of what the user chose.
     const [folder] = paths[0].split('/')
     const name = paths.every((path) => path.startsWith(`${folder}/`)) ? folder : ''

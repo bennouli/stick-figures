@@ -24,11 +24,11 @@ const FOREIGN: [name: string, ...start: number[]][] = [
  */
 export async function openFiles(chosen: File[], signal?: AbortSignal): Promise<Chosen> {
   if (chosen.length === 0) throw new UnusableFile('There are no files in the folder.')
-  // A browser that has no choice of folders lets the user choose files instead, and they have no folder.
   const folder = chosen[0].webkitRelativePath?.split('/')[0]
-  if (folder || chosen.length > 1) {
+  // Without a folder it is one file, also from an iPad that says it can choose a folder and lets the user choose a file.
+  if (folder) {
     checkCount(chosen.length)
-    return { name: folder || chosen[0].name, files: chosen.map((file) => fileOf(file, file.webkitRelativePath || file.name)) }
+    return { name: folder, files: chosen.map((file) => fileOf(file, file.webkitRelativePath)) }
   }
 
   const [file] = chosen

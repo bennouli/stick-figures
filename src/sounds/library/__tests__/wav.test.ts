@@ -78,5 +78,5 @@ test('the same drum in two folders keeps its folder in the name', async () => {
 
 test('a collection of thousands of sounds is refused with what to do instead (rule I4)', async () => {
   const many = Array.from({ length: 2001 }, (_, index) => `kits/${index}/kick.wav`)
-  expect(await refusal(read(...many))).toBe('There are more than 2,000 sounds in it. Choose only the folder of one kit.')
+  expect(await refusal(read(...many))).toBe('There are more than 2,000 sounds in it. Choose a folder with fewer of them.')
 })
