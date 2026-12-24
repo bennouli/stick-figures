@@ -23,10 +23,7 @@ import { AccountLink } from "./account/AccountLink";
 import { AccountPage } from "./account/AccountPage";
 import { ACCOUNT_PATH } from "./account/paths";
 import { useAccountOnDevice } from "./account/useAccountOnDevice";
-import {
-  MetronomeProvider,
-  useMetronomeContext,
-} from "./audio/MetronomeContext";
+import { useMetronomeContext } from "./audio/MetronomeContext";
 import { Exercises } from "./components/Exercises";
 import { Impressum, Privacy } from "./components/Legal";
 import { Logo } from "./components/Logo";
@@ -45,6 +42,7 @@ import {
 import { passing } from "./lib/useConfirmLeave";
 import { Notices } from "./notices/Notices";
 import { OutdatedBar } from "./notices/OutdatedBar";
+import { SoundProvider } from "./playback/SoundProvider";
 import { useDeleteExercise } from "./routines/DeleteExerciseWarning";
 import { type Routine, routinesUsing } from "./routines/model";
 import { CATALOG_PATH, ROUTINES_ROUTE } from "./routines/paths";
@@ -107,7 +105,7 @@ function Shell() {
   const outdated = useStoreMode() === "outdated";
 
   return (
-    <MetronomeProvider>
+    <SoundProvider>
       <div className="flex h-full flex-col">
         {outdated && <OutdatedBar />}
         {!practising && (
@@ -185,7 +183,7 @@ function Shell() {
         <Notices />
         {!practising && <LegalFooter />}
       </div>
-    </MetronomeProvider>
+    </SoundProvider>
   );
 }
 

@@ -1,6 +1,6 @@
 import { cn } from 'cn'
 import { useId } from 'react'
-import { Button } from '@/components/ui/button'
+import { ClickSwitch } from '@/components/ClickSwitch'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { useMetronomeContext } from '../audio/MetronomeContext'
@@ -19,13 +19,13 @@ interface Props {
 }
 
 /**
- * The app's metronome as it is placed on the practise screen: start and stop, the tempo being practised
+ * The app's metronome as it is placed on the practise screen: its switch, the tempo being practised
  * at with the steps that change it, Keep running, and the beat lights. Where it points and what a move
  * does to it are the practice's business, not this component's.
  *
  * In a row of at least 48rem (@3xl, the row being the container) it is one line among what else is in
  * the row. In a narrower one it takes the row's whole width, above the rest. There it is still one line
- * from 42rem (@2xl), and below that two: start and stop, Keep running and the beat lights, then the
+ * from 42rem (@2xl), and below that two: the switch, Keep running and the beat lights, then the
  * tempo with its steps.
  */
 export function PractiseMetronome({ tempo, itemTempo, onTempo, keepRunning, onKeepRunning }: Props) {
@@ -33,9 +33,7 @@ export function PractiseMetronome({ tempo, itemTempo, onTempo, keepRunning, onKe
   const keepRunningId = useId()
   return (
     <div role="group" aria-label="Metronome" className="order-first flex basis-full flex-wrap items-center justify-between gap-x-2 gap-y-3 @3xl:order-none @3xl:basis-auto @3xl:justify-start @3xl:gap-y-2">
-      <Button variant={m.running ? 'destructive' : 'default'} className="min-w-16" onClick={m.toggle}>
-        {m.running ? 'Stop' : 'Click'}
-      </Button>
+      <ClickSwitch on={m.running} onToggle={m.toggle} />
       <div className="flex items-center gap-2 px-2">
         <Switch id={keepRunningId} checked={keepRunning} onCheckedChange={onKeepRunning} />
         <Label htmlFor={keepRunningId}>Keep running</Label>

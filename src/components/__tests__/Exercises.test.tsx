@@ -2,9 +2,10 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { type ComponentProps, type ReactElement, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { MetronomeProvider, useMetronomeContext } from '../../audio/MetronomeContext'
+import { useMetronomeContext } from '../../audio/MetronomeContext'
 import { defaultExercises } from '../../exercise/defaults'
 import type { ListedExercise, StoredExercise } from '../../exercise/store'
+import { SoundProvider } from '../../playback/SoundProvider'
 import { removeSound, sound, standInSound } from '../../test/sound'
 import { Exercises } from '../Exercises'
 import { Metronome } from '../Metronome'
@@ -30,10 +31,10 @@ function Page(props: Omit<ComponentProps<typeof Exercises>, 'selectedId' | 'onSe
 function renderExercises(own: StoredExercise[] = [], builtIn = defaultExercises, swap?: ListedExercise['swap']) {
   const handlers = { onEdit: vi.fn(), onEditCopy: vi.fn(), onDelete: vi.fn() }
   const ui = (own: StoredExercise[]) => (
-    <MetronomeProvider>
+    <SoundProvider>
       <Page builtIn={builtIn} own={own.map((content) => ({ id: content.exercise.id, content, swap }))} {...handlers} />
       <BeatsProbe />
-    </MetronomeProvider>
+    </SoundProvider>
   )
   const { rerender } = render(ui(own))
   return { ...handlers, setOwn: (next: StoredExercise[]) => rerender(ui(next)) }
@@ -119,9 +120,9 @@ describe('Exercises', () => {
   it('W11: the address of an exercise with no account’s version shows the first exercise, as for an id that is unknown', () => {
     const handlers = { onEdit: vi.fn(), onEditCopy: vi.fn(), onDelete: vi.fn() }
     render(
-      <MetronomeProvider>
+      <SoundProvider>
         <Exercises builtIn={defaultExercises} own={[{ id: 'own-1', content: mine, swap: 'alone' }]} selectedId="own-1" onSelect={vi.fn()} {...handlers} />
-      </MetronomeProvider>,
+      </SoundProvider>,
     )
     expect(screen.getByRole('heading', { name: defaultExercises[0].title })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull()
@@ -155,7 +156,7 @@ describe('the click on the Exercises page', () => {
   function renderPage(selectedId: string) {
     localStorage.setItem('stick-figures.metronome', JSON.stringify({ bpm: 60, beats: 6, accents: [2, 1, 1, 1, 1, 1] }))
     const handlers = { onSelect: vi.fn(), onEdit: vi.fn(), onEditCopy: vi.fn(), onDelete: vi.fn() }
-    const page = (ui: ReactElement) => <MetronomeProvider>{ui}</MetronomeProvider>
+    const page = (ui: ReactElement) => <SoundProvider>{ui}</SoundProvider>
     const { rerender } = render(page(<Exercises builtIn={defaultExercises} own={[]} selectedId={selectedId} {...handlers} />))
     return { show: (id: string) => rerender(page(<Exercises builtIn={defaultExercises} own={[]} selectedId={id} {...handlers} />)), leave: () => rerender(page(<Metronome />)) }
   }
@@ -175,10 +176,10 @@ describe('the click on the Exercises page', () => {
   it('says that nothing clicks once the sound is interrupted (rule C5)', async () => {
     renderPage('six-eight')
     await userEvent.click(item('Click'))
-    expect(item('Stop')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Click', pressed: true })).toBeTruthy()
     await sound.interrupt()
-    expect(item('Click')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Click', pressed: false })).toBeTruthy()
     await userEvent.click(item('Click'))
-    expect(item('Stop')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Click', pressed: true })).toBeTruthy()
   })
 })

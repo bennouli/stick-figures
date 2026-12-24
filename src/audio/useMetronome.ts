@@ -7,8 +7,10 @@ import {
   Metronome,
   type MetronomeSettings,
   type PlayedSettings,
+  type StartOptions,
 } from './metronome'
 import { heardNow, onInterrupted } from './output'
+import { useKeepAwake } from './wakeLock'
 
 const STORAGE_KEY = 'stick-figures.metronome'
 
@@ -32,6 +34,20 @@ interface Pointing extends TimeSignature {
   bpm: number
 }
 
+/** Who makes the clicks in the metronome's place says which of them have been heard, as the metronome does. */
+type Clicking = Pick<Metronome, 'drainDue'>
+
+/** What playback has while it makes the metronome's clicks (rules P3 and P4). */
+export interface ClickLoan {
+  /**
+   * The bar line up to which the metronome still clicks itself, and from which on playback does. It moves when
+   * the tempo changes. undefined: the metronome does not click itself, or not any more.
+   */
+  joinAt: () => number | undefined
+  /** The metronome clicks itself again, from this click on, when its switch is on. Without `next` it stays silent. */
+  giveBack: (next?: StartOptions) => void
+}
+
 /** The settings with this many beats per bar. The accents set so far stay, and a new beat is a normal one. */
 function withBeats(s: MetronomeSettings, beats: number): MetronomeSettings {
   const n = Math.min(16, Math.max(1, beats))
@@ -50,57 +66,81 @@ export function useMetronome() {
     if (pointing) return { ...withBeats({ ...settings, bpm: clampBpm(pointing.bpm) }, pointing.beats), unit: pointing.unit }
     return beatUnit ? { ...settings, unit: beatUnit } : settings
   }, [settings, pointing, beatUnit])
+  /** Whether the click is switched on. It clicks then, whether the metronome makes the clicks or playback does. */
   const [running, setRunning] = useState(false)
+  const isOn = useRef(false)
+  const turnSwitch = useCallback((on: boolean) => {
+    isOn.current = on
+    setRunning(on)
+  }, [])
+  /** Playback, while it makes the clicks. */
+  const [lentTo, setLentTo] = useState<Clicking | null>(null)
+  const lent = useRef<Clicking | null>(null)
   const [position, setPosition] = useState<Position | null>(null)
   const [metronome] = useState(() => new Metronome(defaultSettings))
   const engine = useRef(metronome)
   const taps = useRef<number[]>([])
-  const wakeLock = useRef<WakeLockSentinel | null>(null)
 
   useEffect(() => engine.current.update(playedSettings), [playedSettings])
 
   useEffect(() => localStorage.setItem(STORAGE_KEY, JSON.stringify(settings)), [settings])
 
-  // Visual beat indicator, aligned with when the click is actually heard.
+  useKeepAwake(running)
+
+  // Visual beat indicator, aligned with when the click is actually heard. Playback keeps it going without the click, too.
   useEffect(() => {
-    if (!running) return
+    if (!running && !lentTo) return
     let frame = 0
     const loop = () => {
-      const last = engine.current.drainDue(heardNow()).at(-1)
+      const now = heardNow()
+      const last = [...engine.current.drainDue(now), ...(lentTo?.drainDue(now) ?? [])].at(-1)
       if (last) setPosition({ beat: last.beat, sub: last.sub })
       frame = requestAnimationFrame(loop)
     }
     frame = requestAnimationFrame(loop)
     return () => cancelAnimationFrame(frame)
-  }, [running])
+  }, [running, lentTo])
 
   const start = useCallback(async () => {
-    if (!(await engine.current.start())) return
-    setRunning(true)
-    try {
-      const lock = await navigator.wakeLock?.request('screen')
-      // Stopped while the lock was being asked for, or started again and that start has one: no later stop
-      // would give this one back, so it goes at once.
-      if (engine.current.isRunning && !wakeLock.current) wakeLock.current = lock
-      else void lock?.release()
-    } catch {
-      // wake lock is best effort
-    }
-  }, [])
+    if (!lent.current && !(await engine.current.start())) return
+    // Playback makes the clicks, maybe only since the sound was being opened.
+    if (lent.current) engine.current.stop()
+    turnSwitch(true)
+  }, [turnSwitch])
 
   const stop = useCallback(() => {
     engine.current.stop()
-    setRunning(false)
+    turnSwitch(false)
     setPosition(null)
-    void wakeLock.current?.release()
-    wakeLock.current = null
-  }, [])
+  }, [turnSwitch])
 
   // The metronome goes silent with whatever shows it, and when the browser takes the sound away (rule C5).
   useEffect(() => stop, [stop])
   useEffect(() => onInterrupted(stop), [stop])
 
-  const toggle = useCallback(() => (engine.current.isRunning ? stop() : void start()), [start, stop])
+  const toggle = useCallback(() => (isOn.current ? stop() : void start()), [start, stop])
+
+  /**
+   * Playback makes the clicks from now on. If the metronome clicks, it goes on up to its next bar line, where
+   * playback joins it; without `joins` it is silent at once. Meanwhile the switch only says whether playback clicks.
+   */
+  const lendClick = useCallback((to: Clicking, joins: boolean): ClickLoan => {
+    lent.current = to
+    setLentTo(to)
+    if (joins) engine.current.endAtBar()
+    else engine.current.stop()
+    return {
+      joinAt: () => engine.current.nextBarTime(),
+      giveBack: (next) => {
+        if (lent.current !== to) return
+        lent.current = null
+        setLentTo(null)
+        if (!isOn.current) setPosition(null)
+        else if (engine.current.isRunning) engine.current.endAtBar(false)
+        else if (next) void engine.current.start(next)
+      },
+    }
+  }, [])
 
   const setBpm = useCallback((bpm: number) => setSettings((s) => ({ ...s, bpm: clampBpm(bpm) })), [])
   const nudgeBpm = useCallback((delta: number) => setSettings((s) => ({ ...s, bpm: clampBpm(s.bpm + delta) })), [])
@@ -136,5 +176,5 @@ export function useMetronome() {
     setBpm(60000 / avg)
   }, [setBpm])
 
-  return { settings: playedSettings, running, position, toggle, stop, setBpm, nudgeBpm, setBeats, setBeatUnit, cycleAccent, patch, tap, pointAt, release }
+  return { settings: playedSettings, running, position, toggle, stop, setBpm, nudgeBpm, setBeats, setBeatUnit, cycleAccent, patch, tap, pointAt, release, lendClick }
 }

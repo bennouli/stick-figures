@@ -22,6 +22,31 @@ export interface Sounded {
   pitch?: number
   /** The sample of a stroke. */
   buffer?: AudioBuffer | null
+  /** Its name: what `soundsOf` in `src/test/sounds.ts` calls it. */
+  sample?: string
+  /** How loud a stroke is when it is handed over, with every gain on its way out but the master. */
+  level?: number
+}
+
+/** A decoded sample. Its name is what its file or its first value says: see `soundsOf`. */
+class SilentBuffer {
+  numberOfChannels: number
+  length: number
+  sampleRate: number
+  sample = ''
+  private data: Float32Array[]
+  constructor(numberOfChannels: number, length: number, sampleRate: number) {
+    this.numberOfChannels = numberOfChannels
+    this.length = length
+    this.sampleRate = sampleRate
+    this.data = Array.from({ length: numberOfChannels }, () => new Float32Array(length))
+  }
+  get duration() {
+    return this.length / this.sampleRate
+  }
+  getChannelData(channel: number) {
+    return this.data[channel]
+  }
 }
 
 const TICK_S = 0.025
@@ -35,6 +60,9 @@ let latencyReads = 0
 let ticking = false
 let resuming: 'at once' | 'when let' | 'never' = 'at once'
 let held: (() => void)[] = []
+let decoding: 'at once' | 'when let' | 'never' = 'at once'
+let decoded = 0
+let heldDecoding: (() => void)[] = []
 /** The app keeps its worker from one test to the next, so all of them hear the one ticker. */
 const workers = new Set<SilentWorker>()
 
@@ -75,6 +103,15 @@ export const sound = {
   set resuming(how: typeof resuming) {
     resuming = how
   },
+  /** What becomes of a sample that is to be decoded: it is at once, or when `letDecode` is called, or it cannot be. */
+  set decoding(how: typeof decoding) {
+    decoding = how
+  },
+  letDecode: () => act(async () => heldDecoding.splice(0).forEach((go) => go())),
+  /** How many samples have been decoded. */
+  get decoded() {
+    return decoded
+  },
   /** Runs every context that has been asked to since `resuming` was set to 'when let'. */
   letOpen: () => act(async () => held.splice(0).forEach((open) => open())),
   /** Lets time pass, with a tick every 25 ms, until the screen is drawn again. */
@@ -83,6 +120,8 @@ export const sound = {
       for (let left = seconds; left > 1e-9; left -= TICK_S) {
         move(Math.min(left, TICK_S))
         tick()
+        // In a browser, what a tick has started goes on before the next one comes.
+        for (let i = 0; i < 10; i++) await null
       }
       await drawn()
     }),
@@ -118,19 +157,29 @@ class SilentParam {
   setValueAtTime() {}
   linearRampToValueAtTime() {}
   exponentialRampToValueAtTime() {}
+  cancelScheduledValues() {}
 }
 
 class SilentNode {
   context: SilentContext
   gain = new SilentParam()
+  private to?: SilentNode
   constructor(context: SilentContext) {
     this.context = context
   }
   connect<To>(to: To) {
+    if (to instanceof SilentNode) this.to = to
     return to
+  }
+  /** How loud something is that goes through here, up to the master, which is the same for all. */
+  get level(): number {
+    return this.to && !(this.to instanceof SilentShaper) ? this.gain.value * this.to.level : 1
   }
   disconnect() {}
 }
+
+/** The master is the gain before it. */
+class SilentShaper extends SilentNode {}
 
 class SilentSource extends SilentNode {
   kind: Sounded['kind']
@@ -142,9 +191,11 @@ class SilentSource extends SilentNode {
   constructor(context: SilentContext, kind: Sounded['kind']) {
     super(context)
     this.kind = kind
+    this.gain.value = 1
+    this.playbackRate.value = 1
   }
   start(at = 0) {
-    this.sounded = { kind: this.kind, at, askedAt: this.context.currentTime, until: Infinity, ...(this.kind === 'click' ? { pitch: this.frequency.value } : { buffer: this.buffer }) }
+    this.sounded = { kind: this.kind, at, askedAt: this.context.currentTime, until: Infinity, ...(this.kind === 'click' ? { pitch: this.frequency.value } : { buffer: this.buffer, sample: (this.buffer as unknown as SilentBuffer).sample, level: this.level }) }
     asked.push(this.sounded)
   }
   stop(at = 0) {
@@ -191,10 +242,21 @@ class SilentContext {
     return new SilentNode(this)
   }
   createWaveShaper() {
-    return new SilentNode(this)
+    return new SilentShaper(this)
   }
   createOscillator() {
     return new SilentSource(this, 'click')
+  }
+  createBuffer(channels: number, length: number, rate: number) {
+    return new SilentBuffer(channels, length, rate)
+  }
+  /** What is in the file is the name of the sample and how many seconds it lasts: see `soundsOf`. */
+  async decodeAudioData(bytes: ArrayBuffer) {
+    if (decoding === 'never') throw new DOMException('Unable to decode audio data', 'EncodingError')
+    if (decoding === 'when let') await new Promise<void>((done) => heldDecoding.push(done))
+    const { sample, seconds, channels } = JSON.parse(new TextDecoder().decode(bytes)) as { sample: string; seconds: number; channels: number }
+    decoded++
+    return Object.assign(new SilentBuffer(channels, seconds * this.sampleRate, this.sampleRate), { sample })
   }
   createBufferSource() {
     return new SilentSource(this, 'stroke')
@@ -223,6 +285,9 @@ export function standInSound() {
   latency = 0
   latencyReads = 0
   resuming = 'at once'
+  decoding = 'at once'
+  decoded = 0
+  heldDecoding = []
   vi.stubGlobal('AudioContext', SilentContext)
   vi.stubGlobal('Worker', SilentWorker)
   vi.spyOn(performance, 'now').mockImplementation(() => time * 1000)

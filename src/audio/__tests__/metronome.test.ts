@@ -109,12 +109,41 @@ describe('joining another sound', () => {
     const m = metronome()
     await m.start()
     await sound.pass(0.5)
-    m.stopAt(m.nextBarTime()!)
+    m.endAtBar()
     await sound.pass(1)
     expect(m.isRunning).toBe(true)
     await sound.pass(2)
     expect(times()).toEqual([50, 550, 1050, 1550])
     expect([m.isRunning, sound.ticking]).toEqual([false, false])
+  })
+
+  it('stops at the bar line also when the tempo has moved it (rule P3)', async () => {
+    const m = metronome()
+    await m.start()
+    await sound.pass(0.5)
+    m.endAtBar()
+    // Of the four beats two are handed over, and the third comes when it was going to.
+    m.update({ ...defaultSettings, bpm: 60 })
+    expect(m.nextBarTime()).toBeCloseTo(3.05)
+    await sound.pass(4)
+    expect(times()).toEqual([50, 550, 1050, 2050])
+  })
+
+  it('does not stop at a bar line that it is told to go on over (rule P4)', async () => {
+    const m = metronome()
+    await m.start()
+    await sound.pass(0.5)
+    m.endAtBar()
+    m.endAtBar(false)
+    await sound.pass(2)
+    expect(times()).toEqual([50, 550, 1050, 1550, 2050, 2550])
+  })
+
+  it('starts between two beats (rule P4)', async () => {
+    await metronome({ subdivision: 2 }).start({ at: 0.25, beat: 3, sub: 1 })
+    await sound.pass(0.9)
+    expect(times()).toEqual([250, 500, 750, 1000])
+    expect(barLines()).toEqual([500])
   })
 
   it('starts at a time and a beat, and counts on from there (rule P4)', async () => {

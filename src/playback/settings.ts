@@ -15,12 +15,31 @@ const KEY = 'stick-figures.playback'
 export interface PlaybackSettings {
   /** The id of the sound set the user has chosen. It may be gone by now: see `src/sounds/store/chosen.ts`. */
   soundSet: string
+  /** Whether a bar of clicks comes first. */
+  countIn: boolean
+  /** Whether the exercise is played again and again. */
+  loop: boolean
+  /** Whether what the hands play is heard. */
+  hands: boolean
+  /** Whether what the feet play is heard. */
+  feet: boolean
+  /** How loud the drums are, 0 to 1. */
+  volume: number
 }
 
-const DEFAULTS: PlaybackSettings = { soundSet: BUILT_IN.id }
+const DEFAULTS: PlaybackSettings = { soundSet: BUILT_IN.id, countIn: true, loop: true, hands: true, feet: true, volume: 0.8 }
+
+const isSwitch = (value: unknown) => typeof value === 'boolean'
 
 /** Whether a stored value can be used. The default takes the place of one that cannot. */
-const isUsable: { [Name in keyof PlaybackSettings]: (value: unknown) => boolean } = { soundSet: isNonEmptyText }
+const isUsable: { [Name in keyof PlaybackSettings]: (value: unknown) => boolean } = {
+  soundSet: isNonEmptyText,
+  countIn: isSwitch,
+  loop: isSwitch,
+  hands: isSwitch,
+  feet: isSwitch,
+  volume: (value) => typeof value === 'number' && value >= 0 && value <= 1,
+}
 
 const listeners = createListeners()
 /** What could not be stored, for as long as the app is open. */

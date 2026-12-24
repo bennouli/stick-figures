@@ -67,6 +67,8 @@ export interface StartOptions {
   at?: number
   /** Which beat of the bar the first click is, from 0. */
   beat?: number
+  /** Which click of that beat it is, from 0. */
+  sub?: number
 }
 
 export class Metronome {
@@ -79,8 +81,8 @@ export class Metronome {
   private beat = 0
   private sub = 0
   private bar = 0
-  /** No click from here on. */
-  private until = Infinity
+  /** Whether it stops at the next bar line. */
+  private endsAtBar = false
   /** Goes up with every start and stop, so a start that had to wait knows whether another one came after it. */
   private turn = 0
   /** Recently scheduled clicks, used by the UI and later by timing analysis. */
@@ -106,16 +108,16 @@ export class Metronome {
    * the sound. A stop in that time cancels the start, and another start takes its place. Says whether the
    * metronome clicks because of this call.
    */
-  async start({ at, beat = 0 }: StartOptions = {}): Promise<boolean> {
+  async start({ at, beat = 0, sub = 0 }: StartOptions = {}): Promise<boolean> {
     if (this.isRunning) return false
     const turn = ++this.turn
     const sound = await openSound()
     if (turn !== this.turn) return false
 
     this.beat = beat % this.settings.beats
-    this.sub = 0
+    this.sub = sub % this.settings.subdivision
     this.bar = 0
-    this.until = Infinity
+    this.endsAtBar = false
     this.queue = []
     this.nextTime = at ?? sound.ctx.currentTime + START_IN_S
     this.bus = openBus(sound, this.settings.volume)
@@ -134,11 +136,11 @@ export class Metronome {
   }
 
   /**
-   * Clicks on until a time on the context's clock and then stops, so that something else can go on from
-   * there without a gap. The time is one that `nextBarTime` gave: a click handed over already still sounds.
+   * Clicks on up to the next bar line and then stops, so that something else can go on from there without a
+   * gap. `nextBarTime` says when that is, and says another time once the tempo changes. false: clicks on after all.
    */
-  stopAt(time: number): void {
-    this.until = time
+  endAtBar(ends = true): void {
+    this.endsAtBar = ends
   }
 
   /**
@@ -175,8 +177,7 @@ export class Metronome {
     if (!this.isRunning) return
     const now = this.bus!.ctx.currentTime
     while (this.nextTime < now + AHEAD_S) {
-      // Added up click by click, the time of a bar line can be a hair off the one that was asked for.
-      if (this.nextTime > this.until - 0.001) return this.end()
+      if (this.endsAtBar && this.beat === 0 && this.sub === 0) return this.end()
       if (now - this.nextTime <= LATE_S) this.scheduleClick()
       this.advance()
     }
