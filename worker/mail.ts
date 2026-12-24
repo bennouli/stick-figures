@@ -3,7 +3,7 @@ import type { SignInCode } from './authOptions'
 import { CODE_LIMITS } from './codeLimits'
 
 /** Who a sign-in code comes from. Nobody reads mail to this address. */
-const SENDER = { name: APP_NAME, email: 'login@stickfigures.online' }
+const SENDER = { name: APP_NAME, email: 'login@gruv.app' }
 
 /**
  * Where a sign-in code goes (rule A5): into a mail, or on a developer's machine to the terminal. There is no

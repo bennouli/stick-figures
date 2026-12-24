@@ -384,8 +384,10 @@ describe('the hosts the server answers on', () => {
   describe.each([
     ['the address of one version', 'https://abc123-stick-figures.example.workers.dev'],
     ['the Worker’s own address', 'https://stick-figures.example.workers.dev'],
-    ['the domain without www', 'https://stickfigures.online'],
-    ['the live host on another port', 'https://www.stickfigures.online:8443'],
+    ['the domain with www', 'https://www.gruv.app'],
+    ['the address before this one', 'https://www.stickfigures.online'],
+    ['a preview under the domain', 'https://abc123.preview.gruv.app'],
+    ['the live host on another port', 'https://gruv.app:8443'],
     ['a local host', DEV_SERVER],
   ])('S5: under %s a deployed Worker', (_, origin) => {
     test.each<[string, (browser: Browser) => Promise<Response>]>([

@@ -36,8 +36,8 @@ test.each([
 
 test.each([
   ['nothing, as on Cloudflare', undefined],
-  ['the deployed host', 'www.stickfigures.online'],
-  ['a developer’s host and the deployed one', 'localhost:*, www.stickfigures.online'],
+  ['the deployed host', 'gruv.app'],
+  ['a developer’s host and the deployed one', 'localhost:*, gruv.app'],
   ['every host', '*'],
   ['every host on every port', '*:*'],
   ['a name that starts like localhost', 'localhost.evil.example'],
@@ -88,7 +88,7 @@ test.each([
 
 test('A5: a Worker whose local hosts name a host that is not local answers on none of them', async () => {
   const written = terminal()
-  const on = server({ AUTH_LOCAL_HOSTS: 'localhost:*, www.stickfigures.online' })
+  const on = server({ AUTH_LOCAL_HOSTS: 'localhost:*, gruv.app' })
   const email = newAddress()
 
   const asked = await on.browser(DEV_SERVER).askForCode(email)
@@ -99,7 +99,7 @@ test('A5: a Worker whose local hosts name a host that is not local answers on no
 
 test('S3: a Worker whose local hosts name a host that is not local has no sign-in without a way to send mail', async () => {
   const written = terminal()
-  const on = server({ AUTH_LOCAL_HOSTS: 'localhost:*, www.stickfigures.online', EMAIL: undefined })
+  const on = server({ AUTH_LOCAL_HOSTS: 'localhost:*, gruv.app', EMAIL: undefined })
 
   const asked = await on.browser(PRODUCTION).askForCode(newAddress())
 

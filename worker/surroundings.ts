@@ -21,7 +21,7 @@ export type Surroundings =
  * Where the deployed Worker answers: the live site alone. Cloudflare can give it other addresses, for one version
  * or for a preview. There it serves the app's files and no accounts.
  */
-const DEPLOYED: Surroundings = { local: false, hosts: { allowedHosts: ['www.stickfigures.online'], protocol: 'https' } }
+const DEPLOYED: Surroundings = { local: false, hosts: { allowedHosts: ['gruv.app'], protocol: 'https' } }
 
 const PART = '(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)'
 

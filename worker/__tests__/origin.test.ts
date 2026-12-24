@@ -29,12 +29,15 @@ test.each<[string, string, string, (on: Server) => Browser | Promise<Browser>]>(
 })
 
 test.each([
-  ['our host over plain http', 'http://www.stickfigures.online'],
-  ['our host on another port', 'https://www.stickfigures.online:8443'],
-  ['a host that starts with ours', 'https://www.stickfigures.online.elsewhere.example'],
-  ['a host that ends with ours', 'https://elsewhere-www.stickfigures.online'],
-  ['a host like ours but for a dot', 'https://wwwxstickfigures.online'],
-  ['a host that takes ours for a user’s name', 'https://www.stickfigures.online@elsewhere.example'],
+  ['our host over plain http', 'http://gruv.app'],
+  ['our host on another port', 'https://gruv.app:8443'],
+  ['a host that starts with ours', 'https://gruv.app.elsewhere.example'],
+  ['a host that ends with ours', 'https://elsewhere-gruv.app'],
+  ['a host like ours but for a dot', 'https://gruvxapp'],
+  ['a host that takes ours for a user’s name', 'https://gruv.app@elsewhere.example'],
+  ['the domain with www', 'https://www.gruv.app'],
+  ['a preview under the domain', 'https://abc123.preview.gruv.app'],
+  ['the address before this one', 'https://www.stickfigures.online'],
   ['the address of one of its versions', 'https://abc123-stick-figures.example.workers.dev'],
   ['the dev server', DEV_SERVER],
   ['a page that hides where it is', 'null'],

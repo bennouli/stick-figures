@@ -5,7 +5,7 @@ import { createApp } from '../app'
 import { terminal } from './terminal'
 
 /** Where the app is served in production. */
-export const PRODUCTION = 'https://www.stickfigures.online'
+export const PRODUCTION = 'https://gruv.app'
 
 /** Where `npm run dev` serves the app. */
 export const DEV_SERVER = 'http://localhost:5173'

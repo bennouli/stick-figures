@@ -11,7 +11,7 @@ const OPERATOR = {
   email: 'bennouli@pm.me',
 }
 
-const DOMAIN = 'stickfigures.online'
+const DOMAIN = 'gruv.app'
 const LAST_UPDATED = { de: '24. Dezember 2026', en: '24 December 2026' }
 
 type Lang = keyof typeof LAST_UPDATED
