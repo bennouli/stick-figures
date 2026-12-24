@@ -79,5 +79,5 @@ export interface Envelope {
 
 /** How loudness follows the velocity in SFZ and SF2 unless a library says otherwise. */
 export const bySquare = (velocity: number) => (velocity / 127) ** 2
-/** How it does in Hydrogen, and in libraries that cannot say it. */
+/** How loudness follows the velocity in Hydrogen, and in a folder of WAV files, which cannot say it. */
 export const byVelocity = (velocity: number) => velocity / 127

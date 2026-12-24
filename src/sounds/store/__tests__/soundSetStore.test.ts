@@ -207,6 +207,13 @@ describe('an import that does not get to its end', () => {
     await waitFor(async () => expect(await keysIn('samples')).toEqual(itsSamples().map(([key]) => [a.id, key])))
   })
 
+  test('is removed also when the first to read the sets is not a list of them (rule K1)', async () => {
+    const a = await imported('a')
+    await leaveSample('cut-off', 'kick-1-1')
+    await newTab({ locks: tabLocks() }).remove(a.id)
+    await waitFor(async () => expect(await keysIn('samples')).toEqual([]))
+  })
+
   test('is not taken for one by a tab that is opened meanwhile, which shows the others at once (rule K1)', async () => {
     const locks = tabLocks()
     await imported('a')

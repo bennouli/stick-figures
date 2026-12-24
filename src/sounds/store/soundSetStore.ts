@@ -127,10 +127,13 @@ export function createSoundSetStore({ openLimit = OPEN_LIMIT, locks }: { openLim
     listeners.tell()
   }
 
-  /** Reads the sets anew, after every read that was asked for before. */
+  /** Reads the sets anew, after every read that was asked for before. The first one is followed by the cleaning up. */
   function refresh() {
     others ??= hearOthers(refresh)
-    return (lastRead = (lastRead ?? Promise.resolve()).then(read))
+    const isFirst = !lastRead
+    lastRead = (lastRead ?? Promise.resolve()).then(read)
+    if (isFirst) void lastRead.then(cleanUp)
+    return lastRead
   }
 
   /**
@@ -196,7 +199,7 @@ export function createSoundSetStore({ openLimit = OPEN_LIMIT, locks }: { openLim
       await database.putSet(set)
       return { ended: 'stored', set }
     } catch (why) {
-      // Should this fail too, the next import removes what is left.
+      // Should this fail too, what is left is removed later, as after an import that was cut off.
       await database.remove(id).catch(() => {})
       if (isNoRoom(failed ?? why)) return { ended: 'no-room' }
       throw why
@@ -219,7 +222,7 @@ export function createSoundSetStore({ openLimit = OPEN_LIMIT, locks }: { openLim
   return {
     sets: () => shown,
     subscribe(listener) {
-      if (!lastRead) void refresh().then(cleanUp)
+      if (!lastRead) void refresh()
       return listeners.add(listener)
     },
     async add(make, signal) {

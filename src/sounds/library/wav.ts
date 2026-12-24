@@ -170,16 +170,14 @@ function layersOf(files: Marks[]): { upTo: number; files: string[] }[] | null {
   }))
 }
 
-/**
- * A recording that was struck softer is softer already. How much is for the library to say, and this one cannot: with
- * the square of the velocity on top, the soft layers would hardly be heard, so it is the velocity itself, as in Hydrogen.
- */
 const regionsOf = (layers: { upTo: number; files: string[] }[]): Region[] =>
   layers.flatMap(({ upTo, files }, index) => {
     const lowest = index === 0 ? 1 : layers[index - 1].upTo + 1
     return files.map((sample, at) => ({
       sample,
       velocities: [lowest, upTo],
+      // A recording that was struck softer is softer already. How much is for the library to say, and this one cannot: with
+      // the square of the velocity on top, the soft layers would hardly be heard, so it is the velocity itself.
       ...(layers.length > 1 && { loudness: byVelocity }),
       ...(files.length > 1 && { turn: { at, of: files.length } }),
     }))
