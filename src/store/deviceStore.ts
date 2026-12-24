@@ -276,13 +276,13 @@ function createShown() {
   let removed: Removals = { times: 0, here: false }
   const listeners = createListeners()
 
+  /** `committed` with `pending` made to it: `committed` itself when they change nothing. */
+  const withPending = (names: ReadonlySet<string>) => pending.reduce((held, made) => applied(held, asMade(made)(held, names)), committed)
+
   /** Shows what there is to show now, in the mode `next`, with the account `connected`, which may be none, with the names of what is `unreadable`, and with the `removals`. */
   function show(next: Mode, { connected, unreadable, removals }: Pick<Holds, 'connected' | 'unreadable'> & { removals: Removals } = { connected: account, unreadable: unread, removals: removed }) {
     const names = sameNames(unread, unreadable)
-    const records = shared(
-      showing,
-      pending.reduce((held, made) => applied(held, asMade(made)(held, names)), committed),
-    )
+    const records = shared(showing, withPending(names))
     const named = sameAccount(account, connected)
     if (records === showing && next === mode && named === account && names === unread && removals === removed) return
     showing = records
@@ -325,8 +325,9 @@ function createShown() {
     },
     /** There is no IndexedDB, or none any more, that could confirm anything: what is shown is all there is. */
     settleForThis(next: Mode = mode) {
+      // Not every step changes something: the carry-over at the start finds nothing in most browsers.
+      onlyHere ||= withPending(unread) !== committed
       committed = showing
-      onlyHere ||= pending.length > 0
       pending = []
       show(next)
     },

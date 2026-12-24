@@ -1,7 +1,8 @@
 import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { deviceStore } from '../store/deviceStore'
+import { carryOver } from '../store/carryOver'
+import { createDeviceStore, deviceStore, replaceDeviceStore } from '../store/deviceStore'
 import { comesToTheFront, saveOwn } from '../test/account'
 import { aMoment, open, tap } from '../test/app'
 import { breakableConnection, newerVersion } from '../test/connection'
@@ -122,5 +123,33 @@ describe('withdrawing consent to analytics in another tab', () => {
     await waitFor(() => expect(deviceStore().mode()).toBe('outdated'))
     isWithdrawn()
     expect(reloads).toHaveLength(1)
+  })
+
+  describe('in a browser without a usable IndexedDB', () => {
+    beforeEach(async () => {
+      vi.spyOn(indexedDB, 'open').mockImplementation(() => {
+        throw new DOMException('no', 'InvalidStateError')
+      })
+      replaceDeviceStore(createDeviceStore())
+      await deviceStore().load()
+      // As at every start of the app: there is nothing to carry over.
+      await carryOver(deviceStore(), Date.now())
+      expect(deviceStore().mode()).toBe('memory')
+    })
+
+    it('reloads a tab in which nothing was changed', () => {
+      open('/exercises')
+      isWithdrawn()
+      expect(reloads).toHaveLength(1)
+    })
+
+    it('does not reload a tab in which something was changed: that is nowhere else', async () => {
+      open('/exercises')
+      act(() => saveOwn('own-1', 'My fill'))
+      await act(() => deviceStore().settled())
+      isWithdrawn()
+      await aMoment()
+      expect(reloads).toEqual([])
+    })
   })
 })
