@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { PlaybackControls } from './usePlayback'
 
 const role = (name: string) => `[role="${name}"]`
@@ -15,32 +15,70 @@ const TAKES_SPACE = [
  */
 const BUTTON = ['button', role('button'), role('switch')].join(', ')
 
+const OVER_PAGE = ['menu', 'dialog', 'alertdialog'].map(role)
 /** What lies over the page while it is open. Its focus can be lost to the page, as when the button that had it goes away. */
-const OPEN_OVER_PAGE = ['menu', 'dialog', 'alertdialog'].map((name) => `${role(name)}:not([hidden])`).join(', ')
+const OPEN_OVER_PAGE = OVER_PAGE.map((selector) => `${selector}:not([hidden])`).join(', ')
 
-/** The element that has the focus, if it got it with the keyboard: only then the browser shows the focus. */
-const reachedWithKeys = () => (document.activeElement?.matches(':focus-visible') ? document.activeElement : null)
+/**
+ * Notes in `reached` which elements were reached with the keyboard, until they are clicked or tapped. Only then the browser
+ * shows the focus. That is asked as soon as something gets it: Chrome and Safari show the focus of what was clicked too,
+ * once a key is pressed, so on the key itself it is too late.
+ *
+ * A popover or a dialog that closes hands the focus back, and after Escape the browser shows it. That says nothing of how
+ * the button was reached, so what is known of it stays as it was.
+ */
+function watchFocus(reached: Set<Element>, signal: AbortSignal) {
+  let wasOverPage = false
+  let isTabbing = false
+  const gets = (element: Element) => {
+    const isHandedBack = wasOverPage && !isTabbing
+    wasOverPage = element.closest(OVER_PAGE.join(', ')) !== null
+    if (!element.matches(':focus-visible')) reached.delete(element)
+    else if (!isHandedBack) reached.add(element)
+  }
+  if (document.activeElement) gets(document.activeElement)
+  // On the way down, before anything reacts to them.
+  const listening = { capture: true, signal }
+  document.addEventListener('focusin', ({ target }) => gets(target as Element), listening)
+  document.addEventListener('keydown', ({ key }) => void (isTabbing = key === 'Tab'), listening)
+  const onPointerDown = ({ target }: PointerEvent) => {
+    isTabbing = false
+    const button = (target as Element).closest(BUTTON)
+    if (button) reached.delete(button)
+  }
+  document.addEventListener('pointerdown', onPointerDown, listening)
+}
+
+/**
+ * The button that was clicked before would show the focus from now on, as if Space were for it. It gets the focus anew and
+ * not shown, so that Tab goes on from there: Safari would begin at the top of the page after a mere `blur`. A browser that
+ * does not know `focusVisible` shows it all the same.
+ */
+function hideFocus(button: HTMLElement) {
+  button.blur()
+  button.focus({ preventScroll: true, focusVisible: false } as FocusOptions)
+}
 
 /**
  * The space bar plays and stops, and cancels the loading, as a press of the Play button does (rule P10). It is left
  * to whatever has the focus and needs it, and to whatever is open over the page. For a screen with one `usePlayback`.
  */
 export function useSpaceBar({ state, play, stop }: Pick<PlaybackControls, 'state' | 'play' | 'stop'>) {
-  // Asked as soon as something gets the focus. Chrome and Safari show the focus of what was clicked too, once a key is
-  // pressed, so on the key itself it is too late.
-  const reached = useRef<Element | null>(null)
+  const [reached] = useState(() => new Set<Element>())
   useEffect(() => {
-    const onFocus = () => void (reached.current = reachedWithKeys())
-    onFocus()
-    document.addEventListener('focusin', onFocus)
-    return () => document.removeEventListener('focusin', onFocus)
-  }, [])
+    const end = new AbortController()
+    watchFocus(reached, end.signal)
+    return () => {
+      end.abort()
+      reached.clear()
+    }
+  }, [reached])
 
   /** Whether Space is held down and was taken for playback. */
   const held = useRef(false)
   useEffect(() => {
     const isTaken = ({ target }: KeyboardEvent) =>
-      target instanceof Element && (target.closest(TAKES_SPACE) !== null || (target === reached.current && target.closest(BUTTON) !== null))
+      target instanceof Element && (target.closest(TAKES_SPACE) !== null || (reached.has(target) && target.closest(BUTTON) !== null))
     // Not for the browser, which would scroll the page or press the button, and not for the button's own code, which
     // reacts when the key is let go. That is why this listens on the way down to the button.
     const take = (event: KeyboardEvent) => {
@@ -52,6 +90,10 @@ export function useSpaceBar({ state, play, stop }: Pick<PlaybackControls, 'state
       if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return
       if (isTaken(event) || document.querySelector(OPEN_OVER_PAGE)) return
       take(event)
+      if (event.target instanceof HTMLElement && event.target.closest(BUTTON)) {
+        hideFocus(event.target)
+        reached.delete(event.target)
+      }
       // Held down, it is still one press.
       if (event.repeat) return
       held.current = true
@@ -69,5 +111,5 @@ export function useSpaceBar({ state, play, stop }: Pick<PlaybackControls, 'state
       document.removeEventListener('keydown', onKeyDown, true)
       document.removeEventListener('keyup', onKeyUp, true)
     }
-  }, [state, play, stop])
+  }, [reached, state, play, stop])
 }

@@ -1,8 +1,9 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Dialog, DialogContent, DialogTitle } from '../../components/ui/dialog'
+import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover'
 import { Switch } from '../../components/ui/switch'
 import type { PlaybackState } from '../playback'
 import { useSpaceBar } from '../useSpaceBar'
@@ -59,17 +60,70 @@ describe('the space bar (rule P10)', () => {
     expect(play).not.toHaveBeenCalled()
   })
 
-  it('plays, and is no press of the button, when that has the focus because it was clicked', async () => {
-    // jsdom takes every focus for one that is shown. What browsers do is tested in sound/spaceBar.spec.ts.
+  /** jsdom takes every focus for one that is shown, so a test says it. What browsers do is tested in sound/spaceBar.spec.ts. */
+  const showFocus = (isShown: boolean) => {
+    vi.restoreAllMocks()
     const matches = Element.prototype.matches
     vi.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector) {
-      return selector !== ':focus-visible' && matches.call(this, selector)
+      return selector === ':focus-visible' ? isShown && this === document.activeElement : matches.call(this, selector)
     })
+  }
+
+  it('plays, and is no press of the button, when that has the focus because it was clicked', async () => {
+    showFocus(false)
     const pressed = vi.fn()
     const { play } = onScreen('stopped', <button type="button" onClick={pressed} />)
     await userEvent.click(screen.getByRole('button'))
     await userEvent.keyboard(' ')
     expect([pressed.mock.calls.length, play.mock.calls.length]).toEqual([1, 1])
+  })
+
+  it('plays when the focused button was clicked after it was reached with the keyboard', async () => {
+    const pressed = vi.fn()
+    const { play } = onScreen('stopped', <button type="button" onClick={pressed} />)
+    await userEvent.tab()
+    await userEvent.click(screen.getByRole('button'))
+    await userEvent.keyboard(' ')
+    expect([pressed.mock.calls.length, play.mock.calls.length]).toEqual([1, 1])
+  })
+
+  describe('after settings are closed with Escape, which hands the focus back to their button', () => {
+    const settings = (
+      <Popover>
+        <PopoverTrigger>Settings</PopoverTrigger>
+        <PopoverContent>
+          <Switch aria-label="Snare" />
+        </PopoverContent>
+      </Popover>
+    )
+    const close = async () => {
+      await userEvent.click(await screen.findByRole('switch'))
+      await userEvent.keyboard('{Escape}')
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Settings' })))
+      expect(screen.queryByRole('dialog')).toBeNull()
+    }
+
+    it('plays when that button was clicked', async () => {
+      showFocus(false)
+      const { play } = onScreen('stopped', settings)
+      await userEvent.click(screen.getByRole('button'))
+      // After Escape browsers show it.
+      showFocus(true)
+      await close()
+      await userEvent.keyboard(' ')
+      expect(play).toHaveBeenCalledTimes(1)
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+
+    it('opens them again when it was pressed with the keyboard', async () => {
+      const { play } = onScreen('stopped', settings)
+      await userEvent.tab()
+      await userEvent.keyboard('{Enter}')
+      await close()
+      await userEvent.keyboard(' ')
+      expect(await screen.findByRole('dialog')).toBeTruthy()
+      expect(play).not.toHaveBeenCalled()
+    })
   })
 
   it('does nothing while a dialog is open, also when that has lost the focus', async () => {
