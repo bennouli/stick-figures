@@ -13,9 +13,10 @@ const JUMP_S = 0.05
  * - `currentTime` moves in steps of about 10 ms, so the time is computed from the page's own clock, and the
  *   context only says how far apart the two are. A reading is late by up to a step and never early, so the
  *   largest difference of the last second is the right one.
- * - The output latency is read when a run starts and then at most once a second: reading it can freeze the
- *   tab for good in Firefox on Linux, and the more often it is read, the likelier that is. It changes only
- *   with the device. `getOutputTimestamp()` freezes the same way, and is wrong in Safari.
+ * - The output latency changes only with the device, so it is read when a run starts and then at most once a
+ *   second. Firefox on Linux can freeze the tab for good at the first read of a context that runs (fixed in
+ *   Firefox 164). It keeps what it read until the device changes, so reading rarely does not prevent it.
+ *   `getOutputTimestamp()` freezes the same way, and is wrong in Safari.
  */
 export class HeardClock {
   private readonly of: Readings

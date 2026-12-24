@@ -34,7 +34,7 @@ describe('starting the metronome', () => {
   // The first start waits for the browser to open the sound, and a test says when it has.
   beforeEach(() => void (sound.resuming = 'when let'))
 
-  it('clicks once the browser has opened the sound, and keeps the screen on until it is stopped', async () => {
+  it('clicks once the browser has opened the sound, and keeps the screen on until it is stopped (rule C6)', async () => {
     const m = metronome()
     act(() => m.current.toggle())
     expect([m.current.running, sound.asked.length]).toEqual([false, 0])
