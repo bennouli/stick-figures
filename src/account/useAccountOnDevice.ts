@@ -139,10 +139,9 @@ function useAccountsGone(): AccountsGone {
 }
 
 /**
- * The account as the app shell has to do with it: sync is asked for when rule Y1 says so, a sign-in whose answer never
- * came goes on, a code that was asked
- * for goes with the account, nothing of an account's data stays beside the store, and the tab follows when that data
- * goes from the device. Call it once, in the app shell.
+ * The account as the app shell has to do with it: sync is asked for when rule Y1 says so, a sign-in whose answer
+ * never came goes on, a code that was asked for goes with the account, nothing of an account's data stays beside
+ * the store, and the tab follows when that data goes from the device. Call it once, in the app shell.
  */
 export function useAccountOnDevice(): AccountsGone {
   useSyncTriggers()

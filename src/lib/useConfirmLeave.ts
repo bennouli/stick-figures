@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useBlocker } from 'react-router'
+import { createListeners } from './listeners'
 
 /** True only while a way off the page that `passing` was given is being taken. There is one page at a time. */
 let settled = false
@@ -7,13 +8,13 @@ let settled = false
 /** How many parts of the page have unsaved changes now. */
 let holding = 0
 /** Who wants to know when none has any more. */
-const waiting = new Set<() => void>()
+const waiting = createListeners()
 
 /** Whether a reload would cost the user unsaved changes, so that the browser would ask them first. */
 export const isHeld = () => holding > 0
 
 /** Calls `listener` each time the unsaved changes of the page are gone: saved, discarded, or taken back. They can be there again at once, as when a page is drawn anew: look at `isHeld` a moment later. */
-export const whenLetGo = (listener: () => void) => void waiting.add(listener)
+export const whenLetGo = waiting.add
 
 /** Holds the page back from being reloaded. Gives back what lets it go. */
 function hold() {
@@ -23,7 +24,7 @@ function hold() {
   return () => {
     window.removeEventListener('beforeunload', ask)
     holding -= 1
-    if (!isHeld()) for (const letGo of waiting) letGo()
+    if (!isHeld()) waiting.tell()
   }
 }
 

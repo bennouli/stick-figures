@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import type { Exercise } from '../exercise/model'
 import { toAlphaTex } from '../exercise/toAlphaTex'
+import { createListeners } from '../lib/listeners'
 import { loadScore } from './scoreCode'
 
 // The least widths of notations, each measured once and then known for as long as the app runs.
@@ -27,7 +28,7 @@ const waiting: Notation[] = []
 let measuring = false
 /** How often everything here was forgotten. What was begun before the last time leaves nothing here. */
 let forgotten = 0
-const listeners = new Set<() => void>()
+const papers = createListeners()
 
 const id = ({ tex, scale }: Notation) => `${scale}\n${tex}`
 
@@ -54,14 +55,10 @@ function measure(notation: Notation) {
   if (!measuring) void measureWaiting()
 }
 
-const tellPapers = () => {
-  for (const changed of listeners) changed()
-}
-
 /** The least width of these notations is known now. Tells every paper that waits for one. */
 function learn(notations: readonly Notation[], width: number | null) {
   for (const notation of notations) known.set(id(notation), width)
-  tellPapers()
+  papers.tell()
 }
 
 /** Given up on, together with all that waits: each is measured again the next time it is shown. */
@@ -81,7 +78,7 @@ export function forgetNotations() {
   known.clear()
   asked.clear()
   waiting.length = 0
-  tellPapers()
+  papers.tell()
 }
 
 /**
@@ -115,11 +112,6 @@ async function measureWaiting() {
   measuring = false
 }
 
-function subscribe(changed: () => void) {
-  listeners.add(changed)
-  return () => void listeners.delete(changed)
-}
-
 /**
  * The least width, in px, that notation needs so that alphaTab presses no bar together and leaves no line
  * but the last with one bar: for several exercises on one paper, the widest of theirs. The host of each
@@ -136,12 +128,12 @@ export function useLeastWidth(exercises: readonly Exercise[], scale: number): nu
     return tex === null ? [] : [{ tex, scale }]
   })
   const all = notations.map(id).join('\n\n')
-  const timesForgotten = useSyncExternalStore(subscribe, () => forgotten)
+  const timesForgotten = useSyncExternalStore(papers.add, () => forgotten)
   useEffect(() => {
     for (const each of notations) measure(each)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `all` is `notations` as a value
   }, [all, timesForgotten])
-  return useSyncExternalStore(subscribe, () => {
+  return useSyncExternalStore(papers.add, () => {
     let widest: number | null = null
     for (const each of notations) {
       const width = known.get(id(each))

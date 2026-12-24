@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { createListeners } from '../lib/listeners'
 import { isHeld, whenLetGo } from '../lib/useConfirmLeave'
 import { deviceStore } from '../store/deviceStore'
 
@@ -12,7 +13,7 @@ const OLD_KEY = 'stick-figures.analytics-consent'
 // A refusal carries over to the new provider; an earlier "allow" does not, so those visitors are asked again.
 if (localStorage.getItem(OLD_KEY) === 'denied' && localStorage.getItem(KEY) === null) localStorage.setItem(KEY, 'denied')
 localStorage.removeItem(OLD_KEY)
-const listeners = new Set<() => void>()
+const listeners = createListeners()
 /** Whether this tab may run the analytics script. Only a reload clears it, since the script cannot be unloaded. */
 let scriptLoaded = false
 /** Stops waiting for the device store to hold everything, if the tab waits for that. */
@@ -43,7 +44,7 @@ whenLetGo(stopOnceStored)
 function settle() {
   stopScript()
   stopOnceStored()
-  listeners.forEach((listener) => listener())
+  listeners.tell()
 }
 
 // Another tab can change the answer at any time, also while this one shows nothing that has to do with it, like
@@ -55,14 +56,9 @@ window.addEventListener('storage', ({ key }) => {
 document.addEventListener('visibilitychange', settle)
 window.addEventListener('pageshow', settle)
 
-function subscribe(listener: () => void) {
-  listeners.add(listener)
-  return () => void listeners.delete(listener)
-}
-
 /** The visitor's answer to the analytics question, undefined until they answer. */
 export function useAnalyticsConsent() {
-  return useSyncExternalStore(subscribe, snapshot)
+  return useSyncExternalStore(listeners.add, snapshot)
 }
 
 /** Marks the tab as soon as a render may mount the script, before any subscription exists. */

@@ -13,6 +13,7 @@
  * and undo nothing that another tab has changed since (rule Y12).
  */
 
+import { createListeners } from '../lib/listeners'
 import { fieldsOf } from '../sync/protocol'
 import { type Database, OPEN_LIMIT, openDatabase, type Stored, type Writes } from './database'
 import { type Connected, type DeviceStep, onRecords, readRemembered, REMOVALS, rememberedWrites, removalsIn } from './device'
@@ -251,21 +252,6 @@ const sameAccount = (before: Connected | undefined, after: Connected | undefined
 
 /** `after`, or `before` when it holds the same names. */
 const sameNames = (before: ReadonlySet<string>, after: ReadonlySet<string>) => (before.size === after.size && [...after].every((name) => before.has(name)) ? before : after)
-
-/** Those who want to be told of something each time it happens. */
-function createListeners() {
-  const listeners = new Set<() => void>()
-  return {
-    /** Tells `listener` from now on. Gives back what stops that. */
-    add(listener: () => void) {
-      listeners.add(listener)
-      return () => void listeners.delete(listener)
-    },
-    tell() {
-      for (const listener of [...listeners]) listener()
-    },
-  }
-}
 
 /**
  * What a store shows: the records IndexedDB last held, with this tab's steps that are not confirmed yet
