@@ -5,7 +5,7 @@ import type { LibrarySound, Region } from './library'
 
 const MOST_LAYERS = 4
 const MOST_TAKES = 3
-/** How many regions a stroke may get. Each of them is decoded and mixed. The largest free kits have 15, which are their microphones. */
+/** How many regions a stroke may get. Each of them is decoded and mixed. The largest free libraries have 15, which are their microphones. */
 const MOST_AT_ONCE = 64
 /** Velocities that are no further apart are about as strong. */
 const NEAR = 2

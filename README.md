@@ -2,9 +2,17 @@
 
 Drum practice PWA, tablet first.
 
-- **Done:** Metronome (Web Audio, lookahead scheduling in a worker, accents, subdivisions, tap tempo)
-- **Next:** Exercise format, editor and notation (alphaTab)
-- **Then:** Audio recordings with latency calibration and timing analysis
+- **Metronome:** accents, subdivisions, tap tempo.
+- **Exercises:** the ones that come with the app and your own, in drum notation ([alphaTab](https://www.alphatab.net)), with an editor to write them.
+- **Practice routines:** exercises in an order, each with its own tempo, drawn on one sheet and practised one after the other.
+- **Playback:** Play sounds an exercise with recorded drums, and a playhead moves through the notation. With a count-in,
+  a loop, the click, single drums muted and any tempo, in Exercises, while practising and in the editor. It works offline.
+- **Sound sets:** sample libraries in SFZ, SF2, Hydrogen or plain WAV can be imported and used instead of the built-in
+  sounds. They stay on the device.
+- **Account:** optional, to have exercises and routines on several devices.
+- **Next:** audio recordings with latency calibration and timing analysis.
+
+The words the code uses are in [GLOSSARY.md](GLOSSARY.md).
 
 ## Development
 
@@ -45,6 +53,34 @@ On your machine no mail is sent: the server writes each code to the terminal (`S
   file into `migrations/`; fill in the SQL and apply it to your local database as above.
 - **A change to sign-in** (`worker/authOptions.ts`) that needs other tables or columns: Better Auth writes
   the migration. The command is at the top of `scripts/auth-schema.ts`.
+
+## Sound
+
+The metronome and playback share one audio context (`src/audio/output.ts`) and hand their sounds to the browser shortly
+before they are due. An exercise becomes strokes in `src/playback/timeline.ts`; what is due when is up to `run.ts` beside it.
+
+### The built-in sound set
+
+The drums are [Big Rusty Drums](https://github.com/sfzinstruments/karoryfer.big-rusty-drums) by Karoryfer Samples, who gave
+up their rights to the recordings ([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)). Thank you! The app has a
+small selection of them, mixed, cut and encoded as AAC in one zip: `src/sounds/files/big-rusty-drums.zip`, with the licence
+beside it. `scripts/sounds/build.py` makes that file, and says at its top what it needs.
+
+### Sound tests
+
+`sound/` measures what playback sounds like in Chromium, Firefox and WebKit. The app's own modules render their sound
+offline, faster than real time, and the tests look at the result: strokes and clicks on time, the hi-hat closing, silence
+after Stop, muted drums, the peak of the master, the built-in set decoded without a delay, and a library of each format
+imported. The space bar is tested there too, because browsers differ in what has the focus after a click.
+
+```sh
+npm run test:sound                        # bundle the test pages, then run the tests in all three
+npm run test:sound -- --project=webkit    # in one of them
+npm run test:sound -- playback            # one file: playback, samples or spaceBar
+```
+
+Like the screenshot tests below, they need Docker and run in the Playwright image; CI runs them too. A pass there is no pass on
+an iPad: WebKit on Linux decodes with other libraries than Safari, and nothing listens to a loudspeaker.
 
 ## UI components
 

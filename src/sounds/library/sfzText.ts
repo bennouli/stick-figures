@@ -3,7 +3,7 @@
  * What the opcodes mean is known by `sfzRegions.ts`.
  *
  * The text is not trusted (rule I4), so everything that could go on for ever has a limit. The limits are far above what
- * the largest free kits need: about 2,400 includes, 1 MB of text and 10,000 regions for one program.
+ * the largest free libraries need: about 2,400 includes, 1 MB of text and 10,000 regions for one program.
  */
 
 import { type LibraryFile, UnusableFile } from '../archive/files'

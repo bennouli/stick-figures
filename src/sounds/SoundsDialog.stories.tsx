@@ -75,7 +75,7 @@ export const Drums: Story = { beforeEach: () => importFiles(folder('Practice roo
 /** Without a kick and a snare it goes no further. */
 export const DrumsWithoutKickAndSnare: Story = { beforeEach: () => importFiles(folder('Cymbals', sounds('Hi-hat closed', 'Crash', 'Cowbell'))) }
 
-/** A library with several kits, of which one is chosen. */
+/** A library with several programs, of which one is chosen. */
 export const SeveralPrograms: Story = {
   beforeEach: () => {
     const program = new Blob(['<region> key=36 sample=Kick.wav <region> key=38 sample=Snare.wav'])

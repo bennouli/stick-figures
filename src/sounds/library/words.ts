@@ -1,5 +1,5 @@
 /**
- * What the name of a sound says about the drum it is. The words are those of the kits in docs/research on the branch
+ * What the name of a sound says about the drum it is. The words are those of the libraries in docs/research on the branch
  * research/drum-sample-library-formats, and of General MIDI.
  */
 

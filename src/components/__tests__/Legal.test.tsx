@@ -168,6 +168,40 @@ const KEPT_ON_THE_DEVICE: Array<[point: string, de: RegExp, en: RegExp]> = [
   ],
 ]
 
+/** What the policy says of playback and of the sound sets the user has imported. */
+const SAID_OF_SOUNDS: Array<[point: string, de: RegExp, en: RegExp]> = [
+  [
+    'the settings of playback are among the device’s, in localStorage',
+    /Die Einstellungen dieses Geräts \(.*wie Übungen abgespielt werden: Einzähler, Schleife, stumm geschaltete Instrumente, Lautstärke und das gewählte Klangset\) .* \(localStorage\)/,
+    /this device's settings \(.*how exercises are played: count-in, loop, muted drums, volume and the sound set in use\) .* \(localStorage\)/,
+  ],
+  [
+    'imported sound sets are in a database of the browser, on this device only',
+    /Klangsets, die du importierst, speichert die App nur auf diesem Gerät, in einer eigenen Datenbank deines Browsers \(IndexedDB\)/,
+    /The app keeps sound sets that you import on this device only, in a database of their own in your browser \(IndexedDB\)/,
+  ],
+  [
+    'neither they nor the files chosen for them are ever uploaded or synced, with an account neither',
+    /Weder die Dateien noch die Klangsets werden je hochgeladen oder abgeglichen, auch nicht mit einem Konto/,
+    /Neither the files nor the sound sets are ever uploaded or synced, not with an account either/,
+  ],
+  [
+    'nothing is loaded from others for playback or for an import',
+    /Die eingebauten Klänge gehören zu den Dateien der App\. Zum Abspielen und beim Importieren wird nichts von Dritten geladen/,
+    /The built-in sounds are part of the app's own files\. Nothing is loaded from anyone else to play or to import/,
+  ],
+  [
+    'signing out and deleting the account leave them, and how each can be deleted (rule K2)',
+    /Importierte Klangsets gehören zu keinem Konto und bleiben deshalb auf dem Gerät, wenn du dich abmeldest oder dein Konto löschst\. Du kannst jedes einzeln löschen: in den Einstellungen neben „Play“, unter „Sounds“/,
+    /Imported sound sets belong to no account, so they stay on the device when you sign out or delete your account\. You can delete each of them: in the settings beside “Play”, under “Sounds”/,
+  ],
+  [
+    'clearing the site data deletes them too, for good',
+    /Importierte Klangsets gehen dabei immer verloren/,
+    /Imported sound sets are always lost when you do/,
+  ],
+]
+
 describe.each<[string, Lang]>([
   ['German', 'de'],
   ['English', 'en'],
@@ -215,6 +249,16 @@ describe.each<[string, Lang]>([
 
   it.each(KEPT_ON_THE_DEVICE)('P8: it says that the device keeps %s', (...said) => {
     expect(section(lang, DEVICE[lang])).toMatch(said[at])
+  })
+
+  it.each(SAID_OF_SOUNDS)('it says that %s (rule K6)', (...said) => {
+    expect(section(lang, DEVICE[lang])).toMatch(said[at])
+  })
+
+  it('it says in short that imported sound sets always stay on the device (rule K6)', () => {
+    expect(section(lang, { de: 'Kurz gesagt', en: 'In short' }[lang])).toMatch(
+      { de: /Klangsets, die du importierst, bleiben immer auf deinem Gerät\./, en: /Sound sets that you import always stay on your device\./ }[lang],
+    )
   })
 
   it('P8: it says that what is on the device is sent nowhere without an account, and what an account sends to the server', () => {

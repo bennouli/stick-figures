@@ -4,7 +4,7 @@ import { UnusableFile } from '../archive/files'
 import type { Envelope, Region } from './library'
 import type { Listener } from './sfzText'
 
-/** The largest free kits have 10,000 regions, and each of them is on one or two notes. */
+/** The largest free libraries have 10,000 regions, and each of them is on one or two notes. */
 const MOST_REGIONS = 100_000
 
 /** The opcodes under one header, by name. Those that a controller changes are apart, for they are asked for by what they change. */
@@ -19,9 +19,9 @@ interface Opcodes {
   count: number
 }
 const noOpcodes = (): Opcodes => ({ plain: new Map(), byController: new Map(), velocities: new Map(), count: 0 })
-/** The most different opcodes under one header. Kits have about a hundred. */
+/** The most different opcodes under one header. Libraries have about a hundred. */
 const MOST_OPCODES = 2000
-/** Controllers and curves have numbers below this. Those of MIDI end at 127, and some kits go on to 514. */
+/** Controllers and curves have numbers below this. Those of MIDI end at 127, and some libraries go on to 514. */
 const MOST_NUMBERS = 1024
 
 /** A region as it is written, with the headers it is under: its own opcodes come first, then its group's, and so on. */
@@ -45,7 +45,7 @@ export interface SfzProgram {
 type Curve = (at: number) => number
 
 const HEADERS = ['global', 'master', 'group', 'region']
-/** Other names of the same, some of them misspelt in kits. */
+/** Other names of the same, some of them misspelt in libraries. */
 const SAME: Record<string, string> = { offby: 'off_by', loopmode: 'loop_mode', loopstart: 'loop_start', loopend: 'loop_end', pitch: 'tune', gain: 'volume', start_lo: 'on_lo', start_hi: 'on_hi' }
 const sameAs = (name: string) => (Object.hasOwn(SAME, name) ? SAME[name] : name)
 
@@ -277,7 +277,7 @@ export function groupsOf(region: WrittenRegion): { group?: number; offBy?: numbe
 /** The names that the headers around a region have for the user. */
 export const labelsOf = (region: WrittenRegion) => ['master_label', 'group_label'].flatMap((name) => written(region, name) || [])
 
-/** Below this nothing is heard, in dB. Many kits have microphones that are turned off until the user wants them. */
+/** Below this nothing is heard, in dB. Many libraries have microphones that are turned off until the user wants them. */
 const SILENCE = -100
 
 /** A region as it sounds on a key. null: it is not heard as the controllers are. */

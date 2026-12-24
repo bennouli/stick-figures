@@ -15,7 +15,7 @@ import { allWork, directoryOf, fileNameOf, type Folder, folderOf, readProgram, t
 
 /** So many files are looked into for programs. What comes after them is not offered. */
 const MOST_FILES = 2000
-/** The largest free kits have 70. */
+/** The largest free libraries have 70. */
 const MOST_SOUNDS = 2000
 const LONGEST_PATH = 1000
 

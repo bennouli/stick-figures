@@ -13,7 +13,7 @@ import { meaningOf } from './words'
 
 /** What a browser may be able to decode. Whether it is, is found out when the sound is needed (rule I10). */
 const SOUND_FILE = /\.(wave?|aif[fc]?|flac|og[ga]|opus|mp3|m4a|aac|caf)$/i
-/** So many are a collection of kits, in which nobody finds a drum. */
+/** So many are a collection of libraries, in which nobody finds a drum. */
 const MOST_SOUNDS = 2000
 const LONGEST_PATH = 1000
 

@@ -61,7 +61,7 @@ const PERCUSSION = 128
 
 /**
  * The presets that have a sound, drums first (rule I2). Banks of a whole orchestra have their drums in the bank for
- * percussion. A drum kit on its own is mostly somewhere else, and is known by its sounds or its name.
+ * percussion. A bank of nothing but drums mostly has them somewhere else, and they are known by their sounds or their name.
  */
 function presetsOf(font: SoundFont): Preset[] {
   const heardIn = font.instruments.map((instrument) => {

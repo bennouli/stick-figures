@@ -36,8 +36,9 @@ Terms used in the code and the specs. Code names in `backticks`.
 
 ## Playback
 
+- **Playback** (`Playback`): the app sounding an exercise from its notation. Not the metronome, which knows no notes.
 - **Timeline** (`Timeline`): an exercise as playback needs it: its bars in playing order, repeats written out, and its strokes, all in ticks. It has no tempo. It has every stroke, also of a muted drum.
-- **Stroke** (`Stroke`): one sounding hit on the timeline. A note can have several (flam, roll).
+- **Stroke** (`Stroke`): one sounding hit on the timeline. A note can have several (flam, roll). Its **velocity**, 1 to 127, is how hard it is struck.
 - **Played bar** (`PlayedBar`): one time that a bar is played. A repeated bar has one for each time.
 - **Run** (`Run`): playback from Play to Stop or to its end. The app has one at a time. It counts its own ticks, which go on when the exercise is played again, and the count-in is before 0. Not the **sync run**.
 - **Count-in**: the bar of clicks before playback starts. It is heard with the click off, too. A run that joins a running click at its bar line has none.
@@ -47,10 +48,11 @@ Terms used in the code and the specs. Code names in `backticks`.
 - **Click switch** (`ClickSwitch`): on means that it clicks now. While playback runs, playback makes the clicks, in the bars of the exercise, and gives them back to the metronome when it ends.
 - **Drum switch** (`DrumSwitch`): what mutes a drum in the settings of playback. All ways to strike a drum share one, as the rimshot does with the snare. It does not matter whether hands or feet play it, or in which voice it is written.
 - **Muted** (of a drum): it is not heard, in any exercise, until it is turned on again. Its strokes are still played by whoever plays along, so a muted closed hi-hat or pedal stops an open one that is heard. Not a muted beat of the metronome.
-- **Sound set** (`SoundSet`): the samples playback uses. One is built in; others are imported from a sample library. Never "kit": `KIT` is the list of drums that can be written.
+- **Sound set** (`SoundSet`): the samples playback uses. One is built in; others are imported from a sample library. Never "kit": `KIT` is the list of drums that can be written, and otherwise the word is only for what Hydrogen calls so.
 - **Imported sound sets** (`SoundSetStore`): the sound sets the user has added on this device, in an IndexedDB database of their own. They belong to no account and never sync. Without a usable IndexedDB they are kept in memory until the app is closed.
 - **Chosen sound set**: the one playback uses, a device setting. When it is not on the device, the built-in one is used and the setting stays as it is.
 - **Leftovers**: samples in that database whose sound set was never completed, because its import was cut off. The next import removes them first.
+- **Layer** (`Layer`): the recordings of a drum struck about equally hard, up to a highest velocity. Not an instrument's layer of Hydrogen, which is a region.
 - **Take**: one of several recordings of the same drum at the same loudness, played in turn. The turns start over with each run.
 - **Stand-in** (`standIns.ts`): the sound a drum borrows when a sound set has none for it. Not the stand-in server.
 - **Choke**: a stroke stops another sound, as closing the hi-hat stops the open one.

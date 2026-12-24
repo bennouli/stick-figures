@@ -73,8 +73,9 @@ export function Privacy() {
             <p>
               Du kannst {APP_NAME} ohne Benutzerkonto nutzen. Dann bleiben deine Übungen, Routinen und Einstellungen auf deinem Gerät. Ein Konto
               ist freiwillig: Mit einem Konto speichern wir deine Übungen, deine Routinen und die Einstellungen des Editors zusätzlich auf unserem
-              Server, damit du sie auf all deinen Geräten hast, und die Anmeldung setzt ein Cookie. Beim Laden der App verarbeitet unser
-              Hosting-Anbieter technisch notwendige Daten. Besuche zählen wir mit Cloudflare Web Analytics nur, wenn du es erlaubst.
+              Server, damit du sie auf all deinen Geräten hast, und die Anmeldung setzt ein Cookie. Klangsets, die du importierst, bleiben immer
+              auf deinem Gerät. Beim Laden der App verarbeitet unser Hosting-Anbieter technisch notwendige Daten. Besuche zählen wir mit
+              Cloudflare Web Analytics nur, wenn du es erlaubst.
             </p>
           </Section>
 
@@ -183,12 +184,21 @@ export function Privacy() {
               (IndexedDB), dazu zu jeder Routine, ob sie weiterläuft. Wenn du dich anmeldest, merkt sie sich dort auch, mit welchem Konto dieses
               Gerät verbunden ist (seine E-Mail-Adresse und seine Kennung), und den Stand von Anmeldung und Abgleich. Meldest du dich dann mit
               einem anderen Konto an, merkt sie sich auch dessen E-Mail-Adresse und Kennung, bis du dich für eines der beiden entschieden hast.
-              Die Einstellungen dieses Geräts (zum Beispiel Tempo und Takt des Metronoms) und deine Antwort zu Web Analytics speichert sie im
+              Die Einstellungen dieses Geräts (zum Beispiel Tempo und Takt des Metronoms und wie Übungen abgespielt werden: Einzähler,
+              Schleife, stumm geschaltete Instrumente, Lautstärke und das gewählte Klangset) und deine Antwort zu Web Analytics speichert sie im
               lokalen Speicher deines Browsers (localStorage). Damit die App offline funktioniert, legt sie außerdem ihre eigenen Dateien im
               Cache des Browsers ab (Service Worker). Ohne Konto wird nichts davon an uns oder an Dritte übertragen, und wir haben keinen Zugriff
               darauf. Mit einem Konto überträgt die App deine Übungen, deine Routinen und die Einstellungen des Editors an unseren Server (was
               genau, steht unter „Benutzerkonto“). Die Einstellungen dieses Geräts und deine Antwort zu Web Analytics bleiben immer auf deinem
               Gerät.
+            </p>
+            <p>
+              Klangsets, die du importierst, speichert die App nur auf diesem Gerät, in einer eigenen Datenbank deines Browsers (IndexedDB): die
+              Klänge, den Namen und den Lizenztext. Die Dateien, die du dafür auswählst, liest und verarbeitet sie auf deinem Gerät. Weder
+              die Dateien noch die Klangsets werden je hochgeladen oder abgeglichen, auch nicht mit einem Konto. Die eingebauten Klänge gehören
+              zu den Dateien der App. Zum Abspielen und beim Importieren wird nichts von Dritten geladen, auch nicht, wenn in einer Datei eine
+              Internetadresse steht. Importierte Klangsets gehören zu keinem Konto und bleiben deshalb auf dem Gerät, wenn du dich abmeldest
+              oder dein Konto löschst. Du kannst jedes einzeln löschen: in den Einstellungen neben „Play“, unter „Sounds“.
             </p>
             <p>
               Wenn du einen Anmeldecode anforderst, merkt sich die App im lokalen Speicher außerdem die E-Mail-Adresse, an die er geschickt
@@ -202,6 +212,7 @@ export function Privacy() {
               Diese Speicherung ist unbedingt erforderlich, damit die App die von dir gewünschten Funktionen bereitstellen kann (§ 25 Abs. 2 Nr.
               2 TDDDG). Du kannst die Daten jederzeit löschen, indem du die Websitedaten in deinem Browser löschst oder die App von deinem Gerät
               entfernst. Deine eigenen Übungen und Routinen gehen dabei verloren, soweit sie nicht in einem Konto gespeichert sind.
+              Importierte Klangsets gehen dabei immer verloren.
             </p>
           </Section>
 
@@ -230,8 +241,8 @@ export function Privacy() {
             <p>
               You can use {APP_NAME} without an account. Then your exercises, routines and settings stay on your device. An account is optional:
               with one, we also store your exercises, your routines and the editor's settings on our server, so that you have them on all your
-              devices, and signing in sets one cookie. When the app loads, our hosting provider processes technically necessary data. We count
-              visits with Cloudflare Web Analytics only if you allow it.
+              devices, and signing in sets one cookie. Sound sets that you import always stay on your device. When the app loads, our hosting
+              provider processes technically necessary data. We count visits with Cloudflare Web Analytics only if you allow it.
             </p>
           </Section>
 
@@ -336,10 +347,17 @@ export function Privacy() {
               routine whether it keeps running. If you sign in, it also remembers there which account this device is connected to (its email
               address and its id) and where signing in and syncing stand. If you then sign in to another account, it remembers that one's email
               address and id too, until you have chosen between the two. It keeps this device's settings (for example the metronome's tempo and
-              time signature) and your answer about Web Analytics in your browser's local storage (localStorage). So that the app works offline, it
+              time signature, and how exercises are played: count-in, loop, muted drums, volume and the sound set in use) and your answer about Web Analytics in your browser's local storage (localStorage). So that the app works offline, it
               also keeps its own files in the browser's cache (service worker). Without an account, none of this is sent to us or to anyone else,
               and we have no access to it. With an account, the app sends your exercises, your routines and the editor's settings to our server
               (“Account” says exactly what). This device's settings and your answer about Web Analytics always stay on your device.
+            </p>
+            <p>
+              The app keeps sound sets that you import on this device only, in a database of their own in your browser (IndexedDB): the sounds,
+              the name and the text of the licence. It reads and processes the files you choose for this on your device. Neither the
+              files nor the sound sets are ever uploaded or synced, not with an account either. The built-in sounds are part of the app's own
+              files. Nothing is loaded from anyone else to play or to import, not even when a file has an internet address in it. Imported sound
+              sets belong to no account, so they stay on the device when you sign out or delete your account. You can delete each of them: in the settings beside “Play”, under “Sounds”.
             </p>
             <p>
               When you ask for a sign-in code, the app also remembers in local storage the email address it is sent to, and how far you have
@@ -351,7 +369,7 @@ export function Privacy() {
             <p>
               This storage is strictly necessary to provide the features you ask for (§ 25(2) no. 2 TDDDG). You can delete the data at any time
               by clearing the site data in your browser or by removing the app from your device. Your own exercises and routines are lost when you
-              do, unless they are stored in an account.
+              do, unless they are stored in an account. Imported sound sets are always lost when you do.
             </p>
           </Section>
 
