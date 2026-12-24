@@ -12,6 +12,7 @@ describe('the texts for what a request brought', () => {
       'too-many': 'Too many attempts. Try again later.',
       'no-answer': 'This needs a network connection.',
       'not-available': 'Signing in is not available at the moment.',
+      'not-fetched': 'Your account was not deleted: this device could not get your latest exercises and routines first. Try again.',
       'invalid-address': 'That is not an email address. Check it and try again.',
       'not-signed-out': 'Signing in is not available at the moment, and this browser could not be signed out again.',
     })

@@ -33,8 +33,8 @@ const deletes = (step: CodeStep | undefined, account: string) => step?.deleting 
 /** What the page and the dialog say when a request to delete the account never arrived (rule A19). */
 const missed = ({ session }: Connected) => (session === 'missed' ? NOT_DELETED : undefined)
 
-/** What the dialog says went wrong when it was confirmed last. */
-const problem = (connected: Connected, why: Why | undefined) => missed(connected) ?? (why && notDeleted(why))
+/** What the dialog says went wrong when it was confirmed last. While it is being done again nothing is said of that. */
+const problem = (connected: Connected, { busy, why }: { busy: boolean; why: Why | undefined }) => (busy ? undefined : (missed(connected) ?? (why && notDeleted(why))))
 
 /**
  * How far the user has come with deleting the account, and what takes them further. While a request is on its
@@ -123,7 +123,7 @@ export function DeleteAccount({ connected }: { connected: Connected }) {
               <EnterCode step={step} says={confirmWithCode} send="Delete account" destructive request={request} onEntered={(came) => entered(step, came)} onSent={sent} leave="Cancel" onLeave={close} />
             </>
           ) : (
-            <Question problem={problem(connected, request.why)} busy={request.busy} onConfirm={goOn} />
+            <Question problem={problem(connected, request)} busy={request.busy} onConfirm={goOn} />
           )}
         </AlertDialogContent>
       </AlertDialog>

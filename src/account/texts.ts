@@ -20,7 +20,7 @@ const oneOrMore = (count: number, one: string, more: string) => (count === 1 ? o
 const quoted = (name: string) => `‘${name}’`
 
 /** Why a request to the server brought nothing, in the page's words. */
-export type Why = Exclude<Asked | SignedIn, { ok: true }>['why']
+export type Why = Exclude<Asked | SignedIn, { ok: true }>['why'] | 'not-fetched'
 
 /**
  * What the page says when a request brought nothing to go on with. A missing answer never blames the
@@ -32,6 +32,7 @@ export const WHY: Record<Why, string> = {
   'too-many': 'Too many attempts. Try again later.',
   'no-answer': 'This needs a network connection.',
   'not-available': 'Signing in is not available at the moment.',
+  'not-fetched': 'Your account was not deleted: this device could not get your latest exercises and routines first. Try again.',
   // The table has no text for an address the server does not take for one.
   'invalid-address': 'That is not an email address. Check it and try again.',
   // Nor for a device that could not take the account it had just signed in to.
