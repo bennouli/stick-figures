@@ -7,6 +7,7 @@
  */
 
 import { type LibraryFile, quoted, UnusableFile } from '../archive/files'
+import type { Pause } from './pausing'
 
 /** The most files that include one another. */
 const MOST_NESTED = 16
@@ -83,6 +84,12 @@ export function workOn(program: LibraryFile, all: Work): Spend {
   }
 }
 
+/** What keeps the reading of a program from going on for ever, and the page usable meanwhile. */
+export interface Effort {
+  spend: Spend
+  pause: Pause
+}
+
 /** Reads the texts of a library, each of them once. */
 export function textReader() {
   const texts = new Map<string, Promise<string>>()
@@ -116,7 +123,7 @@ export interface Listener {
 }
 
 /** Goes through a program and all that it includes. Gives the names of the files that it includes. */
-export async function readProgram(program: LibraryFile, folder: Folder, textOf: (file: LibraryFile) => Promise<string>, listener: Listener, spend: Spend): Promise<Set<string>> {
+export async function readProgram(program: LibraryFile, folder: Folder, textOf: (file: LibraryFile) => Promise<string>, listener: Listener, { spend, pause }: Effort): Promise<Set<string>> {
   const variables = new Map<string, string>()
   const included = new Set<string>()
   const from = directoryOf(program.name)
@@ -128,6 +135,7 @@ export async function readProgram(program: LibraryFile, folder: Folder, textOf: 
     // All of it, before anything is done with it: also what is no opcode costs time.
     spend(INCLUDE + text.length)
     for (const line of text.split(/[\r\n]+/)) {
+      await pause()
       let at = 0
       for (const directive of line.matchAll(DIRECTIVE)) {
         readOpcodes(filledIn(line.slice(at, directive.index), variables, spend), listener)

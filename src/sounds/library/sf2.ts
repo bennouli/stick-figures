@@ -3,30 +3,39 @@
 import { checkSize, type LibraryFile, quoted, startOf, UnusableFile } from '../archive/files'
 import { bySquare, type Envelope, type Library, type LibrarySound, type Region } from './library'
 import { LONGEST } from './mix'
+import { pausing } from './pausing'
 import type { LibraryReader, Program } from './readers'
 import { isSoundFont, type Preset, readSoundFont, type SampleHeader, type SoundFont, type Zone } from './sf2File'
 import { meaningOf } from './words'
 
 export const sf2: LibraryReader = {
-  canRead: async (files) => (await soundFontsIn(files)).length > 0,
+  canRead: async (files, signal) => (await soundFontsIn(files, signal)).length > 0,
 
-  async programs(files) {
-    const found = await soundFontsIn(files)
-    const programs: Program[] = []
-    for (const file of found) {
-      const font = await readSoundFont(file)
-      const presets = presetsOf(font)
-      const names = namesOfPresets(presets)
-      for (const [index, preset] of presets.entries()) {
-        const inFont = `${font.name}: ${names[index]}`
-        programs.push({
-          name: found.length > 1 ? inFont : names[index],
-          read: async () => libraryOf(font, preset, presets.length > 1 ? inFont : font.name),
-        })
+  async programs(files, signal) {
+    const found: { font: SoundFont; presets: Preset[] }[] = []
+    let problem: UnusableFile | undefined
+    const pause = pausing(signal)
+    for (const file of await soundFontsIn(files, signal)) {
+      await pause()
+      try {
+        const font = await readSoundFont(file)
+        const presets = presetsOf(font)
+        if (presets.length > 0) found.push({ font, presets })
+        else problem ??= new UnusableFile(`There are no sounds in ${quoted(file.name)}.`)
+      } catch (reason) {
+        if (!(reason instanceof UnusableFile)) throw reason
+        problem ??= reason
       }
     }
-    if (programs.length === 0) throw new UnusableFile(`There are no sounds in ${quoted(found[0].name)}.`)
-    return programs
+    // One that is broken does not hide the others.
+    if (found.length === 0 && problem) throw problem
+    return found.flatMap(({ font, presets }) => {
+      const names = namesOfPresets(presets)
+      return presets.map((preset, index): Program => {
+        const inFont = `${font.name}: ${names[index]}`
+        return { name: found.length > 1 ? inFont : names[index], read: async () => libraryOf(font, preset, presets.length > 1 ? inFont : font.name) }
+      })
+    })
   },
 }
 
@@ -34,14 +43,27 @@ export const sf2: LibraryReader = {
 const MOST_FONTS = 50
 
 /** An archive or a folder can have one among other files. Those are not opened only to look: they can be thousands. */
-async function soundFontsIn(files: LibraryFile[]): Promise<LibraryFile[]> {
+async function soundFontsIn(files: LibraryFile[], signal?: AbortSignal): Promise<LibraryFile[]> {
   const named = files.length > 1 ? files.filter(({ name }) => /\.sf[23]$/i.test(name)) : files
   if (named.length > MOST_FONTS) throw new UnusableFile(`The library has more than ${MOST_FONTS} SF2 files.`)
   // A packed one is unpacked whole, and stays in memory. Small archives can have large files.
   checkSize(named.reduce((sum, file) => sum + (file.slice ? 0 : file.size), 0))
   const found: LibraryFile[] = []
-  for (const file of named.map(unpackedOnce)) if (isSoundFont(await startOf(file, 12))) found.push(file)
+  for (const file of named.map(unpackedOnce)) {
+    signal?.throwIfAborted()
+    if (await seemsSoundFont(file)) found.push(file)
+  }
   return found
+}
+
+/** One that cannot be read counts as well. What is wrong with it is said when it is read. */
+async function seemsSoundFont(file: LibraryFile): Promise<boolean> {
+  try {
+    return isSoundFont(await startOf(file, 12))
+  } catch (reason) {
+    if (reason instanceof UnusableFile) return true
+    throw reason
+  }
 }
 
 /** The packed files that were asked for, each as one that lies open. */

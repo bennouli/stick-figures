@@ -111,9 +111,9 @@ export function importFiles(chosen: File[]): Promise<void> {
     { step: 'reading', name: shown },
     async (signal) => {
       const { name, files } = await openFiles(chosen, signal)
-      const programs = await programsIn(files)
+      const programs = await programsIn(files, undefined, signal)
       signal.throwIfAborted()
-      return programs.length === 1 ? { step: 'drums', matching: await matchingOf(programs[0], name) } : { step: 'program', among: { name, programs } }
+      return programs.length === 1 ? { step: 'drums', matching: await matchingOf(programs[0], name, signal) } : { step: 'program', among: { name, programs } }
     },
     failed,
   )
@@ -125,13 +125,13 @@ export function importProgram(program: Program): Promise<void> {
   const { among } = now
   return run(
     { step: 'reading', name: program.name || among.name },
-    async () => ({ step: 'drums', matching: { ...(await matchingOf(program, among.name)), among } }),
+    async (signal) => ({ step: 'drums', matching: { ...(await matchingOf(program, among.name, signal)), among } }),
     (problem) => ({ step: 'program', among, problem }),
   )
 }
 
-async function matchingOf(program: Program, chosen: string): Promise<Matching> {
-  const library = await program.read()
+async function matchingOf(program: Program, chosen: string, signal: AbortSignal): Promise<Matching> {
+  const library = await program.read(signal)
   const { mapping, candidates } = guess(library)
   return { library, candidates, mapping, name: nameApart(library.name || chosen) }
 }

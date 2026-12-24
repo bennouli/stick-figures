@@ -26,7 +26,8 @@ const isSound = ({ name }: LibraryFile) => name.length <= LONGEST_PATH && SOUND_
 export const wav: LibraryReader = {
   canRead: async (files) => files.some(isSound),
 
-  async programs(files) {
+  async programs(files, signal) {
+    signal?.throwIfAborted()
     const byPath = new Map(files.filter(isSound).map((file) => [file.name, file]))
     const paths = [...byPath.keys()]
     const sounds = soundsIn(paths)

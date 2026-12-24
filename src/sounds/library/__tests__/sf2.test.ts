@@ -229,6 +229,18 @@ describe('files that are not as they should be (rule I4)', () => {
     expect(await refusal(programsOf(kitOf([on(38, 'Snare')], [sample('Snare', { type: 0x11 })])))).toBe(sentence)
   })
 
+  test('one that is broken or compressed does not hide the others, and alone it says what is wrong', async () => {
+    const good = fileWith(sf2Of(bank), 'good.sf2')
+    const packed = fileWith(sf2Of({ ...bank, version: 3 }), 'compressed.sf2')
+    const cut = fileWith(sf2Of(bank).slice(0, 200), 'cut.sf2')
+    expect((await programsIn([packed, cut, good])).map(({ name }) => name)).toEqual((await programsIn([good])).map(({ name }) => name))
+    expect(await refusal(programsIn([packed, cut]))).toMatch(/^“compressed.sf2” is an SF3 file/)
+    // One that cannot even be unpacked.
+    const { slice: _slice, ...gone } = { ...good, name: 'gone.sf2', read: () => Promise.reject(new UnusableFile('“gone.sf2” is broken.')) }
+    expect(await programsIn([gone, good])).toHaveLength(1)
+    expect(await refusal(programsIn([gone, packed]))).toBe('“gone.sf2” is broken.')
+  })
+
   test('a file that is cut off anywhere is refused with a sentence', async () => {
     const whole = sf2Of(bank)
     for (let length = 12; length < whole.length; length++) expect(await failure(whole.slice(0, length)), `${length} bytes`).toBeInstanceOf(UnusableFile)

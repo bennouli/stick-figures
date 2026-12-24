@@ -6,6 +6,7 @@ import type { DrumSound, SampleData, SoundSet } from '../model'
 import { bySquare, type Library, type LibrarySound, type Region } from './library'
 import { type Mapping, missingFrom } from './match'
 import { type Decoded, type Mixed, startMix, STORED_PEAK } from './mix'
+import { pausing } from './pausing'
 import { plan } from './select'
 import { MOST_VALUES, readSoundFile } from './soundFile'
 
@@ -52,6 +53,7 @@ export async function make(library: Library, mapping: Mapping, { decode, keep, o
   )
 
   const takes = [...planned.values()].flatMap(({ layers }) => layers.flatMap((layer) => layer.takes)).length
+  const pause = pausing(signal)
   let done = 0
   let loudest = 0
   const made = new Map<LibrarySound, DrumSound['layers']>()
@@ -69,7 +71,6 @@ export async function make(library: Library, mapping: Mapping, { decode, keep, o
         }
         onProgress?.(++done, takes)
         await pause()
-        signal?.throwIfAborted()
       }
       if (madeTakes.length > 0) madeLayers.push({ upTo: layer.upTo, takes: madeTakes })
     }
@@ -134,16 +135,12 @@ function listed(files: string[]): string {
 /** Reads, decodes and mixes the regions of one take, one after the other. */
 async function mix(library: Library, regions: Region[], velocity: number, { decode, signal, unreadable }: Pick<Making, 'decode' | 'signal'> & { unreadable: Set<string> }): Promise<Mixed | null> {
   const mixing = startMix(velocity)
-  let since = performance.now()
+  const pause = pausing(signal)
   for (const region of regions) {
-    if (performance.now() - since > LONG) {
-      await pause()
-      since = performance.now()
-    }
-    signal?.throwIfAborted()
+    await pause()
     if (unreadable.has(region.sample) || (region.loudness ?? bySquare)(velocity) === 0) continue
     const read = await readSample(library, region.sample, decode)
-    if (read) mixing.add(region, read.sound, read.fileRate)
+    if (read) for (const _ of mixing.add(region, read.sound, read.fileRate)) await pause()
     else unreadable.add(region.sample)
   }
   signal?.throwIfAborted()
@@ -193,8 +190,3 @@ function chokesOf(drums: { drum: Instrument; sound: LibrarySound }[]): Map<Instr
     drums.map(({ drum }, index) => [drum, { ...(chokers.has(index + 1) && { chokeGroup: index + 1 }), ...(chokedBy[index].length > 0 && { chokedBy: chokedBy[index] }) }]),
   )
 }
-
-/** In milliseconds. After this the page gets its turn within a take as well. A pause can last 4 ms, too long for one after every region. */
-const LONG = 50
-/** Lets the page draw and take a tap on Cancel. */
-const pause = () => new Promise<void>((resolve) => setTimeout(resolve))

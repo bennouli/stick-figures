@@ -6,6 +6,7 @@
 import { type LibraryFile, quoted, UnusableFile } from '../archive/files'
 import type { Envelope, Library, LibrarySound, Region } from './library'
 import { LONGEST_LICENCE } from './licence'
+import { pausing } from './pausing'
 import type { LibraryReader, Program } from './readers'
 import { directoryOf, fileNameOf, type Folder, folderOf } from './sfzText'
 import { contentOf } from './soundFile'
@@ -28,7 +29,7 @@ const isKit = ({ name }: LibraryFile) => fileNameOf(name).toLowerCase() === 'dru
 export const hydrogen: LibraryReader = {
   canRead: async (files) => files.some(isKit),
 
-  async programs(files) {
+  async programs(files, signal) {
     const folder = folderOf(files)
     const kits = files.filter(isKit).sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }))
     if (kits.length > MOST_KITS || kits.reduce((sum, { size }) => sum + size, 0) > MOST_XML_BYTES) {
@@ -37,9 +38,9 @@ export const hydrogen: LibraryReader = {
     const found: Program[] = []
     const work: Work = { tags: 0, layers: 0, regions: 0 }
     let problem: UnusableFile | undefined
+    const pause = pausing(signal)
     for (const kit of kits) {
-      // The page has to stay usable when there are many.
-      await new Promise<void>((resolve) => setTimeout(resolve))
+      await pause()
       try {
         const library = libraryOf(kit, rootOf(new Uint8Array(await kit.read()), kit.name, work), folder, work)
         found.push({ name: library.name, read: async () => library })
