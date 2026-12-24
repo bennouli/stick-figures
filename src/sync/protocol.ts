@@ -120,9 +120,9 @@ export const MAX_MUTATIONS_PER_DAY = 5000
 /** How many mutations one push may carry. */
 export const MAX_MUTATIONS_PER_PUSH = 50
 /**
- * How many bytes of contents, as `contentSize` measures them, a device puts into one push (rule Y16): 1 MB.
- * A mutation whose content alone is larger travels in a push of its own. This is the device's own limit and
- * well below what the server reads (`MAX_PUSH_BYTES`): a push stays a request that a slow line gets through.
+ * How many bytes of contents, as `contentSize` measures them, one push may carry (rule Y16): 1 MB. A device puts
+ * no more into one, and the server reads no body that could hold more (`MAX_PUSH_BYTES`). It is above
+ * `MAX_CONTENT_BYTES`, so every content that syncs fits into a push.
  */
 export const MAX_PUSH_CONTENT_BYTES = 1024 * 1024
 /** How long the id of a record or of a mutation may be, in characters as a string's `length` counts them. */
@@ -141,15 +141,16 @@ export const MAX_PULL_RECORDS = 50
  */
 export const MAX_PULL_CONTENT_BYTES = 1024 * 1024
 /**
- * The largest body a push may have, in bytes: as many contents of the largest size as a push may hold, and
- * 128 KB for everything around them. No push that parses is larger when it is written as `JSON.stringify`
- * writes it, so a device never meets this limit, and the server need not read a body that is over it.
+ * The largest body a push may have, in bytes: the contents that one push may carry, and 128 KB for everything
+ * around them. A content travels as the text that `contentSize` measures: `JSON.stringify` writes it inside a
+ * push as it writes it alone, and nothing escapes it a second time. So no push that a device puts together is
+ * larger, and the server need not read a body that is over it.
  *
  * What is around a content takes at most 1,651 bytes a mutation, 82,550 for fifty: two ids of 128 characters
  * at up to six bytes each (a control character is written as `\u0000`), and 115 bytes of
  * names, the longest kind and the longest numbers. That is why 64 KB would be too little.
  */
-export const MAX_PUSH_BYTES = MAX_MUTATIONS_PER_PUSH * MAX_CONTENT_BYTES + 128 * 1024
+export const MAX_PUSH_BYTES = MAX_PUSH_CONTENT_BYTES + 128 * 1024
 
 /**
  * How large a content is: the UTF-8 bytes of its JSON, the text the server stores for it. The server and

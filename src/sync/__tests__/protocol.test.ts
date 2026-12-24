@@ -5,12 +5,16 @@ import {
   ERROR_STATUS,
   type ErrorCode,
   KINDS,
+  MAX_ACCOUNT_BYTES,
+  MAX_ACCOUNT_ROWS,
   MAX_CONTENT_BYTES,
   MAX_ID_LENGTH,
   MAX_LIVE_RECORDS,
+  MAX_MUTATIONS_PER_DAY,
   MAX_MUTATIONS_PER_PUSH,
   MAX_PULL_RECORDS,
   MAX_PUSH_BYTES,
+  MAX_PUSH_CONTENT_BYTES,
   parseAccountVersion,
   parseErrorAnswer,
   parseMutation,
@@ -50,34 +54,47 @@ describe('the limits', () => {
     expect(MAX_ID_LENGTH).toBe(128)
   })
 
-  it('S13: the body of a push may have fifty contents of the largest size and 128 KB more', () => {
-    expect(MAX_PUSH_BYTES).toBe(50 * 262_144 + 128 * 1024)
+  it('S13: an account may hold 10 MB of contents and 10,000 records and deletion marks, and have 5,000 mutations applied in a day', () => {
+    expect(MAX_ACCOUNT_BYTES).toBe(10_485_760)
+    expect(MAX_ACCOUNT_ROWS).toBe(10_000)
+    expect(MAX_MUTATIONS_PER_DAY).toBe(5000)
   })
 
-  it('S13: the largest push that parses is within that, and what it has beyond its contents is more than 64 KB', () => {
+  it('S13: the body of a push may have 1 MB of contents, which any one content is well within, and 128 KB more', () => {
+    expect(MAX_PUSH_CONTENT_BYTES).toBe(1_048_576)
+    expect(MAX_PUSH_BYTES).toBe(1_048_576 + 131_072)
+    expect(MAX_CONTENT_BYTES).toBeLessThan(MAX_PUSH_CONTENT_BYTES)
+  })
+
+  it('S13: the largest push that a device puts together is within that, and what it has beyond its contents is more than 64 KB', () => {
     // Everything as long as it gets: an id of 128 characters that JSON writes as six bytes each, the longest
-    // kind, the largest whole number, the longest number there is, a content of exactly 256 KB.
+    // kind, the largest whole number, the longest number there is, and contents of 1 MB in all.
     // The characters that take six bytes are the control characters that JSON has no shorter name for.
     const sixBytes = Array.from({ length: 0x20 }, (_, unit) => String.fromCharCode(unit)).filter((character) => JSON.stringify(character).length === 8)
     const longest = (n: number) => '\u0000'.repeat(MAX_ID_LENGTH - 2) + sixBytes[Math.floor(n / sixBytes.length)] + sixBytes[n % sixBytes.length]
+    // A quote is two bytes in JSON. Were a content escaped again inside a push, it would take three there.
+    const share = Math.floor(MAX_PUSH_CONTENT_BYTES / MAX_MUTATIONS_PER_PUSH)
+    const contentOf = (bytes: number) => '"'.repeat(Math.floor((bytes - 2) / 2)) + 'x'.repeat(bytes % 2)
+    const sizes = Array.from({ length: MAX_MUTATIONS_PER_PUSH }, (_, n) => (n === 0 ? MAX_PUSH_CONTENT_BYTES - share * (MAX_MUTATIONS_PER_PUSH - 1) : share))
     const largest = {
       account: 'a'.repeat(32),
-      mutations: Array.from({ length: MAX_MUTATIONS_PER_PUSH }, (_, n) => ({
+      mutations: sizes.map((bytes, n) => ({
         mutationId: longest(n),
         kind: 'routine-prefs',
         id: longest(n),
         base: Number.MAX_SAFE_INTEGER,
-        doc: 'x'.repeat(MAX_CONTENT_BYTES - 2),
+        doc: contentOf(bytes),
         savedAt: -8_640_000_000_000_000,
       })),
     }
     const read = parsePushBody(JSON.parse(JSON.stringify(largest)))
-    expect(read.ok && read.value.mutations.every((mutation) => mutation.ok && contentSize(mutation.value.doc ?? '') === MAX_CONTENT_BYTES)).toBe(true)
+    const contents = read.ok ? read.value.mutations.map((mutation) => (mutation.ok ? contentSize(mutation.value.doc ?? '') : Number.NaN)) : []
+    expect(contents.reduce((sum, bytes) => sum + bytes, 0)).toBe(MAX_PUSH_CONTENT_BYTES)
 
     const bytes = new TextEncoder().encode(JSON.stringify(largest)).length
 
     expect(bytes).toBeLessThanOrEqual(MAX_PUSH_BYTES)
-    expect(bytes - MAX_MUTATIONS_PER_PUSH * MAX_CONTENT_BYTES).toBeGreaterThan(64 * 1024)
+    expect(bytes - MAX_PUSH_CONTENT_BYTES).toBeGreaterThan(64 * 1024)
   })
 })
 

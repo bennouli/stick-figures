@@ -616,6 +616,7 @@ export function syncContract(connect: () => SyncServer | Promise<SyncServer>): v
     it.each<[string, () => unknown[]]>([
       ['more than 50 mutations', () => exercises(MAX_MUTATIONS_PER_PUSH + 1).map((id) => create('exercise', id, paradiddle(id)))],
       ['two mutations for one record', () => [create('exercise', 'flam', paradiddle('Flam')), create('exercise', 'paradiddle', paradiddle('Mine')), create('exercise', 'paradiddle', paradiddle('Theirs'))]],
+      ['more contents than a push may carry', () => exercises(5).map((id) => create('exercise', id, contentOf(MAX_CONTENT_BYTES, 'x')))],
       ['two mutations with one mutation id', () => exercises(3).map((id) => ({ ...create('exercise', id, paradiddle(id)), mutationId: id === 'exercise-0001' ? 'mutation-of-its-own' : 'one-mutation-id' }))],
     ])('S13: a push that holds %s is answered bad-request, and none of it is applied', async (_, mutations) => {
       const device = await (await connect()).signInToNewAccount()

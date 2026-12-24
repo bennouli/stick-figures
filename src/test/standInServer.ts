@@ -3,10 +3,13 @@ import {
   contentSize,
   ERROR_STATUS,
   type ErrorCode,
+  failed,
+  isDoc,
   type Kind,
   MAX_CONTENT_BYTES,
   MAX_LIVE_RECORDS,
   MAX_PULL_RECORDS,
+  MAX_PUSH_BYTES,
   type Mutation,
   type Parsed,
   parsePullQuery,
@@ -116,6 +119,9 @@ function answered(account: Account, mutation: Parsed<Mutation>, now: number): Pu
   return judged(account, mutation.value, account.counter, now)
 }
 
+/** The push that a body holds. A body that is larger than a push may be holds none: the server does not read it (rule S13). */
+const pushIn = (body: unknown) => (isDoc(body) && body !== null && contentSize(body) > MAX_PUSH_BYTES ? failed : parsePushBody(overTheWire(body)))
+
 /**
  * What a push is answered with, at the server's time `now`. It raises the account's counter once, whether
  * or not it applies anything, as the Worker does. All of it happens in one go: nothing can come between.
@@ -216,7 +222,7 @@ export function standInServer({ startingAt = Date.UTC(2027, 1, 1, 9), setUp = tr
     return {
       account: user,
       push: async (body) => {
-        const push = parsePushBody(overTheWire(body))
+        const push = pushIn(body)
         return push.ok ? asked(user, push.value.account, (account) => pushed(account, push.value.mutations, now)) : { ok: false, error: 'bad-request' }
       },
       pull: async ({ account, since }) => asked(user, account, (held) => pulled(held, since)),

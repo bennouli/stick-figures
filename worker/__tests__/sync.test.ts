@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { contentSize, MAX_CONTENT_BYTES, MAX_LIVE_RECORDS, MAX_MUTATIONS_PER_PUSH, MAX_PULL_RECORDS, MAX_PUSH_BYTES, parseMutation, parsePushBody } from '../../src/sync/protocol'
+import { contentSize, MAX_CONTENT_BYTES, MAX_LIVE_RECORDS, MAX_MUTATIONS_PER_PUSH, MAX_PULL_RECORDS, MAX_PUSH_BYTES, MAX_PUSH_CONTENT_BYTES, parseMutation, parsePushBody } from '../../src/sync/protocol'
 import { create, deletion, edit, exercises, expectWhollyInOrAfter, filled, leftBy, paradiddle, pull, push, versionIn } from '../../src/test/sync.contract'
 import * as sync from '../sync'
 import { database } from '../test/database'
@@ -132,16 +132,17 @@ test('S13: a push that does not say how large its body is and stays within the l
   expect(await pull(account)).toEqual(ONE_EXERCISE)
 })
 
-test('S13: the largest push there is, 50 contents of 256 KB each, is applied, and a pull returns them all', async () => {
+test('S13: the most contents that a push may carry, 4 of 256 KB each, are applied, and a pull returns them all', async () => {
   const account = await device(await signIn(server()))
   const largest = 'x'.repeat(MAX_CONTENT_BYTES - 2)
   expect(contentSize(largest)).toBe(MAX_CONTENT_BYTES)
+  const ids = exercises(MAX_PUSH_CONTENT_BYTES / MAX_CONTENT_BYTES)
 
-  const answers = await push(account, exercises(MAX_MUTATIONS_PER_PUSH).map((id) => create('exercise', id, largest)))
+  const answers = await push(account, ids.map((id) => create('exercise', id, largest)))
 
-  expect(answers).toEqual(exercises(MAX_MUTATIONS_PER_PUSH).map(() => ({ status: 'ok', version: 1 })))
+  expect(answers).toEqual(ids.map(() => ({ status: 'ok', version: 1 })))
   const { changed } = await pull(account)
-  expect(changed.map(({ id }) => id)).toEqual(exercises(MAX_MUTATIONS_PER_PUSH))
+  expect(changed.map(({ id }) => id)).toEqual(ids)
   expect(changed.every(({ doc }) => doc === largest)).toBe(true)
 })
 
