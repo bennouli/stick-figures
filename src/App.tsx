@@ -35,6 +35,11 @@ import { buttonBase, buttonVariant } from './ui/buttonStyles'
 // alphaTab is large; load the sheet editor on demand.
 const SheetEditor = lazy(() => import('./editor/SheetEditor'))
 
+// The addresses of an exercise in the list and in the editor. An exercise that is stored already may have an
+// id with a character that an address writes in another way, such as a slash.
+const exercisePath = (id: string) => `/exercises/${encodeURIComponent(id)}`
+const editorPath = (id: string) => `/editor/${encodeURIComponent(id)}`
+
 const TABS = { exercises: '/exercises', routines: CATALOG_PATH, metronome: '/metronome', editor: '/editor' }
 /** Sent along when the editor closes, so the Editor tab starts a new exercise next time. */
 const CLOSED_EDITOR = { closedEditor: true }
@@ -197,8 +202,8 @@ function ExercisesPage({ exerciseStore, routineStore }: { exerciseStore: Exercis
         own={exerciseStore.own}
         selectedId={id}
         // Browsing the list replaces the address, so back leaves the list instead of stepping through it.
-        onSelect={(next) => navigate(`/exercises/${next}`, { replace: true })}
-        onEdit={(item) => navigate(`/editor/${item.exercise.id}`)}
+        onSelect={(next) => navigate(exercisePath(next), { replace: true })}
+        onEdit={(item) => navigate(editorPath(item.exercise.id))}
         onEditCopy={(ex) => navigate(editCopyPath(newExerciseId(), ex.id))}
         // One that routines use asks first.
         onDelete={deleting.remove}
@@ -208,12 +213,12 @@ function ExercisesPage({ exerciseStore, routineStore }: { exerciseStore: Exercis
   )
 }
 
-const editCopyPath = (id: string, copyOf: string) => `/editor/${id}?copyOf=${copyOf}`
+const editCopyPath = (id: string, copyOf: string) => `${editorPath(id)}?copyOf=${encodeURIComponent(copyOf)}`
 
 /** Gives a new exercise, or a copy, its id, so its address stays the same once it is saved. */
 function NewExercise({ copyOf }: { copyOf?: string }) {
   const [id] = useState(newExerciseId)
-  return <Navigate to={copyOf ? editCopyPath(id, copyOf) : `/editor/${id}`} replace />
+  return <Navigate to={copyOf ? editCopyPath(id, copyOf) : editorPath(id)} replace />
 }
 
 /** Built-in exercises are read-only, so their address edits a copy. */
@@ -228,7 +233,7 @@ function EditorPage({ exerciseStore, routines }: { exerciseStore: ExerciseStore;
   const editCopy = (copy: string) => {
     setSavedCopy(copy)
     // In place of this address, so back does not reopen the exercise the copy was made from.
-    navigate(`/editor/${copy}`, { replace: true })
+    navigate(editorPath(copy), { replace: true })
   }
 
   /** What an editor is keyed by when it has gone on with another exercise than the one it opened, by the id of the other. */
@@ -237,7 +242,7 @@ function EditorPage({ exerciseStore, routines }: { exerciseStore: ExerciseStore;
   const goOn = useCallback(
     (from: string, to: string) => {
       setKeys((known) => ({ ...known, [to]: known[from] ?? from }))
-      passing(() => navigate(`/editor/${to}`, { replace: true }))
+      passing(() => navigate(editorPath(to), { replace: true }))
     },
     [navigate],
   )
@@ -254,7 +259,8 @@ function EditorPage({ exerciseStore, routines }: { exerciseStore: ExerciseStore;
 /**
  * What the editor opens for an id: the saved exercise, or else a new one under that id, which is a copy
  * of `original` when there is one. Nothing, when a new exercise may not be made under the id because the
- * id belongs to something else (rule E11). This is the one place that makes an exercise for an address.
+ * id belongs to something else or is none a new exercise can have (rule E11). This is the one place that
+ * makes an exercise for an address.
  */
 const opening = (exerciseStore: ExerciseStore, id: string, original: Exercise | undefined) =>
   exerciseStore.findToEdit(id) ?? (exerciseStore.mayMake(id) ? (original ? copyExercise(original, id) : newSheetExercise(id)) : undefined)
@@ -282,9 +288,10 @@ interface EditExerciseProps extends Pick<ComponentProps<typeof SheetEditor>, 'us
 
 /**
  * Edits the saved exercise with the id at this address. An id not saved yet is a new exercise, or a copy of `?copyOf`.
- * An id that belongs to something else gets neither: its address is replaced by that of a new exercise
- * with a fresh id, so that reload and Back do not return to it (rule E11). When there is an exercise to be
- * seen under the id, one with a swap that no question can be asked about, the new one is a copy of it.
+ * An id that belongs to something else, or that no new exercise can have, gets neither: its address is
+ * replaced by that of a new exercise with a fresh id, so that reload and Back do not return to it (rule
+ * E11). When there is an exercise to be seen under the id, one with a swap that no question can be asked
+ * about, the new one is a copy of it.
  * Every saved exercise opens in the sheet editor, including ones the removed grid editor made: their
  * compiled exercise is complete, and saving replaces the grid source with the sheet's.
  *
@@ -331,7 +338,7 @@ function EditExercise({ address, exerciseStore, onGoOn, ...editor }: EditExercis
     const shown = exerciseStore.find(id) ?? original
     // As when it is picked from the list.
     if (shown) setBeats(shown.timeSignature.beats)
-    navigate(shown ? `/exercises/${shown.id}` : '/exercises', { state: CLOSED_EDITOR })
+    navigate(shown ? exercisePath(shown.id) : TABS.exercises, { state: CLOSED_EDITOR })
   }
 
   const { question } = swap
