@@ -35,6 +35,14 @@
     pointer-events: none;
     z-index: 100;
   }
+
+  /* iOS and iPadOS write the status bar in white (black-translucent in index.html), so there the band
+     is dark in the light theme too. Only they support this property. */
+  @supports (-webkit-touch-callout: none) {
+    .status-bar-band {
+      background: var(--mist-950);
+    }
+  }
 }
 
 /* Element defaults sit in the base layer so utilities override them. */
@@ -48,6 +56,11 @@
 
   :root {
     color-scheme: dark;
+
+    @media (prefers-color-scheme: light) {
+      color-scheme: light;
+    }
+
     background: var(--color-bg);
     color: var(--color-fg);
     -webkit-tap-highlight-color: transparent;

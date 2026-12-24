@@ -251,7 +251,7 @@ function BarMarkBox({ mark }: { mark: BarMark & Rect }) {
   );
 }
 
-/** Yellow for the hands, blue for the feet voice. */
+/** Violet for the hands, teal for the feet voice. */
 function CursorBox({ rect, voice }: { rect: Rect; voice: 0 | 1 }) {
   return (
     <div

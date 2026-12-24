@@ -2,6 +2,7 @@
  * Theme tokens. Tailwind's default theme is the primitive layer (palette,
  * spacing, type, radius, shadow, z-index); this file adds semantic color
  * tokens on top and the few values Tailwind has no default for.
+ * The brand violet and the grays are the app's own and are defined first.
  * Palette colors appear only here. Components use the semantic names.
  * See the "Tailwind and theme tokens" spec.
  *
@@ -11,22 +12,41 @@
  * that sets tokens there recolors shadcn's components with the rest.
  */
 
+/* The app's own palette steps, by lightness. Plain variables and not --color-…, so Tailwind makes no
+   utilities of them. The violet is built around #8664ed: 500 is a little deeper and more saturated,
+   so that white text on it is readable (4.7:1). The grays carry a hint of the same hue. */
+:root {
+  --iris-500: oklch(58% 0.22 290.7);
+
+  --mist-50: oklch(99.5% 0.002 290);
+  --mist-100: oklch(95.5% 0.01 290);
+  --mist-200: oklch(91.5% 0.013 290);
+  --mist-300: oklch(88.5% 0.015 290);
+  --mist-400: oklch(80% 0.018 290);
+  --mist-500: oklch(72% 0.022 290);
+  --mist-600: oklch(50% 0.03 290);
+  --mist-700: oklch(36% 0.024 290);
+  --mist-800: oklch(27% 0.022 290);
+  --mist-900: oklch(20.5% 0.018 290);
+  --mist-950: oklch(16% 0.014 290);
+}
+
 /* Not inline: utilities emit var(--color-…), so overriding a token on an
    element, e.g. for a theme, recolors everything below it.
    Static: Tailwind emits only theme variables that utilities use; these must
    also exist for JS (themeColor) and for theme overrides. The palette steps
    they reference are emitted either way. */
 @theme static {
-  /* App chrome (dark). */
-  --color-bg: var(--color-zinc-950);
-  --color-surface: var(--color-zinc-900);
-  --color-surface-raised: var(--color-zinc-800);
-  --color-border: var(--color-zinc-800);
-  --color-fg: var(--color-zinc-100);
-  --color-fg-muted: var(--color-zinc-400);
+  /* App chrome. These are the dark values; the light ones are set below the theme block. */
+  --color-bg: var(--mist-950);
+  --color-surface: var(--mist-900);
+  --color-surface-raised: var(--mist-800);
+  --color-border: var(--mist-800);
+  --color-fg: var(--mist-100);
+  --color-fg-muted: var(--mist-500);
 
-  --color-brand: var(--color-amber-400);
-  --color-brand-fg: var(--color-zinc-950);
+  --color-brand: var(--iris-500);
+  --color-brand-fg: var(--color-white);
   --color-brand-soft: color-mix(in oklab, var(--color-brand) 10%, transparent);
   --color-brand-selected: color-mix(in oklab, var(--color-brand) 28%, transparent);
   --color-brand-ring: color-mix(in oklab, var(--color-brand) 60%, transparent);
@@ -46,13 +66,13 @@
   --color-paper-warn: var(--color-amber-700);
   --color-paper-danger: var(--color-red-700);
   /* Bar marks: a tint over the bar, an outline in the stronger color. */
-  --color-paper-warn-soft: color-mix(in oklab, var(--color-brand) 10%, transparent);
-  --color-paper-warn-ring: color-mix(in oklab, var(--color-brand) 60%, transparent);
-  --color-paper-danger-soft: color-mix(in oklab, var(--color-danger) 12%, transparent);
+  --color-paper-warn-soft: color-mix(in oklab, var(--color-amber-400) 10%, transparent);
+  --color-paper-warn-ring: color-mix(in oklab, var(--color-amber-400) 60%, transparent);
+  --color-paper-danger-soft: color-mix(in oklab, var(--color-red-400) 12%, transparent);
   /* Quiet controls on paper (the Hide/Show controls toggle). */
   --color-paper-subtle: color-mix(in oklab, var(--color-paper-fg) 6%, transparent);
 
-  --color-voice-feet: var(--color-blue-400);
+  --color-voice-feet: var(--color-teal-600);
   --color-voice-feet-soft: color-mix(in oklab, var(--color-voice-feet) 22%, transparent);
 
   /* shadcn/ui's color names, as aliases. In shadcn, primary is the brand color
@@ -73,7 +93,7 @@
   --color-accent-foreground: var(--color-fg);
   --color-destructive: var(--color-danger);
   /* The border and fill of fields and switches; a step lighter than border. */
-  --color-input: var(--color-zinc-700);
+  --color-input: var(--mist-700);
   --color-ring: var(--color-brand);
 
   /* The platform UI font, as before the migration. Tailwind's default stack
@@ -90,14 +110,39 @@
   --text-2xs--line-height: calc(1 / 0.6875);
 }
 
+/* The light theme, for a system set to light. Tokens that mix or alias these follow along. */
+@media (prefers-color-scheme: light) {
+  :root {
+    --color-bg: var(--mist-100);
+    --color-surface: var(--mist-50);
+    --color-surface-raised: var(--mist-200);
+    --color-border: var(--mist-300);
+    --color-fg: var(--mist-950);
+    --color-fg-muted: var(--mist-600);
+
+    --color-danger: var(--color-red-700);
+    --color-danger-fg: var(--color-white);
+    --color-ok: var(--color-emerald-700);
+
+    --color-input: var(--mist-400);
+
+    /* Beside white surfaces the warm paper looks yellowed. */
+    --color-paper: var(--color-white);
+  }
+}
+
 /* A few shadcn/ui components read colors as plain variables, not through utilities. */
 :root {
   --foreground: var(--color-foreground);
   --secondary: var(--color-secondary);
 }
 
-/* shadcn/ui's dark: variants follow the class on <html>, not the system setting: the app is dark for everyone. */
-@custom-variant dark (&:where(.dark, .dark *));
+/* shadcn/ui's dark: variants follow the system setting, like the tokens above: dark is whatever is not light. */
+@custom-variant dark {
+  @media not (prefers-color-scheme: light) {
+    @slot;
+  }
+}
 
 /* Pages stack into one column on portrait screens and on narrow windows in
    landscape (phones turned sideways); below Tailwind's md breakpoint. */

@@ -1,5 +1,5 @@
 import { addons } from 'storybook/manager-api'
 import { themes } from 'storybook/theming'
 
-// The app is dark only.
-addons.setConfig({ theme: themes.dark })
+// Dark or light with the system setting, like the app.
+addons.setConfig({ theme: themes.normal })
