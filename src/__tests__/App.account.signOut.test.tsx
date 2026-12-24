@@ -105,7 +105,8 @@ describe('signing out', () => {
     await tap('Sign out')
     await screen.findByLabelText('Email address')
 
-    expect({ ...localStorage }).toEqual(before)
+    // All that is added is how often something was removed.
+    expect({ ...localStorage }).toEqual({ ...before, 'stick-figures.removals': '1' })
     await tap('Exercises', 'link')
     expect(await screen.findByText('Shuffle')).toBeTruthy()
     expect(screen.queryByText('My fill')).toBeNull()
