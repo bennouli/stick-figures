@@ -131,7 +131,7 @@ describe('Score', () => {
     // There before alphaTab can draw: its first drawing is laid out for it.
     expect(alphaTab().drawings).toEqual([])
     expect(host.style.minWidth).toBe('640px')
-    expect(host.parentElement!.className).not.toContain('overflow-x-auto')
+    expect(container.firstElementChild!.className).not.toContain('overflow-x-auto')
     fontReports()
     expect(alphaTab().drawings).toEqual(['tex of Paradiddle'])
   })
