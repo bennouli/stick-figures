@@ -17,18 +17,11 @@ export type Surroundings =
   | { local: false; hosts: ServedHosts & { protocol: 'https' } }
   | { local: true; hosts: { allowedHosts: LocalHost[]; protocol: 'http' } }
 
-/** Where the deployed Worker is reached: the domain, its workers.dev address, and each pull request's preview. */
-const DEPLOYED: Surroundings = {
-  local: false,
-  hosts: {
-    allowedHosts: [
-      'www.stickfigures.online',
-      'stick-figures.bennouli-cloudflare.workers.dev',
-      '*-stick-figures.bennouli-cloudflare.workers.dev',
-    ],
-    protocol: 'https',
-  },
-}
+/**
+ * Where the deployed Worker answers: the live site alone. Cloudflare can give it other addresses, for one version
+ * or for a preview. There it serves the app's files and no accounts.
+ */
+const DEPLOYED: Surroundings = { local: false, hosts: { allowedHosts: ['www.stickfigures.online'], protocol: 'https' } }
 
 const PART = '(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)'
 
@@ -63,7 +56,7 @@ function localHosts(named = ''): LocalHost[] | null {
  * Deployed, or on a developer's machine: the one place that is decided. A Worker is local when
  * AUTH_LOCAL_HOSTS names local hosts and no others, which .dev.vars does.
  *
- * - Deployed, it answers on its own hosts over https and mails its codes.
+ * - Deployed, it answers on the live site over https and mails its codes.
  * - Local, it answers on the hosts the variable names, over plain http, and writes its codes to the terminal.
  *
  * The variable is the only thing that tells the two apart, and it cannot make a deployed Worker a local one.

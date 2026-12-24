@@ -5,8 +5,6 @@ import { breakable } from '../test/database'
 import { type Browser, DEV_SERVER, LOCAL, newAddress, PRODUCTION, server, signIn } from '../test/server'
 import { terminal } from '../test/terminal'
 
-const WORKERS_DEV = 'https://stick-figures.bennouli-cloudflare.workers.dev'
-const PREVIEW = 'https://accounts-sync-stick-figures.bennouli-cloudflare.workers.dev'
 const MINUTE = 60 * 1000
 const DAY = 24 * 60 * MINUTE
 
@@ -339,17 +337,72 @@ describe('signing in with a code sent by mail', () => {
 })
 
 describe('the hosts the server answers on', () => {
-  test.each([
-    ['production', PRODUCTION],
-    ['the workers.dev address', WORKERS_DEV],
-    ["a pull request's preview", PREVIEW],
-  ])('S5: on %s it signs in, with a cookie that only travels over https', async (_, origin) => {
+  test('S5: on the live site it signs in, with a cookie that only travels over https', async () => {
     const email = newAddress()
 
-    const browser = await signIn(server(), email, origin)
+    const browser = await signIn(server(), email, PRODUCTION)
 
     expect(browser.sessionCookie()).toMatch(/^__Secure-[^;]+;.*; Secure/)
     expect(await browser.account()).toMatchObject({ email })
+  })
+
+  // A Worker with every binding and a secret, as the live one has them, under another address than the live site's.
+  describe.each([
+    ['the address of one version', 'https://abc123-stick-figures.example.workers.dev'],
+    ['the Worker’s own address', 'https://stick-figures.example.workers.dev'],
+    ['the domain without www', 'https://stickfigures.online'],
+    ['the live host on another port', 'https://www.stickfigures.online:8443'],
+    ['a local host', DEV_SERVER],
+  ])('S5: under %s a deployed Worker', (_, origin) => {
+    test.each<[string, (browser: Browser) => Promise<Response>]>([
+      ['asking for a code', (browser) => browser.askForCode(newAddress())],
+      ['entering a code', (browser) => browser.enterCode(newAddress(), '123456')],
+      ['asking who is signed in', (browser) => browser.get('/api/auth/get-session')],
+      ['signing out', (browser) => browser.post('/api/auth/sign-out', {})],
+      ['deleting the account', (browser) => browser.deleteAccount()],
+      ['a pull', (browser) => browser.get('/api/sync?account=whoever')],
+      ['a push', (browser) => browser.post('/api/sync', { account: 'whoever', mutations: [] })],
+      ['a post from the live site’s page', (browser) => browser.postFrom(PRODUCTION, '/api/sync', {})],
+      ['a post from another site’s page', (browser) => browser.postFrom('https://elsewhere.example', '/api/sync', {})],
+    ])('S5: answers %s with 404 not-found, and nothing is mailed, stored or logged', async (_, ask) => {
+      const written = terminal()
+      const on = server()
+
+      const answer = await ask(on.browser(origin))
+
+      expect(answer.status).toBe(404)
+      expect(await answer.json()).toEqual({ error: 'not-found' })
+      expect(answer.headers.getSetCookie()).toEqual([])
+      expect(on.mailbox).toEqual([])
+      expect(written()).toEqual([])
+    })
+
+    test('S5: does not know a session that began on the live site', async () => {
+      const on = server()
+      const cookie = (await signIn(on)).sessionCookie()?.split(';')[0]
+
+      const answer = await on.browser(origin).getWithCookie('/api/auth/get-session', cookie ?? '')
+
+      expect(answer.status).toBe(404)
+    })
+
+    test('S1: still says that it is up', async () => {
+      expect((await server().browser(origin).get('/api/health')).status).toBe(200)
+    })
+  })
+
+  test.each<[string, (browser: Browser) => Promise<Response>]>([
+    ['asking for a code', (browser) => browser.askForCode(newAddress())],
+    ['asking who is signed in', (browser) => browser.get('/api/auth/get-session')],
+    ['a pull', (browser) => browser.get('/api/sync?account=whoever')],
+    ['a push', (browser) => browser.post('/api/sync', {})],
+  ])('C2: a preview, which has no bindings, answers %s from its own page with 503 auth-not-configured, from which the app says that signing in is not available', async (_, ask) => {
+    const preview = server({ DB: undefined, EMAIL: undefined, BETTER_AUTH_SECRET: undefined, SYNC_LIMIT: undefined })
+
+    const answer = await ask(preview.browser('https://abc123-stick-figures.example.workers.dev'))
+
+    expect(answer.status).toBe(503)
+    expect(await answer.json()).toEqual({ error: 'auth-not-configured' })
   })
 
   test('S5: on the dev server it signs in over plain http, once told which hosts are local', async () => {
@@ -359,13 +412,6 @@ describe('the hosts the server answers on', () => {
 
     expect(browser.sessionCookie()).not.toMatch(/Secure/i)
     expect(await browser.account()).toMatchObject({ email })
-  })
-
-  test('S5: it does not answer on a local host unless told so', async () => {
-    const asked = await server().browser(DEV_SERVER).askForCode(newAddress())
-
-    expect(asked.status).toBe(403)
-    expect(await asked.json()).toEqual({ error: 'bad-origin' })
   })
 
   test("S5: it refuses a post that another site's page makes with the browser's cookies", async () => {

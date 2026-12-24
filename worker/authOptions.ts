@@ -52,8 +52,8 @@ export function authOptions(setup: AuthSetup) {
   return {
     secret: setup.secret,
     database: setup.database,
-    // Not one fixed address: production, workers.dev and every preview have their own. Better Auth takes
-    // each request's own host if it is on the list, and trusts the list's hosts as origins. `protocol` is
+    // Not one fixed address: a developer's machine is opened on several. Better Auth takes each request's own
+    // host if it is on the list, and trusts the list's hosts as origins. `protocol` is
     // spelled out because it also decides whether the session cookie is `Secure`: left to itself, Better
     // Auth asks NODE_ENV, which a Worker does not have.
     baseURL: setup.hosts,

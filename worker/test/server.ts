@@ -112,6 +112,8 @@ function browser(app: Hono, origin: string, agent?: string) {
 
   return {
     get: (path: string) => send('GET', path),
+    /** A request with a cookie that was given to another browser, or by another host. */
+    getWithCookie: (path: string, cookie: string) => app.fetch(new Request(origin + path, { headers: { host: new URL(origin).host, 'cf-connecting-ip': address, cookie } })),
     post: (path: string, body?: unknown) => send('POST', path, body),
     /** Any other request that a page of the app could make, by its method. */
     request: (method: string, path: string, body?: unknown) => send(method, path, body, origin),
