@@ -32,6 +32,11 @@ Terms used in the code and the specs. Code names in `backticks`.
 - **Stroke** (`Stroke`): one sounding hit on the timeline. A note can have several (flam, roll).
 - **Played bar** (`PlayedBar`): one time that a bar is played. A repeated bar has one for each time.
 - **Room** (of a grace note): the time there is before its beat, from the last stroke of the same part (hands or feet). Grace notes are 30 ms apart, and closer together where the room is less.
+- **Sample library** (`Library`; short: **library**): a file or folder in a common format that a sound set is imported from, described in one way whatever the format.
+- **Program** (`Program`): one playable set of sounds in a library, where it has several: a program of SFZ, a preset of SF2.
+- **Library sound** (`LibrarySound`): one thing in a library that can be struck: a drum, or one way of striking it. It is not a note: several can be on one.
+- **Region** (`Region`): a sample of a library sound and when it is played. All the regions that fit a stroke sound together, such as the microphones of one recording. An import mixes them down to one take.
+- **Mapping** (`Mapping`): which library sound each drum has. It is guessed from types, names and notes, and the user can correct it.
 
 ## Editor
 
