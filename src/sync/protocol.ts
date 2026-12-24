@@ -111,6 +111,12 @@ export type PullAnswer = PullPart | LastPull
 export const MAX_CONTENT_BYTES = 256 * 1024
 /** How many records that are not deleted an account may hold. */
 export const MAX_LIVE_RECORDS = 2000
+/** How many bytes of contents, as `contentSize` measures them, an account may hold in all its records together: 10 MB. */
+export const MAX_ACCOUNT_BYTES = 10 * 1024 * 1024
+/** How many records an account may have a trace of on the server: the ones it holds and the marks of deleted ones. */
+export const MAX_ACCOUNT_ROWS = 10_000
+/** How many mutations an account may have applied in one day by UTC. */
+export const MAX_MUTATIONS_PER_DAY = 5000
 /** How many mutations one push may carry. */
 export const MAX_MUTATIONS_PER_PUSH = 50
 /**
@@ -129,6 +135,11 @@ export const MAX_ID_LENGTH = 128
  * room for everything one push can write: with less, a pull could never get past such a push.
  */
 export const MAX_PULL_RECORDS = 50
+/**
+ * After how many bytes of contents an answer to a pull ends (rule S14): 1 MB. The version that reaches it is
+ * still wholly in the answer, so an answer can hold up to one push more than this.
+ */
+export const MAX_PULL_CONTENT_BYTES = 1024 * 1024
 /**
  * The largest body a push may have, in bytes: as many contents of the largest size as a push may hold, and
  * 128 KB for everything around them. No push that parses is larger when it is written as `JSON.stringify`
@@ -188,6 +199,7 @@ export const ERROR_STATUS = {
   'not-found': 404,
   'wrong-account': 409,
   'too-large': 413,
+  'too-many': 429,
   'server-error': 500,
   'auth-not-configured': 503,
 } as const
@@ -238,7 +250,7 @@ const isWellFormed = (text: string): boolean => !/\p{Surrogate}/u.test(text)
 export const isNonEmptyText = (value: unknown): value is string => typeof value === 'string' && value !== ''
 
 /** The id of a record or of a mutation as it may travel: well-formed text that is not empty and within the limit. */
-const isId = (value: unknown): value is string => isNonEmptyText(value) && value.length <= MAX_ID_LENGTH && isWellFormed(value)
+export const isId = (value: unknown): value is string => isNonEmptyText(value) && value.length <= MAX_ID_LENGTH && isWellFormed(value)
 
 /**
  * The id of an account: well-formed text that is not empty. Whether it is the right one is the server's to
@@ -254,13 +266,14 @@ export const isBase = (value: unknown): value is number | null => value === null
 /** A content or null. A field that was left out is neither. */
 export const isDoc = (value: unknown): value is Content | null => value !== undefined
 
-export const isSavedAt = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
+/** The clock of a device, in ms: a time that JavaScript has a date for. */
+export const isSavedAt = (value: unknown): value is number => typeof value === 'number' && !Number.isNaN(new Date(value).getTime())
 
 /**
  * Reads one mutation: from a push, or from where a device stored it. Its `doc` is taken as it is.
  * It does not parse when a field is missing or is not what `Mutation` says: an unknown kind, an id or a
  * `mutationId` that is empty or longer than `MAX_ID_LENGTH`, a `base` that is neither null nor a whole
- * number of at least 0, a `savedAt` that is no finite number, no `doc`.
+ * number of at least 0, a `savedAt` that is no time, no `doc`.
  */
 export function parseMutation(value: unknown): Parsed<Mutation> {
   const { mutationId, kind, id, base, doc, savedAt } = fieldsOf(value)

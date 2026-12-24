@@ -68,7 +68,7 @@ describe('the limits', () => {
         id: longest(n),
         base: Number.MAX_SAFE_INTEGER,
         doc: 'x'.repeat(MAX_CONTENT_BYTES - 2),
-        savedAt: -Number.MAX_VALUE,
+        savedAt: -8_640_000_000_000_000,
       })),
     }
     const read = parsePushBody(JSON.parse(JSON.stringify(largest)))
@@ -128,6 +128,7 @@ describe('the error codes', () => {
     ['S1', 'not-found', 404],
     ['S18', 'wrong-account', 409],
     ['S13', 'too-large', 413],
+    ['S13', 'too-many', 429],
     ['S3', 'auth-not-configured', 503],
   ] as const)('%s: %s answers %i', (_, code, status) => {
     expect(ERROR_STATUS[code]).toBe(status)
@@ -138,7 +139,7 @@ describe('the error codes', () => {
   })
 
   it('has no other code', () => {
-    expect(Object.keys(ERROR_STATUS)).toHaveLength(8)
+    expect(Object.keys(ERROR_STATUS)).toHaveLength(9)
   })
 })
 
@@ -213,6 +214,7 @@ describe('parseMutation', () => {
     ['without a mutationId', without('mutationId', mutation())],
     ['whose savedAt is text', mutation({ savedAt: '1766500000000' })],
     ['whose savedAt is infinite', mutation({ savedAt: infinite })],
+    ['whose savedAt is a millisecond past the last date there is', mutation({ savedAt: 8_640_000_000_000_001 })],
     ['whose savedAt is no number at all', mutation({ savedAt: Number.NaN })],
     ['without a savedAt', without('savedAt', mutation())],
     ['without a doc', without('doc', mutation())],
@@ -261,7 +263,7 @@ describe('parseMutation', () => {
     expect(parseMutation(mutation({ doc }))).toEqual(good(mutation({ doc })))
   })
 
-  it.each([[0], [-1], [0.5]])('S13: a savedAt of %j is a finite number', (savedAt) => {
+  it.each([[0], [-1], [0.5], [8_640_000_000_000_000]])('S13: a savedAt of %j is a time', (savedAt) => {
     expect(parseMutation(mutation({ savedAt }))).toEqual(good(mutation({ savedAt })))
   })
 })
