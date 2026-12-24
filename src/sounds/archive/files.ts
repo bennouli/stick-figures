@@ -44,6 +44,12 @@ export function fileOf(blob: Blob, name: string): LibraryFile {
   return { name: checkedName(name), size: blob.size, read: () => read(blob), slice: (from, to) => read(blob.slice(from, to)) }
 }
 
+/** The first bytes of a file, which tell its format. */
+export async function startOf(file: LibraryFile, bytes: number): Promise<Uint8Array> {
+  const start = file.slice ? await file.slice(0, bytes) : await file.read()
+  return new Uint8Array(start).subarray(0, bytes)
+}
+
 /**
  * The name of a file as the app uses it. A library is no place to point outside of itself: a name that begins at the
  * top of a disk or goes up with `..` is refused, and with it the library.
