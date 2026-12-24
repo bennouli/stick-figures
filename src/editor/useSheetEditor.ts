@@ -36,6 +36,20 @@ function historyKey(e: KeyboardEvent): 'undo' | 'redo' | null {
   return k === 'y' ? 'redo' : null
 }
 
+/** Undoes and redoes with the keyboard, but not while the user types into a field (`historyKey`). */
+function useHistoryKeys(dispatch: (action: { type: 'undo' | 'redo' }) => void) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const type = historyKey(e)
+      if (!type) return
+      e.preventDefault()
+      dispatch({ type })
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [dispatch])
+}
+
 /**
  * What the editor hands over to be stored: the exercise, and whether the editor has unsaved changes at
  * that moment, as it says itself. What to make of a Save without any is for the store (rule Y17).
@@ -66,16 +80,7 @@ export function useSheetEditor(initial: Exercise, onSave: OnSave, justSaved = fa
   useStoredSetting('voices', state.voices)
   useEffect(() => localStorage.setItem(CONTROLS_KEY, controls ? 'shown' : 'hidden'), [controls])
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const type = historyKey(e)
-      if (!type) return
-      e.preventDefault()
-      dispatch({ type })
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  useHistoryKeys(dispatch)
 
   const maySave = useMaySave()
   /** Hands over what is to be stored, if anything may be saved. Gives whether it did: otherwise nothing is saved, and nobody may say so (rule D8). */
