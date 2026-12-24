@@ -26,6 +26,14 @@ Terms used in the code and the specs. Code names in `backticks`.
 - **Natural width** (of a bar): how wide alphaTab draws a bar when it neither stretches nor presses it, at a given scale.
 - **Least width** (of notation, `leastWidth`): the narrowest its score may be for no bar to be pressed together and no line but the last to have one bar: what its first two bars need side by side on the first line, or what a later bar needs at the start of a line with the bar after it beside it, whichever is more. Every score on a paper of the Routines tab has it, and the paper is as wide as that needs: the routine sheet, and the page of it that is shown while practising, are wider than their own least width where the notation asks for it. The small picture of one exercise in the item list and the exercise picker has none. Several notations on one paper share the widest of theirs.
 
+## Sound
+
+- **Output** (`openSound`): the app's one way to the loudspeaker: one audio context with one clock, the **master** that everything goes through, and the ticker that wakes up whoever schedules sound. The metronome and playback share it.
+- **Bus**: what the sounds of one run go through, from a start to its stop, so that the run can be silenced as a whole.
+- **Heard time** (`heardNow`): the time on the output's clock that reaches the ear right now. It is behind the clock by the latency. What is shown in step with the sound goes by it.
+- **Interruption**: the browser takes the sound away, as during a phone call. What sounds stops, and does not start again by itself.
+- **Beat unit** (`unit`): the note value of one beat, as the time signature has it. On a page with notation the tempo counts quarter notes, and the click takes its beat unit from the exercise. On the Metronome tab a beat has none.
+
 ## Editor
 
 - **Cursor** (`Cursor`): bar, voice, beat index. The beat index may be one past the last beat: the **append position**.

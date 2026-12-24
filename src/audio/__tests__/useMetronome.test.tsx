@@ -1,59 +1,20 @@
 import { act, renderHook } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { removeSound, sound, standInSound } from '../../test/sound'
 import { useMetronome } from '../useMetronome'
 
-// The metronome down to the browser: jsdom has no sound, no worker and no wake lock, so these stand in
-// for them. The first start waits for the browser to open the sound, and a test says when it has.
+// The metronome down to the browser: jsdom has no sound and no wake lock, so these stand in for them.
 
-/** Opens the sound for every start that waits for it. */
-let openSound: () => Promise<void>
-/** How many clicks were handed to the browser to play. */
-let clicks: number
-/** What the ticker, which wakes the engine up, was last told. */
-let ticker: string | undefined
 /** The wake locks that keep the screen on now. */
 let locks: number
 /** Grants the wake lock that was asked for. */
 let grantLock: () => Promise<void>
 
+beforeEach(standInSound)
 beforeEach(() => {
-  localStorage.clear()
-  clicks = 0
-  ticker = undefined
   locks = 0
-  const waiting: (() => void)[] = []
   const asked: (() => void)[] = []
-  const all = (list: (() => void)[]) => act(async () => list.splice(0).forEach((go) => go()))
-  openSound = () => all(waiting)
-  grantLock = () => all(asked)
-
-  const param = () => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} })
-  const node = () => ({ gain: param(), frequency: param(), connect: (to: unknown) => to, start: () => void clicks++, stop() {} })
-  class Sound {
-    state = 'suspended'
-    currentTime = 0
-    baseLatency = 0
-    destination = {}
-    createGain = node
-    createOscillator = node
-    resume() {
-      return new Promise<void>((done) => {
-        waiting.push(() => {
-          this.state = 'running'
-          done()
-        })
-      })
-    }
-    async close() {}
-  }
-  class Ticker {
-    postMessage({ type }: { type: string }) {
-      ticker = type
-    }
-    terminate() {}
-  }
-  vi.stubGlobal('AudioContext', Sound)
-  vi.stubGlobal('Worker', Ticker)
+  grantLock = () => act(async () => asked.splice(0).forEach((go) => go()))
   const request = () =>
     new Promise((done) => {
       asked.push(() => {
@@ -64,36 +25,37 @@ beforeEach(() => {
   Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request } })
 })
 
-afterEach(() => {
-  vi.unstubAllGlobals()
-  Reflect.deleteProperty(navigator, 'wakeLock')
-})
+afterEach(removeSound)
+afterEach(() => void Reflect.deleteProperty(navigator, 'wakeLock'))
 
 const metronome = () => renderHook(() => useMetronome()).result
 
 describe('starting the metronome', () => {
+  // The first start waits for the browser to open the sound, and a test says when it has.
+  beforeEach(() => void (sound.resuming = 'when let'))
+
   it('clicks once the browser has opened the sound, and keeps the screen on until it is stopped', async () => {
     const m = metronome()
     act(() => m.current.toggle())
-    expect([m.current.running, clicks]).toEqual([false, 0])
-    await openSound()
+    expect([m.current.running, sound.asked.length]).toEqual([false, 0])
+    await sound.letOpen()
     await grantLock()
-    expect([m.current.running, clicks, ticker, locks]).toEqual([true, 1, 'start', 1])
+    expect([m.current.running, sound.asked.length, sound.ticking, locks]).toEqual([true, 1, true, 1])
     act(() => m.current.stop())
-    expect([m.current.running, ticker, locks]).toEqual([false, 'stop', 0])
+    expect([m.current.running, sound.ticking, locks]).toEqual([false, false, 0])
     // The next start does the same again.
     await act(async () => m.current.toggle())
     await grantLock()
-    expect([m.current.running, clicks, ticker, locks]).toEqual([true, 2, 'start', 1])
+    expect([m.current.running, sound.asked.length, sound.ticking, locks]).toEqual([true, 2, true, 1])
   })
 
   it('stopped while the sound is still being opened, as by leaving practice right after Click, it never clicks', async () => {
     const m = metronome()
     act(() => m.current.toggle())
     act(() => m.current.stop())
-    await openSound()
+    await sound.letOpen()
     await grantLock()
-    expect([m.current.running, clicks, ticker, locks]).toEqual([false, 0, undefined, 0])
+    expect([m.current.running, sound.asked.length, sound.ticking, locks]).toEqual([false, 0, false, 0])
   })
 
   it('started again after such a stop, it starts once', async () => {
@@ -101,24 +63,24 @@ describe('starting the metronome', () => {
     act(() => m.current.toggle())
     act(() => m.current.stop())
     act(() => m.current.toggle())
-    await openSound()
+    await sound.letOpen()
     await grantLock()
-    expect([m.current.running, clicks, ticker, locks]).toEqual([true, 1, 'start', 1])
+    expect([m.current.running, sound.asked.length, sound.ticking, locks]).toEqual([true, 1, true, 1])
   })
 
   it('started twice while the sound is still being opened, it starts once', async () => {
     const m = metronome()
     act(() => m.current.toggle())
     act(() => m.current.toggle())
-    await openSound()
+    await sound.letOpen()
     await grantLock()
-    expect([m.current.running, clicks, ticker, locks]).toEqual([true, 1, 'start', 1])
+    expect([m.current.running, sound.asked.length, sound.ticking, locks]).toEqual([true, 1, true, 1])
   })
 
   it('stopped and started again before the browser has granted the wake lock, it keeps one, and the next stop gives it back', async () => {
     const m = metronome()
     act(() => m.current.toggle())
-    await openSound()
+    await sound.letOpen()
     act(() => m.current.stop())
     await act(async () => m.current.toggle())
     await grantLock()
@@ -130,9 +92,80 @@ describe('starting the metronome', () => {
   it('stopped before the browser has granted the wake lock, it does not keep the screen on', async () => {
     const m = metronome()
     act(() => m.current.toggle())
-    await openSound()
+    await sound.letOpen()
     act(() => m.current.stop())
     await grantLock()
     expect([m.current.running, locks]).toEqual([false, 0])
+  })
+})
+
+describe('while the metronome clicks', () => {
+  /** Clicks at 120: at 50, 550, 1050 … ms. */
+  async function clicking() {
+    const m = metronome()
+    act(() => m.current.setBpm(120))
+    await act(async () => m.current.toggle())
+    await grantLock()
+    return m
+  }
+
+  it('the beat light comes when its click is heard, and not when it is handed over (rule C4)', async () => {
+    sound.latency = 0.3
+    const m = await clicking()
+    await sound.pass(0.325)
+    expect([sound.heard.length, m.current.position]).toEqual([1, null])
+    await sound.pass(0.05)
+    expect(m.current.position).toEqual({ beat: 0, sub: 0 })
+    await sound.pass(0.45)
+    expect(m.current.position).toEqual({ beat: 0, sub: 0 })
+    await sound.pass(0.05)
+    expect(m.current.position).toEqual({ beat: 1, sub: 0 })
+  })
+
+  it('the output latency is read once a second at most, however often the screen is drawn (rule C4)', async () => {
+    await clicking()
+    for (let i = 0; i < 30; i++) await sound.pass(0.1)
+    expect(sound.latencyReads).toBeGreaterThanOrEqual(3)
+    expect(sound.latencyReads).toBeLessThanOrEqual(4)
+  })
+
+  it('an interruption stops it, and says so, and the next start clicks again (rule C5)', async () => {
+    const m = await clicking()
+    await sound.pass(1)
+    await sound.interrupt()
+    expect([m.current.running, m.current.position, sound.ticking, locks]).toEqual([false, null, false, 0])
+    const asked = sound.asked.length
+    await sound.pass(1)
+    expect(sound.asked.length).toBe(asked)
+    await act(async () => m.current.toggle())
+    await sound.pass(0.6)
+    expect([m.current.running, sound.ticking, sound.asked.length - asked]).toEqual([true, true, 2])
+  })
+
+  it('leaves the output of the app open when it goes away (rule C1)', async () => {
+    const { result, unmount } = renderHook(() => useMetronome())
+    await act(async () => result.current.toggle())
+    unmount()
+    expect([sound.ticking, sound.closed]).toEqual([false, 0])
+  })
+})
+
+describe('the beat unit', () => {
+  it('is only borrowed from a page: it is not stored with the settings of the user (rule P7)', () => {
+    const m = metronome()
+    act(() => m.current.setBeatUnit(8))
+    expect(m.current.settings.unit).toBe(8)
+    act(() => m.current.nudgeBpm(1))
+    expect(localStorage.getItem('stick-figures.metronome')).not.toContain('unit')
+    act(() => m.current.setBeatUnit(undefined))
+    expect(m.current.settings).not.toHaveProperty('unit')
+  })
+
+  it('is the one the metronome is pointed at while it is (rule P7)', () => {
+    const m = metronome()
+    act(() => m.current.pointAt(72, { beats: 6, unit: 8 }))
+    expect(m.current.settings).toMatchObject({ bpm: 72, beats: 6, unit: 8 })
+    act(() => m.current.release())
+    expect(m.current.settings).not.toHaveProperty('unit')
   })
 })

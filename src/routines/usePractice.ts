@@ -27,12 +27,12 @@ export function usePractice(items: FoundItem[], routineKeepsRunning: boolean, on
   /** The tempo an item is practised at: the one tried for it, or else its item tempo. */
   const tempoOf = (i: RoutineItem) => tried[i.id] ?? i.tempo
   const tempo = tempoOf(item)
-  const { beats } = exercise.timeSignature
+  const { timeSignature } = exercise
 
   // The metronome follows whatever is being practised: on entering, on every move, and when a tempo is
   // tried. Pointing does not start it, and a running click carries on at the new tempo.
   const { pointAt, release, stop } = useMetronomeContext()
-  useEffect(() => pointAt(tempo, beats), [pointAt, tempo, beats])
+  useEffect(() => pointAt(tempo, timeSignature), [pointAt, tempo, timeSignature])
   // However practice is left (its own buttons, the back button, another address), the click stops
   // and the metronome is the user's again.
   useEffect(
