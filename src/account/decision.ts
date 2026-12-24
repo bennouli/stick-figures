@@ -11,8 +11,8 @@
 
 import { type Account, type Connected, connecting, type Device, type DeviceStep, type Done, forgettingAccount, removingAccountData, type Session, syncing } from '../store/device'
 import { applied } from '../store/held'
-import { type DeviceRecord, ofNoAccount, type RecordKey } from '../store/record'
-import { neverSent, statusOf, swapsDiscarded } from './status'
+import { type DeviceRecord, type FreshId, ofNoAccount, type RecordKey } from '../store/record'
+import { neverSent, statusOf } from './status'
 
 /**
  * What the server says about the session of this browser: the account that is signed in, or that there is
@@ -122,13 +122,13 @@ function connectingTo(account: Account, device: Device): Done<Heard> {
 }
 
 /** Makes the device forget its account and connects it to the one that came after it, in one step. */
-function renewing(account: Account, device: Device): Done<Heard> {
-  const { changes, remembered = device.remembered } = forgettingAccount(device)
+function renewing(account: Account, device: Device, freshId: FreshId): Done<Heard> {
+  const { changes, remembered = device.remembered } = forgettingAccount(freshId)(device)
   return { ...connectingTo(account, { ...device, held: applied(device.held, changes), remembered }), changes }
 }
 
 /** What each decision makes of a device when the server named the account that is signed in. */
-const WITH_ACCOUNT: Partial<Record<Decision, (account: Account, device: Device) => Done<Heard>>> = {
+const WITH_ACCOUNT: Partial<Record<Decision, (account: Account, device: Device, freshId: FreshId) => Done<Heard>>> = {
   connect: connectingTo,
   renew: renewing,
   resume: (account, device) => ({ ...connecting(account)(device), answer: { did: 'resume' } }),
@@ -141,10 +141,10 @@ const SESSION_AFTER = { end: 'ended', 'end-undeleted': 'ended-undeleted', withdr
 const changesTheSession = (decision: Decision): decision is keyof typeof SESSION_AFTER => Object.hasOwn(SESSION_AFTER, decision)
 
 /** What a decision makes of a device. `account` is the one the server said is signed in, when it said so. */
-function carriedOut(decision: Decision, device: Device, account: Account | undefined): Done<Heard> {
+function carriedOut(decision: Decision, device: Device, account: Account | undefined, freshId: FreshId): Done<Heard> {
   if (changesTheSession(decision)) return { ...sessionBecomes(device, SESSION_AFTER[decision]), answer: { did: decision } }
-  if (decision === 'forget') return { ...forgettingAccount(device), answer: { did: decision } }
-  const made = account && WITH_ACCOUNT[decision]?.(account, device)
+  if (decision === 'forget') return { ...forgettingAccount(freshId)(device), answer: { did: decision } }
+  const made = account && WITH_ACCOUNT[decision]?.(account, device, freshId)
   return made ?? { changes: [], answer: { did: 'nothing' } }
 }
 
@@ -152,16 +152,17 @@ function carriedOut(decision: Decision, device: Device, account: Account | undef
  * Carries out what the server said, on what the device remembers at that moment and in the transaction
  * that reads it. `about` is the account the server was asked about, when its word is the answer to a sync
  * request or to the request to delete it: it does nothing on a device that is connected to another account by then, or to none.
+ * `freshId` gives the ids of the swaps that become records of their own when the device forgets its account.
  *
  * It is safe to carry out twice: what was done the first time is found done, and the second time does
  * nothing. So the end of a session is learned once, whoever is told how often (rule A8).
  */
 export const hearing =
-  (said: Said, about?: string): DeviceStep<Heard> =>
+  (said: Said, freshId: FreshId, about?: string): DeviceStep<Heard> =>
   (device) => {
     const { connected } = device.remembered
     const decision = about !== undefined && connected?.account !== about ? 'nothing' : decide(connected, said)
-    return carriedOut(decision, device, typeof said === 'string' ? undefined : said.account)
+    return carriedOut(decision, device, typeof said === 'string' ? undefined : said.account, freshId)
   }
 
 /** The account that waits for the user's answer on a device, if one does. */
@@ -232,22 +233,19 @@ export const declining: DeviceStep<Account | undefined> = (device) => {
  * Whether the server may be asked to delete the account.
  * - `asked`: it may, and the device remembers it. No request before this one can have deleted the account.
  * - `asked-again`: it may, and the device had asked before and does not know what came of that.
- * - `more`: more swaps would be discarded than the user was told. The user is told first.
  * - `cannot`: the device is not signed in to this account, as far as it knows.
  */
-export type Asking = 'asked' | 'asked-again' | 'more' | 'cannot'
+export type Asking = 'asked' | 'asked-again' | 'cannot'
 
 /**
  * The user has asked for the account to be deleted (rule A19). The device remembers that before the server is
- * asked, so that it knows what to make of having no session if the answer is lost. `told` is how many
- * swaps the user was told are discarded with it (rule A15). Left out: that is not asked about.
+ * asked, so that it knows what to make of having no session if the answer is lost.
  */
 export const askingToDelete =
-  (account: string, told = Number.POSITIVE_INFINITY): DeviceStep<Asking> =>
+  (account: string): DeviceStep<Asking> =>
   (device) => {
     const connected = syncing(device.remembered.connected, account)
     if (typeof connected === 'string') return { changes: [], answer: 'cannot' }
-    if (swapsDiscarded(device.held) > told) return { changes: [], answer: 'more' }
     return { ...sessionBecomes(device, 'asked'), answer: connected.session === 'asked' ? 'asked-again' : 'asked' }
   }
 

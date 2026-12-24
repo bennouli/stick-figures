@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AccountVersion, Content, Mutation } from '@/sync/protocol'
-import { type DeviceRecord, discard, forget, ofNoAccount, type Opened, parseDeviceRecord, remove, save, seen, showing, shown } from '../record'
+import { type DeviceRecord, discard, forget, ofNoAccount, type Opened, parseDeviceRecord, remove, save, seen, showing, shown, swapOfItsOwn } from '../record'
 
 // The records of one exercise, `ex`, in every state a device can hold it in. Their numbers are all
 // different, so a test that expects one of them cannot pass with another.
@@ -169,7 +169,7 @@ describe('forgetting the account a record belongs to', () => {
     ['a delete that waits to be sent is carried out', { ...unsent, doc: null }, undefined],
     ['a delete that is on its way is carried out', { ...unsent, doc: null, sent: { ...onItsWay, doc: null } }, undefined],
     ['a delete of a record whose first mutation is on its way is carried out', { ...neverSent, doc: null, sent }, undefined],
-    ["a swapped record keeps the account's version, which it showed, and the swap is discarded", swapped, ofNobody({ title: 'account' }, 3000)],
+    ["a swapped record keeps the account's version, which it showed", swapped, ofNobody({ title: 'account' }, 3000)],
     ['a swapped record that the account deleted keeps the swap', deletedInAccount, ofNobody({ title: 'swap' }, 2500)],
     ['a swapped record of which the account has no trace keeps the swap', noTrace, ofNobody({ title: 'swap' }, 2500)],
     ['a refused change to a record the account has keeps its content, and the refusal goes', { ...unsent, rejected: 'account-full' }, ofNobody({ title: 'device' }, 2000)],
@@ -182,6 +182,47 @@ describe('forgetting the account a record belongs to', () => {
     const forgotten = forget(record)
     expect(forgotten && ofNoAccount(forgotten)).toBe(true)
     expect(forgotten && showing(forgotten).doc).toEqual(showing(record).doc)
+  })
+})
+
+describe('the swap of a record when the device forgets the account', () => {
+  const freshId = ({ kind, id }: { kind: string; id: string }) => `fresh ${kind} for ${id}`
+  const swappedWith = (kind: DeviceRecord['kind'], doc: Content): DeviceRecord => ({ ...swapped, kind, account, swap: { doc, savedAt: 2500 } })
+
+  it.each<[string, DeviceRecord['kind'], Content, Content]>([
+    ['an exercise', 'exercise', { exercise: { id: 'ex', title: 'swap' } }, { exercise: { id: 'fresh exercise for ex', title: 'swap' } }],
+    [
+      'an exercise with the document it was written as',
+      'exercise',
+      { exercise: { id: 'ex', title: 'swap' }, source: { editor: 'sheet', doc: { id: 'ex', bars: 2 } } },
+      { exercise: { id: 'fresh exercise for ex', title: 'swap' }, source: { editor: 'sheet', doc: { id: 'fresh exercise for ex', bars: 2 } } },
+    ],
+    ['a routine', 'routine', { id: 'ex', name: 'swap', items: [{ id: 'i1' }] }, { id: 'fresh routine for ex', name: 'swap', items: [{ id: 'i1' }] }],
+  ])('A17: beside the version that was shown it becomes %s of its own that no account ever had, under a fresh id which its content names too', (_, kind, doc, copied) => {
+    const own = swapOfItsOwn(swappedWith(kind, doc), freshId)
+    expect(own).toEqual({ kind, id: `fresh ${kind} for ex`, arrival: 0, state: 'unsent', doc: copied, savedAt: 2500, base: null })
+    expect(own && ofNoAccount(own)).toBe(true)
+  })
+
+  it.each<[string, DeviceRecord['kind'], Content, Content]>([
+    ['an exercise', 'exercise', { exercise: 'of a later form', source: 'too', more: 1 }, { exercise: 'of a later form', source: 'too', more: 1 }],
+    ['an exercise that names its id where this version does', 'exercise', { exercise: { id: 'ex', bars: 'later' }, more: 1 }, { exercise: { id: 'fresh exercise for ex', bars: 'later' }, more: 1 }],
+    ['a routine', 'routine', { id: 'ex', parts: 'later' }, { id: 'fresh routine for ex', parts: 'later' }],
+  ])('D10: what this version of the app cannot read of %s goes with it as it is', (_, kind, doc, copied) => {
+    expect(swapOfItsOwn(swappedWith(kind, doc), freshId)).toMatchObject({ id: `fresh ${kind} for ex`, doc: copied })
+  })
+
+  it.each<[string, DeviceRecord]>([
+    ['is synced', synced],
+    ['is unsent', unsent],
+    ["has a swap whose account's version is a deleted one: the swap is the record then", deletedInAccount],
+    ['has a swap of which the account has no trace: the swap is the record then', noTrace],
+  ])('A17: there is none beside a record that %s', (_, record) => {
+    expect(swapOfItsOwn(record, freshId)).toBeUndefined()
+  })
+
+  it.each<DeviceRecord['kind']>(['settings', 'routine-prefs'])('Y7: a record of the kind %s never has one: there is one place for it, and no id to give', (kind) => {
+    expect(swapOfItsOwn(swappedWith(kind, {}), freshId)).toBeUndefined()
   })
 })
 

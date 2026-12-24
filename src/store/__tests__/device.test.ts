@@ -25,7 +25,7 @@ import {
 } from '../device'
 import { deviceStore } from '../deviceStore'
 import { type Held, nameOf, saving } from '../held'
-import type { DeviceRecord } from '../record'
+import type { DeviceRecord, FreshId } from '../record'
 
 // What a device remembers beside its records, and the two steps that change whose its records are: connecting
 // it to an account, and removing an account's data from it.
@@ -419,7 +419,9 @@ describe('forgetting the account', () => {
   const settings: DeviceRecord = { kind: 'settings', id: 'user', arrival: 2, state: 'synced', doc: { autofill: false, voices: 'separate' }, savedAt: 5, base: 4 }
   const keepRunning: DeviceRecord = { kind: 'routine-prefs', id: 'r', arrival: 3, state: 'unsent', doc: { keepRunning: false }, savedAt: 6, base: 3 }
   const deleted: DeviceRecord = { ...KEY, id: 'deleted', arrival: 4, state: 'unsent', doc: null, savedAt: 7, base: 3 }
-  const swapped: DeviceRecord = { ...KEY, id: 'swapped', arrival: 5, state: 'swapped', account: { version: 6, doc: { title: 'shown' }, savedAt: 8 }, swap: { doc: { title: 'set aside' }, savedAt: 9 } }
+  const swapped: DeviceRecord = { ...KEY, id: 'swapped', arrival: 5, state: 'swapped', account: { version: 6, doc: { title: 'shown' }, savedAt: 8 }, swap: { doc: { exercise: { id: 'swapped', title: 'set aside' } }, savedAt: 9 } }
+  const freshId: FreshId = ({ id }) => `${id}, set aside`
+  const forgetting = forgettingAccount(freshId)
 
   /** The app's device connected to Anna's account, with what it knows of its session, a cursor, and these records. */
   async function connectedDevice(session: Session = 'holds', ...records: DeviceRecord[]) {
@@ -434,15 +436,16 @@ describe('forgetting the account', () => {
     ['is believed to hold, having asked for the account to be deleted,', 'asked'],
     ['has ended', 'ended'],
     ['has ended, with another account waiting', { waiting: BEN }],
-  ])('A17: a device whose session %s forgets the account with its address, its session and its cursor, and keeps every record as one that no account ever had', async (_, session) => {
+  ])('A17: a device whose session %s forgets the account with its address, its session and its cursor, and keeps every record as one that no account ever had, and what was set aside beside one as another', async (_, session) => {
     await connectedDevice(session, settings, keepRunning, deleted, swapped)
 
-    await deviceStore().carryOut(forgettingAccount)
+    await deviceStore().carryOut(forgetting)
 
     const ofNobody = { state: 'unsent', base: null }
     expect(await inIndexedDB()).toEqual({
       records: [
         { ...KEY, id: 'swapped', arrival: 5, doc: { title: 'shown' }, savedAt: 8, ...ofNobody },
+        { ...KEY, id: 'swapped, set aside', arrival: 0, doc: { exercise: { id: 'swapped, set aside', title: 'set aside' } }, savedAt: 9, ...ofNobody },
         { kind: 'routine-prefs', id: 'r', arrival: 3, doc: { keepRunning: false }, savedAt: 6, ...ofNobody },
         { kind: 'settings', id: 'user', arrival: 2, doc: { autofill: false, voices: 'separate' }, savedAt: 5, ...ofNobody },
       ],
@@ -455,7 +458,7 @@ describe('forgetting the account', () => {
     await connectedDevice('holds', swapped)
     const tab = await otherTab()
 
-    await deviceStore().carryOut(forgettingAccount)
+    await deviceStore().carryOut(forgetting)
     await tab.settled()
 
     expect(tab.connected()).toBeUndefined()
@@ -464,19 +467,24 @@ describe('forgetting the account', () => {
 
   it('A17: forgetting twice is forgetting once, and what is made in between stays', async () => {
     await connectedDevice('holds', swapped)
-    await deviceStore().carryOut(forgettingAccount)
+    await deviceStore().carryOut(forgetting)
     deviceStore().change(saving(KEY, { title: 'made since' }, null, 10))
     await deviceStore().settled()
     const once = await inIndexedDB()
 
-    await deviceStore().carryOut(forgettingAccount)
+    await deviceStore().carryOut(forgetting)
 
     expect(await inIndexedDB()).toEqual(once)
-    expect(once.records).toHaveLength(2)
+    expect(once.records).toHaveLength(3)
+  })
+
+  it('A17: the step gives the same for the same device however often it is made, so one whose storing failed can be made again', () => {
+    const before = device({ arrival: 7, connected: { account: ANNA.id, email: ANNA.email, session: 'holds' } }, swapped, neverSent)
+    expect(forgetting(before)).toEqual(forgetting(before))
   })
 
   it('A17: a device that is connected to no account has none to forget: nothing changes', () => {
-    for (const record of [neverSent, ...fromAnAccount.map(([, held]) => held)]) expect(forgettingAccount(device({ arrival: 7 }, record))).toEqual({ changes: [], answer: undefined })
+    for (const record of [neverSent, ...fromAnAccount.map(([, held]) => held)]) expect(forgetting(device({ arrival: 7 }, record))).toEqual({ changes: [], answer: undefined })
   })
 
   it('D10: a record that this version of the app cannot read stays stored as it is: what it holds of the account cannot be told', async () => {
@@ -484,7 +492,7 @@ describe('forgetting the account', () => {
     await connectedDevice()
     await storeAsItIs(newer)
 
-    await deviceStore().carryOut(forgettingAccount)
+    await deviceStore().carryOut(forgetting)
 
     expect(await inIndexedDB()).toEqual({ records: [newer], meta: new Map([[ARRIVAL, 7]]) })
   })

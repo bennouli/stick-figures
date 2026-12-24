@@ -3,12 +3,10 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Button } from '@/components/ui/button'
 import { FieldError } from '@/components/ui/field'
 import type { Connected } from '../store/device'
-import { useRecords } from '../store/useRecords'
 import { deleteAccount, letBe, requestCode, type SignedIn } from './account'
-import { afterEntering, type CodeStep, type Deleting, forgetCodeStep } from './codeStep'
+import { afterEntering, type CodeStep, forgetCodeStep } from './codeStep'
 import { EnterCode } from './EnterCode'
-import { swapsDiscarded } from './status'
-import { confirmWithCode, deletingAccount, NOT_DELETED, NOT_DELETED_SESSION_ENDED, NOT_FORGOTTEN, notDeleted, WHY, type Why } from './texts'
+import { confirmWithCode, DELETING_ACCOUNT, NOT_DELETED, NOT_DELETED_SESSION_ENDED, NOT_FORGOTTEN, notDeleted, WHY, type Why } from './texts'
 import { useCodeStep } from './useCodeStep'
 import { useOnline } from './useOnline'
 import { useRequest } from './useRequest'
@@ -16,24 +14,21 @@ import { useRequest } from './useRequest'
 /**
  * What came of confirming. `step`: a code was sent, and has to be entered first. `over`: the account is gone, or
  * the session has ended, and this says so. The device shows that by itself, unless it could not store it.
- * Neither: the account is gone and so is this part of the page, or the dialog has a new number of swaps to say.
+ * Neither: the account is gone, and so is this part of the page.
  */
 type Confirmed = { ok: true; step?: CodeStep; over?: string } | { ok: false; why: Why }
 
 /** Deletes the account. With a sign-in that is older than 24 hours a code is sent in place of that (rule A16). */
-async function confirm({ account, email }: Connected, told: number): Promise<Confirmed> {
-  const came = await deleteAccount(account, told)
+async function confirm({ account, email }: Connected): Promise<Confirmed> {
+  const came = await deleteAccount(account)
   if (came.ok) return came
-  if (came.why === 'old-session') return requestCode(email, { account, told })
-  if (came.why === 'more-swaps') return { ok: true }
+  if (came.why === 'old-session') return requestCode(email, account)
   if (came.why === 'not-forgotten') return { ok: true, over: NOT_FORGOTTEN }
   return came.why === 'no-session' ? { ok: true, over: NOT_DELETED_SESSION_ENDED } : { ok: false, why: came.why }
 }
 
-type DeletingStep = CodeStep & { deleting: Deleting }
-
 /** Whether the code of a step is entered to delete this account. The device can be connected to another one since, also with the same address. */
-const deletes = (step: CodeStep | undefined, account: string): step is DeletingStep => step?.deleting?.account === account
+const deletes = (step: CodeStep | undefined, account: string) => step?.deleting === account
 
 /** What the page and the dialog say when a request to delete the account never arrived (rule A19). */
 const missed = ({ session }: Connected) => (session === 'missed' ? NOT_DELETED : undefined)
@@ -64,8 +59,8 @@ function useDeleting(connected: Connected) {
     setOpen(false)
     if (connected.session === 'missed') void letBe()
   }
-  const goOn = async (told: number) => {
-    const came = await request.made(confirm(connected, told))
+  const goOn = async () => {
+    const came = await request.made(confirm(connected))
     if (!came.ok) return
     if (came.step) go(came.step)
     if (came.over) {
@@ -73,9 +68,9 @@ function useDeleting(connected: Connected) {
       setOpen(false)
     }
   }
-  const entered = (at: DeletingStep, came: SignedIn) => {
+  const entered = (at: CodeStep, came: SignedIn) => {
     go(afterEntering(at, came))
-    if (came.ok) void goOn(at.deleting.told)
+    if (came.ok) void goOn()
   }
   return { step, open, over, request, ask, close, goOn, entered, sent: go }
 }
@@ -83,16 +78,12 @@ function useDeleting(connected: Connected) {
 const Title = () => <AlertDialogTitle>Delete account?</AlertDialogTitle>
 
 /** What the dialog asks first (rule A15). `problem` is why it was not done, if it was confirmed before. */
-function Question({ swaps, problem, busy, onConfirm }: { swaps: number; problem: string | undefined; busy: boolean; onConfirm: () => void }) {
+function Question({ problem, busy, onConfirm }: { problem: string | undefined; busy: boolean; onConfirm: () => void }) {
   return (
     <>
       <AlertDialogHeader>
         <Title />
-        <AlertDialogDescription render={<div />} className="flex flex-col gap-2">
-          {deletingAccount(swaps).map((paragraph) => (
-            <p key={paragraph}>{paragraph}</p>
-          ))}
-        </AlertDialogDescription>
+        <AlertDialogDescription>{DELETING_ACCOUNT}</AlertDialogDescription>
       </AlertDialogHeader>
       <FieldError>{problem}</FieldError>
       <AlertDialogFooter>
@@ -116,7 +107,6 @@ function Question({ swaps, problem, busy, onConfirm }: { swaps: number; problem:
  */
 export function DeleteAccount({ connected }: { connected: Connected }) {
   const online = useOnline()
-  const swaps = swapsDiscarded(useRecords())
   const { step, open, over, request, ask, close, goOn, entered, sent } = useDeleting(connected)
   return (
     <div className="flex flex-col gap-2">
@@ -133,7 +123,7 @@ export function DeleteAccount({ connected }: { connected: Connected }) {
               <EnterCode step={step} says={confirmWithCode} send="Delete account" destructive request={request} onEntered={(came) => entered(step, came)} onSent={sent} leave="Cancel" onLeave={close} />
             </>
           ) : (
-            <Question swaps={swaps} problem={problem(connected, request.why)} busy={request.busy} onConfirm={() => goOn(swaps)} />
+            <Question problem={problem(connected, request.why)} busy={request.busy} onConfirm={goOn} />
           )}
         </AlertDialogContent>
       </AlertDialog>

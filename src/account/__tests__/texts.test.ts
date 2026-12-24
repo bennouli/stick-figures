@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ACCOUNT_DELETED_NOTICE, addedNotice, confirmWithCode, deletingAccount, keptNotice, NOT_DELETED_SESSION_ENDED, notAnswered, notDeleted, notRemoved, notSentYet, notSignedOut, otherAccountQuestion, REJECTED, removeWarning, signOutWarning, swapsLine, WHY } from '../texts'
+import { ACCOUNT_DELETED_NOTICE, addedNotice, confirmWithCode, DELETING_ACCOUNT, keptNotice, NOT_DELETED_SESSION_ENDED, notAnswered, notDeleted, notRemoved, notSentYet, notSignedOut, otherAccountQuestion, REJECTED, removeWarning, signOutWarning, swapsLine, WHY } from '../texts'
 
 // The texts the user reads on the account page and in its notices, as rule P9 writes them. The table
 // gives each for one number; for 1 the same sentence is said of one thing.
@@ -74,11 +74,8 @@ describe('the warnings', () => {
     expect(removeWarning(1)).toBe('1 change on this device was never sent to your account. If you remove it now, it is lost.')
   })
 
-  it('A15: what deleting the account does, and how many swaps are discarded only when there are some', () => {
-    const does = 'This deletes your account and the exercises, routines and settings stored for it on the server. They stay on this device. This cannot be undone.'
-    expect(deletingAccount(0)).toEqual([does])
-    expect(deletingAccount(2)).toEqual([does, '2 versions that were never sent will be discarded.'])
-    expect(deletingAccount(1)).toEqual([does, '1 version that was never sent will be discarded.'])
+  it('A15: what deleting the account does, and that everything stays on the device', () => {
+    expect(DELETING_ACCOUNT).toBe('This deletes your account and the exercises, routines and settings stored for it on the server. They stay on this device. This cannot be undone.')
   })
 
   it('A16: the code before deleting says what it is for and where it went, and a new one that it is new', () => {

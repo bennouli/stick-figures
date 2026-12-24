@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { hearing, removingData, takingOver } from '../../account/decision'
+import { freshIds } from '../../account/freshIds'
 import type { Mutation } from '../../sync/protocol'
 import { type Connection, breakableConnection } from '../../test/connection'
 import { runOnce } from '../../sync/run'
@@ -354,7 +355,7 @@ describe('a database that fails also when it is opened again', () => {
   it('A17: what was changed under an account stays when another tab has the device forget that account before the change is stored: nothing was removed', async () => {
     const tab = await waitingUnder({ id: 'anna', email: 'anna@example.com' })
 
-    await tab.carryOut(forgettingAccount)
+    await tab.carryOut(forgettingAccount(freshIds()))
     await deviceStore().settled()
 
     expect(titles()).toEqual(['a'])
@@ -367,7 +368,7 @@ describe('a database that fails also when it is opened again', () => {
     const [anna, next] = [await server.signInToNewAccount(), await server.signInToNewAccount()]
     const tab = await waitingUnder(accountOf(anna))
 
-    await tab.carryOut(hearing({ account: { ...accountOf(anna), id: next.account } }))
+    await tab.carryOut(hearing({ account: { ...accountOf(anna), id: next.account } }, freshIds()))
     await deviceStore().settled()
     expect(await runOnce(deviceStore(), unreliable(next))).toEqual({ ended: 'synced', kept: [] })
 

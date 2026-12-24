@@ -1,12 +1,11 @@
 /**
  * What the account page counts of what a device holds: how far its changes have reached the account
- * (rule Y14), what would be lost with the account's data (rule A13) or the account (rule A15), and what a first sync run added
- * (rule A11). Pure functions over the records.
+ * (rule Y14), what would be lost with the account's data (rule A13), and what a first sync run added (rule A11). Pure functions over the records.
  */
 
 import { routineName } from '../routines/model'
 import { contentAt, type Held, heldAt, nameOf } from '../store/held'
-import { type DeviceRecord, type RecordKey, showing } from '../store/record'
+import type { DeviceRecord, RecordKey } from '../store/record'
 import type { RejectReason } from '../sync/protocol'
 
 /** A change the server refused: the name of its exercise or routine, and why. */
@@ -52,13 +51,6 @@ export function statusOf(held: Held): Status {
 
 /** How many changes would be lost with the account's data: the unsent exercises and routines and the swaps together (rule A13). */
 export const neverSent = ({ unsent, swaps }: Pick<Status, 'unsent' | 'swaps'>) => unsent + swaps
-
-/**
- * How many swaps are discarded when the account is deleted (rule A15): those that stand beside the account's
- * version, which is what the device keeps. A swap without one is all there is of its record, and becomes
- * the record (rule A17).
- */
-export const swapsDiscarded = (held: Held) => counted(held).filter((record) => showing(record).swap === 'beside').length
 
 /**
  * Whether the account has taken the create of a record that was made on the device without an account:

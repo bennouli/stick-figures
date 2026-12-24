@@ -2,14 +2,17 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { hearing } from '../account/decision'
+import { freshIds } from '../account/freshIds'
 import { type DeviceStep, forgettingAccount } from '../store/device'
 import { deviceStore } from '../store/deviceStore'
-import { removing } from '../store/held'
+import { removing, saving } from '../store/held'
+import { type DeviceRecord, type RecordKey, seen } from '../store/record'
 import { browserIs, connectedNow, field, type Network, networkIsBack, saveOwn, signedInAs, signInOnThePage } from '../test/account'
 import { aMoment, button, notices, open, tap } from '../test/app'
 import { engine, resetEngine } from '../test/metronomeEngine'
-import { own, routine, stored, storedOwn } from '../test/routines'
+import { own, routine, stored, storedOwn, whenStored } from '../test/routines'
 import { deleteAccount as deleteFrom } from '../test/signIn.contract'
+import { heldNow, MARK } from '../test/swaps'
 import { withSession } from '../test/sync'
 import { create, edit, pull, push, type SignedInDevice } from '../test/sync.contract'
 import { behindTab, heardFrom, inIndexedDB, otherTab, shownAgain, storesNothing } from '../test/tabs'
@@ -66,6 +69,22 @@ async function makeSwap(elsewhere: SignedInDevice, network: Network, id = 'own-0
   await network.atRest()
 }
 
+/** The user saves a routine from an edit state that opened what the device holds of it. */
+const saveRoutine = (id: string, name: string) => {
+  const key: RecordKey = { kind: 'routine', id }
+  deviceStore().change(saving(key, routine(id, name), seen(heldNow(key)), 1000))
+}
+
+const OWN_0: RecordKey = { kind: 'exercise', id: 'own-0' }
+/** The exercise with the account's version `theirs` and this device's `mine` set aside. */
+const swappedAs = (theirs: string, mine: string): DeviceRecord => ({
+  ...OWN_0,
+  arrival: 1,
+  state: 'swapped',
+  account: { version: 9, doc: own('own-0', theirs), savedAt: 2 },
+  swap: { doc: own('own-0', mine), savedAt: 3 },
+})
+
 /** A sync run starts while another request is on its way, and has been told that there is no session. */
 async function refusedARun({ requests }: Network) {
   await waitFor(() => expect(requests).toContain('GET /api/sync'))
@@ -109,35 +128,40 @@ describe('deleting the account', () => {
     expect(network.requests).toEqual([])
   })
 
-  it('A15: it says how many swaps will be discarded, and what was shown of them stays', async () => {
-    const { network, elsewhere } = await annasDevice()
-    await makeSwap(elsewhere, network)
+  it('A17: of a swapped exercise and a swapped routine the version that was shown stays, and the swap becomes one of its own: nothing is discarded, and nothing is said of it', async () => {
+    const { network, elsewhere, app } = await annasDevice()
+    const { cursor } = await pull(elsewhere)
+    await push(elsewhere, [edit('exercise', 'own-0', cursor, own('own-0', 'Edited elsewhere')), edit('routine', 'r1', cursor, routine('r1', 'Warm-up, elsewhere'))])
+    act(() => {
+      saveOwn('own-0', 'Edited here')
+      saveRoutine('r1', 'Warm-up, here')
+    })
+    await network.atRest()
+    expect(await screen.findByText('2 have a version on this device that was never sent')).toBeTruthy()
 
     await tap('Delete account')
-    expect((await dialog()).textContent).toContain('1 version that was never sent will be discarded.')
+    expect((await dialog()).textContent).toContain(DOES)
+    expect((await dialog()).textContent).not.toContain('never sent')
     await answer('Delete account')
 
-    await expectForgotten(['Edited elsewhere'])
+    await expectForgotten(['Edited elsewhere', 'Edited here'])
+    expect(stored().map(({ name }) => name)).toEqual(['Warm-up, elsewhere', 'Warm-up, here'])
+    await app.goTo('/exercises')
+    expect(await screen.findByText('Edited here')).toBeTruthy()
+    expect(screen.getByText('Edited elsewhere')).toBeTruthy()
+    expect(screen.queryByLabelText(MARK)).toBeNull()
   })
 
-  it('A15: when there are more swaps than the user was told, nothing is asked of the server: the dialog says the new number, and is confirmed again', async () => {
+  it('A17: a swap that a run makes while the request is on its way stays too', async () => {
     const { network, elsewhere } = await annasDevice()
-    await tap('Delete account')
-    await dialog()
-    // Another tab has made it, and this one has not heard of it yet.
-    const tab = await behindTab((other) =>
-      other.change(() => [[{ kind: 'exercise', id: 'own-0' }, { kind: 'exercise', id: 'own-0', arrival: 1, state: 'swapped', account: { version: 9, doc: own('own-0', 'Edited elsewhere'), savedAt: 2 }, swap: { doc: own('own-0', 'Edited here'), savedAt: 3 } }]]),
-    )
-    await answer('Delete account')
-    await heardFrom(tab)
+    await push(elsewhere, [edit('exercise', 'own-0', (await pull(elsewhere)).cursor, own('own-0', 'Edited elsewhere'))])
+    network.whileNextIsOnItsWay(async () => {
+      // What such a run leaves behind that was answered before the account was deleted.
+      await deviceStore().carryOut(() => ({ changes: [[OWN_0, swappedAs('Edited elsewhere', 'Edited here')]], answer: undefined }))
+    }, DELETING)
+    await confirmDeleting()
 
-    expect((await dialog()).textContent).toContain('1 version that was never sent will be discarded.')
-    await waitFor(() => expect(within(screen.getByRole('alertdialog')).getByRole<HTMLButtonElement>('button', { name: 'Delete account' }).disabled).toBe(false))
-    expect(network.requests).toEqual([])
-    expect((await pull(elsewhere)).live).toHaveLength(2)
-
-    await answer('Delete account')
-    await expectForgotten(['Edited elsewhere'])
+    await expectForgotten(['Edited elsewhere', 'Edited here'])
   })
 
   it('A15: Cancel changes nothing', async () => {
@@ -310,20 +334,14 @@ describe('deleting the account with a sign-in that is older than 24 hours', () =
     await expectForgotten(['My fill'])
   })
 
-  it('A16: when a swap came since the user confirmed, the right code goes back to the question with its number, and deletes nothing before it is confirmed again', async () => {
+  it('A16: a swap that came since the user confirmed holds nothing up: with the right code the account is deleted, and both versions stay', async () => {
     const { app, network, elsewhere, code } = await atTheCode()
     await makeSwap(elsewhere, network)
     await app.reload()
     await network.atRest()
-    network.requests.length = 0
     await confirmWith(code)
 
-    await waitFor(() => expect(screen.getByRole('alertdialog').textContent).toContain('1 version that was never sent will be discarded.'))
-    await network.atRest()
-    expect(network.requests).not.toContain(DELETING)
-
-    await answer('Delete account')
-    await expectForgotten(['Edited elsewhere'])
+    await expectForgotten(['Edited elsewhere', 'Edited here'])
   })
 
   it('A16: Cancel leaves the account as it is, and the step does not come back', async () => {
@@ -523,6 +541,20 @@ describe('a request to delete the account whose answer is lost', () => {
     await expectForgotten(['My fill'])
   })
 
+  it('A17: a swap that is made before the device finds out that the account is gone stays: both versions are there', async () => {
+    const { network } = await unanswered(true)
+    // An editor in another tab that had opened what the account has replaced since: its save is set aside.
+    const tab = await otherTab()
+    await act(async () => {
+      tab.change(saving(OWN_0, own('own-0', 'Saved in the other tab'), { arrival: -1 }, 1000))
+      await heardFrom(tab)
+    })
+    expect(heldNow(OWN_0)?.state).toBe('swapped')
+    networkIsBack()
+    await expectForgotten(['My fill', 'Saved in the other tab'])
+    await network.atRest()
+  })
+
   it.each<[number, unknown]>([
     [429, { message: 'Too many requests. Please try again later.' }],
     [503, { error: 'auth-not-configured' }],
@@ -689,6 +721,26 @@ describe('the other devices of a deleted account', () => {
     expect(titles()).toEqual(['My fill', 'Changed on the phone'])
   })
 
+  it('A17: signing in again with the same address discards no swap: it is an exercise of its own, is counted with what is added to the new account, and reaches it', async () => {
+    const device = await annasDevice()
+    const { server, network, elsewhere } = device
+    await makeSwap(elsewhere, network)
+    await deleteFrom(server.signedIn(ANNA).browser)
+    networkIsBack()
+    await screen.findByText(/^Your session has ended. Everything/)
+    await signInOnThePage(server, ANNA)
+
+    expect(await screen.findByText('2 exercises and 1 routine added to your account')).toBeTruthy()
+    await network.atRest()
+    expect(await screen.findByText('All synced')).toBeTruthy()
+    expect(titles()).toEqual(['Edited elsewhere', 'Edited here'])
+    const { changed } = await pull(server.deviceOf(connectedNow()?.account ?? ''))
+    const [first, second] = storedOwn()
+    expect(changed.filter(({ kind }) => kind === 'exercise').map(({ doc }) => doc)).toEqual([first, second])
+    await device.app.goTo('/exercises')
+    expect(await screen.findByText('Edited here')).toBeTruthy()
+  })
+
   it('A18: signing in with another address asks the question of rule A10', async () => {
     const { server } = await deletedOnThePhone()
     await signInOnThePage(server, 'ben@example.com')
@@ -705,8 +757,8 @@ describe('the open tabs when the device forgets a deleted account', () => {
     await heardFrom(tab)
     await act(aMoment)
   }
-  const forgets: [string, DeviceStep<unknown>] = ['its account was deleted', forgettingAccount]
-  const renews: [string, DeviceStep<unknown>] = ['its address was signed in to the account that came after it', hearing({ account: { id: 'anna-2', email: ANNA } })]
+  const forgets: [string, DeviceStep<unknown>] = ['its account was deleted', forgettingAccount(freshIds())]
+  const renews: [string, DeviceStep<unknown>] = ['its address was signed in to the account that came after it', hearing({ account: { id: 'anna-2', email: ANNA } }, freshIds())]
 
   it.each([forgets, renews])('A17: an editor with unsaved changes stays open when %s: the record is still there', async (_, step) => {
     const { app } = await annasDevice({ at: '/editor/own-0' })
@@ -728,6 +780,39 @@ describe('the open tabs when the device forgets a deleted account', () => {
     await tap('Save')
     expect(await screen.findByRole('heading', { name: 'Warm-up, changed' })).toBeTruthy()
     expect(screen.queryByText(/never sent|Which version/)).toBeNull()
+  })
+
+  it.each([forgets, renews])('A17: an editor that is open on a swapped exercise stays open when %s, and asks nothing', async (_, step) => {
+    const { app } = await annasDevice()
+    await act(() => deviceStore().carryOut(() => ({ changes: [[OWN_0, swappedAs('Edited elsewhere', 'Edited here')]], answer: undefined })))
+    await app.goTo('/editor/own-0')
+    await userEvent.click(await screen.findByRole('button', { name: 'Open the account’s' }))
+    await screen.findByText('The editor, with unsaved changes')
+
+    await elsewhereInTheBrowser(step)
+
+    expect(app.path()).toBe('/editor/own-0')
+    expect(screen.getByText('The editor, with unsaved changes')).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(titles()).toEqual(['Edited elsewhere', 'Edited here'])
+  })
+
+  it.each([forgets, renews])('A17: an edit state that shows this device’s version of a swapped routine goes on with it when %s, and saves it where it was opened', async (_, step) => {
+    const { app, network, elsewhere } = await annasDevice()
+    await push(elsewhere, [edit('routine', 'r1', (await pull(elsewhere)).cursor, routine('r1', 'Warm-up, elsewhere'))])
+    act(() => saveRoutine('r1', 'Warm-up, here'))
+    await network.atRest()
+    await app.goTo('/routines/r1')
+    await userEvent.click(await screen.findByRole('button', { name: 'Open this device’s' }))
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Routine name' }), ' and now')
+
+    await elsewhereInTheBrowser(step)
+    expect(stored().map(({ name }) => name)).toEqual(['Warm-up, elsewhere', 'Warm-up, here'])
+    await tap('Save')
+
+    expect(await screen.findByRole('heading', { name: 'Warm-up, here and now' })).toBeTruthy()
+    await whenStored()
+    expect(stored().map(({ id, name }) => [id === 'r1', name])).toEqual([[true, 'Warm-up, here and now'], [false, 'Warm-up, here']])
   })
 
   it.each([forgets, renews])('A17: a practice goes on, and its click with it, when %s', async (_, step) => {
@@ -758,7 +843,7 @@ describe('the open tabs when the device forgets a deleted account', () => {
     await screen.findByText('The editor, with unsaved changes')
 
     await elsewhereInTheBrowser(withSession('asked'))
-    await elsewhereInTheBrowser(forgettingAccount)
+    await elsewhereInTheBrowser(forgettingAccount(freshIds()))
 
     expect(app.path()).toMatch(/^\/editor\//)
     expect(screen.getByText('The editor, with unsaved changes')).toBeTruthy()
@@ -772,7 +857,7 @@ describe('the open tabs when the device forgets a deleted account', () => {
 
     await behindTab((tab) => {
       void tab.carryOut(withSession('asked'))
-      void tab.carryOut(forgettingAccount)
+      void tab.carryOut(forgettingAccount(freshIds()))
     })
     await shownAgain()
     await act(aMoment)
@@ -785,7 +870,7 @@ describe('the open tabs when the device forgets a deleted account', () => {
   it('A17: an open account page asks for an address again, and says nothing: the tab that did it does', async () => {
     await annasDevice()
     await elsewhereInTheBrowser(withSession('asked'))
-    await elsewhereInTheBrowser(forgettingAccount)
+    await elsewhereInTheBrowser(forgettingAccount(freshIds()))
 
     expect(await screen.findByLabelText('Email address')).toBeTruthy()
     expect(screen.getByText(/An account keeps/)).toBeTruthy()

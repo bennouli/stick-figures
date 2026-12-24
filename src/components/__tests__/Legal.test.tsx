@@ -148,8 +148,8 @@ const KEPT_ON_THE_DEVICE: Array<[point: string, de: RegExp, en: RegExp]> = [
   ],
   [
     'the address a code was asked for, with everything else the code step holds',
-    /Wenn du einen Anmeldecode anforderst, merkt sich die App im lokalen Speicher .* die E-Mail-Adresse, an die er geschickt wird, .*wann du ihn angefordert hast, wie oft er falsch eingegeben wurde und, wenn du damit dein Konto löschst, um welches Konto es geht und wie viele nie gesendete Fassungen/,
-    /When you ask for a sign-in code, the app also remembers in local storage the email address it is sent to, .*when you asked for it, how often it was entered wrong and, if you are deleting your account with it, which account that is and how many versions that were never sent/,
+    /Wenn du einen Anmeldecode anforderst, merkt sich die App im lokalen Speicher .* die E-Mail-Adresse, an die er geschickt wird, .*wann du ihn angefordert hast, wie oft er falsch eingegeben wurde und, wenn du damit dein Konto löschst, um welches Konto es geht\./,
+    /When you ask for a sign-in code, the app also remembers in local storage the email address it is sent to, .*when you asked for it, how often it was entered wrong and, if you are deleting your account with it, which account that is\./,
   ],
   [
     'how long it remembers that address: until the code was entered or has expired, and then until the app starts next',

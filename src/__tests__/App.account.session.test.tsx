@@ -420,7 +420,7 @@ describe('the account page of a tab that is outdated, as a newer version of the 
 
   it.each<[string, Session, (account: Account) => void]>([
     ['is signed in', 'holds', () => {}],
-    ['is signed in, at the code that confirms deleting the account', 'holds', ({ id }) => rememberCodeStep(askedFor(ANNA, Date.now(), { account: id, told: 0 }))],
+    ['is signed in, at the code that confirms deleting the account', 'holds', ({ id }) => rememberCodeStep(askedFor(ANNA, Date.now(), id))],
     ['was signed in until the session ended', 'ended', () => {}],
     ['has the question about another account open', { waiting: { id: 'ben', email: BEN } }, () => {}],
   ])('A14: on a device that %s it offers nothing but to reload, as nothing that is done there could be stored', async (_, session, before) => {

@@ -30,7 +30,7 @@ describe('the code step that a device remembers', () => {
   })
 
   it('P3: is removed whoever reads it once its code has expired, also when its code was for something else', () => {
-    rememberCodeStep(askedFor('anna@example.com', NOON, { account: 'anna', told: 0 }))
+    rememberCodeStep(askedFor('anna@example.com', NOON, 'anna'))
     codeStepAt(NOON + 5 * MINUTE, 'signing-in')
     expect(stored()).toBeNull()
   })
@@ -79,8 +79,8 @@ describe('the code step that a device remembers', () => {
 
 describe('the code step before deleting the account', () => {
   it('A16: is remembered like that of signing in, and is not taken for it: neither is there for the other', () => {
-    rememberCodeStep(askedFor('anna@example.com', NOON, { account: 'anna', told: 0 }))
-    expect(codeStepAt(NOON + 5 * MINUTE - 1, 'deleting')).toEqual({ email: 'anna@example.com', askedAt: NOON, wrong: 0, deleting: { account: 'anna', told: 0 } })
+    rememberCodeStep(askedFor('anna@example.com', NOON, 'anna'))
+    expect(codeStepAt(NOON + 5 * MINUTE - 1, 'deleting')).toEqual({ email: 'anna@example.com', askedAt: NOON, wrong: 0, deleting: 'anna' })
     expect(codeStepAt(NOON, 'signing-in')).toBeUndefined()
     // Whoever looked for the other one has left it where it is.
     expect(codeStepAt(NOON, 'deleting')).toBeDefined()
@@ -91,12 +91,12 @@ describe('the code step before deleting the account', () => {
     expect(codeStepAt(NOON, 'signing-in')).toBeDefined()
   })
 
-  it('A16: stays that step when the code was entered wrong, and still knows which account it is for and how many swaps the user was told of', () => {
-    const left = afterEntering(askedFor('anna@example.com', NOON, { account: 'anna', told: 2 }), { ok: false, why: 'wrong-code' })
-    expect(left).toEqual({ email: 'anna@example.com', askedAt: NOON, wrong: 1, deleting: { account: 'anna', told: 2 } })
+  it('A16: stays that step when the code was entered wrong, and still knows which account it is for', () => {
+    const left = afterEntering(askedFor('anna@example.com', NOON, 'anna'), { ok: false, why: 'wrong-code' })
+    expect(left).toEqual({ email: 'anna@example.com', askedAt: NOON, wrong: 1, deleting: 'anna' })
   })
 
-  it.each(['yes', {}, { account: 'anna' }, { account: '', told: 0 }, { account: 'anna', told: -1 }])('A16: one that does not say for which account it is and how many swaps the user was told of is none: %j', (deleting) => {
+  it.each<unknown>(['', true, null, {}, { account: 'anna' }])('A16: one that does not say for which account it is is none: %j', (deleting) => {
     for (const purpose of ['deleting', 'signing-in'] as const) {
       localStorage.setItem(KEY, JSON.stringify({ email: 'anna@example.com', askedAt: NOON, wrong: 0, deleting }))
       expect(codeStepAt(NOON, purpose)).toBeUndefined()

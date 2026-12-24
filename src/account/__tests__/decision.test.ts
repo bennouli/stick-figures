@@ -6,6 +6,7 @@ import type { DeviceRecord, RecordKey } from '../../store/record'
 import { withSession } from '../../test/sync'
 import { inIndexedDB, otherTab, storeAsItIs, startAgain } from '../../test/tabs'
 import { askingToDelete, type Decision, decide, declining, hearing, lettingBe, type Removal, removingData, type Said, signingOut, takingOver } from '../decision'
+import { freshIds } from '../freshIds'
 
 // What a device makes of what the server says about its session: one table, and the steps that carry it out.
 
@@ -90,7 +91,7 @@ const madeHere = (key: RecordKey): DeviceRecord => ({ ...key, arrival: 0, state:
 const holding = (...records: DeviceRecord[]): Held => new Map(records.map((record) => [nameOf(record), record]))
 const device = (connected: Connected | undefined, ...records: DeviceRecord[]): Device => ({ held: holding(...records), remembered: { arrival: 7, ...(connected && { connected }) }, removals: 0, unreadable: new Set() })
 const connectedNow = () => deviceStore().carryOut(connection)
-const hear = (said: Said, about?: string) => deviceStore().carryOut(hearing(said, about))
+const hear = (said: Said, about?: string) => deviceStore().carryOut(hearing(said, freshIds(), about))
 /** The app's device connected to Anna's account, with what it knows of its session, a cursor and an unsent exercise. */
 async function annasDevice(session: Session = 'holds') {
   await deviceStore().carryOut(connecting(ANNA))
@@ -114,7 +115,7 @@ describe('carrying out what the server says', () => {
 
   it('A11: what a device made without an account is its exercises and routines: neither the settings, nor Keep running', () => {
     const records = [madeHere(exercise('a')), madeHere({ kind: 'routine', id: 'r' }), madeHere({ kind: 'settings', id: 'user' }), madeHere({ kind: 'routine-prefs', id: 'r' })]
-    expect(hearing(signedInAs(ANNA))(device(undefined, ...records)).answer).toEqual({ did: 'connect', made: [exercise('a'), { kind: 'routine', id: 'r' }] })
+    expect(hearing(signedInAs(ANNA), freshIds())(device(undefined, ...records)).answer).toEqual({ did: 'connect', made: [exercise('a'), { kind: 'routine', id: 'r' }] })
   })
 
   it('A9: a device whose session had ended resumes when its own account is signed in: the session holds again and nothing else changes', async () => {
@@ -156,7 +157,7 @@ describe('carrying out what the server says', () => {
 
     expect(await hear('no-session')).toEqual({ did: 'end' })
     expect(await hear('no-session')).toEqual({ did: 'nothing' })
-    expect(await tab.carryOut(hearing('no-session'))).toEqual({ did: 'nothing' })
+    expect(await tab.carryOut(hearing('no-session', freshIds()))).toEqual({ did: 'nothing' })
   })
 
   it('A8: no answer changes nothing', async () => {
@@ -215,7 +216,7 @@ describe('an account that is gone', () => {
     await storeAsItIs(synced)
     const tab = await otherTab()
 
-    expect(await tab.carryOut(hearing(said, 'anna'))).toEqual({ did: 'forget' })
+    expect(await tab.carryOut(hearing(said, freshIds(), 'anna'))).toEqual({ did: 'forget' })
     expect(await hear(said, 'anna')).toEqual({ did: 'nothing' })
     expect(await hear('no-session', 'anna')).toEqual({ did: 'nothing' })
 
@@ -249,7 +250,7 @@ describe('asking for the account to be deleted', () => {
     await annasDevice()
     const { records } = await inIndexedDB()
 
-    expect(await deviceStore().carryOut(askingToDelete('anna', 0))).toBe('asked')
+    expect(await deviceStore().carryOut(askingToDelete('anna'))).toBe('asked')
 
     expect(await connectedNow()).toEqual(annas('asked', { cursor: 40 }))
     expect((await inIndexedDB()).records).toEqual(records)
@@ -264,20 +265,15 @@ describe('asking for the account to be deleted', () => {
     if (session) await annasDevice(session)
     const before = await inIndexedDB()
 
-    expect(await deviceStore().carryOut(askingToDelete(account, 0))).toBe('cannot')
+    expect(await deviceStore().carryOut(askingToDelete(account))).toBe('cannot')
 
     expect(await inIndexedDB()).toEqual(before)
   })
 
-  it('A15: a device with more swaps to discard than the user was told of does not ask: nothing changes until the user has been told', async () => {
+  it('A15: is not held up by a swap: none is discarded with the account', async () => {
     await annasDevice()
     await storeAsItIs({ ...exercise('s'), arrival: 3, state: 'swapped', account: { version: 9, doc: { title: 'account' }, savedAt: 2 }, swap: { doc: { title: 'swap' }, savedAt: 3 } })
-    const before = await inIndexedDB()
-
-    expect(await deviceStore().carryOut(askingToDelete('anna', 0))).toBe('more')
-    expect(await inIndexedDB()).toEqual(before)
-
-    expect(await deviceStore().carryOut(askingToDelete('anna', 1))).toBe('asked')
+    expect(await deviceStore().carryOut(askingToDelete('anna'))).toBe('asked')
   })
 
   it('A19: a device that has asked and is told that its session holds counts as having asked no longer, and remembers that the request never arrived', async () => {
@@ -292,7 +288,7 @@ describe('asking for the account to be deleted', () => {
     ['had asked before and does not know what came of it', 'asked'],
   ])('A19: the step that remembers it says whether an earlier request can have deleted the account: a device that %s', async (_, session) => {
     await annasDevice(session)
-    expect(await deviceStore().carryOut(askingToDelete('anna', 0))).toBe(session === 'asked' ? 'asked-again' : 'asked')
+    expect(await deviceStore().carryOut(askingToDelete('anna'))).toBe(session === 'asked' ? 'asked-again' : 'asked')
     expect(await connectedNow()).toEqual(annas('asked', { cursor: 40 }))
   })
 

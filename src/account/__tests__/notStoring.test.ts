@@ -34,7 +34,7 @@ const FUNCTIONS: Array<[what: string, session: Session, does: (device: AppsDevic
   ['removing the account’s data from the device', 'ended', () => removeFromDevice(1), 'not-removed'],
   ['letting another account take the device over', { waiting: BEN }, () => takeOver(1), 'not-removed'],
   ['turning another account away', { waiting: BEN }, () => turnAway(), 'not-available'],
-  ['deleting the account', 'holds', ({ account }) => deleteAccount(account.id, 0), 'not-available'],
+  ['deleting the account', 'holds', ({ account }) => deleteAccount(account.id), 'not-available'],
 ]
 
 describe('a tab that is outdated, as a newer version of the app is open in another one', () => {
