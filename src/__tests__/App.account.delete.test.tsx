@@ -1,9 +1,10 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { hearing } from '../account/decision'
+import { type DeletedHere, deleteAccount } from '../account/account'
+import { hearing, removingData } from '../account/decision'
 import { freshIds } from '../account/freshIds'
-import { type DeviceStep, forgettingAccount } from '../store/device'
+import { type DeviceStep, forgettingAccount, type Session } from '../store/device'
 import { deviceStore } from '../store/deviceStore'
 import { removing, saving } from '../store/held'
 import { type DeviceRecord, type RecordKey, seen } from '../store/record'
@@ -385,6 +386,48 @@ describe('the sync run before the account is deleted', () => {
     await network.atRest()
     expect(network.requests).toEqual([PULL, 'GET /api/auth/get-session'])
     expect(connectedNow()).toMatchObject({ email: ANNA, session: { waiting: { id: 'ben' } } })
+  })
+
+  it('A15: when the device cannot store after it that it asks, the server is not asked, and the dialog says that it did not work', async () => {
+    const { network, elsewhere } = await annasDevice()
+    await push(elsewhere, [create('exercise', 'own-9', own('own-9', 'Made on the phone since'))])
+    // What the run brings is stored, and nothing after it.
+    const stop = deviceStore().subscribe(storesNothing)
+    await confirmDeleting()
+
+    await waitFor(() => expect(said()).toBe('Your account was not deleted. Try again.'))
+    stop()
+    expect(titles()).toEqual(['My fill', 'Made on the phone since'])
+    expect(network.requests).toEqual([PULL])
+    expect(connectedNow()).toMatchObject({ email: ANNA, session: 'holds' })
+  })
+
+  it('A14: when another tab removes the account’s data meanwhile and there is no session, nothing is left to delete: the page asks for an address', async () => {
+    const { server, account, network } = await annasDevice()
+    server.endSessionsOf(account.id)
+    network.whileNextIsOnItsWay(async () => {
+      const tab = await otherTab()
+      await tab.carryOut(withSession('ended'))
+      await tab.carryOut(removingData(0))
+      await heardFrom(tab)
+    }, PULL)
+    await expect(deleteAccount(account.id)).resolves.toMatchObject({ ok: false })
+    await act(aMoment)
+
+    expect(network.requests).toEqual([PULL])
+    expect(connectedNow()).toBeUndefined()
+    expect(notices()).not.toContain(DELETED)
+  })
+
+  it.each<[string, Session, DeletedHere]>([
+    ['A19: a device that had asked before', 'asked', { ok: true }],
+    ['A10: a device on which another account waits', { waiting: { id: 'ben', email: 'ben@example.com' } }, { ok: false, why: 'not-available' }],
+  ])('%s and finds no session is through without a request: %j', async (_, session, comes) => {
+    const { server, account, network } = await annasDevice()
+    server.endSessionsOf(account.id)
+    await act(() => deviceStore().carryOut(withSession(session)))
+    expect(await act(() => deleteAccount(account.id))).toEqual(comes)
+    expect(network.requests).not.toContain(DELETING)
   })
 
   it('A19: that an earlier request never arrived is said no more once the user asks again: what the dialog says then is of this one', async () => {

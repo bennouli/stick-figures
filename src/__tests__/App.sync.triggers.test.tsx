@@ -1,5 +1,6 @@
 import { act, cleanup, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { sync } from '../account/account'
 import { deviceStore } from '../store/deviceStore'
 import { type AppsDevice, browserIs, comesToTheFront, connectedNow, type Network, networkIsBack, online, saveOwn, signedInAs, visiting } from '../test/account'
 import { aMoment, notices, open, tap } from '../test/app'
@@ -474,6 +475,12 @@ describe('a run that the server refuses because another account is signed in on 
     networkIsBack()
     await network.atRest()
     expect(network.requests).toHaveLength(2)
+  })
+
+  it('Y3: whoever asked for the same run, the server is asked once who is signed in', async () => {
+    const { network } = await withAnothersSession()
+    await Promise.all([sync(), sync()])
+    expect(network.requests).toEqual(['POST /api/sync', 'GET /api/auth/get-session'])
   })
 
   it('A8: the user is told that the session has ended: sync has stopped, and only the account page says why', async () => {

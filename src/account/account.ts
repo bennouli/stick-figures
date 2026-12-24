@@ -280,12 +280,12 @@ async function answered(answer: Deleted, asked: 'asked' | 'asked-again', account
 
 /**
  * The sync run before the account is deleted, and how it ended. `about` is the account as with `followed`. What
- * follows from the run is not waited for: with another account's session it waits itself until the request to
- * delete the account is over (`leaving`). No session is left to `deleted`, which has asked for the run.
+ * follows from a run that was refused is not waited for: it waits itself until deleting the account is over
+ * (`leaving`). When there was no session, `deleted` has said by then what that means, and nothing is left to learn.
  */
 async function ranFirst(about: Connected): Promise<Ended> {
   const outcome = await requestRun()
-  if (toFollowUp(outcome) && outcome.ended !== 'not-signed-in') void followed(outcome.ended, about)
+  if (toFollowUp(outcome)) void followed(outcome.ended, about)
   return outcome.ended
 }
 
