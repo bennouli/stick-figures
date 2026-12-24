@@ -39,8 +39,8 @@ export function server(bindings: Partial<Cloudflare.Env> = {}) {
     mailbox.findLast((message) => message.to === email)?.text ?? written().findLast((line) => line.includes(email))
 
   return {
-    /** A browser with the app open at `origin`, which says what it is with `agent`, if it says so. */
-    browser: (origin: string = PRODUCTION, agent?: string) => browser(app, origin, agent),
+    /** A browser with the app open at `origin`. */
+    browser: (origin: string = PRODUCTION, traits: Traits = {}) => browser(app, origin, traits),
     /** Every mail the server has sent so far. */
     mailbox: mailbox as readonly EmailMessageBuilder[],
     /** The last sign-in code sent to an address. A code goes out after the response, so this waits for it. */
@@ -51,6 +51,12 @@ export function server(bindings: Partial<Cloudflare.Env> = {}) {
         return code
       }),
   }
+}
+
+/** What a test may want of a browser: how it identifies itself (nothing, unless told), and its network address (one of its own). */
+interface Traits {
+  agent?: string
+  address?: string
 }
 
 let browsers = 0
@@ -69,8 +75,7 @@ function networkAddress(n: number): string {
  * Requests to the account routes go through one of these. A bare `new Request(url)` has no Host header, which
  * every real request has and the session check reads.
  */
-function browser(app: Hono, origin: string, agent?: string) {
-  const address = networkAddress(++browsers)
+function browser(app: Hono, origin: string, { agent, address = networkAddress(++browsers) }: Traits) {
   /** By name, each cookie as the server set it (`name=value; attributes`), and the instant it runs out. */
   const cookies = new Map<string, { set: string; until: number }>()
   /** The cookies that have not run out. */

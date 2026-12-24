@@ -292,7 +292,7 @@ describe('signing in with a code sent by mail', () => {
   ])('A6: the browser’s identification in the record of its session %s', async (_, agent, kept) => {
     const on = server()
     const email = newAddress()
-    const browser = on.browser(undefined, agent)
+    const browser = on.browser(undefined, { agent })
     await browser.askForCode(email)
     await browser.enterCode(email, await on.codeFor(email))
     const user = (await browser.account())?.id

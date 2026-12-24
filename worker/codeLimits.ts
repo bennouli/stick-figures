@@ -5,6 +5,8 @@ const MINUTE = 60
  * (rules A3 and A4). The Worker keeps to the numbers here, and the app's code step counts with the same ones
  * (`src/account/codeStep.ts`), so this imports nothing. The privacy policy names the minutes in words
  * (`src/components/Legal.tsx`), and its test holds it to them.
+ *
+ * A network address is an IPv4 address, or all IPv6 addresses that share their first 48 bits (worker/authOptions.ts).
  */
 export const CODE_LIMITS = {
   /** A code is void this long after it was sent. The mail says so, and so does the account page. */

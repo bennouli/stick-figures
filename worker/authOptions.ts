@@ -105,8 +105,10 @@ export function authOptions(setup: AuthSetup) {
       }),
     },
     advanced: {
-      // Where Cloudflare puts the client's address; the limits above are counted per address.
-      ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] },
+      // Where Cloudflare puts the client's address; the limits above are counted per address. An IPv6 address counts
+      // by its first 48 bits, because one connection can be given all that share them: by Better Auth's own
+      // 64, one connection could count as thousands. An IPv4 address counts whole, also when it is written as an IPv6 one.
+      ipAddress: { ipAddressHeaders: ['cf-connecting-ip'], ipv6Subnet: 48 },
       // Better Auth hands the sending of mail here, so the answer does not wait for it. How long a request
       // for a code takes would otherwise tell whether mail was sent.
       backgroundTasks: { handler: setup.inBackground },
