@@ -115,6 +115,17 @@ describe('Play on the Exercises page', () => {
     expect(sound.ticking).toBe(false)
   })
 
+  it('has its row stay in view while it plays, where the page scrolls (rule P13)', async () => {
+    open('/exercises/rock-8ths')
+    const row = button('Play').parentElement!
+    expect(row.className).not.toContain('sticky')
+    await play()
+    expect(button('Stop').parentElement).toBe(row)
+    expect(row.className).toContain('sticky top-0')
+    await tap('Stop')
+    expect(row.className).not.toContain('sticky')
+  })
+
   it('takes a new tempo at once, for strokes and clicks alike (rule P6)', async () => {
     settings({ countIn: false })
     open('/exercises/rock-8ths')
