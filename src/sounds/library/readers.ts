@@ -1,5 +1,6 @@
 import { type LibraryFile, UnusableFile } from '../archive/files'
 import type { Library } from './library'
+import { sfz } from './sfz'
 
 /** Reads one format. It is given all the files of what the user chose: of an archive, of a folder, or the one file. */
 export interface LibraryReader {
@@ -19,7 +20,7 @@ export interface Program {
  * Every format that can be imported. The first reader that can read the files gets them, so one that takes any sound
  * file comes last.
  */
-export const READERS: LibraryReader[] = []
+export const READERS: LibraryReader[] = [sfz]
 
 /** The programs in the files that the user chose. */
 export async function programsIn(files: LibraryFile[], readers = READERS): Promise<Program[]> {
