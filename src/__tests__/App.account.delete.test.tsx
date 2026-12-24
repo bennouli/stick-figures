@@ -908,8 +908,12 @@ describe('the other devices of a deleted account', () => {
 })
 
 describe('the open tabs when the device forgets a deleted account', () => {
-  /** Another tab of the browser carries out what `step` says, and this tab hears of it. */
-  const elsewhereInTheBrowser = async (step: DeviceStep<unknown>) => {
+  /**
+   * Another tab of the browser carries out what `step` says, and this tab hears of it. From then on there is no
+   * way to the server: it does not know the account that came after, and a run would lead back to the one before.
+   */
+  const elsewhereInTheBrowser = async (step: DeviceStep<unknown>, network: Network) => {
+    network.cut()
     const tab = await otherTab()
     await tab.carryOut(step)
     await heardFrom(tab)
@@ -919,20 +923,20 @@ describe('the open tabs when the device forgets a deleted account', () => {
   const renews: [string, DeviceStep<unknown>] = ['its address was signed in to the account that came after it', hearing({ account: { id: 'anna-2', email: ANNA } }, freshIds())]
 
   it.each([forgets, renews])('A17: an editor with unsaved changes stays open when %s: the record is still there', async (_, step) => {
-    const { app } = await annasDevice({ at: '/editor/own-0' })
+    const { app, network } = await annasDevice({ at: '/editor/own-0' })
     await screen.findByText('The editor, with unsaved changes')
 
-    await elsewhereInTheBrowser(step)
+    await elsewhereInTheBrowser(step, network)
 
     expect(app.path()).toBe('/editor/own-0')
     expect(screen.getByText('The editor, with unsaved changes')).toBeTruthy()
   })
 
   it.each([forgets, renews])('A17: an edit state keeps its unsaved changes when %s, and they can be saved', async (_, step) => {
-    const { app } = await annasDevice({ at: '/routines/r1/edit' })
+    const { app, network } = await annasDevice({ at: '/routines/r1/edit' })
     await userEvent.type(await screen.findByRole('textbox', { name: 'Routine name' }), ', changed')
 
-    await elsewhereInTheBrowser(step)
+    await elsewhereInTheBrowser(step, network)
 
     expect(app.path()).toBe('/routines/r1/edit')
     await tap('Save')
@@ -941,13 +945,13 @@ describe('the open tabs when the device forgets a deleted account', () => {
   })
 
   it.each([forgets, renews])('A17: an editor that is open on a swapped exercise stays open when %s, and asks nothing', async (_, step) => {
-    const { app } = await annasDevice()
+    const { app, network } = await annasDevice()
     await act(() => deviceStore().carryOut(() => ({ changes: [[OWN_0, swappedAs('Edited elsewhere', 'Edited here')]], answer: undefined })))
     await app.goTo('/editor/own-0')
     await userEvent.click(await screen.findByRole('button', { name: 'Open the account’s' }))
     await screen.findByText('The editor, with unsaved changes')
 
-    await elsewhereInTheBrowser(step)
+    await elsewhereInTheBrowser(step, network)
 
     expect(app.path()).toBe('/editor/own-0')
     expect(screen.getByText('The editor, with unsaved changes')).toBeTruthy()
@@ -964,7 +968,7 @@ describe('the open tabs when the device forgets a deleted account', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Open this device’s' }))
     await userEvent.type(await screen.findByRole('textbox', { name: 'Routine name' }), ' and now')
 
-    await elsewhereInTheBrowser(step)
+    await elsewhereInTheBrowser(step, network)
     expect(stored().map(({ name }) => name)).toEqual(['Warm-up, elsewhere', 'Warm-up, here'])
     await tap('Save')
 
@@ -974,21 +978,21 @@ describe('the open tabs when the device forgets a deleted account', () => {
   })
 
   it.each([forgets, renews])('A17: a practice goes on, and its click with it, when %s', async (_, step) => {
-    const { app } = await annasDevice({ at: '/routines/r1/practise' })
+    const { app, network } = await annasDevice({ at: '/routines/r1/practise' })
     await tap('Click')
     expect(engine.running).toBe(true)
 
-    await elsewhereInTheBrowser(step)
+    await elsewhereInTheBrowser(step, network)
 
     expect(app.path()).toBe('/routines/r1/practise')
     expect(engine.running).toBe(true)
   })
 
   it.each([forgets, renews])('A17: the header’s tabs still lead to what they last showed when %s', async (_, step) => {
-    const { app } = await annasDevice({ at: '/routines/r1' })
+    const { app, network } = await annasDevice({ at: '/routines/r1' })
     await tap('Account', 'link')
 
-    await elsewhereInTheBrowser(step)
+    await elsewhereInTheBrowser(step, network)
 
     expect(app.path()).toBe('/account')
     await tap('Routines', 'link')
@@ -996,12 +1000,12 @@ describe('the open tabs when the device forgets a deleted account', () => {
   })
 
   it('A17: a tab on a device that holds no exercise or routine of its own stays where it is, too', async () => {
-    await signedInAs(ANNA)
+    const { network } = await signedInAs(ANNA)
     const app = open('/editor')
     await screen.findByText('The editor, with unsaved changes')
 
-    await elsewhereInTheBrowser(withSession('asked'))
-    await elsewhereInTheBrowser(forgettingAccount(freshIds()))
+    await elsewhereInTheBrowser(withSession('asked'), network)
+    await elsewhereInTheBrowser(forgettingAccount(freshIds()), network)
 
     expect(app.path()).toMatch(/^\/editor\//)
     expect(screen.getByText('The editor, with unsaved changes')).toBeTruthy()
@@ -1026,9 +1030,9 @@ describe('the open tabs when the device forgets a deleted account', () => {
   })
 
   it('A17: an open account page asks for an address again, and says nothing: the tab that did it does', async () => {
-    await annasDevice()
-    await elsewhereInTheBrowser(withSession('asked'))
-    await elsewhereInTheBrowser(forgettingAccount(freshIds()))
+    const { network } = await annasDevice()
+    await elsewhereInTheBrowser(withSession('asked'), network)
+    await elsewhereInTheBrowser(forgettingAccount(freshIds()), network)
 
     expect(await screen.findByLabelText('Email address')).toBeTruthy()
     expect(screen.getByText(/An account keeps/)).toBeTruthy()
