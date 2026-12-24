@@ -1,7 +1,8 @@
 /** What the sounds of an SFZ program are called. The format has no names for them, so they come from labels and sample files. */
 
+import { directoryOf, fileNameOf } from '../archive/folder'
 import type { LibrarySound } from './library'
-import { directoryOf, fileNameOf, type Spend } from './sfzText'
+import type { Spend } from './sfzText'
 import { meaningOf } from './words'
 
 /** Velocities and takes: "vl3", "V07", "rr2", "RR1". */

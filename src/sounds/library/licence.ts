@@ -1,5 +1,6 @@
 import { type LibraryFile, UnusableFile } from '../archive/files'
-import { directoryOf, fileNameOf } from './sfzText'
+import { directoryOf, fileNameOf } from '../archive/folder'
+import { textOf } from '../archive/text'
 
 /** The longest licence, in bytes or letters. It is stored with the set. */
 export const LONGEST_LICENCE = 100_000
@@ -12,7 +13,7 @@ export async function licenceIn(files: LibraryFile[], program: LibraryFile): Pro
     .sort((a, b) => directoryOf(b.name).length - directoryOf(a.name).length)[0]
   if (!nearest) return {}
   try {
-    return { licence: new TextDecoder().decode(await nearest.read()).trim() }
+    return { licence: textOf(await nearest.read()).trim() }
   } catch (reason) {
     if (reason instanceof UnusableFile) return {}
     throw reason

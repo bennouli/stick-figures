@@ -4,12 +4,13 @@
  */
 
 import { type LibraryFile, quoted, UnusableFile } from '../archive/files'
-import type { Envelope, Library, LibrarySound, Region } from './library'
+import { directoryOf, fileNameOf, type Folder, folderOf } from '../archive/folder'
+import { textOf } from '../archive/text'
+import { byVelocity, type Envelope, type Library, type LibrarySound, type Region } from './library'
 import { LONGEST_LICENCE } from './licence'
 import { pausing } from './pausing'
 import type { LibraryReader, Program } from './readers'
-import { directoryOf, fileNameOf, type Folder, folderOf } from './sfzText'
-import { contentOf } from './soundFile'
+import { sampleFinder } from './sampleFinder'
 
 /** How many kits an archive or a folder may have, and how large their texts may be together. The largest free kit has 200 kB. */
 const MOST_KITS = 100
@@ -105,7 +106,7 @@ const isMuted = (element: Element) => textIn(element, 'isMuted') === 'true'
 
 function libraryOf(kit: LibraryFile, root: Element, folder: Folder, work: Work): Library {
   const directory = directoryOf(kit.name)
-  const files = finderIn(folder, directory)
+  const files = sampleFinder(folder, directory, decodedAgain)
   // Until format 2 the volume of a component is in a list of the kit's.
   const list = childIn(root, 'componentList')
   const volumes = new Map((list ? childrenIn(list, 'drumkitComponent') : []).map((component) => [textIn(component, 'id'), numberIn(component, 'volume', 1)]))
@@ -148,29 +149,7 @@ function libraryOf(kit: LibraryFile, root: Element, folder: Folder, work: Work):
     name: nameIn(root) || fileNameOf(directory),
     ...(licence && { licence }),
     sounds,
-    async sample(key) {
-      const sample = folder.find(key)
-      if (!sample) throw new UnusableFile(`${quoted(key)} is not in the library.`)
-      return contentOf(sample)
-    },
-  }
-}
-
-/** Finds the file of a layer. Its key is the path in the library, or what is written when there is no such file. */
-function finderIn(folder: Folder, directory: string) {
-  let isAnyThere = false
-  return {
-    keyOf(written: string): string {
-      for (const name of [written, decodedAgain(written)]) {
-        const path = name && folder.resolve(directory, name)
-        const file = path ? folder.find(path) : undefined
-        if (!file) continue
-        isAnyThere = true
-        return file.name
-      }
-      return written
-    },
-    isAnyThere: () => isAnyThere,
+    sample: files.sample,
   }
 }
 
@@ -209,6 +188,7 @@ function regionsOf(instrument: Element, { volumes, keyOf, work, kit }: Reading):
   const pitch = numberIn(instrument, 'pitchOffset', 0)
   const { pan, factor } = panOf(instrument)
   const envelope = envelopeOf(instrument)
+  // Hydrogen multiplies by the velocity itself.
   const loudness = textIn(instrument, 'applyVelocity') === 'false' ? () => 1 : byVelocity
   const choice = textIn(instrument, 'sampleSelectionAlgo')
 
@@ -244,9 +224,6 @@ function regionsOf(instrument: Element, { volumes, keyOf, work, kit }: Reading):
     })
   })
 }
-
-/** Hydrogen multiplies by the velocity itself. */
-const byVelocity = (velocity: number) => velocity / 127
 
 /**
  * Which layer plays at which velocity. Of several that are for the same one the first plays, or each in its turn.
@@ -303,12 +280,4 @@ function envelopeOf(instrument: Element): Envelope | undefined {
   // Hydrogen's decay ends at the sustain. Ours is the time it takes to fall by 100 dB.
   const fall = sustain > 0 ? Math.min(100, -20 * Math.log10(sustain)) : 100
   return { attack, decay: (seconds('Decay') * 100) / fall, sustain }
-}
-
-function textOf(bytes: Uint8Array): string {
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-  } catch {
-    return new TextDecoder('windows-1252').decode(bytes)
-  }
 }

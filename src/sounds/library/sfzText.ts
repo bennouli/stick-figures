@@ -7,6 +7,8 @@
  */
 
 import { type LibraryFile, quoted, UnusableFile } from '../archive/files'
+import { directoryOf, type Folder } from '../archive/folder'
+import { textOf } from '../archive/text'
 import type { Pause } from './pausing'
 
 /** The most files that include one another. */
@@ -27,42 +29,6 @@ const LONGEST_NAME = 64
 /** No path is longer. What is longer is data of another kind, and not kept. */
 const LONGEST_VALUE = 1000
 const MOST_NESTED_VARIABLES = 16
-
-/** The sound files and texts of a library, found by the paths that its programs write. */
-export interface Folder {
-  /**
-   * The path in the library that a path in a program means, as it is seen from the folder of the program. null: it
-   * leads out of the library.
-   */
-  resolve(from: string, path: string): string | null
-  /** The file there. Case plays no part where there is no exact match: many libraries were made on Windows. */
-  find(path: string): LibraryFile | undefined
-}
-
-const alike = (path: string) => path.normalize('NFC').toLowerCase()
-
-export function folderOf(files: LibraryFile[]): Folder {
-  const exact = new Map(files.map((file) => [file.name, file]))
-  const loose = new Map(files.map((file) => [alike(file.name), file]))
-  return {
-    resolve(from, path) {
-      const written = path.trim().replaceAll('\\', '/')
-      if (written.startsWith('/') || /^[a-z]:/i.test(written)) return null
-      const steps = from === '' ? [] : from.split('/')
-      for (const step of written.split('/')) {
-        if (step === '..') {
-          if (steps.length === 0) return null
-          steps.pop()
-        } else if (step !== '' && step !== '.') steps.push(step)
-      }
-      return steps.join('/')
-    },
-    find: (path) => exact.get(path) ?? loose.get(alike(path)),
-  }
-}
-
-export const directoryOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/')))
-export const fileNameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 
 /** The work that is left for a library. */
 export interface Work {
@@ -106,14 +72,7 @@ export function textReader() {
 
 async function readText(file: LibraryFile, bytesInAll: number): Promise<string> {
   if (bytesInAll > MOST_TEXT_BYTES) throw new UnusableFile('The library has more than 50 MB of text.')
-  const bytes = await file.read()
-  let text: string
-  try {
-    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-  } catch {
-    text = new TextDecoder('windows-1252').decode(bytes)
-  }
-  return text.replace(/\/\*[^]*?(\*\/|$)|\/\/[^\r\n]*/g, ' ')
+  return textOf(await file.read()).replace(/\/\*[^]*?(\*\/|$)|\/\/[^\r\n]*/g, ' ')
 }
 
 /** Gets what is in a program, in its order. The names are in small letters. */
@@ -123,7 +82,7 @@ export interface Listener {
 }
 
 /** Goes through a program and all that it includes. Gives the names of the files that it includes. */
-export async function readProgram(program: LibraryFile, folder: Folder, textOf: (file: LibraryFile) => Promise<string>, listener: Listener, { spend, pause }: Effort): Promise<Set<string>> {
+export async function readProgram(program: LibraryFile, folder: Folder, textIn: (file: LibraryFile) => Promise<string>, listener: Listener, { spend, pause }: Effort): Promise<Set<string>> {
   const variables = new Map<string, string>()
   const included = new Set<string>()
   const from = directoryOf(program.name)
@@ -131,7 +90,7 @@ export async function readProgram(program: LibraryFile, folder: Folder, textOf: 
   const read = async (file: LibraryFile, open: LibraryFile[]): Promise<void> => {
     if (open.includes(file)) throw new UnusableFile(`${quoted(file.name)} includes itself.`)
     if (open.length > MOST_NESTED) throw new UnusableFile(`The files of ${quoted(program.name)} include one another more than ${MOST_NESTED} deep.`)
-    const text = await textOf(file)
+    const text = await textIn(file)
     // All of it, before anything is done with it: also what is no opcode costs time.
     spend(INCLUDE + text.length)
     for (const line of text.split(/[\r\n]+/)) {

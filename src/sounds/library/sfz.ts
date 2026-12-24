@@ -4,16 +4,17 @@
  */
 
 import { type LibraryFile, quoted, UnusableFile } from '../archive/files'
+import { directoryOf, fileNameOf, type Folder, folderOf } from '../archive/folder'
 import { licenceIn } from './licence'
 import type { Library, LibrarySound, Region } from './library'
 import { guess, missingFrom } from './match'
 import { pausing } from './pausing'
 import type { LibraryReader, Program } from './readers'
+import { sampleFinder } from './sampleFinder'
 import { namer } from './sfzNames'
 import { shortNames } from './shortNames'
-import { contentOf } from './soundFile'
 import { groupsOf, isSilent, isStruck, keysOf, labelsOf, type Keys, pedalIn, pedalOf, programListener, regionOn, sampleOf, type Setting, settingOf, type SfzProgram, withPedal, workOf, type WrittenRegion } from './sfzRegions'
-import { allWork, directoryOf, fileNameOf, type Folder, folderOf, type Effort, readProgram, type Spend, textReader, workOn } from './sfzText'
+import { allWork, type Effort, readProgram, type Spend, textReader, workOn } from './sfzText'
 
 /** So many files are looked into for programs. What comes after them is not offered. */
 const MOST_FILES = 2000
@@ -91,32 +92,9 @@ async function readLibrary(file: LibraryFile, folder: Folder, textOf: (file: Lib
   const library: Library = {
     name: withoutEnding(fileNameOf(file.name)),
     sounds,
-    async sample(key) {
-      const sample = folder.find(key)
-      if (!sample) throw new UnusableFile(`${quoted(key)} is not in the library.`)
-      return contentOf(sample)
-    },
+    sample: samples.sample,
   }
   return { library, regions: program.regions.length, includes }
-}
-
-function sampleFinder(folder: Folder, from: string) {
-  const keys = new Map<string, string>()
-  let isAnyThere = false
-  return {
-    /** The key of a sample: the path of its file. One that is not there keeps the path that is written, for the user to see. */
-    keyOf(written: string): string {
-      const known = keys.get(written)
-      if (known !== undefined) return known
-      const path = folder.resolve(from, written)
-      const file = path === null ? undefined : folder.find(path)
-      if (file) isAnyThere = true
-      const key = file?.name ?? path ?? written
-      keys.set(written, key)
-      return key
-    },
-    isAnyThere: () => isAnyThere,
-  }
 }
 
 interface Placed extends Keys {

@@ -96,8 +96,11 @@ async function run(first: Importing, work: (signal: AbortSignal) => Promise<Impo
   if (watching === 0) notify(next)
 }
 
+/** What is said when an import is done, in the dialog or in a notice. */
+export const importedText = ({ name }: SoundSet) => `“${name}” is imported and is used from the next Play on.`
+
 function notify(next: Importing) {
-  if (next.step === 'done') toast.success(`“${next.set.name}” is imported and is used from the next Play on.`)
+  if (next.step === 'done') toast.success(importedText(next.set))
   else if (next.step === 'failed' || ('problem' in next && next.problem)) toast.error('The import did not work. Open Sounds to see why.')
   else toast('The library is read. Open Sounds to go on with the import.')
 }

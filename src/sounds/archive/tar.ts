@@ -1,5 +1,6 @@
 import { unpacked, viewOf } from './bytes'
 import { checkCount, checkedName, checkSize, fileOf, type LibraryFile, MOST_BYTES, UnusableFile } from './files'
+import { textUpTo0 } from './text'
 
 /** Everything in a tar begins at a multiple of this, and each file has a header of this size in front of it. */
 const BLOCK = 512
@@ -42,7 +43,7 @@ export async function readTar(tar: Blob, signal?: AbortSignal): Promise<LibraryF
     if (kind === 'x' || kind === 'L') {
       if (size > MOST_NAME_BYTES) throw broken()
       const content = new Uint8Array((await viewOf(tar.slice(start, start + size))).buffer)
-      said = { ...said, ...(kind === 'L' ? { name: textOf(content) } : recordsIn(content)) }
+      said = { ...said, ...(kind === 'L' ? { name: textUpTo0(content) } : recordsIn(content)) }
       continue
     }
     // What holds for all files says nothing that is needed here, and the target of a link is refused with the link.
@@ -112,10 +113,10 @@ function numberIn(header: Uint8Array): number {
 }
 
 function nameIn(header: Uint8Array): string {
-  const name = textOf(header.subarray(0, 100))
+  const name = textUpTo0(header.subarray(0, 100))
   // GNU's own kind of tar has other things where the folders of a long name are. It has a space after the word.
   const hasPrefix = String.fromCharCode(...header.subarray(257, 263)) === 'ustar\0' && header[345] !== 0
-  return hasPrefix ? `${textOf(header.subarray(345, 500))}/${name}` : name
+  return hasPrefix ? `${textUpTo0(header.subarray(345, 500))}/${name}` : name
 }
 
 /** The name and the size in a list of records, each "length key=value" and a line break, its length counted with everything. */
@@ -123,9 +124,9 @@ function recordsIn(content: Uint8Array): { name?: string; size?: number } {
   const found: { name?: string; size?: number } = {}
   for (let at = 0; at < content.length; ) {
     const space = content.indexOf(32, at)
-    const length = space < 0 ? NaN : Number(textOf(content.subarray(at, space)))
+    const length = space < 0 ? NaN : Number(textUpTo0(content.subarray(at, space)))
     if (!Number.isInteger(length) || at + length <= space || at + length > content.length) throw broken()
-    const record = textOf(content.subarray(space + 1, at + length - 1))
+    const record = textUpTo0(content.subarray(space + 1, at + length - 1))
     const [key, value] = [record.slice(0, record.indexOf('=')), record.slice(record.indexOf('=') + 1)]
     if (key === 'path') found.name = value
     if (key === 'size') {
@@ -135,15 +136,4 @@ function recordsIn(content: Uint8Array): { name?: string; size?: number } {
     at += length
   }
   return found
-}
-
-/** Text up to the first 0. */
-function textOf(bytes: Uint8Array): string {
-  const end = bytes.indexOf(0)
-  const text = end < 0 ? bytes : bytes.subarray(0, end)
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(text)
-  } catch {
-    return new TextDecoder('windows-1252').decode(text)
-  }
 }

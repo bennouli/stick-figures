@@ -4,10 +4,10 @@
  */
 
 import { type LibraryFile, UnusableFile } from '../archive/files'
-import type { LibrarySound, Region } from './library'
+import { directoryOf, fileNameOf } from '../archive/folder'
+import { byVelocity, type LibrarySound, type Region } from './library'
 import { licenceIn } from './licence'
 import type { LibraryReader } from './readers'
-import { directoryOf, fileNameOf } from './sfzText'
 import { shortNames } from './shortNames'
 import { contentOf } from './soundFile'
 import { meaningOf } from './words'
@@ -174,8 +174,6 @@ function layersOf(files: Marks[]): { upTo: number; files: string[] }[] | null {
  * A recording that was struck softer is softer already. How much is for the library to say, and this one cannot: with
  * the square of the velocity on top, the soft layers would hardly be heard, so it is the velocity itself, as in Hydrogen.
  */
-const byVelocity = (velocity: number) => velocity / 127
-
 const regionsOf = (layers: { upTo: number; files: string[] }[]): Region[] =>
   layers.flatMap(({ upTo, files }, index) => {
     const lowest = index === 0 ? 1 : layers[index - 1].upTo + 1

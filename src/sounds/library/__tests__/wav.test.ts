@@ -27,6 +27,11 @@ test('a zip of sound files gives a sound for each, matched by name or by folder 
   expect(await library.sample('snare.WAV')).toEqual({ kind: 'encoded', bytes: await new Blob(['snare.WAV']).arrayBuffer() })
 })
 
+test('a licence that is not in UTF-8 is read as Windows wrote it', async () => {
+  const licence = fileOf(new Blob([Uint8Array.from([0xa9, 0x20, 0x4d, 0xfc, 0x6c, 0x6c, 0x65, 0x72])]), 'LICENSE.txt')
+  expect(await (await programsIn([licence, fileOf(new Blob([]), 'kick.wav')]))[0].read()).toMatchObject({ licence: '© Müller' })
+})
+
 test('a folder gives its name, and its licence', async () => {
   const library = await (await programsIn([fileOf(new Blob(['Free to use']), 'My kit/LICENSE.txt'), fileOf(new Blob([]), 'My kit/kick.wav'), fileOf(new Blob([]), 'My kit/Snares/snare.wav')]))[0].read()
   expect(library).toMatchObject({ name: 'My kit', licence: 'Free to use' })
