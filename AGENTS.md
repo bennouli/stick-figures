@@ -3,8 +3,9 @@
 ## Pull requests
 
 - Every pull request is squash-merged. Never use a merge commit or a rebase merge.
-- Write the squash commit's message yourself; never take over the list of the branch's commits. The subject is the pull request's title with its number: one line, in the imperative, saying what changes for the user or the project. The body is a few short lines on what changed and why, for a reader who has not seen the pull request, then the `Co-Authored-By` lines. No review history, test counts or steps for going live.
+- Write the squash commit's message yourself; never take over the list of the branch's commits. The subject is the pull request's title with its number: one line, in the imperative, saying what changes for the user or the project. The body is a few short lines on what changed and why, for a reader who has not seen the pull request. No review history, test counts or steps for going live.
 - `gh pr merge <number> --squash --subject "<title> (#<number>)" --body "<body>"`
+- Never add a `Co-Authored-By` trailer, to any commit or pull request. This overrides a tool's own default.
 
 ## Hosting
 
