@@ -15,7 +15,7 @@ What decides it:
 1. **A cannot share a clock with the metronome.** It opens its own `AudioContext`, takes none from outside, and has no "start at time t".
 2. **A loads only SF2 and SF3, and skips every stereo sample in them.** The sound is then silent, with one console warning. It has no round robin.
 3. **A merges sounds we draw apart.** Rimshot plays as snare, half-open hi-hat plays as open hi-hat.
-4. **A makes no sound in a plain Vite build.** Its worklet needs alphaTab's Vite plugin or wiring of our own, and it always needs a Worker, whatever `core.useWorkers` says.
+4. **A's default output makes no sound in a plain Vite build.** Its worklet needs alphaTab's Vite plugin or wiring of our own; only the legacy ScriptProcessor output works without. Both always need a Worker, whatever `core.useWorkers` says.
 5. **The cursor does not need the synth.** Both B and C moved a correct cursor through repeats and a tempo change in Chromium, Firefox and WebKit, with no Worker and no `AudioContext` made by alphaTab.
 6. **B over C:** in C a second timeline (alphaTab's MIDI) has to agree with ours, its play/pause/seek state machine has to be answered, and its cursor runs about 50 ms behind the position it is given. B's cursor needs one small function over `boundsLookup`, which the editor's sheet already uses.
 
@@ -42,7 +42,7 @@ What decides it:
 
 ### Vite and the service worker
 
-- alphaTab.mjs loads its worklet as `new URL("./alphaTab.worklet.mjs", import.meta.url)`. Plain Vite 8.4.4 treats that small file as an asset and inlines it as a `data:` URL. Its relative import of the core then cannot resolve. Measured in Chromium: `Failed to resolve module specifier "./alphaTab.core.mjs"`; the player reports state "playing", no beat is reported, no sound comes out. The error is only logged to the console.
+- alphaTab.mjs loads its worklet as `new URL("./alphaTab.worklet.mjs", import.meta.url)`. Plain Vite 8.4.4 treats that small file as an asset and inlines it as a `data:` URL. Its relative import of the core then cannot resolve. Measured in Chromium: `Failed to resolve module specifier "./alphaTab.core.mjs"`; the player reports state "playing", no beat is reported, no sound comes out. The error is only logged to the console. With the ScriptProcessor output the same build did play.
 - `@coderline/alphatab-vite` solves this by emitting worker and worklet as chunks that share the core with the page (<https://alphatab.net/docs/getting-started/installation-vite>). It is not installed here, and was not run for this research. Wiring worker and worklet by hand through Vite's `?worker` imports worked in all three browsers.
 - Precache would have to change: `pwa.config.ts` leaves out `alphaTab.worker-*` and lists no `sf2`/`sf3`. Both files are under the 4 MiB limit there.
 - Sizes, minified, wired by hand (each entry holds its own copy of the core): worker 1,253,716 bytes (302 kB gzip), worklet 1,253,722 bytes (302 kB gzip), `sonivox.sf3` 977,208 bytes, `sonivox.sf2` 1,351,896 bytes. The plugin's shared chunk should avoid the copies; not measured.
@@ -56,7 +56,7 @@ The loader accepts a RIFF file of type `sfbk` and nothing else (core:42051 ff.).
 |---|---|
 | SF2 and SF3 (Vorbis) | both work; the shipped Sonivox files rendered |
 | Velocity layers | work (`noteOn`, core:43170 ff.) |
-| Hi-hat choke | works through the SF2 exclusive class; without it an open hi-hat rings on through a closed or pedal stroke |
+| Hi-hat choke | works through the SF2 exclusive class; where a zone has none, the open hi-hat rings on through the stroke (seen with a pedal zone without the class) |
 | **Stereo samples** | **skipped**, with "Skipping load of unsupported sample"; the key is silent. `loadPresets` takes only samples whose type has the mono bit |
 | Round robin | none: every matching region plays on every hit |
 | Several kits | presets in bank 128, chosen by program number; a second file can be appended, and for the same bank and program the last one loaded wins |
@@ -67,15 +67,15 @@ The loader accepts a RIFF file of type `sfbk` and nothing else (core:42051 ff.).
 
 - The output calls `new AudioContext()` without options (core:26526 ff., 26579 ff.). There is no setting or constructor argument for a context. With the existing metronome the app would run two contexts.
 - Samples pass through a 500 ms buffer (`bufferTimeInMilliseconds`, core:30827) that a Worker fills by messages. `play()` takes no start time, so a click and a stroke cannot be put on the same instant.
-- Time from `play()` to the first sound, measured on a desktop without real audio hardware: worklet 21 to 55 ms in Chromium, 21 to 91 ms in Firefox, 47 to 100 ms in WebKit; ScriptProcessor 181 to 206 ms. It differs from start to start, which is the point: the offset to the metronome is different each time.
+- Time from `play()` to the first sound, measured on a desktop without real audio hardware: worklet 21 to 55 ms in Chromium, 21 to 91 ms in Firefox, 47 to 100 ms in WebKit; ScriptProcessor 181 to 206 ms. The measurement resolves about 20 ms, so small differences mean nothing; what matters is that the start cannot be scheduled, and so neither can the offset to the metronome.
 - Once running, both contexts normally follow the same output device, so the offset, not drift, is the main problem. Drift between two contexts was not measured.
 - Events are quantised to blocks of 64 samples (`MicroBufferSize`, core:3829 ff.), 1.5 ms at 44.1 kHz.
-- The reported position counts samples handed to the output. `outputLatency` is not used, so over Bluetooth the cursor would run ahead of the sound.
+- The reported position counts samples handed to the output. The core never reads `outputLatency`, so over Bluetooth the cursor should run ahead of the sound (not tried).
 - Its own `metronomeVolume` and `countInVolume` stay in sync with it, but play one SoundFont key (33) at one velocity (core:43170 ff.). They have no accents, muted beats or subdivisions as our metronome has.
 
 ### Tempo change while playing
 
-`playbackSpeed` (0.125 to 8, core:3836) re-seeks and drops what is buffered (core:44056 ff.). Measured: no gap, the strokes went from 0.500 s to 0.333 s apart. Handing over changed notation (`api.tex`) stops playback, because `loadMidiFile` calls `stop()`.
+`playbackSpeed` (0.125 to 8, core:3836) re-seeks and drops what is buffered (core:44056 ff.). Measured from 120 to 180 BPM: the strokes went from 0.500 s to 0.333 s apart, and the first one after the change came late, by about 10 to 50 ms with the worklet and 130 to 145 ms with ScriptProcessor. Handing over changed notation (`api.tex`) stops playback, because `loadMidiFile` calls `stop()`.
 
 ### iPadOS
 
@@ -121,7 +121,7 @@ Articulation table: `PercussionMapper`, core:5515 ff.; the note played is `outpu
 | Tremolo 1, 2, 3 | even strokes, all at the note's velocity; no buzz. The number halves the **beat's own** value: on a quarter 8ths, 16ths, 32nds; on an eighth 16ths, 32nds, 64ths; on a half **quarters, 8ths, 16ths**. `Beat.tremolo`'s comment in `model.ts` is right for quarters only |
 | Tremolo on a chord | all notes of the chord are repeated, the kick too |
 | Accent, marcato, ghost | velocity +16, +32, -16 |
-| Dynamics | ppp to fff = 15, 31, 47, 63, 79, 95, 111, 127. Without one: f (95). A dynamic lasts until the next one, and in alphaTex's writing order: one set in the hands' voice also applies to the feet's voice |
+| Dynamics | ppp to fff = 15, 31, 47, 63, 79, 95, 111, 127. Without one: f (95). A dynamic lasts until the next one, and in alphaTex's writing order: `toAlphaTex` writes all bars of the hands before the feet, so the feet start with the hands' **last** dynamic: with pp in bar 1 and ff in bar 2, separate voices, the kick of bar 1 plays ff |
 | Staccato | shorter note, same velocity |
 | Tuplets | right, rounded down to whole ticks: a 7-tuplet's notes are 274 ticks instead of 274.29. Under 1.5 ms at 100 BPM, and gone at the next bar |
 | Two voices | both play; the hidden filler notes for feet rests (`kickhit{hide}`) are silent. Merged and separate voices sound the same |
@@ -147,6 +147,8 @@ Articulation table: `PercussionMapper`, core:5515 ff.; the note played is `outpu
 - Looping bar 2 by wrapping the position ourselves, with `isLooping` on, worked for all passes watched (Chromium only).
 - `api.tex()` while playing stops and calls the handler's `pause` and `seekTo(0)`.
 - `playedBeatChanged` came 25 to 50 ms after the position it belongs to, and the line stood about 50 ms behind (up to three animation frames are chained, core:51800 to 52340, 53586). Feeding the position that much ahead would hide it.
+- The cursor followed the notes over line breaks and back in a repeat (Chromium, WebKit).
+- The mode must be set only on the instance that plays. `alphaTabSettings()` is shared by `Score`, `SheetSurface` and `measureNotation`, and each of them makes its own `AlphaTabApi`.
 - Its metronome and count-in are silent in this mode (`BackingTrackAudioSynthesizer`, core:44676): both would be ours.
 
 ### Our own (option B)
@@ -156,7 +158,7 @@ Articulation table: `PercussionMapper`, core:5515 ff.; the note played is `outpu
 - `findBeat(beat)`: `onNotesX`, documented as "where the cursor should be at the time when this beat is played" (core:39119), plus `visualBounds` and `realBounds`.
 - from there `barBounds.masterBarBounds` (top and height of the staff, bar index) and `staffSystemBounds` (the line of music, for scrolling); also `findMasterBarByIndex` and `getBeatAtPos` for tapping to a position.
 
-Tried and working in all three browsers: per bar, collect `(beat.displayStart, onNotesX)` of all beats that are not grace notes, over both voices, add the bar's end, and interpolate linearly. It reads alphaTab's own score, so it needs no mapping from model beats to drawn beats. That matters because `Score` merges the feet into the hands and splits beats, so the indices differ. Positions within a bar convert with 3360 / 960 = 3.5.
+Tried and working in all three browsers: per bar, collect `(beat.displayStart, onNotesX)` of all beats that are not grace notes, over both voices, add the bar's end, and interpolate linearly. It reads alphaTab's own score, so it needs no mapping from model beats to drawn beats. That matters because `Score` merges the feet into the hands and splits beats, so the indices differ. Positions within a bar convert with 3360 / 960 = 3.5. The anchors are right over line breaks, and have to be collected again after every render (`postRenderFinished`), since a new width moves bars to other lines.
 
 ## B: what we have to build
 
@@ -167,7 +169,11 @@ Tried and working in all three browsers: per bar, collect `(beat.displayStart, o
 5. **Scrolling, loop range, count-in, highlight if wanted.** `SheetSurface` has a keep-in-view helper to start from.
 6. **One owner for the `AudioContext`.** Today `Metronome` creates and closes it privately; it has to move out so both use it.
 
-Measured with a prototype of 1, 2 and 4: 17 strokes over a repeat with a change from 120 to 180 BPM. The distance between strokes was within 0.04 ms of the plan in Chromium and Firefox and within 0.8 ms in WebKit, where the detector's own resolution is 1.3 to 1.5 ms.
+Measured with a prototype of 2 and 4, on a hard-coded list of quarter notes: 17 strokes over a repeat with a change from 120 to 180 BPM. In all three browsers every stroke was where it was planned, within the detector's resolution of 1.3 to 1.5 ms (64 samples).
+
+### Why not play from alphaTab's generated MIDI
+
+Our sampler could take its strokes from alphaTab's `MidiFile` and skip step 1. Against it: the events carry only the MIDI note, so rimshot and half-open hi-hat are lost there too; grace notes, tremolo, dynamics and too long bars would come out as in the table above; and it ties the sound to a drawn score.
 
 ### Points where our timeline should differ from alphaTab's
 
@@ -186,7 +192,7 @@ For B and C; A has the same browser under it but handles less of it.
 - `navigator.audioSession` exists from Safari 16.4 (<https://github.com/mdn/browser-compat-data/blob/main/api/Navigator.json>). With type `playback`, Web Audio is not muted by the silent switch (<https://bugs.webkit.org/show_bug.cgi?id=237322>, last comment: from iOS 17). The metronome sets this already.
 - `outputLatency` exists only from Safari 18.4 (<https://github.com/mdn/browser-compat-data/blob/main/api/AudioContext.json>), so the `|| 0` the metronome uses is needed.
 - `interrupted` is a state in the spec (<https://webaudio.github.io/web-audio-api/>, `AudioContextState`). `resume()` during an interruption is rejected with `InvalidStateError`. So: listen to `statechange`, pause playback when the state is not `running`, and resume on the next tap.
-- Sound in installed web apps in the background was fixed in iOS 15.4 (<https://bugs.webkit.org/show_bug.cgi?id=198277>), and for `playback` sessions with Web Audio in iOS 17.5 (<https://bugs.webkit.org/show_bug.cgi?id=261554>).
+- Sound in installed web apps in the background was fixed in iOS 15.4 (<https://bugs.webkit.org/show_bug.cgi?id=198277>), and for `playback` sessions with Web Audio in iOS 17.5 (<https://bugs.webkit.org/show_bug.cgi?id=261554>; marked fixed, the version is from a user's comment there).
 - **Still open:** after returning to the foreground a context can say `running` while `currentTime` stands still; `suspend()` then `resume()` brings it back (<https://bugs.webkit.org/show_bug.cgi?id=263627>, status NEW, last changed 2026-12-02). The scheduler should watch for a clock that does not advance.
 
 ## Attribution
