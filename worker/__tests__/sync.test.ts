@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers'
 import { expect, test } from 'vitest'
-import { contentSize, MAX_CONTENT_BYTES, MAX_LIVE_RECORDS, MAX_MUTATIONS_PER_DAY, MAX_MUTATIONS_PER_PUSH, MAX_PULL_RECORDS, MAX_PUSH_BYTES, MAX_PUSH_CONTENT_BYTES, parseMutation, parsePushBody } from '../../src/sync/protocol'
+import { contentSize, MAX_ACCOUNT_BYTES, MAX_CONTENT_BYTES, MAX_LIVE_RECORDS, MAX_MUTATIONS_PER_DAY, MAX_MUTATIONS_PER_PUSH, MAX_PULL_RECORDS, MAX_PUSH_BYTES, MAX_PUSH_CONTENT_BYTES, parseMutation, parsePushBody } from '../../src/sync/protocol'
 import { create, deletion, edit, exercises, expectWhollyInOrAfter, filled, leftBy, paradiddle, pull, push, versionIn } from '../../src/test/sync.contract'
 import * as sync from '../sync'
 import { database } from '../test/database'
@@ -340,6 +340,20 @@ test('S13: a day of 5,000 mutations is a day by UTC: at midnight there is room a
 
   await applied(MAX_MUTATIONS_PER_DAY, midnight)
   expect(await pushAt(midnight - 1)).toBe('too-many')
+  expect(await pushAt(midnight)).toBe('too-many')
+})
+
+test('S13: an account that holds more than 10 MB from before there was a limit still has what makes it no larger applied, and is full for anything that does', async () => {
+  const account = await device(await signIn(server()))
+  const version = versionIn((await push(account, [create('exercise', 'paradiddle', 'four')]))[0])
+  await database().prepare('UPDATE account_sync SET bytes = ?2 WHERE user_id = ?1').bind(account.account, MAX_ACCOUNT_BYTES + 1000).run()
+
+  const [same] = await push(account, [{ ...create('exercise', 'paradiddle', 'five'), base: version }])
+  const [smaller] = await push(account, [{ ...create('exercise', 'paradiddle', 'six'), base: versionIn(same) }])
+  const [larger] = await push(account, [{ ...create('exercise', 'paradiddle', 'seven'), base: versionIn(smaller) }])
+
+  expect([same.status, smaller.status]).toEqual(['ok', 'ok'])
+  expect(larger).toEqual({ status: 'rejected', reason: 'account-full' })
 })
 
 test('S13: two devices push a mutation each, really at once, to an account that may have one more applied that day, 20 times over: each time one is applied and the other push is answered 429 too-many', async () => {

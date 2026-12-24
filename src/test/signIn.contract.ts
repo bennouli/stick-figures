@@ -188,7 +188,9 @@ export function signInContract(connect: () => SignInServer | Promise<SignInServe
       expectTooMany(await askForCode(browser, other))
       expect((await enterCode(server.browser(), other, code)).status).toBe(200)
 
-      await server.letMinutesPass(24 * 60)
+      await server.letMinutesPass(22 * 60)
+      expectTooMany(await askForCode(browser, newAddress()))
+      await server.letMinutesPass(2 * 60)
       expect(await askForCode(browser, newAddress())).toEqual(OK)
     })
 
@@ -203,7 +205,9 @@ export function signInContract(connect: () => SignInServer | Promise<SignInServe
 
       expect(await server.codeFor(email)).toBe(code)
       expect((await enterCode(server.browser(), email, code)).status).toBe(200)
-      await server.letMinutesPass(24 * 60)
+      await server.letMinutesPass(23 * 60)
+      expectTooMany(await askForCode(server.browser(), newAddress()))
+      await server.letMinutesPass(60)
       expect(await askForCode(server.browser(), newAddress())).toEqual(OK)
     })
 

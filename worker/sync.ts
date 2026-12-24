@@ -2,7 +2,6 @@ import {
   contentSize,
   MAX_ACCOUNT_BYTES,
   MAX_ACCOUNT_ROWS,
-  MAX_CONTENT_BYTES,
   MAX_LIVE_RECORDS,
   MAX_MUTATIONS_PER_DAY,
   MAX_PULL_CONTENT_BYTES,
@@ -13,7 +12,7 @@ import {
   parsePushAnswers,
   type PullAnswer,
   type PushAnswers,
-  type RejectReason,
+  rejectedUnseen,
 } from '../src/sync/protocol'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -167,16 +166,6 @@ function answerTo({ verdict, applied, now, version, doc, savedAt }: Record<strin
   if (verdict === 'nothing-to-delete') return { status: 'ok', version: now }
   if (verdict === 'conflict') return { status: 'conflict', current: version === null ? null : { version, doc: contentOf(doc), savedAt } }
   return { status: 'rejected', reason: verdict }
-}
-
-/**
- * Why a mutation is rejected whatever the account holds (rule S13): it did not parse, or its content is too
- * large. Any other mutation is handed back, to be judged by the tables.
- */
-function rejectedUnseen(mutation: Parsed<Mutation>): RejectReason | Mutation {
-  if (!mutation.ok) return 'invalid'
-  const { doc } = mutation.value
-  return doc !== null && contentSize(doc) > MAX_CONTENT_BYTES ? 'too-large' : mutation.value
 }
 
 /**

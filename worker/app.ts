@@ -59,7 +59,7 @@ function signedIn(accounts: Accounts) {
  * cannot be said, it has failed, and the browser keeps its cookie and can ask again.
  */
 async function isSignedIn({ auth }: Accounts, c: Context): Promise<boolean> {
-  return (await auth.api.getSession({ headers: c.req.raw.headers, query: { disableRefresh: true } })) !== null
+  return (await auth.api.getSession({ headers: c.req.raw.headers })) !== null
 }
 
 /**

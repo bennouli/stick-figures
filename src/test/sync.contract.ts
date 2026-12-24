@@ -741,7 +741,7 @@ export function syncContract(connect: () => SyncServer | Promise<SyncServer>): v
     it('S13: an account has 5,000 mutations applied in a day: a push that could take it past them is answered too-many and none of it is applied, and the next day there is room again', async () => {
       const server = await connect()
       const device = await server.signInToNewAccount()
-      await applied(device, MAX_MUTATIONS_PER_DAY - 1)
+      const { sent } = await applied(device, MAX_MUTATIONS_PER_DAY - 1)
       const before = await pull(device)
       const two = [create('exercise', 'flam', paradiddle('Flam')), create('exercise', 'drag', paradiddle('Drag'))]
 
@@ -749,7 +749,8 @@ export function syncContract(connect: () => SyncServer | Promise<SyncServer>): v
 
       const { changed, live } = await pull(device)
       expect({ changed, live }).toEqual({ changed: before.changed, live: before.live })
-      expect(said(await push(device, [two[0]]))).toEqual(['ok'])
+      // One that was applied before is not counted again.
+      expect(said(await push(device, [sent[0], two[0]]))).toEqual(['ok', 'ok'])
       expect(await device.push({ account: device.account, mutations: [two[1]] })).toEqual({ ok: false, error: 'too-many' })
 
       await server.letDaysPass(1)

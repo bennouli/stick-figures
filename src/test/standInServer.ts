@@ -8,7 +8,6 @@ import {
   type Kind,
   MAX_ACCOUNT_BYTES,
   MAX_ACCOUNT_ROWS,
-  MAX_CONTENT_BYTES,
   MAX_LIVE_RECORDS,
   MAX_MUTATIONS_PER_DAY,
   MAX_PULL_CONTENT_BYTES,
@@ -23,6 +22,7 @@ import {
   type PushAnswer,
   type PushAnswers,
   type PushBody,
+  rejectedUnseen,
   type RejectReason,
 } from '../sync/protocol'
 import type { Failure, Reply, SyncRoutes } from '../sync/server'
@@ -129,13 +129,6 @@ function judged(account: Account, mutation: Mutation, version: number, now: numb
 }
 
 const liveIn = (account: Account) => [...account.records.values()].filter(isLive)
-
-/** Why a mutation is rejected whatever the account holds (rule S13): it did not parse, or its content is too large. Any other is handed back. */
-function rejectedUnseen(mutation: Parsed<Mutation>): RejectReason | Mutation {
-  if (!mutation.ok) return 'invalid'
-  const { doc } = mutation.value
-  return doc !== null && contentSize(doc) > MAX_CONTENT_BYTES ? 'too-large' : mutation.value
-}
 
 /** The push that a body holds. A body that is larger than a push may be holds none: the server does not read it (rule S13). */
 const pushIn = (body: unknown) => (isDoc(body) && body !== null && contentSize(body) > MAX_PUSH_BYTES ? failed : parsePushBody(overTheWire(body)))

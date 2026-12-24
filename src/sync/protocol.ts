@@ -284,6 +284,16 @@ export function parseMutation(value: unknown): Parsed<Mutation> {
 }
 
 /**
+ * Why the server rejects a mutation whatever the account holds (rule S13): it did not parse, or its content is too
+ * large. Any other mutation is handed back, to be judged by what the account holds.
+ */
+export function rejectedUnseen(mutation: Parsed<Mutation>): RejectReason | Mutation {
+  if (!mutation.ok) return 'invalid'
+  const { doc } = mutation.value
+  return doc !== null && contentSize(doc) > MAX_CONTENT_BYTES ? 'too-large' : mutation.value
+}
+
+/**
  * A push as the server reads it. A mutation that did not parse keeps its place in the list, so that the
  * server can answer it with `rejected` and `invalid` and still apply the others, in order.
  */
