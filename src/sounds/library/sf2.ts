@@ -100,8 +100,9 @@ function libraryOf(font: SoundFont, preset: Preset, name: string): Library {
       const inUse = samples.get(key) ?? { header: sample, frames: 0 }
       samples.set(key, inUse)
       // Without a pan of their own, the two sides of a stereo pair are where the sample says.
-      const isPair = !presetZone.generators.has(Generator.pan) && unpanned.has(zone.plays) && unpanned.has(sample.link) && font.samples[sample.link]?.side !== sample.side
-      const side = isPair && sample.side ? { pan: sample.side === 'left' ? -1 : 1 } : {}
+      const otherSide = font.samples[sample.link]?.side
+      const isPair = sample.side && otherSide && sample.side !== otherSide && [zone.plays, sample.link].every((index) => unpanned.has(index))
+      const side = isPair && !presetZone.generators.has(Generator.pan) ? { pan: sample.side === 'left' ? -1 : 1 } : {}
 
       for (let note = lowest; note <= highest; note++) {
         const region = regionOf(presetZone, zone, sample, note)

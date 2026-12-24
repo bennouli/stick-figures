@@ -179,6 +179,9 @@ describe('generators', () => {
     expect(await pans(on(38, 'Snare(L)'), on(38, 'Snare(R)'))).toEqual([-1, 1])
     // Alone it is a mono sound.
     expect((await regionsOn(38, [on(38, 'Snare(L)')], pair)).map(({ pan }) => pan)).toEqual([0])
+    // A link to a sample that is no other side is a mistake in the file.
+    const wrong = [sample('Kick'), sample('Snare(L)', { type: 4, link: 'Kick' })]
+    expect((await regionsOn(38, [on(38, 'Kick'), on(38, 'Snare(L)')], wrong)).map(({ pan }) => pan)).toEqual([0, 0])
   })
 
   test('offsets move the start, the end and the loop, and stay within the sample', async () => {
