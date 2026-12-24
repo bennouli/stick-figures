@@ -26,6 +26,13 @@ Terms used in the code and the specs. Code names in `backticks`.
 - **Natural width** (of a bar): how wide alphaTab draws a bar when it neither stretches nor presses it, at a given scale.
 - **Least width** (of notation, `leastWidth`): the narrowest its score may be for no bar to be pressed together and no line but the last to have one bar: what its first two bars need side by side on the first line, or what a later bar needs at the start of a line with the bar after it beside it, whichever is more. Every score on a paper of the Routines tab has it, and the paper is as wide as that needs: the routine sheet, and the page of it that is shown while practising, are wider than their own least width where the notation asks for it. The small picture of one exercise in the item list and the exercise picker has none. Several notations on one paper share the widest of theirs.
 
+## Playback
+
+- **Timeline** (`Timeline`): an exercise as playback needs it: its bars in playing order, repeats written out, and its strokes, all in ticks. It has no tempo.
+- **Stroke** (`Stroke`): one sounding hit on the timeline. A note can have several (flam, roll).
+- **Played bar** (`PlayedBar`): one time that a bar is played. A repeated bar has one for each time.
+- **Room** (of a grace note): the time there is before its beat, from the last stroke of the same part (hands or feet). Grace notes are 30 ms apart, and closer together where the room is less.
+
 ## Editor
 
 - **Cursor** (`Cursor`): bar, voice, beat index. The beat index may be one past the last beat: the **append position**.
