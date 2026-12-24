@@ -9,6 +9,7 @@
  * it is told to, in one transaction.
  */
 
+import { openIndexedDB } from '../lib/openIndexedDB'
 import type { DeviceRecord, RecordKey } from './record'
 
 const NAME = 'stick-figures'
@@ -100,41 +101,17 @@ function over(db: IDBDatabase): Database {
   }
 }
 
-/** How long the browser has to answer when the database is opened, in ms (rule D8). */
-export const OPEN_LIMIT = 3000
-
-/**
- * Opens the device's database, and makes it when it is not there. It fails when the browser offers no
- * usable IndexedDB. A browser that has not answered after `limit` ms counts as offering none: there are
- * browsers whose open never answers, and the app must not wait for them (rule D8). An answer that comes
- * after that is ignored, and the database it opened is closed.
- *
- * `whenNewer` is called when a newer version of the app, in another tab, needs to change the database. It
- * waits, and its user with it, until this connection is closed too. It is also called when that has
- * happened already: then this version of the app can open the database no more, and opening it fails.
- */
-export function openDatabase(limit: number, whenNewer: () => void): Promise<Database> {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(NAME, VERSION)
-    let waiting = true
-    const givingUp = setTimeout(() => {
-      waiting = false
-      reject(new Error(`IndexedDB did not answer within ${limit} ms`))
-    }, limit)
-    request.onupgradeneeded = () => {
-      request.result.createObjectStore(RECORDS, { keyPath: ['kind', 'id'] })
-      request.result.createObjectStore(META).put(0, ARRIVAL)
-    }
-    request.onsuccess = () => {
-      clearTimeout(givingUp)
-      if (!waiting) return request.result.close()
-      request.result.onversionchange = whenNewer
-      resolve(over(request.result))
-    }
-    request.onerror = () => {
-      clearTimeout(givingUp)
-      if (waiting && request.error?.name === 'VersionError') whenNewer()
-      reject(request.error)
-    }
-  })
-}
+/** Opens the device's database (see `openIndexedDB`). */
+export const openDatabase = async (limit: number, whenNewer: () => void): Promise<Database> =>
+  over(
+    await openIndexedDB({
+      name: NAME,
+      version: VERSION,
+      create: (db) => {
+        db.createObjectStore(RECORDS, { keyPath: ['kind', 'id'] })
+        db.createObjectStore(META).put(0, ARRIVAL)
+      },
+      limit,
+      whenNewer,
+    }),
+  )
