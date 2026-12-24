@@ -70,6 +70,8 @@ export interface DeviceStore {
    */
   removals(): Removals
   mode(): Mode
+  /** Whether this tab shows a change of its own that IndexedDB does not hold: it would be lost if the page were reloaded now. */
+  isOnlyHere(): boolean
   /** Makes a change: at once to what is shown, and then to what IndexedDB holds. */
   change(step: Step): void
   /**
@@ -276,6 +278,8 @@ function createShown() {
   let committed: Held = new Map()
   /** This tab's steps that IndexedDB has not confirmed yet, oldest first. */
   let pending: Made[] = []
+  /** Whether something in `committed` is this tab's own and is in no IndexedDB. */
+  let onlyHere = false
   /** `committed` with `pending` made to it. */
   let showing: Held = committed
   /** The account IndexedDB named when this tab last looked. Only a step that is stored changes it, so there is nothing to show ahead. */
@@ -310,6 +314,7 @@ function createShown() {
     connected: () => account,
     removals: () => removed,
     mode: () => mode,
+    isOnlyHere: () => onlyHere || pending.length > 0,
     /** This tab makes a step. It is shown at once and waits to be confirmed. Gives back what to confirm it with. */
     make(step: Step): Made {
       const made = { step, shownThen: showing, waited: pending.some(({ waited }) => waited) }
@@ -335,12 +340,14 @@ function createShown() {
     /** There is no IndexedDB, or none any more, that could confirm anything: what is shown is all there is. */
     settleForThis(next: Mode = mode) {
       committed = showing
+      onlyHere ||= pending.length > 0
       pending = []
       show(next)
     },
     /** Nothing is held any more, and nothing waits to be confirmed: an account's data was removed, and whoever counts that is told. */
     forget() {
       committed = new Map()
+      onlyHere = false
       pending = []
       show('emptied', { connected: undefined, unreadable: new Set(), removals: { times: removed.times + 1, here: false } })
     },
@@ -515,6 +522,7 @@ export function createDeviceStore(openLimit: number = OPEN_LIMIT): DeviceStore {
     connected: shown.connected,
     removals: shown.removals,
     mode: shown.mode,
+    isOnlyHere: shown.isOnlyHere,
     change,
     carryOut,
     whenChanged: whenStored.add,
