@@ -7,6 +7,18 @@ const LASTS_S = 1
 const JUMP_S = 0.05
 
 /**
+ * Whether reading `outputLatency` can freeze the tab for good in this browser: Firefox before 164 on desktop
+ * Linux. It happens at the first read of a context that runs, so reading rarely does not prevent it. What is
+ * shown is then early by the latency, which is about 25 ms, and more with Bluetooth. Firefox ESR 153 got the
+ * fix in an update, but its user agent does not say which update it is, so it counts as one without.
+ */
+function latencyCanFreeze(): boolean {
+  const { userAgent } = navigator
+  const version = /\bFirefox\/(\d+)/.exec(userAgent)?.[1]
+  return version !== undefined && Number(version) < 164 && /\bLinux\b/.test(userAgent) && !/\bAndroid\b/.test(userAgent)
+}
+
+/**
  * The time on the clock of an audio context that is heard right now, for whatever shows where the sound is
  * (rule C4). It is behind `currentTime`, which is the time that is being handed to the device.
  *
@@ -14,14 +26,14 @@ const JUMP_S = 0.05
  *   context only says how far apart the two are. A reading is late by up to a step and never early, so the
  *   largest difference of the last second is the right one.
  * - The output latency changes only with the device, so it is read when a run starts and then at most once a
- *   second. Firefox on Linux can freeze the tab for good at the first read of a context that runs (fixed in
- *   Firefox 164). It keeps what it read until the device changes, so reading rarely does not prevent it.
+ *   second. Where reading it can freeze the tab, it is never read and counts as 0 (see `latencyCanFreeze`).
  *   `getOutputTimestamp()` freezes the same way, and is wrong in Safari.
  */
 export class HeardClock {
   private readonly of: Readings
   /** The page's clock, in milliseconds. */
   private readonly pageNow: () => number
+  private readonly readsLatency = !latencyCanFreeze()
   /** How far the context's clock was ahead of the page's, and when. */
   private read: { at: number; ahead: number }[] = []
   private latency = 0
@@ -56,7 +68,7 @@ export class HeardClock {
   }
 
   private outputLatency(page: number): number {
-    if (page - this.latencyReadAt >= LASTS_S) {
+    if (this.readsLatency && page - this.latencyReadAt >= LASTS_S) {
       this.latency = this.of.outputLatency || 0
       this.latencyReadAt = page
     }
