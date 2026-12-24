@@ -141,13 +141,59 @@ test('nothing outside of the library is read, and nothing without end (rule I4)'
   expect(await problem({ ...chain, 'Kit/a.txt': '#include "0.txt"' })).toMatch(/more than 16 deep/)
   // Nine levels of ten each would be a billion.
   const tree = Object.fromEntries(Array.from({ length: 9 }, (_, index) => [`Kit/${index}.txt`, `#include "${index + 1}.txt"\n`.repeat(10)]))
-  expect(await problem({ ...tree, 'Kit/9.txt': '', 'Kit/a.txt': '#include "0.txt"' })).toMatch(/includes too much/)
+  expect(await problem({ ...tree, 'Kit/9.txt': '', 'Kit/a.txt': '#include "0.txt"' })).toMatch(/too large, or includes too much/)
   expect(await problem({ 'Kit/a.txt': '#define $A $B\n#define $B $A\n<group> volume=$A' })).toMatch(/refer to one another without end/)
   const doubled = Array.from({ length: 15 }, (_, index) => `#define $V${index}x $V${index + 1}x$V${index + 1}x$V${index + 1}x`).join('\n')
   expect(await problem({ 'Kit/a.txt': `${doubled}\n#define $V15x 1\n<group> volume=$V0x` })).toMatch(/line that is too long/)
   // On every key, and with another pedal for each.
   const regions = Array.from({ length: 5000 }, (_, index) => `<region> sample=kick.wav lokey=${index % 60} hikey=${127 - (index % 60)} locc4=${index % 127}`).join('\n')
-  expect(await problem({ 'Kit/a.txt': regions })).toMatch(/too many regions/)
+  expect(await problem({ 'Kit/a.txt': regions })).toMatch(/too large, or includes too much/)
+})
+
+// Without the limits the work in these is a product of two numbers that the file chooses. With them it is a few seconds at most.
+const QUICK = 20_000
+
+test('text that is no opcode counts each time it is included (rule I4)', { timeout: QUICK }, async () => {
+  const twice = Array.from({ length: 300 }, () => '#include "a.txt"').join('\n')
+  const refused = (text: string) => refusal(programsIn(filesOf({ 'kit.sfz': `${twice}\n<region> key=36 sample=kick.wav`, 'a.txt': text }, 'kick.wav'), [sfz]))
+  expect(await refused('#define $A 1\n'.repeat(80_000))).toMatch(/includes too much/)
+  expect(await refused('not an opcode at all\n'.repeat(50_000))).toMatch(/includes too much/)
+  // Short in the text, and short in the end, but with much in between.
+  const nested = Array.from({ length: 12 }, (_, index) => `#define $V${index}x $V${index + 1}x$V${index + 1}x`).join('\n')
+  expect(await refused(`${nested}\n#define $V12x 1\n${'<group> volume=$V0x\n'.repeat(100)}`)).toMatch(/includes too much/)
+})
+
+test('programs that fail use up the work for a library too (rule I4)', { timeout: QUICK }, async () => {
+  const broken = Object.fromEntries(Array.from({ length: 500 }, (_, index) => [`${index}.sfz`, '#include "long.txt"\n#include "gone.txt"']))
+  let reads = 0
+  // Without the kick at the end of the list being found, for the work is used up before it.
+  const files = filesOf({ ...broken, 'long.txt': '#define $A 1\n'.repeat(300_000), 'z.sfz': '<region> key=36 sample=kick.wav' }, 'kick.wav').map((file) => ({ ...file, read: () => (reads++, file.read()) }))
+  expect(await refusal(programsIn(files, [sfz]))).toMatch(/“gone.txt”, which is not in the library/)
+  expect(reads).toBeLessThan(50)
+})
+
+test('regions cannot take over more than there is work for (rule I4)', { timeout: QUICK }, async () => {
+  const refused = (opcodes: string[], regions = 50_000) => refusal(programsIn(filesOf({ 'kit.sfz': `<global> ${opcodes.join(' ')}\n${'<region> key=36 sample=kick.wav\n'.repeat(regions)}` }, 'kick.wav'), [sfz]))
+  const numbered = (count: number, name: (index: number) => string) => Array.from({ length: count }, (_, index) => `${name(index)}=1`)
+  expect(await refused(numbered(1000, (index) => `volume_oncc${index}`))).toMatch(/too large/)
+  expect(await refused(numbered(128, (index) => `amp_velcurve_${index}`), 90_000)).toMatch(/too large/)
+  expect(await refused(numbered(3000, (index) => `made_up_${index}`), 1)).toBe('The SFZ program has more than 2,000 opcodes under one header.')
+  const sounds = Array.from({ length: 128 }, (_, pedal) => `<region> sample=kick.wav lokey=0 hikey=127 locc4=${pedal} hicc4=${pedal}`)
+  const keys = Array.from({ length: 128 }, (_, key) => `<region> sample=kick.wav key=${key}`)
+  expect(await refusal(programsIn(filesOf({ 'kit.sfz': [...sounds, ...keys].join('\n') }, 'kick.wav'), [sfz]))).toMatch(/2,000 sounds/)
+})
+
+test('velocities, controllers and curves have only the numbers there can be (rule I4)', { timeout: QUICK }, async () => {
+  const beyond = Array.from({ length: 5000 }, (_, index) => `amp_velcurve_${200 + index}=1 volume_oncc${2000 + index}=1`).join(' ')
+  const curves = '<curve> v000=1 v200=1\n'.repeat(200_000)
+  expect(await regionIn(`<control> set_cc99999999=1\n<region> key=38 sample=snare.wav ${beyond}\n${curves}`)).toEqual({ sample: 'snare.wav' })
+})
+
+test('regions under one header share its velocity curve', async () => {
+  const [sound] = await soundsIn('<global> amp_velcurve_1=0.4\n<region> key=38 sample=a.wav\n<region> key=38 sample=b.wav amp_velcurve_60=1')
+  const [shared, own] = sound.regions.map(({ loudness }) => loudness!)
+  expect([shared(1), shared(64)]).toEqual([0.4, expect.closeTo(0.7)])
+  expect([own(1), own(60), own(90)]).toEqual([0.4, 1, 1])
 })
 
 test('a sample outside of the library is never looked for there', async () => {

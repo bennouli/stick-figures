@@ -12,8 +12,17 @@ interface Opcodes {
   plain: Map<string, string>
   /** By what is changed, then by the number of the controller. `locc` and `hicc` are here as `lo` and `hi`. */
   byController: Map<string, Map<number, string>>
+  /** The points of `amp_velcurve_N`, by velocity, and the curve through them once it is needed. */
+  velocities: Map<number, number>
+  velocityCurve?: Curve
+  /** How many opcodes there are. */
+  count: number
 }
-const noOpcodes = (): Opcodes => ({ plain: new Map(), byController: new Map() })
+const noOpcodes = (): Opcodes => ({ plain: new Map(), byController: new Map(), velocities: new Map(), count: 0 })
+/** The most different opcodes under one header. Kits have about a hundred. */
+const MOST_OPCODES = 2000
+/** Controllers and curves have numbers below this. Those of MIDI end at 127, and some kits go on to 514. */
+const MOST_NUMBERS = 1024
 
 /** A region as it is written, with the headers it is under: its own opcodes come first, then its group's, and so on. */
 export interface WrittenRegion {
@@ -56,11 +65,13 @@ export function programListener(): { listener: Listener; program: SfzProgram } {
   let noteOffset = 0
   let octaveOffset = 0
   let curve = { index: 0, points: new Map<number, number>() }
+  let nextCurve = PREDEFINED.length
   // The same few hundred names come again and again.
   const names = new Map<string, { name: string; controller?: number }>()
 
   const control = (name: string, value: string) => {
     const [, setting, number] = /^(set_cc|set_hdcc|label_key)(\d+)$/.exec(name) ?? []
+    if (setting !== undefined && Number(number) >= MOST_NUMBERS) return
     if (setting === 'set_cc') program.controllers.set(Number(number), numberOf(value, 0))
     else if (setting === 'set_hdcc') program.controllers.set(Number(number), numberOf(value, 0) * 127)
     else if (setting === 'label_key') program.noteNames.set(Number(number), value)
@@ -75,8 +86,8 @@ export function programListener(): { listener: Listener; program: SfzProgram } {
       if (name === 'control') defaultPath = ''
       if (name === 'curve') {
         // One without a number gets the next.
-        curve = { index: Math.max(...program.curves.keys()) + 1, points: new Map() }
-        program.curves.set(curve.index, curveThrough(curve.points))
+        curve = { index: nextCurve++, points: new Map() }
+        if (curve.index < MOST_NUMBERS) program.curves.set(curve.index, curveThrough(curve.points))
       }
       const depth = HEADERS.indexOf(name)
       if (depth < 0) return
@@ -90,11 +101,12 @@ export function programListener(): { listener: Listener; program: SfzProgram } {
       if (header === 'control') return control(name, value)
       if (header === 'curve') {
         const [, place] = /^v(\d+)$/.exec(name) ?? []
-        if (place !== undefined) curve.points.set(Number(place), numberOf(value, 0))
+        if (place !== undefined && Number(place) <= 127) curve.points.set(Number(place), numberOf(value, 0))
         if (name === 'curve_index') {
           program.curves.delete(curve.index)
           curve.index = numberOf(value, curve.index)
-          program.curves.set(curve.index, curveThrough(curve.points))
+          if (curve.index >= 0 && curve.index < MOST_NUMBERS) program.curves.set(curve.index, curveThrough(curve.points))
+          nextCurve = Math.max(nextCurve, curve.index + 1)
         }
         return
       }
@@ -106,11 +118,17 @@ export function programListener(): { listener: Listener; program: SfzProgram } {
         known = changed === undefined ? { name: sameAs(name) } : { name: sameAs(changed), controller: Number(number) }
         names.set(name, known)
       }
-      if (known.controller === undefined) scope.plain.set(known.name, value)
-      else {
-        const controllers = scope.byController.get(known.name) ?? new Map<number, string>()
-        scope.byController.set(known.name, controllers.set(known.controller, value))
+      const [, velocity] = /^amp_velcurve_(\d+)$/.exec(name) ?? []
+      if (velocity !== undefined) {
+        if (Number(velocity) <= 127) scope.velocities.set(Number(velocity), numberOf(value, 0))
+        return
       }
+      if (known.controller !== undefined && known.controller >= MOST_NUMBERS) return
+      const values: Map<string | number, string> = known.controller === undefined ? scope.plain : (scope.byController.get(known.name) ?? new Map<number, string>())
+      const key = known.controller ?? known.name
+      if (!values.has(key) && ++scope.count > MOST_OPCODES) throw new UnusableFile('The SFZ program has more than 2,000 opcodes under one header.')
+      values.set(key, value)
+      if (known.controller !== undefined) scope.byController.set(known.name, values as Map<number, string>)
     },
   }
   return { listener, program }
@@ -165,6 +183,9 @@ const writtenByController = ({ scopes }: WrittenRegion, name: string): Map<numbe
   const found = scopes.flatMap(({ byController }) => byController.get(name) ?? [])
   return found.length === 1 ? found[0] : new Map(found.reverse().flatMap((each) => [...each]))
 }
+
+/** What it costs to look at a region: everything it takes over from its headers can play a part. */
+export const workOf = ({ scopes, defaultPath }: WrittenRegion) => scopes.reduce((sum, { count, velocities }) => sum + count + velocities.size, 50 + defaultPath.length)
 
 export interface Keys {
   lowest: number
@@ -321,15 +342,21 @@ function envelopeOf(changed: (name: string, otherwise: number) => number): Envel
   return { delay, attack, ...(sustain < 1 && { hold: seconds('hold'), decay: seconds('decay') * DECAY, sustain }) }
 }
 
+/** The curve through the points of these headers, the innermost first. All the regions under one header share its curve. */
+function velocityCurveOf(scopes: Opcodes[]): Curve | undefined {
+  const [scope, ...others] = scopes
+  if (!scope) return undefined
+  if (others.length > 0) return curveThrough(new Map(scopes.toReversed().flatMap(({ velocities }) => [...velocities])))
+  scope.velocityCurve ??= curveThrough(scope.velocities)
+  return scope.velocityCurve
+}
+
 /** How loud each velocity is, unless it is by the square as everywhere. */
 function loudnessOf(region: WrittenRegion): Pick<Region, 'loudness'> {
   const track = Math.min(100, Math.max(-100, numberOf(written(region, 'amp_veltrack'), 100))) / 100
-  const points = new Map<number, number>()
-  for (const { plain } of [...region.scopes].reverse()) {
-    for (const [name, value] of plain) if (name.startsWith('amp_velcurve_')) points.set(numberOf(name.slice(13), 0), numberOf(value, 0))
-  }
-  if (track === 1 && points.size === 0) return {}
-  const curve = points.size > 0 ? curveThrough(points) : PREDEFINED[4]
+  const curved = region.scopes.filter(({ velocities }) => velocities.size > 0)
+  if (track === 1 && curved.length === 0) return {}
+  const curve = velocityCurveOf(curved) ?? PREDEFINED[4]
   return {
     loudness(velocity) {
       const missing = Math.abs(track) * (1 - curve(velocity))

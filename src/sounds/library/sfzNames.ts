@@ -7,6 +7,10 @@ import { meaningOf } from './words'
 /** Velocities and takes: "vl3", "V07", "rr2", "RR1". */
 const MARK = /^(v|vl|vel|velocity|layer|r|rr|take)\d+$/i
 
+/** What is longer is no name. */
+const LONGEST = 200
+const MOST_FOLDERS = 5
+
 /**
  * The names of a sound that plays these samples on this note. The samples of a sound are the same drum struck harder
  * and softer, through several microphones, so what their names have in common is what was struck.
@@ -15,10 +19,10 @@ export function namesOf(samples: string[], labels: string[], note: number): Pick
   const words = samples.map((sample) => wordsOf(sample, note))
   const shared = inAll(words)
   // "kick1" and "kick2" have no word in common, but for their numbers.
-  const file = (shared.length > 0 ? shared : inAll(words.map((each) => each.map((word) => word.replace(/\d+$/, ''))))).join(' ')
+  const file = (shared.length > 0 ? shared : inAll(words.map((each) => each.map((word) => word.replace(/\d+$/, ''))))).join(' ').slice(0, LONGEST)
   const folders = inAll(samples.map((sample) => foldersOf(sample)))
-  const path = [...folders, file].filter((step) => step !== '').join('/')
-  const label = labels.join(' ')
+  const path = [...folders, file].filter((step) => step !== '').join('/').slice(-LONGEST)
+  const label = labels.join(' ').slice(0, LONGEST)
 
   const [byFile, byLabel] = [meaningOf(file), meaningOf(label)]
   // A label is written for the user, but it can say less than the files: "Snare" over the files of a rimshot.
@@ -37,7 +41,7 @@ function inFolder(folders: string[], file: string): string {
 /** The folders of a sample, without those that all the samples are in: in most libraries that is one called "Samples". */
 function foldersOf(sample: string): string[] {
   const folders = directoryOf(sample).split('/')
-  return folders.slice(folders.findIndex((folder) => /^samples?$/i.test(folder)) + 1)
+  return folders.slice(folders.findIndex((folder) => /^samples?$/i.test(folder)) + 1).slice(-MOST_FOLDERS)
 }
 
 function wordsOf(sample: string, note: number): string[] {

@@ -8,18 +8,18 @@ import type { Library, LibrarySound, Region } from './library'
 import { guess, missingFrom } from './match'
 import type { LibraryReader, Program } from './readers'
 import { namesOf } from './sfzNames'
-import { groupsOf, isSilent, isStruck, keysOf, labelsOf, type Keys, pedalIn, pedalOf, programListener, regionOn, sampleOf, type Setting, settingOf, type SfzProgram, withPedal, type WrittenRegion } from './sfzRegions'
-import { directoryOf, fileNameOf, type Folder, folderOf, readProgram, textReader } from './sfzText'
+import { groupsOf, isSilent, isStruck, keysOf, labelsOf, type Keys, pedalIn, pedalOf, programListener, regionOn, sampleOf, type Setting, settingOf, type SfzProgram, withPedal, workOf, type WrittenRegion } from './sfzRegions'
+import { allWork, directoryOf, fileNameOf, type Folder, folderOf, readProgram, type Spend, textReader, workOn } from './sfzText'
 
-/** So many files and so much text, in characters, are looked through for programs. What comes after that is not offered. */
+/** So many files are looked into for programs. What comes after them is not offered. */
 const MOST_FILES = 2000
-const MOST_TEXT = 100_000_000
-/** A region counts once for each sound that it could be a part of. The largest free kits come to 20,000. */
-const MOST_PLACED = 200_000
+/** The largest free kits have 70. */
+const MOST_SOUNDS = 2000
+const LONGEST_PATH = 1000
 const MOST_LICENCE_BYTES = 100_000
 
 // macOS puts a file of its own beside each one, with the same name after "._".
-const isProgram = ({ name }: LibraryFile) => /\.sfz$/i.test(name) && !fileNameOf(name).startsWith('._')
+const isProgram = ({ name }: LibraryFile) => name.length <= LONGEST_PATH && /\.sfz$/i.test(name) && !fileNameOf(name).startsWith('._')
 
 export const sfz: LibraryReader = {
   canRead: async (files) => files.some(isProgram),
@@ -30,19 +30,17 @@ export const sfz: LibraryReader = {
     const found: Found[] = []
     const included = new Set<string>()
     let problem: UnusableFile | undefined
-    let looked = 0
+    const work = allWork()
     // What is on top is hardly ever a part of something else, so that most parts are not looked into.
     const depthOf = ({ name }: LibraryFile) => name.split('/').length
     const candidates = files.filter(isProgram).sort((a, b) => depthOf(a) - depthOf(b) || a.name.localeCompare(b.name, 'en', { numeric: true }))
     for (const file of candidates.slice(0, MOST_FILES)) {
       if (included.has(file.name)) continue
-      if (looked > MOST_TEXT) break
-      looked += file.size
+      if (work.left <= 0) break
       // Some libraries have hundreds of these texts. The page has to stay usable meanwhile.
       await new Promise<void>((resolve) => setTimeout(resolve))
       try {
-        const { library, regions, includes, length } = await readLibrary(file, folder, textOf)
-        looked += length
+        const { library, regions, includes } = await readLibrary(file, folder, textOf, workOn(file, work))
         for (const name of includes) included.add(name)
         const { mapping } = guess(library)
         found.push({ file, regions, drums: Object.keys(mapping).length, isComplete: missingFrom(mapping).length === 0 })
@@ -61,7 +59,7 @@ export const sfz: LibraryReader = {
     return offered.map(({ file }, index): Program => ({
       name: names[index],
       read: async () => {
-        const { library } = await readLibrary(file, folder, textReader())
+        const { library } = await readLibrary(file, folder, textReader(), workOn(file, allWork()))
         return { ...library, ...(await licenceIn(files, file)) }
       },
     }))
@@ -78,21 +76,22 @@ interface Found {
 
 /** The names of files without their endings, with as many of their folders as it takes to tell them apart. */
 function shortNames(paths: string[]): string[] {
-  const steps = paths.map((path) => path.replace(/\.sfz$/i, '').split('/'))
-  return steps.map((own) => {
-    for (let count = 1; count < own.length; count++) {
-      const name = own.slice(-count).join('/')
-      if (steps.filter((other) => other.slice(-count).join('/') === name).length === 1) return name
-    }
-    return own.join('/')
-  })
+  const whole = paths.map((path) => path.replace(/\.sfz$/i, ''))
+  const names = new Map<string, string>()
+  for (const count of [1, 2, 3]) {
+    const short = whole.map((path) => path.split('/').slice(-count).join('/'))
+    const times = new Map<string, number>()
+    for (const name of short) times.set(name, (times.get(name) ?? 0) + 1)
+    for (const [index, name] of short.entries()) if (times.get(name) === 1 && !names.has(whole[index])) names.set(whole[index], name)
+  }
+  return whole.map((path) => names.get(path) ?? path)
 }
 
-async function readLibrary(file: LibraryFile, folder: Folder, textOf: (file: LibraryFile) => Promise<string>): Promise<{ library: Library; regions: number; includes: Set<string>; length: number }> {
+async function readLibrary(file: LibraryFile, folder: Folder, textOf: (file: LibraryFile) => Promise<string>, spend: Spend): Promise<{ library: Library; regions: number; includes: Set<string> }> {
   const { listener, program } = programListener()
-  const { included, length } = await readProgram(file, folder, textOf, listener)
+  const includes = await readProgram(file, folder, textOf, listener, spend)
   const samples = sampleFinder(folder, directoryOf(file.name))
-  const sounds = soundsOf(program, samples.keyOf)
+  const sounds = soundsOf(program, samples.keyOf, spend)
   if (sounds.length === 0) throw new UnusableFile(`“${file.name}” has no sounds.`)
   if (!samples.isAnyThere()) throw new UnusableFile(`The sound files of “${file.name}” are not in what you chose. Choose the whole library, as a zip or a folder.`)
 
@@ -105,7 +104,7 @@ async function readLibrary(file: LibraryFile, folder: Folder, textOf: (file: Lib
       return { kind: 'encoded', bytes: await sample.read() }
     },
   }
-  return { library, regions: program.regions.length, includes: included, length }
+  return { library, regions: program.regions.length, includes }
 }
 
 function sampleFinder(folder: Folder, from: string) {
@@ -131,18 +130,19 @@ interface Placed extends Keys {
   region: WrittenRegion
 }
 
-function soundsOf(program: SfzProgram, keyOf: (sample: string) => string): LibrarySound[] {
+function soundsOf(program: SfzProgram, keyOf: (sample: string) => string, spend: Spend): LibrarySound[] {
   const setting = settingOf(program)
   const placed = program.regions.flatMap((region): Placed[] => {
+    spend(workOf(region))
     const keys = isStruck(region, setting) ? keysOf(region) : null
     return keys ? [{ ...keys, region }] : []
   })
-  let count = 0
-  const checkPlaced = (more: number) => {
-    count += more
-    if (count > MOST_PLACED) throw new UnusableFile('The SFZ program has too many regions on too many keys.')
+  const sounds: LibrarySound[] = []
+  for (const stretch of stretches(placed, spend)) {
+    sounds.push(...soundsOn(stretch, { setting, noteNames: program.noteNames, keyOf, spend }))
+    if (sounds.length > MOST_SOUNDS) throw new UnusableFile('The SFZ program has more than 2,000 sounds.')
   }
-  return stretches(placed, checkPlaced).flatMap((stretch) => soundsOn(stretch, { setting, noteNames: program.noteNames, keyOf, checkPlaced }))
+  return sounds
 }
 
 interface Placing {
@@ -150,21 +150,20 @@ interface Placing {
   noteNames: Map<number, string>
   /** Gives the key of a sample as it is written. */
   keyOf(sample: string): string
-  /** Fails when there are too many in all. */
-  checkPlaced(more: number): void
+  spend: Spend
 }
 
 /**
  * The keys cut up where a region begins or ends. A sound that lies on several keys, or on all of them, is one sound,
  * at the pitch it was recorded with if that is among them.
  */
-function stretches(placed: Placed[], checkPlaced: Placing['checkPlaced']): { note: number; placed: Placed[] }[] {
+function stretches(placed: Placed[], spend: Spend): { note: number; placed: Placed[] }[] {
   const starts = [...new Set(placed.flatMap(({ lowest, highest }) => [lowest, highest + 1]))].sort((a, b) => a - b)
   const indexOf = new Map(starts.map((start, index) => [start, index]))
   const on = starts.map((): Placed[] => [])
   for (const each of placed) {
     for (let index = indexOf.get(each.lowest)!; starts[index] <= each.highest; index++) {
-      checkPlaced(1)
+      spend(1)
       on[index].push(each)
     }
   }
@@ -177,7 +176,7 @@ function stretches(placed: Placed[], checkPlaced: Placing['checkPlaced']): { not
 }
 
 /** The sounds on one note: one, or one for each opening of the hi-hat where its pedal chooses. */
-function soundsOn({ note, placed }: { note: number; placed: Placed[] }, { setting, noteNames, keyOf, checkPlaced }: Placing): LibrarySound[] {
+function soundsOn({ note, placed }: { note: number; placed: Placed[] }, { setting, noteNames, keyOf, spend }: Placing): LibrarySound[] {
   const withPedals = placed.map((each) => ({ ...each, pedal: pedalOf(each.region) }))
   const starts = [...new Set([0, ...withPedals.flatMap(({ pedal }) => (pedal ? [pedal.lowest, pedal.highest + 1] : []))])].filter((start) => start >= 0 && start <= 127).sort((a, b) => a - b)
 
@@ -186,7 +185,9 @@ function soundsOn({ note, placed }: { note: number; placed: Placed[] }, { settin
   for (const [index, start] of starts.entries()) {
     const end = (starts[index + 1] ?? 128) - 1
     const struck = withPedals.filter(({ pedal }) => !pedal || (pedal.lowest <= start && end <= pedal.highest))
-    checkPlaced(struck.length)
+    // A region counts for each sound that it could be a part of.
+    spend(withPedals.length)
+    for (const { region } of struck) spend(workOf(region))
     const usual = pedalIn(setting)
     const at = usual >= start && usual <= end ? setting : withPedal(setting, (start + end) / 2)
     const playing: { region: WrittenRegion; played: Region }[] = []
