@@ -35,6 +35,7 @@ function ProgressTrack({ className, ...props }: ProgressPrimitive.Track.Props) {
   )
 }
 
+// Without a transition: steps that come faster than it lasts would leave the bar far behind the number.
 function ProgressIndicator({
   className,
   ...props
@@ -42,7 +43,7 @@ function ProgressIndicator({
   return (
     <ProgressPrimitive.Indicator
       data-slot="progress-indicator"
-      className={cn("h-full bg-primary transition-all", className)}
+      className={cn("h-full bg-primary", className)}
       {...props}
     />
   )

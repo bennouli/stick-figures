@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { refusal, zipOf } from '@/test/zip'
 import { fileOf } from '../../archive/files'
-import { openChosen } from '../../archive/open'
+import { openFiles } from '../../archive/open'
 import type { Library } from '../library'
 import { guess } from '../match'
 import { programsIn } from '../readers'
@@ -18,7 +18,7 @@ const drumsIn = async (...paths: string[]) => {
 
 test('a zip of sound files gives a sound for each, matched by name or by folder (rules I2 and I5)', async () => {
   const zip = await zipOf(['Kick/01.wav', 'Kick/02.wav', 'Hats/closed.flac', 'Hats/open.ogg', 'snare.WAV', 'Read me.txt', '._snare.wav'].map((name) => ({ name, content: name })))
-  const [program] = await programsIn((await openChosen([new File([zip], 'Rehearsal.zip')])).files)
+  const [program] = await programsIn((await openFiles([new File([zip], 'Rehearsal.zip')])).files)
   const library = await program.read()
   // Nothing in it has a name for it all.
   expect(library.name).toBe('')

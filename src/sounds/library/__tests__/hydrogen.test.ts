@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { gzipped, tarOf } from '@/test/tar'
 import { refusal } from '@/test/zip'
 import { fileOf, type LibraryFile } from '../../archive/files'
-import { openChosen } from '../../archive/open'
+import { openFiles } from '../../archive/open'
 import { hydrogen } from '../hydrogen'
 import type { Library, LibrarySound, Region } from '../library'
 import { guess } from '../match'
@@ -35,7 +35,7 @@ afterEach(() => vi.unstubAllGlobals())
 test('a kit as Hydrogen writes it, a packed tar, gives its sounds with their files and its licence (rule I2)', async () => {
   const xml = kitOf(instrument('Kick', layer('kick.wav'), { midiOutNote: 36 }), instrument('Snare', layer('snare.wav'), { type: 'Snare Rimshot' }), instrument('Instrument 3', ''))
   const file = new File([await gzipped(tarOf([{ name: 'Kit/drumkit.xml', content: xml }, { name: 'Kit/kick.wav', content: 'boom' }, { name: 'Kit/snare.wav' }]))], 'kit.h2drumkit')
-  const [program, ...others] = await programsIn((await openChosen([file])).files)
+  const [program, ...others] = await programsIn((await openFiles([file])).files)
   expect(others).toEqual([])
   const library = await program.read()
   expect(library).toMatchObject({ name: 'My kit', licence: 'CC0\nSomebody' })

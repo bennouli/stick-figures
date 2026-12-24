@@ -15,7 +15,7 @@ export function Imported({ set, ended, unreadable, focus }: Omit<Extract<Importi
       {unreadable.length > 0 && (
         <>
           <p>{unreadable.length === 1 ? '1 file could not be read here and was left out:' : `${unreadable.length} files could not be read here and were left out:`}</p>
-          <ul aria-label="Files that were left out" tabIndex={0} className="max-h-24 overflow-y-auto text-fg-muted">
+          <ul aria-label="Files that were left out" tabIndex={0} className="max-h-24 overflow-y-auto rounded-sm text-fg-muted outline-none focus-visible:ring-2 focus-visible:ring-brand-ring">
             {unreadable.slice(0, MOST_NAMES).map((name) => (
               <li key={name} className="wrap-anywhere">
                 {name}

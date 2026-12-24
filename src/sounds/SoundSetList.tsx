@@ -38,7 +38,7 @@ export function SoundSetList() {
         aria-label="Sound set"
         value={chosen?.id ?? null}
         onValueChange={(id) => chooseSoundSet(id as string)}
-        className="-mx-4 flex min-h-11 w-auto flex-col gap-0 overflow-y-auto overscroll-contain px-4"
+        className="flex flex-col gap-0"
       >
         <SoundSetRow set={BUILT_IN} />
         {imported?.map((set) => (

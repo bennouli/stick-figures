@@ -22,7 +22,7 @@ const FOREIGN: [name: string, ...start: number[]][] = [
  * Opens what the user chose: the files of a folder, or one file. An archive is known by its content, since a kit of
  * Hydrogen and a zip can have any name (rule I1). Nothing in it is read yet, but one that is packed as a whole is unpacked.
  */
-export async function openChosen(chosen: File[], signal?: AbortSignal): Promise<Chosen> {
+export async function openFiles(chosen: File[], signal?: AbortSignal): Promise<Chosen> {
   if (chosen.length === 0) throw new UnusableFile('There are no files in the folder.')
   // A browser that has no choice of folders lets the user choose files instead, and they have no folder.
   const folder = chosen[0].webkitRelativePath?.split('/')[0]

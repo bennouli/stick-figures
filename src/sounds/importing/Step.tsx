@@ -16,8 +16,8 @@ interface Props {
 export function Step({ title, description, focus, children }: Props) {
   return (
     <>
-      <DialogHeader className="pr-10">
-        <DialogTitle ref={focus as RefObject<HTMLHeadingElement | null>} tabIndex={-1} className="leading-snug wrap-anywhere outline-none">
+      <DialogHeader>
+        <DialogTitle ref={focus as RefObject<HTMLHeadingElement | null>} tabIndex={-1} className="pr-10 leading-snug wrap-anywhere outline-none">
           {title}
         </DialogTitle>
         {description && <DialogDescription className="wrap-anywhere">{description}</DialogDescription>}

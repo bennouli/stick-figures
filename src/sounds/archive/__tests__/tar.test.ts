@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { gzipped, paxRecord, type TarFile, tarOf } from '@/test/tar'
 import { refusal, zipOf } from '@/test/zip'
-import { openChosen } from '../open'
+import { openFiles } from '../open'
 import { isTar, readTar, ungzipped } from '../tar'
 
 const read = (...files: TarFile[]) => readTar(tarOf(files))
@@ -73,7 +73,7 @@ describe('refuses what is not safe or not honest (rule I4)', () => {
 
 describe('what was chosen is told by its content and not by its name (rule I1)', () => {
   const kit = tarOf([{ name: 'Kit/kick.wav', content: 'boom' }])
-  const names = async (file: File) => (await openChosen([file])).files.map(({ name }) => name)
+  const names = async (file: File) => (await openFiles([file])).files.map(({ name }) => name)
 
   test('a tar, packed or not, and a zip', async () => {
     expect(await names(new File([await gzipped(kit)], 'kit.bin'))).toEqual(['Kit/kick.wav'])
@@ -89,12 +89,12 @@ describe('what was chosen is told by its content and not by its name (rule I1)',
 
   test('its name is that of the folder or of the file without its ending', async () => {
     const inFolder = Object.defineProperty(new File(['boom'], 'kick.wav'), 'webkitRelativePath', { value: 'My kit/kick.wav' })
-    expect(await openChosen([inFolder])).toMatchObject({ name: 'My kit', files: [{ name: 'My kit/kick.wav' }] })
-    expect((await openChosen([new File([kit], 'Black Pearl 1.1.tar.gz')])).name).toBe('Black Pearl 1.1')
-    expect((await openChosen([new File([kit], 'Black Pearl.h2drumkit')])).name).toBe('Black Pearl')
+    expect(await openFiles([inFolder])).toMatchObject({ name: 'My kit', files: [{ name: 'My kit/kick.wav' }] })
+    expect((await openFiles([new File([kit], 'Black Pearl 1.1.tar.gz')])).name).toBe('Black Pearl 1.1')
+    expect((await openFiles([new File([kit], 'Black Pearl.h2drumkit')])).name).toBe('Black Pearl')
   })
 
   test('an archive the browser cannot unpack is named', async () => {
-    expect(await refusal(openChosen([new File(['Rar!\x1a\x07'], 'kit.zip')]))).toBe('This is a RAR file, which cannot be opened here. Unpack it and choose the folder, or pack it as a zip.')
+    expect(await refusal(openFiles([new File(['Rar!\x1a\x07'], 'kit.zip')]))).toBe('This is a RAR file, which cannot be opened here. Unpack it and choose the folder, or pack it as a zip.')
   })
 })

@@ -24,7 +24,7 @@ import {
   subscribeToImporting,
   watchImporting,
 } from './importing/importing'
-import { Problem, Step, type StepFocus } from './importing/Step'
+import { Problem, Scrolled, Step, type StepFocus } from './importing/Step'
 import { Making, Reading } from './importing/Underway'
 import { useHearing } from './importing/useHearing'
 import { SoundSetList } from './SoundSetList'
@@ -110,10 +110,14 @@ function Steps({ state, picking, onPick }: { state: Importing; picking?: Instrum
       const hasEnded = state.step !== 'none'
       return (
         <Step title="Sounds" description="What the drums are played with, from the next Play on." focus={hasEnded ? undefined : focus}>
-          {state.step === 'failed' && <Problem focus={focus}>{state.problem}</Problem>}
-          {state.step === 'done' && <Imported {...state} focus={focus} />}
-          <SoundSetList />
-          <ChooseFiles onChoose={(files) => void importFiles(files)} />
+          <Scrolled>
+            <div className="flex flex-col gap-4">
+              {state.step === 'failed' && <Problem focus={focus}>{state.problem}</Problem>}
+              {state.step === 'done' && <Imported {...state} focus={focus} />}
+              <SoundSetList />
+              <ChooseFiles onChoose={(files) => void importFiles(files)} />
+            </div>
+          </Scrolled>
         </Step>
       )
     }

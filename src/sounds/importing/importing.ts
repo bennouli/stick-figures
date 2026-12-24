@@ -7,7 +7,7 @@ import { toast } from 'sonner'
 import type { Instrument } from '@/exercise/model'
 import { createListeners } from '@/lib/listeners'
 import { UnusableFile } from '../archive/files'
-import { openChosen } from '../archive/open'
+import { openFiles } from '../archive/open'
 import { decode } from '../library/decode'
 import type { Library } from '../library/library'
 import { make } from '../library/make'
@@ -110,7 +110,7 @@ export function importFiles(chosen: File[]): Promise<void> {
   return run(
     { step: 'reading', name: shown },
     async (signal) => {
-      const { name, files } = await openChosen(chosen, signal)
+      const { name, files } = await openFiles(chosen, signal)
       const programs = await programsIn(files)
       signal.throwIfAborted()
       return programs.length === 1 ? { step: 'drums', matching: await matchingOf(programs[0], name) } : { step: 'program', among: { name, programs } }
@@ -178,6 +178,11 @@ export function finishImport(): Promise<void> {
         return { ...made.set, name: matching.name }
       }, signal)
       if (added.ended === 'no-room') return again(NO_ROOM)
+      if (signal.aborted) {
+        // Cancelled when it was as good as stored: it goes again (rule I8).
+        await soundSetStore().remove(added.set.id)
+        signal.throwIfAborted()
+      }
       chooseSoundSet(added.set.id)
       return { step: 'done', set: added.set, ended: added.ended, unreadable }
     },
