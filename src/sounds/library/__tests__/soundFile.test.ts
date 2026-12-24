@@ -50,7 +50,7 @@ test('the rate of an AIFF file, which is a number of 80 bits', () => {
   expect(rateOf(...aiff('AIFF'))).toBe(44100)
   expect(valuesOf(...aiff('AIFF'), zeros(3000 - 38))).toBe(1000)
   expect(valuesOf(...aiff('AIFC', 'sowt'), zeros(3000 - 42))).toBe(1000)
-  expect(valuesOf(...aiff('AIFC', 'ima4'), zeros(3000 - 42))).toBe(24000)
+  expect(valuesOf(...aiff('AIFC', 'ima4'), zeros(3000 - 42))).toBe(3000 * 64)
 })
 
 test('other files and broken ones have no rate', () => {
@@ -100,12 +100,53 @@ test('the packets of an Ogg file are counted, since browsers do not go by its la
   expect(valuesOf(...oggPage(2, vorbis), 'OggS\0', zeros(21), [1, 1], [200, 1], ...oggPage(0, 'a', 'b', 'c'))).toBeGreaterThanOrEqual(5 * 1024 * 2)
 })
 
+test('a WAV or AIFF file that does not say what is in it is refused (rule I4)', () => {
+  const [riff, size, wave, ...format] = wav(44100, 16)
+  expect(valuesOf(riff, size, wave, zeros(8 * 1000), ...format)).toBe(Infinity)
+  expect(valuesOf(riff, size, wave, zeros(1000))).toBe(Infinity)
+  expect(valuesOf('FORM', [0, 4], 'AIFF', zeros(1000))).toBe(Infinity)
+})
+
+test('a WAV file cannot say that its values are larger than there are (rule I4)', () => {
+  const values = (format: number, bits: number) => valuesOf(...wav(44100, bits, format), zeros(964))
+  // A-law and µ-law have a byte for each.
+  for (const format of [6, 7]) expect(values(format, 64)).toBe(1000)
+  expect([8, 16, 24, 32, 64, 12].map((bits) => values(1, bits))).toEqual([1000, 500, 1000 / 3, 250, 1000, 1000])
+  expect([32, 64, 16].map((bits) => values(3, bits))).toEqual([250, 125, 1000])
+  // IMA ADPCM has two in a byte.
+  expect(values(17, 4)).toBe(2000)
+})
+
+test('something that looks like a frame does not make an unknown file a known one (rule I4)', () => {
+  const frame = '\xff\xfb\x90\0'
+  expect(valuesOf('caff', frame, zeros(992))).toBe(64000)
+  expect(valuesOf(...wav(44100, 16, 0xff), frame, zeros(960))).toBe(64000)
+  // Behind a tag with a picture. Its length is written in 7 bits a byte.
+  const tag: Parts = ['ID3\x03\0\0\0\0', [1, 1], [2, 1], zeros(130)]
+  expect(valuesOf(...tag, frame, zeros(860))).toBeCloseTo((2 * 1152 * 48000) / 44100)
+  expect(valuesOf(...tag, zeros(4), frame, zeros(856))).toBe(1004 * 64)
+})
+
 test('the frames of MP3, AAC and MP4 files are counted (rule I4)', () => {
   expect(valuesOf('ID3', zeros(7), '\xff\xfb\x90\0', zeros(400), '\xff\xfb\x90\0')).toBeCloseTo((2 * 2 * 1152 * 48000) / 44100)
   expect(valuesOf('\xff\xf1\x50\x80\0\0\0', zeros(30), '\xff\xf1\x50\x80\0\0\0')).toBeCloseTo((2 * 2 * 1024 * 48000) / 44100)
-  const table = (name: string): Parts => [zeros(4), 'ftypM4A ', zeros(20), name, zeros(20), 'stsz', zeros(8), [100, 4, true]]
-  expect(valuesOf(...table('mp4a'))).toBe(100 * 2 * 2048)
-  expect(valuesOf(...table('Opus'))).toBe(100 * 2 * 5760)
+  const table = (...entry: Parts): Parts => [zeros(4), 'ftypM4A ', zeros(20), ...entry, zeros(20), 'stsz', zeros(8), [100, 4, true]]
+  /** AAC with this number for its rate and for its channels. */
+  const aac = (rate: number, channels: number, more = ''): Parts => ['esds', zeros(4), [3, 1], more, [25, 1], zeros(3), [4, 1], more, [17, 1], [0x40, 1], zeros(12), [5, 1], more, [2, 1], [(2 << 11) | (rate << 7) | (channels << 3), 2, true]]
+  expect(valuesOf(...table(...aac(3, 2)))).toBe(100 * 1024 * 2)
+  expect(valuesOf(...table(...aac(3, 2, '\x80\x80\x80')))).toBe(100 * 1024 * 2)
+  expect(valuesOf(...table(...aac(3, 6)))).toBe(100 * 1024 * 6)
+  // 8 kHz, which gets 6 times as long.
+  expect(valuesOf(...table(...aac(11, 2)))).toBe(100 * 1024 * 2 * 6)
+  // Where it does not say, it is the most there can be.
+  const most = (100 * 1024 * 8 * 48000) / 7350
+  expect(valuesOf(...table('mp4a'))).toBeCloseTo(most)
+  expect(valuesOf(...table('esds', zeros(4), 'broken'))).toBeCloseTo(most)
+  expect(valuesOf(...table(...aac(3, 0)))).toBe(100 * 1024 * 8)
+  expect(valuesOf(...table(...aac(15, 2)))).toBeCloseTo(most / 4)
+  expect(valuesOf(...table('Opus'))).toBe(100 * 5760 * 8)
+  // AAC on its own at 48 kHz, where channels are not told.
+  expect(valuesOf('\xff\xf1\x4c\0\0\0\0')).toBe(1024 * 8)
 })
 
 test('a file that is too large for a sound is not read (rule I4)', async () => {

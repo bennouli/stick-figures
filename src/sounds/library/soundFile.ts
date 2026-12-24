@@ -72,10 +72,14 @@ function foundIn(file: File): Found {
   if (tag(0) === 'OggS') return oggIn(file)
   // Matroska and WebM: how long they are cannot be told here, and no library has them.
   if (bytes[0] === 0x1a && tag(1, 3) === 'E\xdf\xa3') return { values: Infinity }
-  // Browsers look for these anywhere in a file, behind whatever it begins with.
-  const values = framesInMp4(file) + valuesInMpeg(bytes) + flacFramesIn(bytes)
-  return { values: values || bytes.length * VALUES_IN_UNKNOWN_BYTE }
+  // In a file that is one of these, browsers can still find something of the others.
+  const values = valuesInMp4(file) + valuesInMpeg(bytes) + flacFramesIn(bytes)
+  const isKnown = tag(4) === 'ftyp' || valuesOfMpegAt(bytes, tag(0, 3) === 'ID3' ? endOfTag(bytes) : 0) > 0
+  return { values: isKnown && values > 0 ? values : Math.max(values, unknown(bytes)) }
 }
+
+/** The most that a file of an unknown format can become. */
+const unknown = (bytes: Uint8Array) => bytes.length * VALUES_IN_UNKNOWN_BYTE
 
 /** The first part of this name in a file that is made of parts, as the place where its content begins. */
 function chunkIn({ bytes, view, tag }: File, name: string, isLittle: boolean): number | undefined {
@@ -87,22 +91,26 @@ function chunkIn({ bytes, view, tag }: File, name: string, isLittle: boolean): n
   }
 }
 
-/** The formats of a WAV file that have a number for each value: whole ones, those with a point, A-law and µ-law. */
-const PLAIN_WAV = [1, 3, 6, 7]
+/** The formats of a WAV file that have a number for each value, and the bits it can have: whole ones, those with a point, A-law, µ-law, and two of 4 bits. */
+const PLAIN_WAV: Record<number, number[]> = { 1: [8, 16, 24, 32], 3: [32, 64], 6: [8], 7: [8], 2: [4], 17: [4] }
+/** MP2 and MP3. */
+const MPEG_IN_WAV = [0x50, 0x55]
 const WAV_WITH_MORE = 0xfffe
 
 function wavIn(file: File): Found {
   const { bytes, view } = file
   const at = chunkIn(file, 'fmt ', true)
-  if (at === undefined || at + 16 > bytes.length) return { values: bytes.length }
+  // No browser can do anything with one that does not say what is in it.
+  if (at === undefined || at + 16 > bytes.length) return { values: Infinity }
   const said = view.getUint16(at, true)
   const format = said === WAV_WITH_MORE && at + 26 <= bytes.length ? view.getUint16(at + 24, true) : said
-  // MP3 can be in it as well.
-  const values = PLAIN_WAV.includes(format) ? bytes.length / bytesPerValue(view.getUint16(at + 14, true)) : valuesInMpeg(bytes) || bytes.length * VALUES_IN_UNKNOWN_BYTE
+  const inMpeg = MPEG_IN_WAV.includes(format) ? valuesInMpeg(bytes) : 0
+  const values = format in PLAIN_WAV ? plainValues(bytes, view.getUint16(at + 14, true), PLAIN_WAV[format]) : inMpeg || Math.max(valuesInMpeg(bytes), unknown(bytes))
   return { rate: view.getUint32(at + 4, true), values }
 }
 
-const bytesPerValue = (bits: number) => Math.min(8, Math.max(1, Math.ceil(bits / 8)))
+/** How many numbers of so many bits there are in it. For a size that there is not, each byte is taken for one. */
+const plainValues = (bytes: Uint8Array, bits: number, sizes: number[]) => bytes.length / (sizes.includes(bits) ? bits / 8 : 1)
 
 /** What AIFC calls values that are not compressed. */
 const PLAIN_AIFF = /^(NONE|sowt|twos|in24|in32|fl32|FL32|fl64|FL64)$/
@@ -110,12 +118,11 @@ const PLAIN_AIFF = /^(NONE|sowt|twos|in24|in32|fl32|FL32|fl64|FL64)$/
 function aiffIn(file: File): Found {
   const { bytes, view, tag } = file
   const at = chunkIn(file, 'COMM', false)
-  if (at === undefined || at + 18 > bytes.length) return { values: bytes.length }
+  if (at === undefined || at + 18 > bytes.length) return { values: Infinity }
   const isPlain = tag(8) === 'AIFF' || PLAIN_AIFF.test(tag(at + 18))
   // The rate is a number of 80 bits: where its point is, then the digits.
   const rate = view.getUint32(at + 10) * 2 ** ((view.getUint16(at + 8) & 0x7fff) - 16383 - 31)
-  // What is compressed becomes at most about 6 times as much.
-  return { rate, values: isPlain ? bytes.length / bytesPerValue(view.getUint16(at + 6)) : bytes.length * 8 }
+  return { rate, values: isPlain ? plainValues(bytes, view.getUint16(at + 6), [8, 16, 24, 32, 64]) : unknown(bytes) }
 }
 
 function flacIn({ bytes, view }: File): Found {
@@ -213,8 +220,8 @@ function streamAt({ bytes, view, tag }: File, at: number): OggStream {
   }
   // Opus is always decoded at 48 kHz, whatever was recorded.
   if (tag(at, 8) === 'OpusHead' && at + 10 <= bytes.length) return { rate: 48000, channels: bytes[at + 9], framesOf: (packet) => opusFrames(bytes, packet) }
-  // FLAC is the one with the longest packets.
-  return { channels: 2, framesOf: () => 65535 }
+  // No library has anything else in it.
+  return { channels: 2, framesOf: () => Infinity }
 }
 
 /** The first byte of a packet of Opus says how long its frames are and how many it has. There are 48 for a millisecond. */
@@ -225,18 +232,41 @@ function opusFrames(bytes: Uint8Array, at: number): number {
   return Math.min(120, milliseconds * count) * 48
 }
 
-/** The most frames in one piece of what an MP4 file can have in it. In AAC it is this many with all that can be added to it. */
-const AAC_FRAMES = 2048
-const IN_MP4: [name: string, frames: number][] = [['fLaC', 65535], ['alac', 16384], ['Opus', 5760]]
+const AAC_RATES = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350]
+const MOST_CHANNELS = 8
+
+/** What 1024 frames of AAC become, by the numbers for the rate and the channels in it. Without these it is the most there can be. */
+function valuesInAac(rate = AAC_RATES.length, channels = 0): number {
+  // In mono there can be a second side, which is not told here.
+  const most = channels === 0 || channels > 6 ? MOST_CHANNELS : Math.max(2, channels)
+  return (1024 * most * HIGHEST_RATE) / (AAC_RATES[rate] ?? AAC_RATES.at(-1)!)
+}
+
+/** What a piece of the other things that an MP4 file can have in it becomes at most. For these it is not looked up. */
+const IN_MP4: [name: string, values: number][] = [['fLaC', 65535 * MOST_CHANNELS * 6], ['alac', 16384 * MOST_CHANNELS * 6], ['Opus', 5760 * MOST_CHANNELS]]
+
+/** The same for AAC, by what stands at this place: descriptions in one another, each with a number, its length and its content. */
+function valuesInPieceAt(bytes: Uint8Array, esds: number): number {
+  const inside = (at: number, kind: number) => {
+    if (bytes[at] !== kind) return Infinity
+    // All bytes of a length but the last have their highest bit set.
+    while (bytes[++at] & 0x80);
+    return at + 1
+  }
+  const at = inside(inside(inside(esds + 8, 3) + 3, 4) + 13, 5)
+  return at + 1 < bytes.length ? valuesInAac(((bytes[at] & 7) << 1) | (bytes[at + 1] >> 7), (bytes[at + 1] >> 3) & 15) : valuesInAac()
+}
 
 /** Its tables say how many pieces it has. More are never decoded. In most files there is one table. */
-function framesInMp4({ bytes, view }: File): number {
+function valuesInMp4({ bytes, view }: File): number {
   // How many there are stands behind the version and, in some tables, the size that all of them have.
   const counts = ([['stsz', 12], ['stz2', 12], ['trun', 8]] as const).flatMap(([name, behind]) =>
     placesOf(bytes, name).map((at) => (at + behind + 4 <= bytes.length ? view.getUint32(at + behind) : 0)),
   )
   const pieces = counts.reduce((sum, count) => sum + count, 0)
-  return pieces === 0 ? 0 : pieces * 2 * (IN_MP4.find(([name]) => placesOf(bytes, name).length > 0)?.[1] ?? AAC_FRAMES)
+  if (pieces === 0) return 0
+  const inPiece = [...placesOf(bytes, 'esds').map((at) => valuesInPieceAt(bytes, at)), ...IN_MP4.filter(([name]) => placesOf(bytes, name).length > 0).map(([, values]) => values)]
+  return pieces * (inPiece.length > 0 ? inPiece.reduce((most, values) => Math.max(most, values)) : valuesInAac())
 }
 
 function placesOf(bytes: Uint8Array, name: string): number[] {
@@ -247,25 +277,32 @@ function placesOf(bytes: Uint8Array, name: string): number[] {
 }
 
 const MPEG_RATES = [44100, 48000, 32000]
-const AAC_RATES = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350]
 
 /**
  * MP3, and AAC that is in no other file. Both are frames with a header each, which can begin anywhere. The rates can
  * change, so all is counted at the highest one that is decoded at.
  */
 function valuesInMpeg(bytes: Uint8Array): number {
-  let seconds = 0
-  for (let at = 0; at < bytes.length; at++) {
-    if (bytes[at] !== 0xff || (bytes[at + 1] & 0xe0) !== 0xe0) continue
-    const [second, third] = [bytes[at + 1], bytes[at + 2]]
-    const [version, layer] = [(second >> 3) & 3, (second >> 1) & 3]
-    if (layer === 0) {
-      const rate = AAC_RATES[(third >> 2) & 15]
-      if ((second & 0xf0) === 0xf0 && rate) seconds += (2 * 1024 * ((bytes[at + 6] & 3) + 1)) / rate
-    } else if (version !== 1 && third >> 4 !== 15 && ((third >> 2) & 3) !== 3) {
-      const rate = MPEG_RATES[(third >> 2) & 3] / (version === 3 ? 1 : version === 2 ? 2 : 4)
-      seconds += (2 * (version === 3 ? 1152 : 576)) / rate
-    }
-  }
-  return seconds * HIGHEST_RATE
+  let values = 0
+  for (let at = 0; at < bytes.length; at++) if (bytes[at] === 0xff) values += valuesOfMpegAt(bytes, at)
+  return values
 }
+
+/** What the frame there becomes. 0: none begins there. */
+function valuesOfMpegAt(bytes: Uint8Array, at: number): number {
+  const [first, second, third] = [bytes[at], bytes[at + 1], bytes[at + 2]]
+  if (first !== 0xff || (second & 0xe0) !== 0xe0) return 0
+  const [version, layer] = [(second >> 3) & 3, (second >> 1) & 3]
+  if (layer === 0) {
+    const rate = (third >> 2) & 15
+    if ((second & 0xf0) !== 0xf0 || !(rate in AAC_RATES)) return 0
+    return valuesInAac(rate, ((third & 1) << 2) | (bytes[at + 3] >> 6)) * ((bytes[at + 6] & 3) + 1)
+  }
+  if (version === 1 || third >> 4 === 15 || ((third >> 2) & 3) === 3) return 0
+  const rate = MPEG_RATES[(third >> 2) & 3] / (version === 3 ? 1 : version === 2 ? 2 : 4)
+  // The first of its layers has fewer than the others.
+  return (2 * (version === 3 ? 1152 : 576) * HIGHEST_RATE) / rate
+}
+
+/** Where a tag with the title, a picture and more ends that MP3 files begin with. Its length has 7 bits in each byte. */
+const endOfTag = (bytes: Uint8Array) => bytes.subarray(6, 10).reduce((size, byte) => size * 128 + (byte & 127), 0) + 10
