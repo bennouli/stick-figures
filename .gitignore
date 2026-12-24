@@ -33,3 +33,8 @@ dist-ssr
 
 # Storybook's static build (npm run build-storybook)
 storybook-static
+
+# Playwright's output (npm run test:visual). The baselines in visual/__screenshots__ are committed.
+test-results
+playwright-report
+blob-report
