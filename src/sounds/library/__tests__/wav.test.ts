@@ -76,6 +76,18 @@ test('the same drum in two folders keeps its folder in the name', async () => {
   expect((await soundsIn('Dry/kick.wav', 'Room/kick.wav')).map(([name]) => name)).toEqual(['Dry/kick', 'Room/kick'])
 })
 
+test('a name that is too long to be one is not searched for marks, and what it says is taken from its beginning (rule I4)', async () => {
+  const long = 'x'.repeat(200)
+  expect(await soundsIn(`${long}_v1.wav`, `${long}_v2.wav`)).toEqual([[`${long}_v1`, `${long}_v1.wav`], [`${long}_v2`, `${long}_v2.wav`]])
+  expect(await drumsIn(`kick ${long}.wav`, `${long} snare.wav`)).toEqual({ kick: `kick ${long}` })
+})
+
+// Each is a run of what one of the patterns for names goes through. Without a limit some of these take a minute.
+test.each(['.', ' ', '1', 'a', 'aB', '(', 'v1_', 'a/'])('20,000 long names of nothing but "%s" are refused at once (rule I4)', async (run) => {
+  const files = Array.from({ length: 20_000 }, (_, index) => ({ name: `${index}${run.repeat(900 / run.length)}x_v1.wav`, size: 1, read: async () => new ArrayBuffer(1) }))
+  expect(await refusal(programsIn(files))).toMatch(/more than 2,000 sounds/)
+})
+
 test('a collection of thousands of sounds is refused with what to do instead (rule I4)', async () => {
   const many = Array.from({ length: 2001 }, (_, index) => `kits/${index}/kick.wav`)
   expect(await refusal(read(...many))).toBe('There are more than 2,000 sounds in it. Choose a folder with fewer of them.')
