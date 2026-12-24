@@ -33,8 +33,11 @@ export interface Network {
   answerWith(status: number, body: unknown): void
   /** From now on requests reach the server again. */
   mend(): void
-  /** The next request does this while it is on its way: after the server has taken it, and before its answer arrives. */
-  whileNextIsOnItsWay(what: () => void | Promise<void>): void
+  /**
+   * The next request does this while it is on its way: after the server has taken it, and before its answer
+   * arrives. With a `request`, named as in `requests`, it is the next one of that name.
+   */
+  whileNextIsOnItsWay(what: () => void | Promise<void>, request?: string): void
   /** Resolves once nothing is on its way, nothing is being stored, and the screen shows what came of it. */
   atRest(): Promise<void>
 }
@@ -56,12 +59,13 @@ export function online(browser: StandInBrowser): Network {
   const requests: string[] = []
   let onTheWay = 0
   let instead: (() => Response) | undefined
-  let meanwhile: (() => void | Promise<void>) | undefined
+  let meanwhile: { what: () => void | Promise<void>; request: string | undefined } | undefined
 
   vi.stubGlobal('fetch', async (path: string, request?: RequestInit) => {
-    requests.push(`${request?.method ?? 'GET'} ${path.split('?')[0]}`)
-    const during = meanwhile
-    meanwhile = undefined
+    const name = `${request?.method ?? 'GET'} ${path.split('?')[0]}`
+    requests.push(name)
+    const during = meanwhile && (meanwhile.request ?? name) === name ? meanwhile.what : undefined
+    if (during) meanwhile = undefined
     onTheWay += 1
     try {
       const answer = instead ? instead() : await browser.fetch(path, request)
@@ -80,7 +84,7 @@ export function online(browser: StandInBrowser): Network {
       }),
     answerWith: (status, body) => void (instead = () => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status })),
     mend: () => void (instead = undefined),
-    whileNextIsOnItsWay: (what) => void (meanwhile = what),
+    whileNextIsOnItsWay: (what, request) => void (meanwhile = { what, request }),
     atRest: () =>
       act(async () => {
         for (let quiet = 0; quiet < QUIET_TURNS; quiet++) {

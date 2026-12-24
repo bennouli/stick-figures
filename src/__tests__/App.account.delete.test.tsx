@@ -1,15 +1,19 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { hearing } from '../account/decision'
-import { type DeviceStep, forgettingAccount } from '../store/device'
+import { type DeletedHere, deleteAccount } from '../account/account'
+import { hearing, removingData } from '../account/decision'
+import { freshIds } from '../account/freshIds'
+import { type DeviceStep, forgettingAccount, type Session } from '../store/device'
 import { deviceStore } from '../store/deviceStore'
-import { removing } from '../store/held'
+import { removing, saving } from '../store/held'
+import { type DeviceRecord, type RecordKey, seen } from '../store/record'
 import { browserIs, connectedNow, field, type Network, networkIsBack, saveOwn, signedInAs, signInOnThePage } from '../test/account'
 import { aMoment, button, notices, open, tap } from '../test/app'
 import { engine, resetEngine } from '../test/metronomeEngine'
-import { own, routine, stored, storedOwn } from '../test/routines'
+import { own, routine, stored, storedOwn, whenStored } from '../test/routines'
 import { deleteAccount as deleteFrom } from '../test/signIn.contract'
+import { heldNow, MARK } from '../test/swaps'
 import { withSession } from '../test/sync'
 import { create, edit, pull, push, type SignedInDevice } from '../test/sync.contract'
 import { behindTab, heardFrom, inIndexedDB, otherTab, shownAgain, storesNothing } from '../test/tabs'
@@ -35,6 +39,11 @@ const NEEDS_NETWORK = 'This needs a network connection.'
 const SESSION_WAS_OVER = 'Your account was not deleted: your session has ended. Sign in again, then delete it.'
 const DELETED = 'Your account was deleted. Your exercises and routines are still on this device.'
 const DAY = 24 * 60
+/** The request to delete the account, by its name among the requests of a `Network`. */
+const DELETING = 'POST /api/auth/delete-user'
+/** The request of a sync run on a device with nothing to send. */
+const PULL = 'GET /api/sync'
+const NOT_FETCHED = 'Your account was not deleted: this device could not get your latest exercises and routines first. Try again.'
 
 /** The dialog, once it is there. */
 const dialog = () => screen.findByRole('alertdialog')
@@ -64,9 +73,25 @@ async function makeSwap(elsewhere: SignedInDevice, network: Network, id = 'own-0
   await network.atRest()
 }
 
+/** The user saves a routine from an edit state that opened what the device holds of it. */
+const saveRoutine = (id: string, name: string) => {
+  const key: RecordKey = { kind: 'routine', id }
+  deviceStore().change(saving(key, routine(id, name), seen(heldNow(key)), 1000))
+}
+
+const OWN_0: RecordKey = { kind: 'exercise', id: 'own-0' }
+/** The exercise with the account's version `theirs` and this device's `mine` set aside. */
+const swappedAs = (theirs: string, mine: string): DeviceRecord => ({
+  ...OWN_0,
+  arrival: 1,
+  state: 'swapped',
+  account: { version: 9, doc: own('own-0', theirs), savedAt: 2 },
+  swap: { doc: own('own-0', mine), savedAt: 3 },
+})
+
 /** A sync run starts while another request is on its way, and has been told that there is no session. */
 async function refusedARun({ requests }: Network) {
-  await waitFor(() => expect(requests).toContain('GET /api/sync'))
+  await waitFor(() => expect(requests.at(-1)).toBe(PULL))
   await aMoment()
 }
 
@@ -95,6 +120,13 @@ async function expectForgotten(kept: string[]) {
   expect(notices()).toEqual([DELETED])
 }
 
+/** The account is gone from the device, whatever notices there were on the way. */
+const expectGone = async () => {
+  expect(await screen.findByLabelText('Email address')).toBeTruthy()
+  expect(connectedNow()).toBeUndefined()
+  expect(titles()).toEqual(['My fill'])
+}
+
 describe('deleting the account', () => {
   it('A15: a dialog says what is deleted and what stays, and nothing is asked of the server before it is confirmed', async () => {
     const { network } = await annasDevice()
@@ -107,35 +139,40 @@ describe('deleting the account', () => {
     expect(network.requests).toEqual([])
   })
 
-  it('A15: it says how many swaps will be discarded, and what was shown of them stays', async () => {
-    const { network, elsewhere } = await annasDevice()
-    await makeSwap(elsewhere, network)
+  it('A17: of a swapped exercise and a swapped routine the version that was shown stays, and the swap becomes one of its own: nothing is discarded, and nothing is said of it', async () => {
+    const { network, elsewhere, app } = await annasDevice()
+    const { cursor } = await pull(elsewhere)
+    await push(elsewhere, [edit('exercise', 'own-0', cursor, own('own-0', 'Edited elsewhere')), edit('routine', 'r1', cursor, routine('r1', 'Warm-up, elsewhere'))])
+    act(() => {
+      saveOwn('own-0', 'Edited here')
+      saveRoutine('r1', 'Warm-up, here')
+    })
+    await network.atRest()
+    expect(await screen.findByText('2 have a version on this device that was never sent')).toBeTruthy()
 
     await tap('Delete account')
-    expect((await dialog()).textContent).toContain('1 version that was never sent will be discarded.')
+    expect((await dialog()).textContent).toContain(DOES)
+    expect((await dialog()).textContent).not.toContain('never sent')
     await answer('Delete account')
 
-    await expectForgotten(['Edited elsewhere'])
+    await expectForgotten(['Edited elsewhere', 'Edited here'])
+    expect(stored().map(({ name }) => name)).toEqual(['Warm-up, elsewhere', 'Warm-up, here'])
+    await app.goTo('/exercises')
+    expect(await screen.findByText('Edited here')).toBeTruthy()
+    expect(screen.getByText('Edited elsewhere')).toBeTruthy()
+    expect(screen.queryByLabelText(MARK)).toBeNull()
   })
 
-  it('A15: when there are more swaps than the user was told, nothing is asked of the server: the dialog says the new number, and is confirmed again', async () => {
+  it('A17: a swap that a run makes while the request is on its way stays too', async () => {
     const { network, elsewhere } = await annasDevice()
-    await tap('Delete account')
-    await dialog()
-    // Another tab has made it, and this one has not heard of it yet.
-    const tab = await behindTab((other) =>
-      other.change(() => [[{ kind: 'exercise', id: 'own-0' }, { kind: 'exercise', id: 'own-0', arrival: 1, state: 'swapped', account: { version: 9, doc: own('own-0', 'Edited elsewhere'), savedAt: 2 }, swap: { doc: own('own-0', 'Edited here'), savedAt: 3 } }]]),
-    )
-    await answer('Delete account')
-    await heardFrom(tab)
+    await push(elsewhere, [edit('exercise', 'own-0', (await pull(elsewhere)).cursor, own('own-0', 'Edited elsewhere'))])
+    network.whileNextIsOnItsWay(async () => {
+      // What such a run leaves behind that was answered before the account was deleted.
+      await deviceStore().carryOut(() => ({ changes: [[OWN_0, swappedAs('Edited elsewhere', 'Edited here')]], answer: undefined }))
+    }, DELETING)
+    await confirmDeleting()
 
-    expect((await dialog()).textContent).toContain('1 version that was never sent will be discarded.')
-    await waitFor(() => expect(within(screen.getByRole('alertdialog')).getByRole<HTMLButtonElement>('button', { name: 'Delete account' }).disabled).toBe(false))
-    expect(network.requests).toEqual([])
-    expect((await pull(elsewhere)).live).toHaveLength(2)
-
-    await answer('Delete account')
-    await expectForgotten(['Edited elsewhere'])
+    await expectForgotten(['Edited elsewhere', 'Edited here'])
   })
 
   it('A15: Cancel changes nothing', async () => {
@@ -162,7 +199,7 @@ describe('deleting the account', () => {
     await expectForgotten(['My fill', 'Never sent'])
     expect(stored().map(({ name }) => name)).toEqual(['Warm-up'])
     await network.atRest()
-    expect(network.requests).toEqual(['POST /api/auth/delete-user'])
+    expect(network.requests).toEqual(['POST /api/sync', PULL, DELETING])
     expect(await whoIsSignedIn()).toBeNull()
     expect(server.signedIn(ANNA).account.id).not.toBe(account.id)
   })
@@ -201,7 +238,7 @@ describe('deleting the account', () => {
   ])('%s: a request that is refused with %i %j says so in the dialog, and nothing changes: “%s”', async (_, status, body, text) => {
     const { network } = await annasDevice()
     const before = await inIndexedDB()
-    network.answerWith(status, body)
+    network.whileNextIsOnItsWay(() => network.answerWith(status, body), PULL)
     await confirmDeleting()
 
     await waitFor(() => expect(said()).toBe(text))
@@ -216,7 +253,7 @@ describe('deleting the account', () => {
 
   it('A15: what went wrong is said no more once the dialog is closed, nor when it is opened again', async () => {
     const { network } = await annasDevice()
-    network.answerWith(503, { error: 'auth-not-configured' })
+    network.whileNextIsOnItsWay(() => network.answerWith(503, { error: 'auth-not-configured' }), PULL)
     await confirmDeleting()
     await waitFor(() => expect(said()).toBe(NOT_DELETED))
     await answer('Cancel')
@@ -240,7 +277,7 @@ describe('deleting the account', () => {
 
   it('A17: a device that cannot store that the account is gone says so, and forgets it when the app is opened again', async () => {
     const { app, network } = await annasDevice()
-    network.whileNextIsOnItsWay(storesNothing)
+    network.whileNextIsOnItsWay(storesNothing, DELETING)
     await confirmDeleting()
 
     await waitFor(() => expect(said()).toBe('Your account was deleted, but this device could not store that. Open the app again.'))
@@ -256,10 +293,13 @@ describe('deleting the account', () => {
     await waitFor(() => expect(notices().filter((notice) => notice === DELETED)).toHaveLength(1))
   })
 
-  it('A15: while the request is on its way the dialog can be neither confirmed again nor closed', async () => {
+  it.each([
+    ['the run', PULL],
+    ['the request', DELETING],
+  ])('A15: while %s is on its way the dialog can be neither confirmed again nor closed', async (_, request) => {
     const { network } = await annasDevice()
     let goOn = () => {}
-    network.whileNextIsOnItsWay(() => new Promise<void>((resolve) => void (goOn = resolve)))
+    network.whileNextIsOnItsWay(() => new Promise<void>((resolve) => void (goOn = resolve)), request)
     await confirmDeleting()
     const asked = await dialog()
 
@@ -270,6 +310,151 @@ describe('deleting the account', () => {
 
     goOn()
     await expectForgotten(['My fill'])
+  })
+})
+
+describe('the sync run before the account is deleted', () => {
+  it('A15: what another device has synced since is on this one when the account is gone', async () => {
+    const { network, elsewhere } = await annasDevice()
+    await push(elsewhere, [create('exercise', 'own-9', own('own-9', 'Made on the phone since')), create('routine', 'r9', routine('r9', 'Also on the phone'))])
+    await confirmDeleting()
+
+    await expectForgotten(['My fill', 'Made on the phone since'])
+    expect(stored().map(({ name }) => name)).toEqual(['Warm-up', 'Also on the phone'])
+    expect(network.requests).toEqual([PULL, DELETING])
+  })
+
+  it('A15: so it is after a code was entered', async () => {
+    const { server, elsewhere } = await annasDevice()
+    await server.letMinutesPass(DAY)
+    await confirmDeleting()
+    await field('Code')
+    await push(elsewhere, [create('exercise', 'own-9', own('own-9', 'Made on the phone since'))])
+    await confirmWith(server.codeNow(ANNA) ?? '')
+
+    await expectForgotten(['My fill', 'Made on the phone since'])
+  })
+
+  it('Y6: a delete that it dropped is told, as after any run', async () => {
+    const { network, elsewhere } = await annasDevice()
+    network.cut()
+    act(() => deviceStore().change(removing(OWN_0, 1000)))
+    await network.atRest()
+    await push(elsewhere, [edit('exercise', 'own-0', (await pull(elsewhere)).cursor, own('own-0', 'Edited elsewhere'))])
+    network.mend()
+    await confirmDeleting()
+
+    await screen.findByLabelText('Email address')
+    await waitFor(() => expect(notices()).toHaveLength(2))
+    expect([...notices()].sort()).toEqual([DELETED, '‘Edited elsewhere’ was changed on another device, so it was not deleted'].sort())
+    expect(titles()).toEqual(['Edited elsewhere'])
+  })
+
+  it.each<[string, (network: Network) => unknown, string]>([
+    ['gets no answer', (network) => network.cut(), NEEDS_NETWORK],
+    ['fails inside the server', (network) => network.answerWith(500, { error: 'server-error' }), NOT_FETCHED],
+    ['is refused, as accounts are not set up', (network) => network.answerWith(503, { error: 'auth-not-configured' }), NOT_FETCHED],
+    ['is refused, as it comes from elsewhere', (network) => network.answerWith(403, { error: 'bad-origin' }), NOT_FETCHED],
+    ['cannot be stored', (network) => network.whileNextIsOnItsWay(storesNothing, PULL), NOT_FETCHED],
+  ])('A15: when it %s the account is not deleted, the device does not count as having asked, and the dialog says why', async (_, breaks, text) => {
+    const { network, elsewhere } = await annasDevice()
+    await tap('Delete account')
+    await dialog()
+    breaks(network)
+    await answer('Delete account')
+
+    await waitFor(() => expect(said()).toBe(text))
+    expect(within(await dialog()).getByRole('alert')).toBeTruthy()
+    await network.atRest()
+    expect(network.requests).toEqual([PULL])
+    expect(connectedNow()).toMatchObject({ email: ANNA, session: 'holds' })
+    expect((await pull(elsewhere)).live).toHaveLength(2)
+
+    vi.restoreAllMocks()
+    network.mend()
+    await answer('Delete account')
+    await expectGone()
+  })
+
+  it('A15: when another account is signed in instead, nothing is deleted, and the question about that account is asked, as after any run', async () => {
+    const { network } = await annasDevice()
+    network.answerWith(409, { error: 'wrong-account' })
+    network.whileNextIsOnItsWay(() => network.answerWith(200, { user: { id: 'ben', email: 'ben@example.com' } }), PULL)
+    await confirmDeleting()
+
+    expect((await screen.findByRole('dialog')).textContent).toContain('Signing in as ben@example.com')
+    await network.atRest()
+    expect(network.requests).toEqual([PULL, 'GET /api/auth/get-session'])
+    expect(connectedNow()).toMatchObject({ email: ANNA, session: { waiting: { id: 'ben' } } })
+  })
+
+  it('A15: when the device cannot store after it that it asks, the server is not asked, and the dialog says that it did not work', async () => {
+    const { network, elsewhere } = await annasDevice()
+    await push(elsewhere, [create('exercise', 'own-9', own('own-9', 'Made on the phone since'))])
+    // What the run brings is stored, and nothing after it.
+    const stop = deviceStore().subscribe(storesNothing)
+    await confirmDeleting()
+
+    await waitFor(() => expect(said()).toBe('Your account was not deleted. Try again.'))
+    stop()
+    expect(titles()).toEqual(['My fill', 'Made on the phone since'])
+    expect(network.requests).toEqual([PULL])
+    expect(connectedNow()).toMatchObject({ email: ANNA, session: 'holds' })
+  })
+
+  it('A14: when another tab removes the account’s data meanwhile and there is no session, nothing is left to delete: the page asks for an address', async () => {
+    const { server, account, network } = await annasDevice()
+    server.endSessionsOf(account.id)
+    network.whileNextIsOnItsWay(async () => {
+      const tab = await otherTab()
+      await tab.carryOut(withSession('ended'))
+      await tab.carryOut(removingData(0))
+      await heardFrom(tab)
+    }, PULL)
+    await expect(deleteAccount(account.id)).resolves.toMatchObject({ ok: false })
+    await act(aMoment)
+
+    expect(network.requests).toEqual([PULL])
+    expect(connectedNow()).toBeUndefined()
+    expect(notices()).not.toContain(DELETED)
+  })
+
+  it.each<[string, Session, DeletedHere]>([
+    ['A19: a device that had asked before', 'asked', { ok: true }],
+    ['A10: a device on which another account waits', { waiting: { id: 'ben', email: 'ben@example.com' } }, { ok: false, why: 'not-available' }],
+  ])('%s and finds no session is through without a request: %j', async (_, session, comes) => {
+    const { server, account, network } = await annasDevice()
+    server.endSessionsOf(account.id)
+    await act(() => deviceStore().carryOut(withSession(session)))
+    expect(await act(() => deleteAccount(account.id))).toEqual(comes)
+    expect(network.requests).not.toContain(DELETING)
+  })
+
+  it('A19: that an earlier request never arrived is said no more once the user asks again: what the dialog says then is of this one', async () => {
+    const { network } = await annasDevice()
+    await act(() => deviceStore().carryOut(withSession('missed')))
+    expect(said()).toBe(NOT_DELETED)
+    network.answerWith(500, { error: 'server-error' })
+    await confirmDeleting()
+
+    await waitFor(() => expect(said()).toBe(NOT_FETCHED))
+    expect(connectedNow()).toMatchObject({ session: 'holds' })
+  })
+
+  it('A19: a run that goes through shows that an earlier request never arrived: that is not said while this one is on its way', async () => {
+    const { network } = await annasDevice()
+    await act(() => deviceStore().carryOut(withSession('asked')))
+    const heard: Array<string | null> = []
+    network.whileNextIsOnItsWay(async () => {
+      await aMoment()
+      heard.push(said())
+    }, DELETING)
+    const watching = new MutationObserver(() => void heard.push(said()))
+    watching.observe(document.body, { childList: true, subtree: true, characterData: true })
+    await confirmDeleting()
+    await expectForgotten(['My fill'])
+    watching.disconnect()
+    expect(new Set(heard)).toEqual(new Set([null]))
   })
 })
 
@@ -288,7 +473,7 @@ describe('deleting the account with a sign-in that is older than 24 hours', () =
     const asked = await dialog()
     expect(asked.textContent).toContain(CONFIRM)
     expect(within(asked).getAllByRole('button').map(({ textContent }) => textContent)).toEqual(['Delete account', 'Send a new code', 'Cancel'])
-    expect(network.requests).toEqual(['POST /api/auth/delete-user', 'POST /api/auth/email-otp/send-verification-otp'])
+    expect(network.requests).toEqual([PULL, DELETING, 'POST /api/auth/email-otp/send-verification-otp'])
     expect(connectedNow()).toMatchObject({ email: ANNA, session: 'holds' })
 
     await confirmWith(code)
@@ -308,20 +493,14 @@ describe('deleting the account with a sign-in that is older than 24 hours', () =
     await expectForgotten(['My fill'])
   })
 
-  it('A16: when a swap came since the user confirmed, the right code goes back to the question with its number, and deletes nothing before it is confirmed again', async () => {
+  it('A16: a swap that came since the user confirmed holds nothing up: with the right code the account is deleted, and both versions stay', async () => {
     const { app, network, elsewhere, code } = await atTheCode()
     await makeSwap(elsewhere, network)
     await app.reload()
     await network.atRest()
-    network.requests.length = 0
     await confirmWith(code)
 
-    await waitFor(() => expect(screen.getByRole('alertdialog').textContent).toContain('1 version that was never sent will be discarded.'))
-    await network.atRest()
-    expect(network.requests).not.toContain('POST /api/auth/delete-user')
-
-    await answer('Delete account')
-    await expectForgotten(['Edited elsewhere'])
+    await expectForgotten(['Edited elsewhere', 'Edited here'])
   })
 
   it('A16: Cancel leaves the account as it is, and the step does not come back', async () => {
@@ -357,7 +536,7 @@ describe('deleting the account with a sign-in that is older than 24 hours', () =
   it('A16: when no code can be sent the dialog says why', async () => {
     const { network, server } = await annasDevice()
     await server.letMinutesPass(DAY)
-    network.whileNextIsOnItsWay(() => network.answerWith(429, { message: 'Too many requests. Please try again later.' }))
+    network.whileNextIsOnItsWay(() => network.answerWith(429, { message: 'Too many requests. Please try again later.' }), DELETING)
     await confirmDeleting()
 
     await waitFor(() => expect(said()).toBe('Too many attempts. Try again later.'))
@@ -398,17 +577,21 @@ describe('deleting the account with a sign-in that is older than 24 hours', () =
 
     expect(await screen.findByText('1 exercise and 1 routine added to your account')).toBeTruthy()
     await network.atRest()
-    expect(network.requests).not.toContain('POST /api/auth/delete-user')
+    expect(network.requests).not.toContain(DELETING)
     await noDialog()
     expect(await whoIsSignedIn()).toMatchObject({ user: { email: ANNA } })
   })
 })
 
 describe('deleting the account when the session has ended and the device does not know it yet', () => {
-  /** Anna's device, whose session has ended at the server. Her account and all it holds are still there. */
-  async function sessionOver() {
+  /** Who finds out that there is no session: the run that comes before the request to delete the account, or that request. */
+  type Finds = 'the run' | 'the request'
+  /** Anna's device, whose session has ended at the server, or ends there once the run has been answered. Her account and all it holds are still there. */
+  async function sessionOver(finds: Finds = 'the run') {
     const device = await annasDevice()
-    device.server.endSessionsOf(device.account.id)
+    const end = () => void device.server.endSessionsOf(device.account.id)
+    if (finds === 'the run') end()
+    else device.network.whileNextIsOnItsWay(end, PULL)
     return device
   }
   /** Nothing was removed and no version number forgotten, and the page says that the session has ended and the account was not deleted. */
@@ -423,19 +606,25 @@ describe('deleting the account when the session has ended and the device does no
     expect((await pull(elsewhere)).live).toHaveLength(2)
   }
 
-  it('A19: the account is not deleted: the session has ended, nothing is removed, and the page says both, also after a reload', async () => {
-    const device = await sessionOver()
+  it.each<[Finds, string[]]>([
+    ['the run', [PULL]],
+    ['the request', [PULL, DELETING]],
+  ])('A19: when %s finds that out the account is not deleted: the session has ended, nothing is removed, and the page says both, also after a reload', async (finds, requests) => {
+    const device = await sessionOver(finds)
     const before = await inIndexedDB()
     await confirmDeleting()
     await expectNotDeleted(device, before)
+    await device.network.atRest()
+    expect(device.network.requests).toEqual(requests)
+    expect(notices()).toEqual([])
 
     await device.app.reload()
     await device.network.atRest()
     await expectNotDeleted(device, before)
   })
 
-  it('A19: that an earlier request never arrived is no request whose answer is still open', async () => {
-    const device = await sessionOver()
+  it.each<Finds>(['the run', 'the request'])('A19: that an earlier request never arrived is no request whose answer is still open, when %s finds no session', async (finds) => {
+    const device = await sessionOver(finds)
     await act(() => deviceStore().carryOut(withSession('missed')))
     const before = await inIndexedDB()
     await confirmDeleting()
@@ -443,17 +632,20 @@ describe('deleting the account when the session has ended and the device does no
   })
 
   it('A19: a run that finds no session while the request is on its way does not take the account for deleted either', async () => {
-    const device = await sessionOver()
+    const device = await annasDevice()
     const before = await inIndexedDB()
-    device.network.whileNextIsOnItsWay(async () => {
-      networkIsBack()
-      await refusedARun(device.network)
-    })
+    device.network.whileNextIsOnItsWay(() => {
+      device.server.endSessionsOf(device.account.id)
+      device.network.whileNextIsOnItsWay(async () => {
+        networkIsBack()
+        await refusedARun(device.network)
+      }, DELETING)
+    }, PULL)
     await confirmDeleting()
     await expectNotDeleted(device, before)
     await device.network.atRest()
     await expectNotDeleted(device, before)
-    expect(device.network.requests).toEqual(['POST /api/auth/delete-user', 'GET /api/sync'])
+    expect(device.network.requests).toEqual([PULL, DELETING, PULL])
   })
 
   it('A19: after signing in again the page says it no more, and the account can be deleted', async () => {
@@ -469,9 +661,34 @@ describe('deleting the account when the session has ended and the device does no
     await expectForgotten(['My fill'])
   })
 
+  it('A19: another tab has learned it before, and this one has not heard of it: the page says both here, too, and the server is asked for nothing', async () => {
+    const device = await annasDevice()
+    await tap('Delete account')
+    await dialog()
+    await behindTab((tab) => void tab.carryOut(withSession('ended')))
+    const before = await inIndexedDB()
+    await answer('Delete account')
+    await expectNotDeleted(device, before)
+    expect(device.network.requests).toEqual([])
+  })
+
+  it('A10: another account that somebody signed in to in another tab goes on waiting for the answer to its question', async () => {
+    const { network } = await annasDevice()
+    await tap('Delete account')
+    await dialog()
+    const waiting = { waiting: { id: 'ben', email: 'ben@example.com' } }
+    await behindTab((tab) => void tab.carryOut(withSession(waiting)))
+    await answer('Delete account')
+
+    expect((await screen.findByRole('dialog')).textContent).toContain('Signing in as ben@example.com')
+    await act(aMoment)
+    expect(connectedNow()).toMatchObject({ email: ANNA, session: waiting })
+    expect(network.requests).toEqual([])
+  })
+
   it('A19: a device that cannot store it says so nonetheless', async () => {
     const { network } = await sessionOver()
-    network.whileNextIsOnItsWay(storesNothing)
+    network.whileNextIsOnItsWay(storesNothing, PULL)
     await confirmDeleting()
 
     await waitFor(() => expect(said()).toBe(SESSION_WAS_OVER))
@@ -485,13 +702,13 @@ describe('a request to delete the account whose answer is lost', () => {
   const loseTheAnswer = (network: Network) =>
     network.whileNextIsOnItsWay(() => {
       throw new TypeError('Failed to fetch')
-    })
+    }, DELETING)
 
   /** Anna's device after a request to delete the account that got no answer. `arrived`: the server did as it was asked. */
   async function unanswered(arrived: boolean) {
     const device = await annasDevice()
     if (arrived) loseTheAnswer(device.network)
-    else device.network.cut()
+    else device.network.whileNextIsOnItsWay(() => device.network.cut(), PULL)
     await confirmDeleting()
     await waitFor(() => expect(said()).toBe(NEEDS_NETWORK))
     await device.network.atRest()
@@ -517,8 +734,26 @@ describe('a request to delete the account whose answer is lost', () => {
     ['asking again', () => answer('Delete account')],
   ])('A19: the account turns out to be deleted with %s: the device forgets it, says so once, and says nothing of an ended session', async (_, next) => {
     const device = await unanswered(true)
+    device.network.requests.length = 0
     await next(device)
     await expectForgotten(['My fill'])
+    await device.network.atRest()
+    // Asking again is no reason to send the request again: the run before it has found out.
+    expect(device.network.requests).toEqual([PULL])
+  })
+
+  it('A17: a swap that is made before the device finds out that the account is gone stays: both versions are there', async () => {
+    const { network } = await unanswered(true)
+    // An editor in another tab that had opened what the account has replaced since: its save is set aside.
+    const tab = await otherTab()
+    await act(async () => {
+      tab.change(saving(OWN_0, own('own-0', 'Saved in the other tab'), { arrival: -1 }, 1000))
+      await heardFrom(tab)
+    })
+    expect(heldNow(OWN_0)?.state).toBe('swapped')
+    networkIsBack()
+    await expectForgotten(['My fill', 'Saved in the other tab'])
+    await network.atRest()
   })
 
   it.each<[number, unknown]>([
@@ -529,7 +764,7 @@ describe('a request to delete the account whose answer is lost', () => {
     const { network } = await unanswered(true)
     network.answerWith(status, body)
     await answer('Delete account')
-    await waitFor(() => expect(said()).not.toBe(NEEDS_NETWORK))
+    await waitFor(() => expect(button('Cancel').disabled).toBe(false))
     await network.atRest()
     expect(connectedNow()).toMatchObject({ session: 'asked' })
 
@@ -588,7 +823,7 @@ describe('a request to delete the account whose answer is lost', () => {
 
   it('A19: a failure inside the server says nothing of the account: the device goes on counting as having asked', async () => {
     const { network } = await annasDevice()
-    network.answerWith(500, { error: 'server-error' })
+    network.whileNextIsOnItsWay(() => network.answerWith(500, { error: 'server-error' }), PULL)
     await confirmDeleting()
     await waitFor(() => expect(said()).toBe(NEEDS_NETWORK))
     networkIsBack()
@@ -609,12 +844,12 @@ describe('a request to delete the account whose answer is lost', () => {
     network.whileNextIsOnItsWay(async () => {
       networkIsBack()
       await refusedARun(network)
-    })
+    }, DELETING)
     await confirmDeleting()
 
     await expectForgotten(['My fill'])
     await network.atRest()
-    expect(network.requests).toEqual(['POST /api/auth/delete-user', 'GET /api/sync'])
+    expect(network.requests).toEqual([PULL, DELETING, PULL])
   })
 
   it('A19: a run that was answered before the request arrived does not hide that it was asked', async () => {
@@ -623,7 +858,7 @@ describe('a request to delete the account whose answer is lost', () => {
       // What such a run leaves behind, while the request is still on its way.
       await deviceStore().carryOut(withSession('missed'))
       throw new TypeError('Failed to fetch')
-    })
+    }, DELETING)
     await confirmDeleting()
     await waitFor(() => expect(said()).toBe(NEEDS_NETWORK))
     expect(connectedNow()).toMatchObject({ session: 'asked' })
@@ -687,6 +922,26 @@ describe('the other devices of a deleted account', () => {
     expect(titles()).toEqual(['My fill', 'Changed on the phone'])
   })
 
+  it('A17: signing in again with the same address discards no swap: it is an exercise of its own, is counted with what is added to the new account, and reaches it', async () => {
+    const device = await annasDevice()
+    const { server, network, elsewhere } = device
+    await makeSwap(elsewhere, network)
+    await deleteFrom(server.signedIn(ANNA).browser)
+    networkIsBack()
+    await screen.findByText(/^Your session has ended. Everything/)
+    await signInOnThePage(server, ANNA)
+
+    expect(await screen.findByText('2 exercises and 1 routine added to your account')).toBeTruthy()
+    await network.atRest()
+    expect(await screen.findByText('All synced')).toBeTruthy()
+    expect(titles()).toEqual(['Edited elsewhere', 'Edited here'])
+    const { changed } = await pull(server.deviceOf(connectedNow()?.account ?? ''))
+    const [first, second] = storedOwn()
+    expect(changed.filter(({ kind }) => kind === 'exercise').map(({ doc }) => doc)).toEqual([first, second])
+    await device.app.goTo('/exercises')
+    expect(await screen.findByText('Edited here')).toBeTruthy()
+  })
+
   it('A18: signing in with another address asks the question of rule A10', async () => {
     const { server } = await deletedOnThePhone()
     await signInOnThePage(server, 'ben@example.com')
@@ -696,31 +951,35 @@ describe('the other devices of a deleted account', () => {
 })
 
 describe('the open tabs when the device forgets a deleted account', () => {
-  /** Another tab of the browser carries out what `step` says, and this tab hears of it. */
-  const elsewhereInTheBrowser = async (step: DeviceStep<unknown>) => {
+  /**
+   * Another tab of the browser carries out what `step` says, and this tab hears of it. From then on there is no
+   * way to the server: it does not know the account that came after, and a run would lead back to the one before.
+   */
+  const elsewhereInTheBrowser = async (step: DeviceStep<unknown>, network: Network) => {
+    network.cut()
     const tab = await otherTab()
     await tab.carryOut(step)
     await heardFrom(tab)
     await act(aMoment)
   }
-  const forgets: [string, DeviceStep<unknown>] = ['its account was deleted', forgettingAccount]
-  const renews: [string, DeviceStep<unknown>] = ['its address was signed in to the account that came after it', hearing({ account: { id: 'anna-2', email: ANNA } })]
+  const forgets: [string, DeviceStep<unknown>] = ['its account was deleted', forgettingAccount(freshIds())]
+  const renews: [string, DeviceStep<unknown>] = ['its address was signed in to the account that came after it', hearing({ account: { id: 'anna-2', email: ANNA } }, freshIds())]
 
   it.each([forgets, renews])('A17: an editor with unsaved changes stays open when %s: the record is still there', async (_, step) => {
-    const { app } = await annasDevice({ at: '/editor/own-0' })
+    const { app, network } = await annasDevice({ at: '/editor/own-0' })
     await screen.findByText('The editor, with unsaved changes')
 
-    await elsewhereInTheBrowser(step)
+    await elsewhereInTheBrowser(step, network)
 
     expect(app.path()).toBe('/editor/own-0')
     expect(screen.getByText('The editor, with unsaved changes')).toBeTruthy()
   })
 
   it.each([forgets, renews])('A17: an edit state keeps its unsaved changes when %s, and they can be saved', async (_, step) => {
-    const { app } = await annasDevice({ at: '/routines/r1/edit' })
+    const { app, network } = await annasDevice({ at: '/routines/r1/edit' })
     await userEvent.type(await screen.findByRole('textbox', { name: 'Routine name' }), ', changed')
 
-    await elsewhereInTheBrowser(step)
+    await elsewhereInTheBrowser(step, network)
 
     expect(app.path()).toBe('/routines/r1/edit')
     await tap('Save')
@@ -728,22 +987,55 @@ describe('the open tabs when the device forgets a deleted account', () => {
     expect(screen.queryByText(/never sent|Which version/)).toBeNull()
   })
 
+  it.each([forgets, renews])('A17: an editor that is open on a swapped exercise stays open when %s, and asks nothing', async (_, step) => {
+    const { app, network } = await annasDevice()
+    await act(() => deviceStore().carryOut(() => ({ changes: [[OWN_0, swappedAs('Edited elsewhere', 'Edited here')]], answer: undefined })))
+    await app.goTo('/editor/own-0')
+    await userEvent.click(await screen.findByRole('button', { name: 'Open the account’s' }))
+    await screen.findByText('The editor, with unsaved changes')
+
+    await elsewhereInTheBrowser(step, network)
+
+    expect(app.path()).toBe('/editor/own-0')
+    expect(screen.getByText('The editor, with unsaved changes')).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(titles()).toEqual(['Edited elsewhere', 'Edited here'])
+  })
+
+  it.each([forgets, renews])('A17: an edit state that shows this device’s version of a swapped routine goes on with it when %s, and saves it where it was opened', async (_, step) => {
+    const { app, network, elsewhere } = await annasDevice()
+    await push(elsewhere, [edit('routine', 'r1', (await pull(elsewhere)).cursor, routine('r1', 'Warm-up, elsewhere'))])
+    act(() => saveRoutine('r1', 'Warm-up, here'))
+    await network.atRest()
+    await app.goTo('/routines/r1')
+    await userEvent.click(await screen.findByRole('button', { name: 'Open this device’s' }))
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Routine name' }), ' and now')
+
+    await elsewhereInTheBrowser(step, network)
+    expect(stored().map(({ name }) => name)).toEqual(['Warm-up, elsewhere', 'Warm-up, here'])
+    await tap('Save')
+
+    expect(await screen.findByRole('heading', { name: 'Warm-up, here and now' })).toBeTruthy()
+    await whenStored()
+    expect(stored().map(({ id, name }) => [id === 'r1', name])).toEqual([[true, 'Warm-up, here and now'], [false, 'Warm-up, here']])
+  })
+
   it.each([forgets, renews])('A17: a practice goes on, and its click with it, when %s', async (_, step) => {
-    const { app } = await annasDevice({ at: '/routines/r1/practise' })
+    const { app, network } = await annasDevice({ at: '/routines/r1/practise' })
     await tap('Click')
     expect(engine.running).toBe(true)
 
-    await elsewhereInTheBrowser(step)
+    await elsewhereInTheBrowser(step, network)
 
     expect(app.path()).toBe('/routines/r1/practise')
     expect(engine.running).toBe(true)
   })
 
   it.each([forgets, renews])('A17: the header’s tabs still lead to what they last showed when %s', async (_, step) => {
-    const { app } = await annasDevice({ at: '/routines/r1' })
+    const { app, network } = await annasDevice({ at: '/routines/r1' })
     await tap('Account', 'link')
 
-    await elsewhereInTheBrowser(step)
+    await elsewhereInTheBrowser(step, network)
 
     expect(app.path()).toBe('/account')
     await tap('Routines', 'link')
@@ -751,12 +1043,12 @@ describe('the open tabs when the device forgets a deleted account', () => {
   })
 
   it('A17: a tab on a device that holds no exercise or routine of its own stays where it is, too', async () => {
-    await signedInAs(ANNA)
+    const { network } = await signedInAs(ANNA)
     const app = open('/editor')
     await screen.findByText('The editor, with unsaved changes')
 
-    await elsewhereInTheBrowser(withSession('asked'))
-    await elsewhereInTheBrowser(forgettingAccount)
+    await elsewhereInTheBrowser(withSession('asked'), network)
+    await elsewhereInTheBrowser(forgettingAccount(freshIds()), network)
 
     expect(app.path()).toMatch(/^\/editor\//)
     expect(screen.getByText('The editor, with unsaved changes')).toBeTruthy()
@@ -770,7 +1062,7 @@ describe('the open tabs when the device forgets a deleted account', () => {
 
     await behindTab((tab) => {
       void tab.carryOut(withSession('asked'))
-      void tab.carryOut(forgettingAccount)
+      void tab.carryOut(forgettingAccount(freshIds()))
     })
     await shownAgain()
     await act(aMoment)
@@ -781,9 +1073,9 @@ describe('the open tabs when the device forgets a deleted account', () => {
   })
 
   it('A17: an open account page asks for an address again, and says nothing: the tab that did it does', async () => {
-    await annasDevice()
-    await elsewhereInTheBrowser(withSession('asked'))
-    await elsewhereInTheBrowser(forgettingAccount)
+    const { network } = await annasDevice()
+    await elsewhereInTheBrowser(withSession('asked'), network)
+    await elsewhereInTheBrowser(forgettingAccount(freshIds()), network)
 
     expect(await screen.findByLabelText('Email address')).toBeTruthy()
     expect(screen.getByText(/An account keeps/)).toBeTruthy()

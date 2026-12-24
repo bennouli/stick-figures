@@ -10,7 +10,7 @@
 import type { VoiceMode } from '../editor/voices'
 import { type Beat, type Exercise, type Instrument, KIT, type Measure, type Note, type TimeSignature, type Tuplet } from '../exercise/model'
 import type { Routine, RoutineItem } from '../routines/model'
-import { failed, isNonEmptyText, isObject, type Kind, parsed, type Parsed } from '../sync/protocol'
+import { type Content, failed, fieldsOf, isNonEmptyText, isObject, type Kind, parsed, type Parsed } from '../sync/protocol'
 
 /** One of the user's own exercises, as it is stored. */
 export interface StoredExercise {
@@ -146,4 +146,20 @@ export const parseContent: { [K in Kind]: (doc: unknown) => Parsed<Contents[K]> 
   routine: parserOf(isStoredRoutine),
   settings: parserOf(isUserSettings),
   'routine-prefs': parserOf(isRoutinePrefs),
+}
+
+/** The same thing under another id. What is no object names none, and stays as it is. */
+const named = (thing: unknown, id: string) => (isObject(thing) ? { ...thing, id } : thing)
+
+/**
+ * The content of an exercise or a routine for a record under another id. Both name their id themselves, and
+ * the catalogs leave out what names another one than its record's. So does the document that an exercise was
+ * written as. Whatever else is in the content stays as it is, also what this version of the app cannot read.
+ */
+export const underId: { [K in 'exercise' | 'routine']: (doc: Content, id: string) => Content } = {
+  exercise(doc, id) {
+    const { exercise, source } = fieldsOf(doc)
+    return { ...doc, exercise: named(exercise, id), ...(isObject(source) && { source: { ...source, doc: named(source.doc, id) } }) }
+  },
+  routine: (doc, id) => ({ ...doc, id }),
 }

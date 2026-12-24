@@ -20,7 +20,7 @@ const oneOrMore = (count: number, one: string, more: string) => (count === 1 ? o
 const quoted = (name: string) => `‘${name}’`
 
 /** Why a request to the server brought nothing, in the page's words. */
-export type Why = Exclude<Asked | SignedIn, { ok: true }>['why']
+export type Why = Exclude<Asked | SignedIn, { ok: true }>['why'] | 'not-fetched'
 
 /**
  * What the page says when a request brought nothing to go on with. A missing answer never blames the
@@ -32,6 +32,7 @@ export const WHY: Record<Why, string> = {
   'too-many': 'Too many attempts. Try again later.',
   'no-answer': 'This needs a network connection.',
   'not-available': 'Signing in is not available at the moment.',
+  'not-fetched': 'Your account was not deleted: this device could not get your latest exercises and routines first. Try again.',
   // The table has no text for an address the server does not take for one.
   'invalid-address': 'That is not an email address. Check it and try again.',
   // Nor for a device that could not take the account it had just signed in to.
@@ -108,19 +109,17 @@ export const signOutWarning = (count: number) => `${neverSentFromHere(count)} If
 /** The warning before removing an account's data from the device with changes that were never sent (rule P5). */
 export const removeWarning = (count: number) => `${neverSentFromHere(count)} If you remove ${oneOrMore(count, 'it', 'them')} now, ${areLost(count)}`
 
-/** A question as its paragraphs: what it is about, and, when there are any, what is lost of so many things. */
-const asking = (about: string, count: number, lost: (were: string) => string) => (count > 0 ? [about, lost(oneOrMore(count, 'was', 'were'))] : [about])
-
 /**
  * The question before another account takes the device over (rule A10): whose data the device holds and who
- * signs in, and how many changes were never sent.
+ * signs in, and, when there are any, how many changes were never sent. Each is a paragraph.
  */
-export const otherAccountQuestion = (earlier: string, signingIn: string, neverSent: number) =>
-  asking(`This device still holds the exercises and routines of ${earlier}. Signing in as ${signingIn} removes them from this device.`, neverSent, (were) => `${counted(neverSent, 'change')} ${were} never sent and will be lost.`)
+export const otherAccountQuestion = (earlier: string, signingIn: string, neverSent: number) => [
+  `This device still holds the exercises and routines of ${earlier}. Signing in as ${signingIn} removes them from this device.`,
+  ...(neverSent > 0 ? [`${counted(neverSent, 'change')} ${oneOrMore(neverSent, 'was', 'were')} never sent and will be lost.`] : []),
+]
 
-const DELETES = 'This deletes your account and the exercises, routines and settings stored for it on the server. They stay on this device. This cannot be undone.'
-/** What the dialog says that deleting the account does (rule A15), and how many swaps are discarded with it. */
-export const deletingAccount = (swaps: number) => asking(DELETES, swaps, (were) => `${counted(swaps, 'version')} that ${were} never sent will be discarded.`)
+/** What the dialog says that deleting the account does (rule A15). */
+export const DELETING_ACCOUNT = 'This deletes your account and the exercises, routines and settings stored for it on the server. They stay on this device. This cannot be undone.'
 
 /** What the code before deleting the account is for, and where it went (rule A16). `again`: another one had been sent before. */
 export const confirmWithCode = (address: string, again: boolean) => `To delete your account, confirm that it is you. We sent a ${again ? 'new code' : 'code'} to ${address}.`

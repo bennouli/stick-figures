@@ -33,6 +33,7 @@ import {
   type RejectReason,
   sameContent,
 } from '@/sync/protocol'
+import { underId } from './content'
 
 /** Which record: its kind and its id. */
 export interface RecordKey {
@@ -211,12 +212,28 @@ export function discard(held: DeviceRecord | undefined): DeviceRecord | undefine
  *
  * - Synced, or unsent: its content stays.
  * - A delete that waited to be sent is carried out: the record is removed.
- * - Swapped: the account's version stays, and the swap is discarded. A swap with no account's version was
- *   all there was of the record: the swap becomes the record.
+ * - Swapped: the account's version stays, and the swap becomes a record of its own (`swapOfItsOwn`). A swap
+ *   with no account's version was all there was of the record: the swap becomes the record.
  */
 export function forget(held: DeviceRecord): DeviceRecord | undefined {
   const { doc, savedAt } = held.state === 'swapped' ? (withContent(held.account) ?? held.swap) : held
   return doc === null ? undefined : unsent(held, doc, savedAt, null)
+}
+
+/** Gives the swap of a record an id that nothing has. For the same record it gives the same one. */
+export type FreshId = (swapped: { kind: Swappable; id: string }) => string
+
+/**
+ * The swap that was set aside beside the account's version, once the device forgets the account (rule A17):
+ * an exercise or a routine of its own that no account ever had. So nothing of a swapped record is lost, also
+ * when nobody was told that the account is gone. Undefined: there is none beside the record.
+ */
+export function swapOfItsOwn(held: DeviceRecord, freshId: FreshId): DeviceRecord | undefined {
+  const { kind, id } = held
+  if (held.state !== 'swapped' || !withContent(held.account) || !canSwap(kind)) return undefined
+  const { doc, savedAt } = held.swap
+  const key = { kind, id: freshId({ kind, id }) }
+  return save(undefined, key, underId[kind](doc, key.id), null, savedAt)
 }
 
 // What a sync run makes of a record.
@@ -300,8 +317,9 @@ function refused(held: UnsentRecord, sent: Mutation, reason: RejectReason): Devi
   return { ...rest, rejected: reason }
 }
 
-/** The kinds whose conflict never makes a swap: the account's version wins (rule Y7). */
-const takesTheAccounts = (kind: Kind) => kind === 'settings' || kind === 'routine-prefs'
+/** The kinds whose conflict makes a swap. With the others the account's version wins (rule Y7). */
+type Swappable = 'exercise' | 'routine'
+const canSwap = (kind: Kind): kind is Swappable => kind === 'exercise' || kind === 'routine'
 
 /**
  * The record after a conflict, read with what the device holds for it now (the table of rule Y6, and
@@ -309,7 +327,7 @@ const takesTheAccounts = (kind: Kind) => kind === 'settings' || kind === 'routin
  */
 function conflicting(held: UnsentRecord, current: AccountVersion | null, arrival: number): Answered {
   const live = withContent(current)
-  if (takesTheAccounts(held.kind)) return quietly(live && syncedAt(held, live, arrival))
+  if (!canSwap(held.kind)) return quietly(live && syncedAt(held, live, arrival))
   if (held.doc === null) return { record: live && syncedAt(held, live, arrival), kept: live !== undefined }
   if (live && sameContent(live.doc, held.doc)) return quietly(syncedAt(held, live, held.arrival))
   const { kind, id, doc, savedAt } = held

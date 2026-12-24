@@ -75,7 +75,7 @@ function Content() {
   const outdated = useStoreMode() === 'outdated'
   if (outdated) return <Outdated />
   if (!connected) return <NotSignedIn />
-  return holds(connected.session) ? <SignedIn {...connected} /> : <SessionEnded {...connected} />
+  return holds(connected.session) ? <SignedIn {...connected} /> : <SessionEnded key={connected.account} {...connected} />
 }
 
 /** The account page (rules P1 to P6). */

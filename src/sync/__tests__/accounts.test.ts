@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { freshIds } from '../../account/freshIds'
 import { ARRIVAL } from '../../store/database'
 import { ACCOUNT, connecting, forgettingAccount, REMOVALS, removingAccountData } from '../../store/device'
 import { contentsOf, removing, saving } from '../../store/held'
@@ -203,13 +204,13 @@ describe('a device that holds the data of one account, and another account', () 
     return device
   }
 
-  it('A17: a device that has forgotten its account holds nothing of it, whatever state its records were in: what they showed stays, and goes to the next account as new', async () => {
+  it('A17: a device that has forgotten its account holds nothing of it, whatever state its records were in: what they showed and what was set aside stays, and goes to the next account as new', async () => {
     const { ben, store, bensLine } = await holdingEveryState()
     expect(new Set([...store.records().values()].map(stateOf))).toEqual(
       new Set(['synced', 'unsent', 'unsent, on its way', 'unsent, rejected', 'delete', 'delete, on its way', 'swapped', 'swapped with no account’s version']),
     )
 
-    await store.carryOut(forgettingAccount)
+    await store.carryOut(forgettingAccount(({ id }) => `${id}, set aside`))
 
     expect(await tracesOfAnAccount()).toEqual([])
     const kept = [
@@ -218,6 +219,7 @@ describe('a device that holds the data of one account, and another account', () 
       ['edited, on its way', 'edited'],
       ['on its way', 'on its way'],
       ['swapped', 'edited elsewhere'],
+      ['swapped, set aside', 'edited here'],
       ['synced', 'synced'],
       ['too large', 'too large'],
       ['unsent', 'unsent'],
@@ -248,7 +250,7 @@ describe('a device that holds the data of one account, and another account', () 
       ['its session ends', () => store.carryOut(withSession('ended')), `connected to ${anna.account}`],
       ['a run is asked for after that', sync, `connected to ${anna.account}`],
       ['another account waits for the user’s answer', () => store.carryOut(withSession({ waiting: accountOf(ben) })), `connected to ${anna.account}`],
-      ['the account is forgotten', () => store.carryOut(forgettingAccount), []],
+      ['the account is forgotten', () => store.carryOut(forgettingAccount(freshIds())), []],
       ['the device is connected to it again', () => store.carryOut(connecting(accountOf(anna))), `connected to ${anna.account}`],
       ['a run after that', sync, `connected to ${anna.account}`],
       ['the account’s data is removed', () => store.carryOut(removingAccountData), []],

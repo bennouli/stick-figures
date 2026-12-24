@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { hearing, takingOver } from '../../account/decision'
+import { freshIds } from '../../account/freshIds'
 import { accountOf, newAccount, signedIn, withSession } from '../../test/sync'
 import { behindTab, heardFrom, inIndexedDB, otherTab, shownAgain, startAgain, storeInMeta } from '../../test/tabs'
 import { type Account, connecting, type DeviceStep, forgettingAccount, REMOVALS, removingAccountData, type Session } from '../device'
@@ -28,8 +29,8 @@ async function annasDevice(session: Session, ...records: DeviceRecord[]) {
 
 const does = (step: DeviceStep<unknown>) => (tab: DeviceStore) => void tab.carryOut(step)
 const removes = does(removingAccountData)
-const forgets = does(forgettingAccount)
-const signsIn = (account: Account) => does(hearing({ account }))
+const forgets = does(forgettingAccount(freshIds()))
+const signsIn = (account: Account) => does(hearing({ account }, freshIds()))
 const saves = (record: DeviceRecord) => (tab: DeviceStore) => tab.change(() => [[record, record]])
 const madeSince: DeviceRecord = { ...fill, id: 'c', arrival: 0, state: 'unsent', base: null }
 
@@ -108,8 +109,8 @@ describe('the count of removals', () => {
     save(madeSince, { title: 'Made since' })
     expect(await sync()).toEqual({ ended: 'synced', kept: [] })
     await deviceStore().carryOut(withSession('ended'))
-    await deviceStore().carryOut(hearing({ account: { ...accountOf(account), id: 'the-next' } }))
-    await deviceStore().carryOut(forgettingAccount)
+    await deviceStore().carryOut(hearing({ account: { ...accountOf(account), id: 'the-next' } }, freshIds()))
+    await deviceStore().carryOut(forgettingAccount(freshIds()))
 
     expect((await inIndexedDB()).meta.get(REMOVALS)).toBe(1)
     // The same object, so nothing that follows it is drawn again.

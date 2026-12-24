@@ -3,7 +3,8 @@
  * to, when, and how often it was entered wrong, and whether it is entered to sign in or to go on deleting
  * the account. It is there for as long as the code is valid, across a reload and the app being closed and
  * opened again: on an iPad, switching to Mail for the code can make the installed app start again. After that
- * the device does not keep it: the address in it may be one that was only typed in. The privacy policy says
+ * the device does not keep it: the address in it may be one that was only typed in. Nor does it once the account
+ * that it is connected to goes from it (`useAccountOnDevice.ts`). The privacy policy says
  * what it holds and how long it stays (`src/components/Legal.tsx`).
  *
  * It is kept in localStorage and not in the device store. It is no part of an account's data: a device
@@ -26,14 +27,6 @@ const KEY = 'stick-figures.account.code-step'
 /** What a code is entered for: to sign in (rule P3), or to confirm that the account is to be deleted (rule A16). */
 export type Purpose = 'signing-in' | 'deleting'
 
-/** What a code confirms that is entered to delete an account. */
-export interface Deleting {
-  /** The id of the account. */
-  account: string
-  /** How many swaps the user was told are discarded with it (rule A15). */
-  told: number
-}
-
 export interface CodeStep {
   /** The address the code was sent to. */
   email: string
@@ -41,24 +34,17 @@ export interface CodeStep {
   askedAt: number
   /** How often it was entered wrong. */
   wrong: number
-  /** The code is entered for deleting this account. Left out: it is entered for signing in. */
-  deleting?: Deleting
-}
-
-/** What a stored step says of the account it is to delete. null: something that this app does not write. */
-function deletingAt(stored: unknown): Deleting | undefined | null {
-  if (stored === undefined) return undefined
-  const { account, told } = fieldsOf(stored)
-  return isNonEmptyText(account) && isCount(told) ? { account, told } : null
+  /** The id of the account that the code is entered to delete. Left out: it is entered for signing in. */
+  deleting?: string
 }
 
 /** What is stored, when it is a step as this app writes it. It is outside data, read here once. */
 function parsed(stored: string | null): CodeStep | undefined {
   try {
-    const { email, askedAt, wrong, ...more } = fieldsOf(JSON.parse(stored ?? 'null'))
-    const deleting = deletingAt(more.deleting)
-    if (deleting === null || !isNonEmptyText(email) || !isCount(askedAt) || !isCount(wrong)) return undefined
-    return { email, askedAt, wrong, ...(deleting && { deleting }) }
+    const { email, askedAt, wrong, deleting } = fieldsOf(JSON.parse(stored ?? 'null'))
+    if (!isNonEmptyText(email) || !isCount(askedAt) || !isCount(wrong)) return undefined
+    if (deleting === undefined) return { email, askedAt, wrong }
+    return isNonEmptyText(deleting) ? { email, askedAt, wrong, deleting } : undefined
   } catch {
     return undefined
   }
@@ -92,8 +78,8 @@ export function codeStepAt(now: number, purpose: Purpose): CodeStep | undefined 
  */
 export const forgetExpiredCodeStep = (now: number) => void stepAt(now)
 
-/** The step after a code was sent to an address at `now`: for signing in, or for `deleting` an account. */
-export const askedFor = (email: string, now: number, deleting?: Deleting): CodeStep => ({ email, askedAt: now, wrong: 0, ...(deleting && { deleting }) })
+/** The step after a code was sent to an address at `now`: for signing in, or for `deleting` the account with that id. */
+export const askedFor = (email: string, now: number, deleting?: string): CodeStep => ({ email, askedAt: now, wrong: 0, ...(deleting && { deleting }) })
 
 /** The step after its code was entered wrong once more. */
 export const enteredWrong = (step: CodeStep): CodeStep => ({ ...step, wrong: step.wrong + 1 })

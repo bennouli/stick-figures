@@ -21,7 +21,7 @@
 import { isCount, isNonEmptyText } from '../sync/protocol'
 import { ARRIVAL } from './database'
 import type { Change, Held, Step } from './held'
-import { forget, ofNoAccount } from './record'
+import { type DeviceRecord, forget, type FreshId, ofNoAccount, swapOfItsOwn } from './record'
 
 /**
  * The names under which `meta` keeps the account the device is connected to: its id, its email address, the
@@ -271,15 +271,24 @@ export const connecting =
 export const removingAccountData: DeviceStep<void> = (device) =>
   holdsOfAnAccount(device) ? { clear: true, changes: [], remembered: { arrival: device.remembered.arrival }, answer: undefined } : { changes: [], answer: undefined }
 
+/** What is held of a record once the device forgets its account: the record, and what was set aside beside it as another. */
+function forgotten(record: DeviceRecord, freshId: FreshId): Change[] {
+  const setAside = swapOfItsOwn(record, freshId)
+  return [[record, forget(record)], ...(setAside ? [[setAside, setAside] satisfies Change] : [])]
+}
+
 /**
  * Makes the device forget its account (rule A17), which is there no more: the account, its session and its
- * cursor go, and every record becomes one that no account ever had (`forget`), in one transaction. What the
- * device showed stays, the user settings and Keep running among it. A device that is connected to no
+ * cursor go, and every record becomes one that no account ever had, in one transaction. Nothing is discarded:
+ * what the device showed stays, the user settings and Keep running among it, and what it had set aside becomes
+ * an exercise or a routine of its own, under the id that `freshId` gives it. A device that is connected to no
  * account has none to forget.
  *
  * A record that this version of the app cannot read stays stored as it is (rule D10).
  */
-export const forgettingAccount: DeviceStep<void> = ({ held, remembered }) =>
-  remembered.connected
-    ? { changes: [...held.values()].map((record): Change => [record, forget(record)]), remembered: { arrival: remembered.arrival }, answer: undefined }
-    : { changes: [], answer: undefined }
+export const forgettingAccount =
+  (freshId: FreshId): DeviceStep<void> =>
+  ({ held, remembered }) =>
+    remembered.connected
+      ? { changes: [...held.values()].flatMap((record) => forgotten(record, freshId)), remembered: { arrival: remembered.arrival }, answer: undefined }
+      : { changes: [], answer: undefined }
