@@ -8,7 +8,7 @@
  */
 
 import type { VoiceMode } from '../editor/voices'
-import { type Beat, type Exercise, type Instrument, KIT, type Measure, type Note, type TimeSignature, type Tuplet } from '../exercise/model'
+import { type Beat, type Exercise, type Instrument, KIT, MAX_BEATS, MAX_PLAYS, MAX_TUPLET, type Measure, type Note, type TimeSignature, type Tuplet } from '../exercise/model'
 import type { Routine, RoutineItem } from '../routines/model'
 import { type Content, failed, fieldsOf, isNonEmptyText, isObject, type Kind, parsed, type Parsed } from '../sync/protocol'
 
@@ -45,6 +45,14 @@ type Guard<T> = (value: unknown) => value is T
 
 const isText: Guard<string> = (value) => typeof value === 'string'
 const isNumber: Guard<number> = (value): value is number => typeof value === 'number' && Number.isFinite(value)
+/**
+ * Passes the whole numbers from 1 to `most`, for what an exercise counts. The limits are wide: well above
+ * what an editor of any version of the app could store, since what does not pass is not shown any more.
+ */
+const isCountUpTo =
+  (most: number): Guard<number> =>
+  (value): value is number =>
+    isNumber(value) && Number.isInteger(value) && value >= 1 && value <= most
 const isYesOrNo: Guard<boolean> = (value) => typeof value === 'boolean'
 const isAnything: Guard<unknown> = (_value): _value is unknown => true
 
@@ -75,7 +83,7 @@ const shape =
 
 const isInstrument: Guard<Instrument> = (value): value is Instrument => isText(value) && Object.hasOwn(KIT, value)
 
-const isTimeSignature = shape<TimeSignature>({ beats: isNumber, unit: oneOf([2, 4, 8, 16]) })
+const isTimeSignature = shape<TimeSignature>({ beats: isCountUpTo(MAX_BEATS), unit: oneOf([2, 4, 8, 16]) })
 
 const isNote = shape<Note>({
   instrument: isInstrument,
@@ -87,7 +95,7 @@ const isNote = shape<Note>({
 const isBeat = shape<Beat>({
   duration: oneOf([1, 2, 4, 8, 16, 32, 64]),
   dots: optional(oneOf([0, 1, 2])),
-  tuplet: optional(shape<Tuplet>({ n: isNumber, in: optional(isNumber) })),
+  tuplet: optional(shape<Tuplet>({ n: isCountUpTo(MAX_TUPLET), in: optional(isCountUpTo(MAX_TUPLET)) })),
   notes: listOf(isNote),
   grace: optional(oneOf([1, 2, 3])),
   graceInstrument: optional(isInstrument),
@@ -104,7 +112,7 @@ const isVoices: Guard<Measure['voices']> = (value): value is Measure['voices'] =
 const isMeasure = shape<Measure>({
   timeSignature: optional(isTimeSignature),
   repeatStart: optional(isYesOrNo),
-  repeatEnd: optional(isNumber),
+  repeatEnd: optional(isCountUpTo(MAX_PLAYS)),
   voices: isVoices,
 })
 
@@ -112,8 +120,10 @@ const isExercise = shape<Exercise>({
   id: isNonEmptyText,
   title: isText,
   description: optional(isText),
+  // Any number: the editors once stored whatever was typed as the tempo. What plays it brings it into the metronome's range.
   tempo: shape<Exercise['tempo']>({ start: isNumber, target: optional(isNumber) }),
   timeSignature: isTimeSignature,
+  // May be empty: the editor gives an exercise without bars its first one.
   measures: listOf(isMeasure),
   tags: optional(listOf(isText)),
   builtIn: optional(isYesOrNo),

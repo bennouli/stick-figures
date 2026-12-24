@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { Beat, Duration, Exercise, Instrument } from '../model'
-import { mergeFeetIntoHands, toAlphaTex } from '../toAlphaTex'
+import { ODD_EXERCISES } from '../../test/oddNumbers'
+import { type Beat, type Duration, type Exercise, type Instrument, MAX_BEATS, measureTicks } from '../model'
+import { mergeFeetIntoHands, toAlphaTex, valuesFor } from '../toAlphaTex'
 
 const rest = (duration: Duration): Beat => ({ duration, notes: [] })
 const hit = (duration: Duration, ...drums: Instrument[]): Beat => ({ duration, notes: drums.map((instrument) => ({ instrument })) })
@@ -47,6 +48,21 @@ describe('feet rests', () => {
 
   it('are shown when asked for (separate voices)', () => {
     expect(toAlphaTex(fallback(), { mergeVoices: false, hideFeetRests: false })).toContain('restdisplaypitch')
+  })
+})
+
+describe('an empty voice', () => {
+  /** A 7/8 bar without a beat, before one with feet in it, so that both voices are written. */
+  const bars: Exercise = { ...twoVoices([], []), timeSignature: { beats: 7, unit: 8 }, measures: [{ voices: [[], []] }, { voices: [[], [hit(2, 'kick'), rest(4), rest(8)]] }] }
+  /** The first bar of each voice, as it is written. */
+  const firstBars = (hideFeetRests: boolean) => [...toAlphaTex(bars, { mergeVoices: false, hideFeetRests }).matchAll(/\\voice\n(.*) \|/g)].map(([, bar]) => bar)
+
+  it('is filled with rests, the longest first', () => {
+    expect(firstBars(false)).toEqual(['\\ts 7 8 r.2 r.4 r.8', 'r.2{restdisplaypitch D4} r.4{restdisplaypitch D4} r.8{restdisplaypitch D4}'])
+  })
+
+  it('draws nothing for the feet when their rests are hidden', () => {
+    expect(firstBars(true)).toEqual(['\\ts 7 8 r.2 r.4 r.8', 'kickhit{hide}.2 kickhit{hide}.4 kickhit{hide}.8'])
   })
 })
 
@@ -102,5 +118,29 @@ describe('merging feet into the hands voice', () => {
     const tex = toAlphaTex(ex, { mergeVoices: false, hideFeetRests: false })
     expect(tex.match(/\\voice/g)).toHaveLength(2)
     expect(tex).toContain('r.4{restdisplaypitch D4}')
+  })
+})
+
+describe('numbers the app does not write', () => {
+  it.each(ODD_EXERCISES)('D10: the notation of an exercise comes to an end with %s', (_, odd) => {
+    for (const mergeVoices of [true, false]) expect(toAlphaTex(odd, { mergeVoices }).length).toBeLessThan(1000)
+  })
+
+  it.each([[80, 80], [1, 20], [-5, 20], [1e-7, 20], [99.6, 100], [5000, 300], [1e21, 300]])('D10: a stored tempo of %d is written as %d, the tempo the metronome plays it at', (stored, written) => {
+    expect(toAlphaTex({ ...oneVoice([rest(1)]), tempo: { start: stored } })).toContain(`\\tempo ${written}\n`)
+  })
+
+  it('D10: the longest bar there can be is filled, and nothing longer', () => {
+    const longest = measureTicks({ beats: MAX_BEATS, unit: 2 })
+    expect(valuesFor(longest)?.reduce((beats, { duration, dots }) => beats + (dots ? 1.5 : 1) / duration, 0)).toBe(MAX_BEATS / 2)
+    expect(valuesFor(longest + 1)).toBeNull()
+    expect(valuesFor(Number.POSITIVE_INFINITY)).toBeNull()
+    expect(valuesFor(Number.NaN)).toBeNull()
+  })
+
+  it('D10: an empty bar of the longest kind is drawn as rests, and one that is longer without any', () => {
+    const empty = (beats: number): Exercise => ({ ...oneVoice([]), timeSignature: { beats, unit: 2 } })
+    expect(toAlphaTex(empty(MAX_BEATS)).match(/r\.1/g)).toHaveLength(MAX_BEATS / 2)
+    expect(toAlphaTex(empty(MAX_BEATS + 1))).not.toMatch(/r\./)
   })
 })

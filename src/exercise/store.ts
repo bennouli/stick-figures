@@ -5,7 +5,7 @@ import { type Edited, saveEdited, savingEdited, UNOPENED } from '../store/editin
 import { contentsOf, hasUnreadableSwap, type Held, heldAt, type Listed, listedOf, nameOf, removing, saving, type Step, takesNoSave, toEdit } from '../store/held'
 import { type RecordKey, shown } from '../store/record'
 import { useRecords, useUnreadable } from '../store/useRecords'
-import { fieldsOf } from '../sync/protocol'
+import { fieldsOf, isId } from '../sync/protocol'
 import { defaultExercises } from './defaults'
 
 export type { StoredExercise }
@@ -67,6 +67,13 @@ const namedByRoutineItem = (held: Held, id: string) =>
   [...contentsOf(held, 'routine').map(({ content }) => content), ...routinesSetAside(held)].some((routine) => routine.items.some((item) => item.exerciseId === id))
 
 /**
+ * Whether an id can be a new exercise's, by its form. The account has to take it, or the exercise could never
+ * be sent. And it has to stand in an address as it is: what an address writes in another way, as a slash or a
+ * space, no id needs, and every link to the exercise would have to get right.
+ */
+const isIdForNew = (id: string) => isId(id) && encodeURIComponent(id) === id
+
+/**
  * Whether a new exercise may be made under this id, as the records are (rule E11). Whatever makes a new
  * exercise under an id it was handed, as the editor does for its address, asks here first.
  *
@@ -80,6 +87,9 @@ const namedByRoutineItem = (held: Held, id: string) =>
  *   exercise gets the id (rule E5);
  * - an exercise that ships with the app.
  *
+ * Nor may it when the id has not the form of one (`isIdForNew`). An exercise that is stored under such an id
+ * is not asked about here: it opens like any other.
+ *
  * A swapped exercise is not asked about here: its address asks the question of rule W4, so for it the
  * answer is yes. It is no when this version of the app cannot read one of the two versions: then there is
  * no question, and saving the new exercise would end the swap and take the place of both.
@@ -87,7 +97,7 @@ const namedByRoutineItem = (held: Held, id: string) =>
 export function mayMakeExercise(held: Held, id: string, unreadable: ReadonlySet<string>) {
   const record = heldAt(held, keyOf(id))
   if (isUnreadable(held, id, unreadable)) return false
-  return record ? record.state === 'swapped' : !shipsWithTheApp(id) && !namedByRoutineItem(held, id)
+  return record ? record.state === 'swapped' : isIdForNew(id) && !shipsWithTheApp(id) && !namedByRoutineItem(held, id)
 }
 
 /** The user saves an exercise: a new one, or the one with its id. `edited` is what the editor that saves it says with it. */

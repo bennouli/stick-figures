@@ -52,6 +52,22 @@ describe('the swap question', () => {
     expect(versions(dialog)).toEqual([['On this device', `${written(ON_DEVICE)} not sent`]])
   })
 
+  it.each([9e15, -9e15, Number.POSITIVE_INFINITY])('W16: a time that there is no date for, as %s, is shown as unknown, and the choices are there as ever', (noDate) => {
+    ask({ device: { ...device, savedAt: noDate }, account: { content: 'theirs', savedAt: noDate } })
+    const dialog = screen.getByRole('dialog')
+    expect(versions(dialog)).toEqual([
+      ['In your account', 'Time unknown'],
+      ['On this device', 'Time unknown not sent'],
+    ])
+    expect(choices(dialog)).toHaveLength(3)
+    expect(dialog.querySelectorAll('time')).toHaveLength(0)
+  })
+
+  it('W9: so is the time of a delete that there is no date for', () => {
+    ask({ ...deleted, deletedAt: 9e15 })
+    expect(versions(screen.getByRole('dialog'))[0]).toEqual(['Deleted', 'Time unknown'])
+  })
+
   it.each([
     ['Open the account’s', 'onOpenAccounts'],
     ['Open this device’s', 'onOpenDevices'],

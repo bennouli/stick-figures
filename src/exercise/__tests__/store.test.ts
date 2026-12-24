@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { newId } from '../../lib/newId'
 import { type Held, nameOf } from '../../store/held'
 import type { DeviceRecord } from '../../store/record'
+import { MAX_ID_LENGTH } from '../../sync/protocol'
 import { listedExercises, mayMakeExercise, ownExercises } from '../store'
 
 const own = (id: string) => ({ exercise: { id, title: id, tempo: { start: 80 }, timeSignature: { beats: 4, unit: 4 }, measures: [] } })
@@ -54,6 +56,28 @@ describe('whether a new exercise may be made under an id', () => {
     const setAside = (kind: DeviceRecord['kind'], doc: object): DeviceRecord => ({ kind, id: 'r1', arrival: 4, state: 'swapped', account: null, swap: { doc, savedAt: 2 } })
     expect(mayMake(holding(setAside('routine', { items: [{ exerciseId: 'own-1' }] })), 'own-1')).toBe(true)
     expect(mayMake(holding(setAside('settings', routineWith('r1', 'own-1'))), 'own-1')).toBe(true)
+  })
+
+  it.each([
+    ['is longer than the account takes', 'a'.repeat(MAX_ID_LENGTH + 1)],
+    ['is no well-formed text', 'own-\ud800'],
+    ['is empty', ''],
+    ['holds a slash', 'a/b'],
+    ['holds a question mark', 'a?b'],
+    ['holds a number sign', 'a#b'],
+    ['holds a percent sign', 'a%20b'],
+    ['holds a space', 'a b'],
+  ])('E11: it may not under an id that %s', (_, id) => {
+    expect(mayMake(holding(), id)).toBe(false)
+  })
+
+  it('E11: it may under the longest id the account takes, and under every id the app makes', () => {
+    expect(mayMake(holding(), 'a'.repeat(MAX_ID_LENGTH))).toBe(true)
+    expect(mayMake(holding(), newId('own'))).toBe(true)
+  })
+
+  it('E11: a swapped exercise that is stored under such an id still asks its question', () => {
+    expect(mayMake(holding(swapped('a/b')), 'a/b')).toBe(true)
   })
 
   it('E11: a swapped exercise is not asked about here, also when a routine item names it: its address asks the question of rule W4', () => {

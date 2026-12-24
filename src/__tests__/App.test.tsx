@@ -227,6 +227,45 @@ describe('an editor address whose id belongs to something else', () => {
     expect(address()).toMatch(/^\/editor\/own-\w{12,14}\?copyOf=shuffle$/)
   })
 
+  it.each([
+    ['is longer than the account takes', 'a'.repeat(129)],
+    ['holds a slash', 'a%2Fb'],
+    ['holds a percent sign', 'a%2520b'],
+  ])('E11: of an id that %s, opens a new exercise under a fresh id, which can be selected and edited once it is saved', async (_, segment) => {
+    const { address } = open(`/editor/${segment}`)
+    expect(await screen.findByText('Editing New exercise')).toBeTruthy()
+    const fresh = address()
+    expect(fresh).toMatch(FRESH)
+    await userEvent.click(button('Save'))
+    await userEvent.click(button('Close editor'))
+    expect(await heading('My groove')).toBeTruthy()
+    await userEvent.click(button('Edit'))
+    expect(await screen.findByText('Editing My groove')).toBeTruthy()
+    expect(address()).toBe(fresh)
+  })
+
+  it.each([
+    ['is longer than the account takes', 'a'.repeat(129)],
+    ['holds a slash', 'a/b'],
+    ['holds a question mark', 'a?b'],
+    ['holds a percent sign', 'a%20b'],
+  ])('E11: an exercise that is stored under an id that %s still opens, from its address and from the list, and can be deleted', async (_, id) => {
+    storeOwn(own(id, 'First groove'))
+    const { address } = open(`/editor/${encodeURIComponent(id)}`)
+    expect(await screen.findByText('Editing First groove')).toBeTruthy()
+    expect(address()).toBe(`/editor/${encodeURIComponent(id)}`)
+    await userEvent.click(button('Close editor'))
+    expect(await heading('First groove')).toBeTruthy()
+    await userEvent.click(button('Rock beat – eighths'))
+    await userEvent.click(button('First groove'))
+    expect(await heading('First groove')).toBeTruthy()
+    await userEvent.click(button('Edit'))
+    expect(await screen.findByText('Editing First groove')).toBeTruthy()
+    await userEvent.click(button('Close editor'))
+    await userEvent.click(button('Delete'))
+    expect(ownIds()).toEqual([])
+  })
+
   it('E11: is asked when the editor opens and not again: an editor whose exercise is deleted in another tab keeps its id, and saving brings the exercise back', async () => {
     storeOwn(own('own-1', 'First groove'))
     usedInWarmUp()

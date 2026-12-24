@@ -89,6 +89,15 @@ describe('saving an exercise that routines use', () => {
     expect(path()).toBe(`/editor/${copy.exercise.id}`)
   })
 
+  it('Back from the new copy leads to where the editor was opened from, not to the exercise it was made from', async () => {
+    const { path, goTo, back } = open('/metronome')
+    await goTo('/editor/own-1')
+    await tap('Save')
+    await tap('Save as a new copy')
+    await back()
+    expect(path()).toBe('/metronome')
+  })
+
   it('after saving as a new copy the editor carries on with the copy, which saves without a warning', async () => {
     const { path } = open('/editor/own-1')
     await tap('Kick')
