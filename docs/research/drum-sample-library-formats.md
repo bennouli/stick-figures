@@ -4,12 +4,12 @@ Date: 2026-12-24
 
 ## Summary
 
-- **Support now:** SFZ (as a zip or a folder), SF2 with SF3 in the same reader, and Hydrogen `.h2drumkit`. Add plain zips or folders of WAVs in the same step, because they need only the archive reader and the name matcher that Hydrogen needs anyway.
-- **Later:** DecentSampler, then DrumGizmo. **Never:** GIG, Kontakt, DLS.
-- **The key map cannot be trusted in any format.** General MIDI (GM) is the common ground on paper. In real kits only kick (36), snare (38) and closed hi-hat (42) are nearly always where GM puts them. Toms, rimshot, half-open hi-hat and the second crash are not. An import needs a guess from note *and name*, and a screen where the user can correct each drum.
+- **Support now:** SFZ (as a zip or a folder), SF2, and Hydrogen `.h2drumkit`. Add plain zips or folders of WAVs in the same step, because they need only the archive reader and the name matcher that Hydrogen needs anyway.
+- **Later:** SF3 (a small addition to the SF2 reader, but no free drum kit was found in it), DecentSampler, then DrumGizmo. **Never:** GIG, Kontakt, DLS.
+- **The key map cannot be trusted in any format.** General MIDI (GM) is the common ground on paper. In real kits kick, snare, closed hi-hat, ride and ride bell are mostly where GM puts them, with exceptions for each except the closed hi-hat. Toms, rimshot, half-open hi-hat and the second crash vary from kit to kit. An import needs a guess from note *and name*, and a screen where the user can correct each drum.
 - **GM has no rimshot and no half-open hi-hat.** Both need a fallback, or a kit-specific note.
 - **Memory is the real limit, not parsing.** Small kits decode to 4 to 100 MB. The large SFZ kits decode to 0.6 to 4.8 GB. An import has to keep a selection (our 17 drums, a few velocity layers, a few round robins), not the whole library.
-- **No archive library is strictly needed.** `DecompressionStream` does gzip and raw deflate; about 40 lines read the tar and zip containers. This ran on 11 real Hydrogen kits and two zips in Chromium and in WebKit on Linux.
+- **No archive library is strictly needed.** `DecompressionStream` does gzip and raw deflate; about 40 lines read the tar and zip containers. This ran on 11 real Hydrogen kits, and on two of them repacked as zips, in Chromium and in WebKit on Linux.
 - **Folders can be picked on iPadOS from 18.4 on.** Do not set `accept` on the file input on iPadOS: by WebKit's source, a list with one known type greys out every type it does not know.
 
 How to read the numbers: "decoded" is the size as 32-bit float samples at the file's own rate, which is what an `AudioBuffer` holds. For kits over 200 samples it is extrapolated from about 140 file headers. "MB" is 10^6 bytes.
@@ -20,7 +20,7 @@ How to read the numbers: "decoded" is the size as 32-bit float samples at the fi
 |---|---|---|---|---|---|---|---|
 | **SFZ** v1, v2, ARIA | Yes, community reference: [sfzformat.com](https://sfzformat.com/) | Text file plus a tree of samples. WAV and Ogg Vorbis (v1), AIFF (v2), FLAC in practice ([sample](https://sfzformat.com/opcodes/sample/)) | `lovel`/`hivel` | `seq_length`/`seq_position`, or `lorand`/`hirand` | [`group`](https://sfzformat.com/opcodes/group/) and [`off_by`](https://sfzformat.com/opcodes/off_by/) | Own notes, or `loccN`/`hiccN` on CC4 | **Now** |
 | **SF2** | Yes: [SoundFont 2.04 PDF](http://www.synthfont.com/sfspec24.pdf) | One RIFF file, 16-bit PCM (24-bit optional) | `velRange` | None | `exclusiveClass` (generator 57) | Own notes only | **Now** |
-| **SF3** | Unofficial: [FluidSynth wiki](https://www.fluidsynth.org/wiki/SoundFont3Format/) | SF2 with each sample compressed, in practice as Ogg Vorbis | as SF2 | None | as SF2 | as SF2 | **Now**, with SF2 |
+| **SF3** | Unofficial: [FluidSynth wiki](https://www.fluidsynth.org/wiki/SoundFont3Format/) | SF2 with each sample compressed, in practice as Ogg Vorbis | as SF2 | None | as SF2 | as SF2 | Later, in the SF2 reader |
 | **Hydrogen** | Yes: [XSD in the source](https://github.com/hydrogen-music/hydrogen/blob/main/data/xsd/drumkit.xsd), with older versions beside it | Gzipped tar with `drumkit.xml`; WAV, FLAC, Ogg | Layer `min`/`max`, 0 to 1 | `sampleSelectionAlgo`: velocity, round robin or random | `muteGroup` (-1 is none) | Own instruments, or `isHihat` with `lower_cc`/`higher_cc` | **Now** |
 | **WAV folder or zip** | None, only file names | Zip or folder | From names, if at all | From names, if at all | None: use our own hi-hat rule | From names | **Now**, simple |
 | **DecentSampler** | Yes: [developer guide](https://decentsampler-developers-guide.readthedocs.io/en/stable/) | XML `.dspreset` plus samples | `loVel`/`hiVel` | `seqMode`, `seqPosition` | `silencedByTags` | Own notes or `loCCN`/`hiCCN` | Later |
@@ -30,6 +30,19 @@ How to read the numbers: "decoded" is the size as 32-bit float samples at the fi
 | **Kontakt** `.nki` | None found | Proprietary | internal | internal, scripts | internal | internal | Never |
 
 The DLS, GIG and Kontakt cells about layers and chokes are general knowledge, not checked against a spec, because the verdict does not depend on them.
+
+Effort to read in a browser, and usual size:
+
+| Format | Effort | Usual size of a drum kit |
+|---|---|---|
+| SFZ | High: preprocessor, inheritance, controller state, many files | 2 MB to 3.6 GB |
+| SF2 | Medium: one binary file, about ten fixed tables | 19 to 219 MB |
+| SF3 | SF2 plus a Vorbis decoder below iPadOS 18.4 | Only a 1 MB GM bank seen |
+| Hydrogen | Low: gzip, tar, XML; the mapping is the work | 0.5 to 137 MB |
+| WAV folder or zip | Low to read, uncertain to map | 250 to 660 MB for the packs below |
+| DecentSampler | Low to medium: XML plus files (from the docs) | 3 to 7 MB for the two repositories seen |
+| DrumGizmo | Medium: XML plus multi-channel WAVs (from the docs) | 2 to 5 GB |
+| DLS, GIG, Kontakt | Not assessed | Not assessed |
 
 ### How many free drum kits exist
 
@@ -98,13 +111,13 @@ Opcodes:
 | Purpose | Opcodes |
 |---|---|
 | Sample | `sample`, `default_path`, `offset`, `end` (with `sample=*silence` or `end=-1` the region is silent and only chokes), `loop_mode` |
-| Key | `key`, `lokey`, `hikey`, `note_offset`, `pitch_keycenter`, `tune`, `transpose` |
+| Key | `key`, `lokey`, `hikey`, `pitch_keycenter`, `tune`, `transpose` |
 | Velocity | `lovel`, `hivel`, `amp_veltrack`, `amp_velcurve_N` |
 | Round robin | `seq_length`, `seq_position`, `lorand`, `hirand` |
 | Choke | `group`, `off_by`, `off_mode`, `off_time` |
 | Level | `volume`, `group_volume`, `master_volume`, `global_volume`, `amplitude`, `pan` |
 | Envelope | `ampeg_attack`, `ampeg_hold`, `ampeg_decay`, `ampeg_sustain`, `ampeg_release` |
-| Conditions, with fixed controller values | `set_ccN`, `set_hdccN`, `loccN`, `hiccN`, `amplitude_onccN` |
+| Conditions, with fixed controller values | `set_ccN`, `set_hdccN`, `loccN`, `hiccN`, and `amplitude_onccN`, `pan_onccN`, `tune_onccN`, `volume_onccN`; Unruly and Big Rusty spell them `amplitude_ccN`, `pan_ccN`, `tune_ccN` |
 | Key switches | `sw_default`, `sw_last`, `sw_lolast`, `sw_hilast`: keep only the default articulation |
 | Skip the region | `trigger` other than `attack`; `on_loccN`/`on_hiccN`; `sw_down` |
 
@@ -146,7 +159,7 @@ Inspected: MuldjordKit (FreePats), AVL Black Pearl 4pc and Red Zeppelin 4pc, Gen
 
 - RIFF chunks `phdr` `pbag` `pgen` `inst` `ibag` `igen` `shdr` `smpl`. Ignore modulators. The two AVL kits, MuldjordKit and Sonivox have none.
 - A global zone (the first zone, without an instrument or a sample) gives defaults to the other zones. Preset values add to instrument values; ranges intersect.
-- Generators: `keyRange` 43, `velRange` 44, `instrument` 41, `sampleID` 53, `overridingRootKey` 58, `exclusiveClass` 57, `pan` 17, `initialAttenuation` 48, `coarseTune` 51, `fineTune` 52, `scaleTuning` 56, `sampleModes` 54, the volume envelope 33 to 38, and the address offsets 0 to 4, 12, 45 and 50. `initialFilterFc` 8 is worth adding for GeneralUser and FluidR3; the recorded kits do not use it.
+- Generators: `keyRange` 43, `velRange` 44, `velocity` 47 (a fixed velocity; MuldjordKit sets it on every zone), `instrument` 41, `sampleID` 53, `overridingRootKey` 58, `exclusiveClass` 57, `pan` 17, `initialAttenuation` 48, `coarseTune` 51, `fineTune` 52, `scaleTuning` 56, `sampleModes` 54, the volume envelope 33 to 38, and the address offsets 0 to 4, 12, 45 and 50. `initialFilterFc` 8 is worth adding for GeneralUser and FluidR3; the recorded kits do not use it.
 - Stereo is two mono samples in two zones, panned left and right. They must start together, and a choke must not make one side of a hit silence the other: in FluidR3 both sides of the closed hi-hat carry the same class. Choke only voices of earlier hits.
 - Loops matter for small banks only: 22 of 30 GM notes in Sonivox loop under a decaying envelope.
 - SF3: bit 0x10 of the sample type marks a compressed sample. Start and end are then byte offsets, and loop points count from the sample's start ([FluidSynth wiki](https://www.fluidsynth.org/wiki/SoundFont3Format/)).
@@ -176,7 +189,7 @@ Inspected: 11 archives (Yamaha Vintage, Colombo, AVL Black Pearl 2023, Forzee St
 - Match elements by local name; older files have no XML namespace.
 - Instrument: `id`, `name`, `type`, `volume`, `gain`, `pan_L`/`pan_R` or `pan`, `muteGroup`, `midiOutNote`, `sampleSelectionAlgo`, `Attack`, `Decay`, `Sustain`, `Release`, `isMuted`, `applyVelocity`. Layer: `filename`, `min`, `max`, `gain`, `pitch`.
 - Ignore the filter, FX levels, the Rubber Band and loop fields: every kit inspected leaves them neutral. `randomPitchFactor` is set on four instruments in two kits and can be ignored too.
-- Drop instruments without a sample: old kits are padded to 32. Tolerate missing files (4 in excepcional).
+- Drop instruments without a sample: old kits are padded to 32. Try a second decoding of names before calling a file missing: the four "missing" files in excepcional are there, but their accents are UTF-8 encoded twice in the XML.
 - `isHihat` with `lower_cc`/`higher_cc` exists, but no inspected kit uses it. All have separate instruments for closed, half-open, open and pedal.
 - Only 3 of the 13 kits (GSCW, MuldjordKit, AVL 2023) set mute groups, so the app has to add the choke itself.
 
@@ -191,9 +204,23 @@ The note in the file is close to useless: 5 of the 13 kits have none, Audiophob 
 
 Hydrogen itself ships about 50 hand-made `.h2map` files that give older kits their types ([data/drumkit_maps](https://github.com/hydrogen-music/hydrogen/tree/main/data/drumkit_maps)). They are good test data for a name matcher. They are part of a GPL project, so do not copy them into the app without checking the licence.
 
+## WAV packs
+
+Three packs were checked by their file lists; the audio was not opened.
+
+| Pack | WAV files | Size | Licence | How names carry the information |
+|---|---|---|---|---|
+| [The Open Source Drumkit](https://github.com/crabacus/the-open-source-drumkit) | 794 | 658 MB | None stated in the repository | `hihat/closed-hihat/chh25.wav`, `toms/small-tom33.wav`: drum in folder and name, then a running number. Whether it means velocity or repeat is not said. Top, bottom and under microphones are separate files |
+| [GSCW kits 1 and 2](https://github.com/gregharvey/drum-samples) | 360 | 315 MB | Own terms, all rights reserved | `SNARE-V07-CustomWorks-6x13.wav`, `V05-Ride-22.wav`: velocity as `V` and a number, before or after the drum. Shortened names: `Rbell`, `CLD`, `PDL`, `SStick`, `Chk` |
+| [Tidal drum machines](https://github.com/geikha/tidal-drum-machines) | 2774 | 252 MB, all machines | None stated in the README | `rolandtr909-oh/oh03.wav`: drum as a short code at the end of the folder name (`bd`, `sd`, `hh`, `oh`, `ht`, `mt`, `lt`, `cr`, `rd`). Numbers are variants, not velocity |
+
+- The drum can be guessed from folder plus file name with a word list. Velocity can be trusted only with an explicit marker such as `V07`.
+- With a bare running number, take one file per drum and let the user choose another. Do not treat the numbers as layers.
+- None of the three has a clear free licence, so they are examples of what users own, not kits to ship.
+
 ## Mapping our drums to notes
 
-GM names are from the percussion table of [GM Level 2](https://amei.or.jp/midistandardcommittee/Recommended_Practice/GM2_japanese.pdf) (Appendix B), which keeps the Level 1 notes 35 to 81 and puts 42, 44 and 46 into one exclusive class. "alphaTab" is the note its MIDI output gives for the articulation we write (`alphaTab.core.mjs` lines 5517 to 5541 and 5613 to 5637).
+GM names are from the percussion table of [GM Level 2](https://amei.or.jp/midistandardcommittee/Recommended_Practice/GM2_japanese.pdf) (Appendix B), which keeps the Level 1 notes 35 to 81 and puts 42, 44 and 46 into one exclusive class. "alphaTab" is the note its MIDI output gives for the articulation we write: `kickhit` is "Kick (hit)" without punctuation (`toArticulationId`, `alphaTab.core.mjs` line 4609), which stands for articulation 35 (lines 5613 to 5637), which sends note 35 (lines 5517 to 5541). A GM bank has a sound there; a stand-alone kit such as AVL as SF2 has none, so notes must be mapped before they reach a synthesizer.
 
 | `KIT` entry | alphaTab | GM note | Try in this order | If the kit has none |
 |---|---|---|---|---|
@@ -218,7 +245,7 @@ GM names are from the percussion table of [GM Level 2](https://amei.or.jp/midist
 Rules on top of the table:
 
 - **A name beats a number.** If the sample, region or instrument name says something else (cowbell on 47), the number is not used.
-- **Toms are assigned as a set.** Collect every sound that is a tom by name, or by note if there are no names. Sort by note. The lowest is the floor tom, the highest the high tom, the middle one the mid tom. Leave out rim, edge and click articulations.
+- **Toms are assigned as a set.** Collect every sound that is a tom by name, or by note if there are no names. Order them by the drum size in the name if there is one (12 before 13 before 16 inches), then by words such as high, mid, low, floor, and by note number only if the names say nothing. AVL has its 12-inch tom on 45 and its 13-inch on 47, so the note order would swap them. The first is the high tom, the last the floor tom, the middle one the mid tom. Leave out rim, edge and click articulations.
 - **The hi-hat choke is ours.** Closed, half-open, open and pedal stop each other in every kit, whatever the file says.
 - Pitching, shortening and level changes are proposals. They were not tried by ear.
 
@@ -261,7 +288,7 @@ Worst collisions, where trusting the number plays the wrong instrument: note 48 
 ### Archives
 
 - `DecompressionStream` supports `gzip`, `deflate` and `deflate-raw` from Safari 16.4 ([compat data](https://github.com/mdn/browser-compat-data/blob/main/api/DecompressionStream.json)). It does not read zip or tar containers, nor bzip2, xz, 7z or RAR.
-- **Prototype:** a tar reader and a zip reader without a library, plus `DOMParser` and `decodeAudioData`. All 11 Hydrogen kits and two zips opened, and one sample of each kit decoded (WAV, FLAC, Ogg), in Chromium 161 and Playwright's WebKit 27.2 on Linux. The 137 MB MuldjordKit took 0.16 s and 0.26 s to unpack on a desktop computer.
+- **Prototype:** a tar reader and a zip reader without a library, plus `DOMParser` and `decodeAudioData`. All 11 Hydrogen kits opened, and so did two of them repacked as zips, and one sample of each kit decoded (WAV, FLAC, Ogg), in Chromium 161 and Playwright's WebKit 27.2 on Linux. The 137 MB MuldjordKit took 0.16 s and 0.26 s to unpack on a desktop computer.
 - **Zips can be read in slices.** The directory is at the end, and each entry is `blob.slice()` plus `deflate-raw`. Only the wanted samples come into memory. This is why a zip suits large SFZ kits. A `.tar.gz` has to be unpacked from the start.
 - The tar reader has to handle GNU long names and pax headers. Hydrogen writes pax ([Drumkit.cpp](https://github.com/hydrogen-music/hydrogen/blob/main/src/core/Basics/Drumkit.cpp)). The prototype handled only the first, which was enough for the 11 kits.
 - Treat names as untrusted: refuse `..` and absolute paths, and limit the number of files and the unpacked size.
@@ -277,7 +304,7 @@ Libraries, if we prefer one. Sizes measured with esbuild, minified / gzipped:
 
 ### Audio codecs on iPadOS
 
-WAV always, FLAC from iOS 11 ([caniuse](https://caniuse.com/flac)), Ogg Vorbis only from 18.4 ([caniuse](https://caniuse.com/ogg-vorbis), [Safari 18.4 notes](https://webkit.org/blog/16574/webkit-features-in-safari-18-4/)). SF3 and Ogg kits therefore need 18.4 or a JavaScript decoder.
+WAV always, FLAC from iOS 11 ([caniuse](https://caniuse.com/flac)), and Ogg Vorbis only from 18.4 ([caniuse](https://caniuse.com/ogg-vorbis), [Safari 18.4 notes](https://webkit.org/blog/16574/webkit-features-in-safari-18-4/)). SF3 and Ogg kits therefore need 18.4 or a JavaScript decoder. These tables describe the media element; for `decodeAudioData` on iPadOS it still has to be tried.
 
 ### Parsers that exist
 
@@ -297,11 +324,12 @@ No JavaScript reader for Hydrogen kits was found; `DOMParser` is enough.
 | Order | Format | Reason |
 |---|---|---|
 | Now 1 | **SFZ**, zip or folder | The best free recorded kits. An open text format. The subset above covers all 13 kits. Needs the size selection |
-| Now 2 | **SF2, with SF3** | One file, the easiest to handle on an iPad. The widest known standard. Small set of generators |
+| Now 2 | **SF2** | One file, the easiest to handle on an iPad. The widest known standard. Small set of generators |
 | Now 3 | **Hydrogen** | One file, made for drums, mostly small kits, simple XML |
-| Now 4 | **WAV zip or folder** | Falls out of the archive reader and the name matcher |
-| Later 1 | DecentSampler | Same shape as SFZ, but few free drum kits found |
-| Later 2 | DrumGizmo | Gigabytes of multi-channel WAVs. The two best kits exist as SFZ already |
+| Now 4 | **WAV zip or folder** | Falls out of the archive reader and the name matcher. One sound per drum unless the names mark velocity |
+| Later 1 | SF3 | A small step from SF2, but no free drum kit found, and it needs iPadOS 18.4 or a Vorbis decoder |
+| Later 2 | DecentSampler | Same shape as SFZ, but few free drum kits found |
+| Later 3 | DrumGizmo | Gigabytes of multi-channel WAVs. The two best kits exist as SFZ already |
 | Never | GIG, Kontakt | No public spec; Kontakt is proprietary. GIG has 2 kits, both marked "copyright" |
 | Never | DLS | No free drum kit found |
 
@@ -311,11 +339,14 @@ Suggested build order, which differs from the order of value: archive reader, on
 
 ## Not verified
 
-- Nothing was tested on an iPad: the folder picker, the effect of `accept`, Ogg Vorbis in `decodeAudioData`, and how much decoded audio an iPad holds. The `accept` behaviour is read from WebKit's source.
+- Nothing was tested on an iPad: the folder picker, the effect of `accept`, FLAC and Ogg Vorbis in `decodeAudioData` (almost every SFZ kit above is FLAC), and how much decoded audio an iPad holds. The `accept` behaviour is read from WebKit's source.
 - The WebKit run was Playwright's build on Linux. It decodes audio with other libraries than iPadOS.
 - No kit was listened to. Fallbacks, levels, and which side of CC4 is open in Naked Drums and DRSKit are open.
 - The MIDI Association's own GM Level 1 and DLS documents could not be fetched. The GM notes come from the Japanese edition of the GM Level 2 document; the DLS row rests on RFC 4613 and general knowledge.
 - That a `.dslibrary` is a zip file is widely said, but was not found in the developer guide. No DecentSampler, DrumGizmo, GIG or Kontakt file was opened.
 - Musical Artifacts blocks scripted downloads, so its SF2 and Hydrogen files were counted, not inspected. The inspected kits come from GitHub, SourceForge, Debian, FreePats and the Hydrogen feed.
 - The loss of one side of a stereo hi-hat in alphaTab's synthesizer is read from its code, not heard.
+- SF3 was seen in one file only, the GM bank that alphaTab ships. No SF3 drum kit was inspected.
+- The zip reader ran on zips made for the test, not on a downloaded one.
+- WAV packs: only file lists were read. The word list for names has not been written or tested.
 - GIG and Kontakt: "none found" is the result of a short search.
