@@ -152,6 +152,26 @@ describe('an import that does not get to its end', () => {
     expect(await namesIn(newTab())).toEqual([])
   })
 
+  test('can be cancelled at once while another tab adds one (rule I8)', async () => {
+    const locks = tabLocks()
+    const cancelling = new AbortController()
+    let finish: (() => void) | undefined
+    const others = newTab({ locks }).add(async (keep) => {
+      await new Promise<void>((resolve) => void (finish = resolve))
+      return making('theirs')(keep)
+    })
+    const make = vi.fn(making('ours'))
+    const adding = newTab({ locks }).add(make, cancelling.signal)
+    cancelling.abort()
+    await expect(adding).rejects.toMatchObject({ name: 'AbortError' })
+
+    await vi.waitFor(() => expect(finish).toBeDefined())
+    finish!()
+    expect((await others).ended).toBe('stored')
+    expect(make).not.toHaveBeenCalled()
+    expect(await namesIn(newTab())).toEqual(['theirs'])
+  })
+
   test('leaves nothing behind when it is cancelled (rule K1)', async () => {
     const cancelling = new AbortController()
     function* samples(): Generator<Sample> {

@@ -1,3 +1,4 @@
+import { unpacked, viewOf } from './bytes'
 import { checkCount, checkedName, checkSize, type LibraryFile, UnusableFile } from './files'
 
 /** What begins each part of a zip, and how long the part is before its names and comments. */
@@ -76,14 +77,6 @@ export async function readZip(zip: Blob): Promise<LibraryFile[]> {
   return files
 }
 
-async function viewOf(part: Blob): Promise<DataView<ArrayBuffer>> {
-  try {
-    return new DataView(await part.arrayBuffer())
-  } catch {
-    throw new UnusableFile('The file could not be read. It may have been moved or changed.')
-  }
-}
-
 /** Finds the end record, which says where the list of files is. `shift`: how far something in front of the zip moved everything. */
 async function readEnd(zip: Blob): Promise<{ count: number; start: number; size: number; shift: number }> {
   const from = Math.max(0, zip.size - END_BYTES - MOST_COMMENT_BYTES)
@@ -120,42 +113,16 @@ async function readEntry(zip: Blob, { name, isEncrypted, method, crc, packedSize
   return content.buffer
 }
 
-/**
- * How much is unpacked at a time. It becomes at most about a thousand times as much, so a file made to fill the memory
- * is noticed long before it does.
- */
-const PIECE = 64 * 1024
-
 /** Unpacks deflate, and stops as soon as more comes out than `size`. */
 async function inflated(packed: Blob, size: number, name: string): Promise<Uint8Array<ArrayBuffer>> {
-  const { readable, writable } = new DecompressionStream('deflate-raw')
-  const reader = readable.getReader()
-  const writer = writable.getWriter()
-  let unreadable: UnusableFile | undefined
-  const feed = async () => {
-    for (let at = 0; at < packed.size; at += PIECE) await writer.write((await viewOf(packed.slice(at, at + PIECE))).buffer)
-    await writer.close()
+  const content = new Uint8Array(size)
+  let length = 0
+  for await (const piece of unpacked(packed, 'deflate-raw', () => broken(name))) {
+    if (length + piece.length > size) throw broken(name)
+    content.set(piece, length)
+    length += piece.length
   }
-  feed().catch((reason: unknown) => {
-    // Packed bytes that are wrong fail in the reader below as well. A disk that fails is only known here.
-    if (reason instanceof UnusableFile) unreadable = reason
-    writer.abort(reason).catch(() => {})
-  })
-
-  try {
-    const content = new Uint8Array(size)
-    let length = 0
-    for (;;) {
-      const { done, value } = await reader.read()
-      if (done) return content.subarray(0, length)
-      if (length + value.length > size) throw broken(name)
-      content.set(value, length)
-      length += value.length
-    }
-  } catch {
-    reader.cancel().catch(() => {})
-    throw unreadable ?? broken(name)
-  }
+  return content.subarray(0, length)
 }
 
 /** The upper half of code page 437, which names are in when they are not UTF-8. */

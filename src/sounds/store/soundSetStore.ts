@@ -68,6 +68,15 @@ const sourceOf = (set: SoundSet, read: (key: string) => Promise<StoredSample | u
   },
 })
 
+/**
+ * Fails when `signal` says so before it has begun: whoever waits for another tab's import can cancel at once. What has
+ * begun ends by itself, once it has cleaned up. Otherwise it never settles.
+ */
+const cancelledBefore = (hasBegun: () => boolean, signal: AbortSignal | undefined) =>
+  new Promise<never>((_, reject) => {
+    signal?.addEventListener('abort', () => !hasBegun() && reject(signal.reason), { once: true })
+  })
+
 /** Another tab says that something changed, or this one is shown again after it was asleep and may not have heard. */
 function hearOthers(changed: () => void) {
   const channel = typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel(NAME)
@@ -201,14 +210,18 @@ export function createSoundSetStore({ openLimit = OPEN_LIMIT, locks }: { openLim
       return listeners.add(listener)
     },
     async add(make, signal) {
+      signal?.throwIfAborted()
       const id = newId('sounds')
-      const added = await alone(async () => {
+      let begun = false
+      const adding = alone(async () => {
         signal?.throwIfAborted()
+        begun = true
         if (!(await database.usable())) return keepInMemory(id, make, signal)
         // The browser is asked to keep the app's data, once for everything the app stores. Nobody waits for its answer (rule K4).
         deviceStore().saved()
         return store(id, make, signal)
       })
+      const added = await Promise.race([adding, cancelledBefore(() => begun, signal)])
       if (added.ended !== 'no-room') await refresh()
       if (added.ended === 'stored') others?.tell()
       return added

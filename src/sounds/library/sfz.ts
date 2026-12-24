@@ -4,10 +4,12 @@
  */
 
 import { type LibraryFile, UnusableFile } from '../archive/files'
+import { licenceIn } from './licence'
 import type { Library, LibrarySound, Region } from './library'
 import { guess, missingFrom } from './match'
 import type { LibraryReader, Program } from './readers'
 import { namesOf } from './sfzNames'
+import { shortNames } from './shortNames'
 import { groupsOf, isSilent, isStruck, keysOf, labelsOf, type Keys, pedalIn, pedalOf, programListener, regionOn, sampleOf, type Setting, settingOf, type SfzProgram, withPedal, workOf, type WrittenRegion } from './sfzRegions'
 import { allWork, directoryOf, fileNameOf, type Folder, folderOf, readProgram, type Spend, textReader, workOn } from './sfzText'
 
@@ -16,10 +18,11 @@ const MOST_FILES = 2000
 /** The largest free kits have 70. */
 const MOST_SOUNDS = 2000
 const LONGEST_PATH = 1000
-const MOST_LICENCE_BYTES = 100_000
 
 // macOS puts a file of its own beside each one, with the same name after "._".
 const isProgram = ({ name }: LibraryFile) => name.length <= LONGEST_PATH && /\.sfz$/i.test(name) && !fileNameOf(name).startsWith('._')
+
+const withoutEnding = (path: string) => path.replace(/\.sfz$/i, '')
 
 export const sfz: LibraryReader = {
   canRead: async (files) => files.some(isProgram),
@@ -55,7 +58,7 @@ export const sfz: LibraryReader = {
     // Without a kick and a snare an import cannot be finished. Such a program is a part, for playing one drum alone.
     const complete = whole.filter(({ isComplete }) => isComplete)
     const offered = (complete.length > 0 ? complete : whole).sort((a, b) => b.drums - a.drums || b.regions - a.regions)
-    const names = shortNames(offered.map(({ file }) => file.name))
+    const names = shortNames(offered.map(({ file }) => withoutEnding(file.name)))
     return offered.map(({ file }, index): Program => ({
       name: names[index],
       read: async () => {
@@ -74,19 +77,6 @@ interface Found {
   isComplete: boolean
 }
 
-/** The names of files without their endings, with as many of their folders as it takes to tell them apart. */
-function shortNames(paths: string[]): string[] {
-  const whole = paths.map((path) => path.replace(/\.sfz$/i, ''))
-  const names = new Map<string, string>()
-  for (const count of [1, 2, 3]) {
-    const short = whole.map((path) => path.split('/').slice(-count).join('/'))
-    const times = new Map<string, number>()
-    for (const name of short) times.set(name, (times.get(name) ?? 0) + 1)
-    for (const [index, name] of short.entries()) if (times.get(name) === 1 && !names.has(whole[index])) names.set(whole[index], name)
-  }
-  return whole.map((path) => names.get(path) ?? path)
-}
-
 async function readLibrary(file: LibraryFile, folder: Folder, textOf: (file: LibraryFile) => Promise<string>, spend: Spend): Promise<{ library: Library; regions: number; includes: Set<string> }> {
   const { listener, program } = programListener()
   const includes = await readProgram(file, folder, textOf, listener, spend)
@@ -96,7 +86,7 @@ async function readLibrary(file: LibraryFile, folder: Folder, textOf: (file: Lib
   if (!samples.isAnyThere()) throw new UnusableFile(`The sound files of “${file.name}” are not in what you chose. Choose the whole library, as a zip or a folder.`)
 
   const library: Library = {
-    name: shortNames([file.name])[0],
+    name: withoutEnding(fileNameOf(file.name)),
     sounds,
     async sample(key) {
       const sample = folder.find(key)
@@ -217,18 +207,3 @@ function soundsOn({ note, placed }: { note: number; placed: Placed[] }, { settin
 }
 
 const sharedBy = ([first, ...others]: string[][]) => first.filter((label) => others.every((other) => other.includes(label)))
-
-/** The licence's text, from the file that is nearest above the program. */
-async function licenceIn(files: LibraryFile[], program: LibraryFile): Promise<{ licence?: string }> {
-  const nearest = files
-    .filter(({ name, size }) => /^(licen[cs]e|copying)([-. ].*)?$/i.test(fileNameOf(name)) && !/\.(pdf|html?|rtf|docx?)$/i.test(name) && size <= MOST_LICENCE_BYTES)
-    .filter(({ name }) => directoryOf(name) === '' || program.name.startsWith(`${directoryOf(name)}/`))
-    .sort((a, b) => directoryOf(b.name).length - directoryOf(a.name).length)[0]
-  if (!nearest) return {}
-  try {
-    return { licence: new TextDecoder().decode(await nearest.read()).trim() }
-  } catch (reason) {
-    if (reason instanceof UnusableFile) return {}
-    throw reason
-  }
-}
