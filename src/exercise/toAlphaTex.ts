@@ -3,6 +3,7 @@ import {
   beatTicks,
   type Duration,
   type Exercise,
+  isWritable,
   KIT,
   measureTicks,
   type Measure,
@@ -46,8 +47,9 @@ export interface TexOptions {
 
 const PLAIN: Duration[] = [1, 2, 4, 8, 16, 32, 64]
 
-/** Note values (optionally dotted, no tuplets) that add up to `ticks`, longest first. */
+/** Note values (optionally dotted, no tuplets) that add up to `ticks`, longest first. Null when none do, or when `ticks` are too many (`isWritable`). */
 export function valuesFor(ticks: number): Pick<Beat, 'duration' | 'dots'>[] | null {
+  if (!isWritable(ticks)) return null
   const out: Pick<Beat, 'duration' | 'dots'>[] = []
   let left = ticks
   for (const d of PLAIN) {
@@ -142,12 +144,11 @@ function beatTex(b: Beat, voice: 0 | 1, opts: TexOptions): string {
   return parts.join(' ')
 }
 
-/** Fills a measure with rests, largest values first. */
+/** Fills a measure with rests, largest values first. One that is too long gets none (`isWritable`): alphaTab says itself that it cannot draw it. */
 function restsFor(ticks: number, voice: 0 | 1, opts: TexOptions): string {
   const out: string[] = []
-  const durations: Duration[] = [1, 2, 4, 8, 16, 32, 64]
-  let left = ticks
-  for (const d of durations) {
+  let left = isWritable(ticks) ? ticks : 0
+  for (const d of PLAIN) {
     const t = (TPQ * 4) / d
     while (left >= t - 0.5) {
       if (voice === 0) out.push(`r.${d}`)

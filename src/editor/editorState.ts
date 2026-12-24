@@ -26,6 +26,7 @@ import {
   updateMeasure,
   updateNote,
   voiceOf,
+  withABar,
 } from './sheet'
 import { fitFeet, isFeet, musicKey, toMode, type VoiceMode } from './voices'
 
@@ -126,8 +127,8 @@ function commit(s: EditorState, ex: Exercise, cursor: Cursor = s.cursor): Editor
   }
 }
 
-/** A document as the editor holds it: in the voice mode of the settings, and shaped by them. */
-const shaped = (settings: UserSettings, ex: Exercise) => shapeEx(settings, toMode(ex, settings.voices))
+/** A document as the editor holds it: with at least one bar, in the voice mode of the settings, and shaped by them. */
+const shaped = (settings: UserSettings, ex: Exercise) => shapeEx(settings, toMode(withABar(ex), settings.voices))
 /** The saved document as the editor holds it, when there is one. */
 const shapedSaved = (settings: UserSettings, saved: Exercise | null) => saved && shaped(settings, saved)
 

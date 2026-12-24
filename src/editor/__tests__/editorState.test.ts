@@ -16,6 +16,7 @@ import {
   selectedDivision,
   selectedValue,
 } from '../editorState'
+import { ODD_EXERCISES } from '../../test/oddNumbers'
 import { voiceOf } from '../sheet'
 
 const rest = (duration: Duration): Beat => ({ duration, notes: [] })
@@ -654,5 +655,55 @@ describe('bugs found in review', () => {
     const removed = run(s, enter('kick'))
     expect(hands(removed)[1]).toBe('8t3:snare')
     expect(accepts(removed, 'kick')).toBe(false)
+  })
+})
+
+describe('an exercise the app would not write', () => {
+  const settings = [true, false].flatMap((autofill) => (['single', 'separate'] as const).map((voices) => ({ autofill, voices })))
+  const allBeats = (s: EditorState) => s.ex.measures.flatMap((m) => m.voices.flat())
+  /** Everything that sets a value, fills a bar or moves on, from the first beat. */
+  const edits: Action[] = [
+    { type: 'select', cursor: { measure: 0, voice: 0, beat: 1 } },
+    enter('snare'),
+    { type: 'value', duration: 8 },
+    { type: 'dot' },
+    { type: 'tupletDivision', n: 5 },
+    { type: 'tuplet' },
+    { type: 'delete' },
+    { type: 'next' },
+    { type: 'insertBefore' },
+    { type: 'duplicateBar' },
+    { type: 'emptyBar' },
+    { type: 'voices', mode: 'separate' },
+    { type: 'voices', mode: 'single' },
+  ]
+
+  it.each(ODD_EXERCISES)('D10: opens and can be edited with %s', (_, odd) => {
+    for (const setting of settings) {
+      const opened = open(odd, setting)
+      expect(allBeats(opened).length).toBeLessThan(100)
+      expect(isDirty(opened)).toBe(false)
+      // Each edit alone, and all of them one after the other.
+      for (const edit of edits) expect(allBeats(run(opened, edit)).length).toBeLessThan(300)
+      expect(allBeats(run(opened, ...edits)).length).toBeLessThan(1000)
+    }
+  })
+
+  it('D10: a bar that is too long to be filled keeps its notes, and one tap on the time signature makes it a usual one', () => {
+    const long = open({ ...exercise([hit(4, 'snare')]), timeSignature: { beats: 1e300, unit: 4 } })
+    expect(hands(long)).toEqual(['4:snare'])
+    const usual = run(long, { type: 'beats', delta: -1 })
+    expect(usual.ex.timeSignature.beats).toBe(16)
+    expect(hands(usual)).toEqual(['4:snare', '1.:-', '1:-', '1:-', '4:-'])
+  })
+
+  it.each(settings)('D10: one without bars opens with one bar of rests, which is no unsaved change: %o', (setting) => {
+    const opened = open(exercise(), setting)
+    expect(hands(opened)).toEqual(['1:-'])
+    expect(isDirty(opened)).toBe(false)
+    expect(cursorBeat(opened)).toEqual(rest(1))
+    expect(hands(run(opened, enter('snare')))[0]).toMatch(/snare/)
+    // It can be what the unsaved changes are on top of, too.
+    expect(isDirty(initEditor(exercise(), setting, false, fourRests()))).toBe(true)
   })
 })
