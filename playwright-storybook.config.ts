@@ -30,7 +30,7 @@ export default defineConfig({
     toHaveScreenshot: { maxDiffPixels: 0, threshold: 0, animations: 'disabled' },
   },
   use: { baseURL: ORIGIN, trace: 'on-first-retry' },
-  webServer: { command: 'node visual/serve.mjs', url: `${ORIGIN}/index.json`, reuseExistingServer: !process.env.CI },
+  webServer: { command: 'node visual/serve.mjs storybook-static 6007', url: `${ORIGIN}/index.json`, reuseExistingServer: !process.env.CI },
   projects: [
     viewport('phone-320', 320, 568),
     viewport('tablet-744', 744, 1133),

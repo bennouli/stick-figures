@@ -33,8 +33,8 @@ export default defineConfig({
           // Lets Testing Library unmount rendered trees after each test on its own.
           globals: true,
           setupFiles: ['src/test/setup.ts'],
-          // The Worker's tests are a project of their own; visual/ holds the Playwright screenshot tests (npm run test:visual).
-          exclude: [...configDefaults.exclude, 'worker/**', 'visual/**'],
+          // The Worker's tests are a project of their own; visual/ and sound/ hold Playwright tests (npm run test:visual, test:sound).
+          exclude: [...configDefaults.exclude, 'worker/**', 'visual/**', 'sound/**'],
         },
       },
       './vitest.worker.config.ts',

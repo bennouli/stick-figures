@@ -1,0 +1,4 @@
+@import '../../src/index.css';
+
+/* Tailwind only looks for classes beside the page. */
+@source '../../src/components';
