@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import { librarySound, regionFor } from '@/test/library'
+import { UnusableFile } from '../../archive/files'
 import type { Region } from '../library'
 import { plan } from '../select'
 
@@ -53,4 +54,38 @@ test('a sample that is there for every turn is not taken for several takes', () 
 test('a turn that never comes is left out', () => {
   expect(planOf({ sample: 'a', turn: { at: 4, of: 4 } }, { sample: 'b', chance: { from: 0.5, below: 0.5 } })).toEqual([])
   expect(planOf()).toEqual([])
+})
+
+test('takes that differ only for some chances are found behind others that are the same', () => {
+  // The turns of a chance do not come at another one.
+  const regions = [0, 1, 2].map((at): Region => ({ sample: String(at), turn: { at, of: 3 }, chance: { from: at / 3, below: (at + 1) / 3 } }))
+  expect(planOf(...regions)).toEqual([[127, '0', '1', '2']])
+})
+
+test('velocities between two whole ones count as the whole ones within', () => {
+  expect(planOf(regionFor('soft', 0, 60.5), regionFor('never', 60.6, 60.9), regionFor('hard', 60.5, 127))).toEqual([[60, 'soft'], [127, 'hard']])
+})
+
+// The time that Vitest gives a test is far too short for these when each region is compared with each other.
+test.each<[string, (index: number, count: number) => Partial<Region>, string[]]>([
+  ['a turn and a chance', (at, of) => ({ turn: { at, of }, chance: { from: at / of, below: (at + 1) / of } }), ['0', '1', '2']],
+  ['a turn', (at, of) => ({ turn: { at, of } }), ['0', '1', '2']],
+  ['a chance', (at, of) => ({ chance: { from: at / of, below: (at + 1) / of } }), ['0', '1', '2']],
+])('100,000 regions, each with %s of its own, are planned at once (rule I4)', (_, more, takes) => {
+  const regions = Array.from({ length: 100_000 }, (_, index): Region => ({ sample: String(index), ...more(index, 100_000) }))
+  expect(planOf(...regions)).toEqual([[127, ...takes]])
+})
+
+test('100,000 regions, each with velocities of its own, are planned at once (rule I4)', () => {
+  const at = (index: number) => 1 + (126 * index) / 100_000
+  const regions = Array.from({ length: 100_000 }, (_, index) => regionFor(String(index), at(index), at(index + 1)))
+  expect(planOf(...regions).map(([upTo]) => upTo)).toEqual([32, 63, 95, 127])
+})
+
+test('a stroke of more regions than any kit has is refused, for each of them has to be mixed (rule I4)', () => {
+  const regions = Array.from({ length: 64 }, (_, index): Region => ({ sample: String(index) }))
+  expect(planOf(...regions)).toHaveLength(1)
+  expect(() => planOf(...regions, { sample: 'one more' })).toThrow(new UnusableFile('“Snare” plays more than 64 samples at once.'))
+  // It does not matter how many there are in all.
+  expect(planOf(...[[1, 60], [61, 127]].flatMap(([lowest, highest]) => regions.map(({ sample }) => regionFor(sample, lowest, highest))))).toHaveLength(2)
 })

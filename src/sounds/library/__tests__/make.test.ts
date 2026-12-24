@@ -1,4 +1,4 @@
-import { expect, test, vi } from 'vitest'
+import { expect, onTestFinished, test, vi } from 'vitest'
 import { libraryOf, librarySound, pcmOf, regionFor } from '@/test/library'
 import { refusal } from '@/test/zip'
 import { UnusableFile } from '../../archive/files'
@@ -124,6 +124,13 @@ test('choke groups are kept, in the direction the library has them (rule S3)', a
   expect(drums.kick).not.toHaveProperty('chokeGroup')
 })
 
+test('100,000 choke groups are compared at once (rule I4)', async () => {
+  const groups = Array.from({ length: 100_000 }, (_, index) => index)
+  const sounds = kickAndSnare.map((sound) => ({ ...sound, chokeGroups: groups, chokedBy: [...groups.map((group) => -1 - group), 99_999] }))
+  const { drums } = (await made(libraryOf(sounds))).set
+  expect(drums.kick!.chokedBy).toEqual([drums.kick!.chokeGroup, drums.snare!.chokeGroup])
+})
+
 test('progress is told take by take, and each sample is put away before the next is made (rule I8)', async () => {
   const steps: string[] = []
   await make(libraryOf(kickAndSnare), both, {
@@ -143,6 +150,20 @@ test('it can be cancelled, and nothing is made after that (rule I8)', async () =
   const keep = vi.fn(async () => cancel.abort(reason))
   await expect(make(libraryOf(kickAndSnare), both, { decode: cannotDecode, keep, signal: cancel.signal })).rejects.toBe(reason)
   expect(keep).toHaveBeenCalledOnce()
+})
+
+test('between two regions that take long the page gets its turn, so that Cancel works (rule I8)', async () => {
+  // Every look at the clock finds it a second later.
+  let now = 0
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => (now += 1000))
+  onTestFinished(() => clock.mockRestore())
+  const cancel = new AbortController()
+  const read = vi.fn(async () => pcmOf([0.5]))
+  const kick = librarySound('Kick', { regions: ['close', 'room', 'far'].map((sample) => ({ sample })) })
+  const making = make({ ...libraryOf([kick, kickAndSnare[1]]), sample: read }, both, { decode: cannotDecode, keep: async () => {}, signal: cancel.signal })
+  setTimeout(() => cancel.abort(new Error('cancelled')))
+  await expect(making).rejects.toThrow('cancelled')
+  expect(read).toHaveBeenCalledOnce()
 })
 
 test('one loud stroke of any sound can be tried (rule I6)', async () => {

@@ -137,6 +137,9 @@ const byLikeness = (drum: Single) => (a: Read, b: Read) =>
 const numberOf = ({ number = 1 }: Read) => number
 const rankOf = (note: number | undefined, notes: number[]) => (note !== undefined && notes.includes(note) ? notes.indexOf(note) : notes.length)
 
+/** Without a size it is the plain one and comes first, unless it is on another note than crashes are: it can be a special one. */
+const inchesFor = ({ inches, note }: Read) => inches ?? (note === undefined || NOTES.crash.includes(note) ? 0 : 99)
+
 /**
  * The crash cymbals, each with its sounds, the best first. A cymbal struck in two ways is one: it takes a number, a
  * size, a side or the note of the second crash to be another. Their order is that of the numbers, the sizes, then the notes.
@@ -145,14 +148,21 @@ function cymbals(crashes: Read[]): Read[][] {
   const groups = new Map<string, Read[]>()
   for (const sound of crashes) {
     const which = [sound.number, sound.inches, sound.side].join(' ')
-    groups.set(which, [...(groups.get(which) ?? []), sound])
+    const group = groups.get(which)
+    if (group) group.push(sound)
+    else groups.set(which, [sound])
   }
   const apart = [...groups.values()].flatMap((group) => {
-    const second = group.some(({ note }) => note === 49) ? group.filter(({ note }) => note === 57) : []
-    return [group.filter((sound) => !second.includes(sound)), second].filter(({ length }) => length > 0)
+    const hasFirst = group.some(({ note }) => note === 49)
+    const isSecond = ({ note }: Read) => hasFirst && note === 57
+    return [group.filter((sound) => !isSecond(sound)), group.filter(isSecond)].filter(({ length }) => length > 0)
   })
   return apart.sort(
-    ([a], [b]) => a.distance - b.distance || numberOf(a) - numberOf(b) || (a.inches ?? 0) - (b.inches ?? 0) || rankOf(a.note, NOTES.crash) - rankOf(b.note, NOTES.crash),
+    ([a], [b]) =>
+      a.distance - b.distance ||
+      numberOf(a) - numberOf(b) ||
+      inchesFor(a) - inchesFor(b) ||
+      rankOf(a.note, NOTES.crash) - rankOf(b.note, NOTES.crash),
   )
 }
 
