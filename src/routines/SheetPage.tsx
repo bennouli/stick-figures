@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import type { Exercise } from '../exercise/model'
+import type { PlaybackControls } from '../playback/usePlayback'
 import { ItemScore } from './ItemScore'
 import type { RoutineItem } from './model'
 import { A4, SHEET_MARGIN, SHEET_SCALE, SHEET_WIDTH } from './sheetLayout'
@@ -55,10 +56,12 @@ interface ItemProps {
   leastWidth: number | null | undefined
   /** Called each time the notation has been drawn and has its size. */
   onDrawn?: () => void
+  /** Playback of the item's exercise, where it can be played. */
+  playback?: Pick<PlaybackControls, 'state' | 'position'>
 }
 
 /** One routine item on the sheet: its number and the exercise's name, its note beside them, then the notation. */
-export function SheetItem({ heading: Heading, number, item, exercise, tempo, leastWidth, onDrawn }: ItemProps) {
+export function SheetItem({ heading: Heading, number, item, exercise, tempo, leastWidth, onDrawn, playback }: ItemProps) {
   return (
     <>
       <div className="px-2">
@@ -67,7 +70,7 @@ export function SheetItem({ heading: Heading, number, item, exercise, tempo, lea
         </Heading>
         {item.note && <span className="ml-3 text-sm text-paper-fg-muted italic">{item.note}</span>}
       </div>
-      <ItemScore exercise={exercise} tempo={tempo} scale={SHEET_SCALE} leastWidth={leastWidth} onDrawn={onDrawn} />
+      <ItemScore exercise={exercise} tempo={tempo} scale={SHEET_SCALE} leastWidth={leastWidth} onDrawn={onDrawn} playback={playback} />
     </>
   )
 }

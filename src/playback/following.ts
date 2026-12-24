@@ -3,7 +3,8 @@ import type { DrawnLine, Span } from './drawnNotation'
 /**
  * Keeps the playhead in view by scrolling whatever the notation is in (rule H5): the page, a card, a paper that is
  * scaled, or one of them inside another. It knows nothing of the screen it is on. What stays at the edge of such an
- * area and covers it, as the row with Stop does (rule P13), is found by its `position: sticky`.
+ * area and covers it, as the row with Stop does (rule P13), is found by its `position: sticky`. For anything else
+ * that lies over an area, the area says so with its `scroll-padding`, as the paper under the zoom control does.
  */
 
 /** Room that is kept free around what is scrolled into view, in px. */
@@ -166,7 +167,7 @@ export class Following {
   }
 }
 
-/** The areas an element can be scrolled in, the innermost first, each with how much of it is covered by what sticks to its edges. */
+/** The areas an element can be scrolled in, the innermost first, each with how much of it is covered by what lies over its edges. */
 function areasAround(box: Element) {
   const areas: { el: Element; covered: { top: number; bottom: number } }[] = []
   let covered = { top: 0, bottom: 0 }
@@ -179,8 +180,11 @@ function areasAround(box: Element) {
       if (top !== 'auto') covered.top = Math.max(covered.top, parseFloat(top) + height)
       if (bottom !== 'auto') covered.bottom = Math.max(covered.bottom, parseFloat(bottom) + height)
     }
-    const { overflowY } = getComputedStyle(el.parentElement)
-    if (overflowY !== 'auto' && overflowY !== 'scroll') continue
+    const style = getComputedStyle(el.parentElement)
+    if (style.overflowY !== 'auto' && style.overflowY !== 'scroll') continue
+    // "auto" where there is none.
+    covered.top = Math.max(covered.top, parseFloat(style.getPropertyValue('scroll-padding-top')) || 0)
+    covered.bottom = Math.max(covered.bottom, parseFloat(style.getPropertyValue('scroll-padding-bottom')) || 0)
     areas.push({ el: el.parentElement, covered })
     covered = { top: 0, bottom: 0 }
   }

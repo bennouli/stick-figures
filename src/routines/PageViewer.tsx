@@ -74,9 +74,11 @@ export function PageViewer({ width, fit, fitLabel, showing, children }: Props) {
     <div ref={area} className="relative min-h-0 min-w-0 flex-1">
       <ScrollbarProbe ref={scrollbars} />
       {/* Isolated: the notation stacks its parts, and none of them may come to lie over the zoom control. */}
+      {/* What is scrolled into view does not end up under the control either: the playhead, which the paper follows (rule H5). */}
       <div
         ref={scroller}
         className="absolute inset-0 isolate flex overflow-auto"
+        style={{ scrollPaddingBottom: ROOM_FOR_ZOOM_CONTROL }}
       >
         {/*
           The page is scaled by a transform, which changes how large it is seen and not the room it takes.

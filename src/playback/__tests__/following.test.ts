@@ -115,6 +115,17 @@ describe('following (rule H5)', () => {
     expect(tops()).toEqual([200 + 100 - 60 - 8])
   })
 
+  it('counts the scroll padding of an area as out of view, which is where something lies over it', () => {
+    layout.at = 100
+    // The second line ends 300 px down, of 316.
+    plays(0)
+    expect(asked).not.toHaveBeenCalled()
+    area.style.setProperty('scroll-padding-bottom', '20px')
+    following.redrawn()
+    plays(0)
+    expect(tops()).toEqual([92])
+  })
+
   it('scrolls scaled paper by what is seen of it (rule H3)', () => {
     layout.scale = 0.5
     plays(6)

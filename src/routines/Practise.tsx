@@ -1,6 +1,10 @@
 import { ArrowLeftIcon, ArrowRightIcon, XIcon } from 'lucide-react'
 import { useId, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { PlaybackSettingsPopover } from '../playback/PlaybackSettingsPopover'
+import { PlayButton } from '../playback/PlayButton'
+import type { PlaybackControls } from '../playback/usePlayback'
+import { useSpaceBar } from '../playback/useSpaceBar'
 import { type FindExercise, type FoundItem, foundItems, keepsRunning, type Routine, routineName } from './model'
 import { PageViewer } from './PageViewer'
 import { PractiseList } from './PractiseList'
@@ -28,13 +32,14 @@ const PAPER_MIN_WIDTH = 640
 
 /**
  * Practising a routine: one exercise at a time on a page of the routine sheet, moved through by hand. It
- * takes the whole screen: a top bar, the paper, and one row with Previous, the metronome and Next. The
+ * takes the whole screen: a top bar, the paper, and one row with Previous, Play, the metronome and Next. The
  * whole routine is in the sidebar, which is hidden until it is asked for.
  */
 export function Practise({ routine, find, onLeave, onKeepRunning }: Props) {
   const items = foundItems(routine, find)
   const practice = usePractice(items, keepsRunning(routine), onKeepRunning)
-  const { index, item, exercise } = practice
+  const { index, item, exercise, playback } = practice
+  useSpaceBar(playback)
   // Closed on every entry into practice, at every width, and kept only as long as this practice lasts.
   const [listOpen, setListOpen] = useState(false)
   const listId = useId()
@@ -56,26 +61,31 @@ export function Practise({ routine, find, onLeave, onKeepRunning }: Props) {
         <SidebarToggle open={listOpen} onOpenChange={setListOpen} controls={listId} />
       </header>
       <SidebarLayout open={listOpen} id={listId} label="Exercise list" width={LIST_WIDTH} mainMinWidth={PAPER_MIN_WIDTH} sidebar={<PractiseList items={items} index={index} onGo={practice.go} />}>
-        <Paper routine={routine} find={find} number={index + 1} item={item} exercise={exercise} tempo={practice.tempo} />
+        <Paper routine={routine} find={find} number={index + 1} item={item} exercise={exercise} tempo={practice.tempo} playback={playback} />
       </SidebarLayout>
       {/*
         Outside the layout above, so the sidebar neither narrows nor covers it. Nothing in it moves when the
         sidebar opens or closes or when the line about the next item comes and goes: that line has a place
         of its own, which is kept empty, and whose size does not follow what it says.
         Where the row is wide enough, the place is beside Next: the room left over is halved, one half
-        before the metronome and one after it, and the line has the second. Where it is not, the place is
-        a line of its own above the row's right end. Wide enough is 64rem (@5xl): the buttons and the
-        metronome take about 730 px of it, which leaves the line some 150 px, two short lines.
-        Below 48rem (@3xl), a phone or a narrow window, the metronome does not fit between Previous and
-        Next: it goes above them in rows of its own, and the line sits right above Next.
+        before Play and one after the metronome, and the line has the second. Where it is not, the place is
+        a line of its own above the row's right end. Wide enough is 77rem: the buttons and the metronome
+        take about 910 px of it, which leaves the line some 150 px, two short lines.
+        Below 57rem, a phone, a tablet held upright or a narrow window, the metronome does not fit between
+        Previous and Next: it goes above them in rows of its own, and the line sits right above Next. Play
+        and its settings stay between the two, where a phone of 320 px has just enough room for them.
       */}
-      <div className="@container flex shrink-0 flex-wrap items-center justify-between gap-3">
+      <div className="@container flex shrink-0 flex-wrap items-center justify-between gap-x-1.5 gap-y-3 sm:gap-x-3">
         <Button variant="secondary" size="icon" aria-label="Previous exercise" disabled={practice.isFirst} onClick={() => practice.go(index - 1)}>
           <ArrowLeftIcon aria-hidden />
         </Button>
-        <span className="hidden flex-1 @5xl:block" />
+        <span className="hidden flex-1 @[77rem]:block" />
+        <div className="flex items-center gap-1 sm:gap-2">
+          <PlayButton playback={playback} className="h-11" />
+          <PlaybackSettingsPopover exercise={exercise} className="size-11" />
+        </div>
         <PractiseMetronome tempo={practice.tempo} itemTempo={item.tempo} onTempo={practice.tryTempo} keepRunning={practice.keepRunning} onKeepRunning={practice.setKeepRunning} />
-        <div className="order-first flex min-h-5 min-w-0 basis-full justify-end @5xl:order-none @5xl:min-h-0 @5xl:flex-1 @5xl:basis-0">
+        <div className="order-first flex min-h-5 min-w-0 basis-full justify-end @[77rem]:order-none @[77rem]:min-h-0 @[77rem]:flex-1 @[77rem]:basis-0">
           {/* With the sidebar open its rows say what comes next. */}
           {!listOpen && next && <UpNext number={index + 2} title={next.exercise.title} tempo={practice.tempoOf(next.item)} />}
         </div>
@@ -103,7 +113,7 @@ export function Practise({ routine, find, onLeave, onKeepRunning }: Props) {
 function UpNext({ number, title, tempo }: { number: number; title: string; tempo: number }) {
   return (
     <p className="flex min-w-0 items-end gap-1 text-right text-sm text-fg-muted">
-      <span className="line-clamp-1 min-w-0 @5xl:line-clamp-2">
+      <span className="line-clamp-1 min-w-0 @[77rem]:line-clamp-2">
         Next: {number}. {title}
       </span>{' '}
       <span className="shrink-0 tabular-nums">at {tempo}</span>
@@ -125,7 +135,7 @@ function UpNext({ number, title, tempo }: { number: number; title: string; tempo
  *   the sheet was looked at before: moving to an item waits for no measuring.
  * - The zoom is kept from item to item. Nothing is stored: every entry into practice starts fitted.
  */
-function Paper({ routine, find, number, item, exercise, tempo }: FoundItem & { routine: Routine; find: FindExercise; number: number; tempo: number }) {
+function Paper({ routine, find, number, item, exercise, tempo, playback }: FoundItem & { routine: Routine; find: FindExercise; number: number; tempo: number; playback: PlaybackControls }) {
   const { leastWidth, width } = useSheetLayout(routine, find)
   const page = width ?? SHEET_WIDTH
   return (
@@ -133,7 +143,7 @@ function Paper({ routine, find, number, item, exercise, tempo }: FoundItem & { r
       {(room) => (
         <SheetPage width={width} leastHeight={Math.min(room.height, page * A4)} roomBelow={room.below}>
           <div className="py-1">
-            <SheetItem heading="h2" number={number} item={item} exercise={exercise} tempo={tempo} leastWidth={leastWidth} />
+            <SheetItem heading="h2" number={number} item={item} exercise={exercise} tempo={tempo} leastWidth={leastWidth} playback={playback} />
           </div>
         </SheetPage>
       )}
