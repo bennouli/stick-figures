@@ -161,7 +161,22 @@ test('a muted drum is silent at once, the others go on, and it comes back in tim
   expectTimes(heard, [...kicks, ...snares].sort((a, b) => a - b))
 })
 
-test('every drum at once, as loud as it can be, with the click stays below full scale (rule C2)', async ({ page }) => {
+test('the exercises that come with the app are too quiet for the bend of the master to be heard, as loud as playback and the click are at first (rule C2)', async ({ page }) => {
+  const peaks = await page.evaluate(async () => {
+    const { builtIn, defaultExercises, record, playThrough, peak } = window.tools
+    const set = await builtIn(48000)
+    const peaks: [string, number][] = []
+    for (const exercise of defaultExercises) {
+      const recording = await record(8, 48000, (sound) => playThrough(sound, { ...set, exercise, bpm: exercise.tempo.target ?? 120, loop: true, click: true, volume: 0.8 }).tick)
+      peaks.push([exercise.id, peak(recording)])
+    }
+    return peaks
+  })
+  // It begins at 0.8, and up to here it takes less than 0.1 dB away (src/audio/__tests__/output.test.ts).
+  for (const [id, peak] of peaks) expect(peak, id).toBeLessThan(0.85)
+})
+
+test('every drum at once, as loud as it can be, with the click stays 1 dB below full scale (rule C2)', async ({ page }) => {
   const measured = await page.evaluate(async () => {
     const { builtIn, DRUMS, record, playThrough, peak } = window.tools
     const set = await builtIn(48000)
@@ -171,5 +186,5 @@ test('every drum at once, as loud as it can be, with the click stays below full 
     return peak(recording)
   })
   expect(measured).toBeGreaterThan(0.8)
-  expect(measured).toBeLessThan(1)
+  expect(measured).toBeLessThan(0.892)
 })

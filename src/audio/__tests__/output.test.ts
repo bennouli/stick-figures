@@ -34,13 +34,16 @@ describe('the one output of the app', () => {
     expect(sound.ticking).toBe(false)
   })
 
-  it('is straight up to 0.8 and bends to 1 above (rule C2)', () => {
+  it('is straight up to 0.8 and bends to 1 dB below full level above (rule C2)', () => {
+    const HIGHEST = 0.891
     for (const quiet of [0, 0.3, -0.8]) expect(softClip(quiet)).toBe(quiet)
-    expect(softClip(1)).toBeGreaterThan(0.9)
-    expect(softClip(1)).toBeLessThan(1)
-    expect(softClip(3)).toBeCloseTo(1, 3)
-    expect(softClip(-3)).toBeCloseTo(-1, 3)
-    expect(softClip(4)).toBeLessThanOrEqual(1)
+    // As loud as ordinary playing gets with the click (sound/playback.spec.ts), it takes less than 0.1 dB away.
+    expect(20 * Math.log10(softClip(0.85) / 0.85)).toBeGreaterThan(-0.1)
+    expect(softClip(1)).toBeGreaterThan(0.88)
+    expect(softClip(1)).toBeLessThan(HIGHEST)
+    expect(softClip(3)).toBeCloseTo(HIGHEST, 3)
+    expect(softClip(-3)).toBeCloseTo(-HIGHEST, 3)
+    expect(softClip(4)).toBeLessThan(0.892)
     // No corner where the bend begins.
     expect((softClip(0.801) - softClip(0.8)) / 0.001).toBeCloseTo(1, 1)
   })

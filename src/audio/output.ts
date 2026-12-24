@@ -187,15 +187,17 @@ function watch(): void {
   interrupted()
 }
 
-/** The loudest input that the bend of the master still tells apart; anything louder comes out as 1. */
+/** The loudest input that the bend of the master still tells apart; anything louder comes out as `HIGHEST`. */
 const LOUDEST = 4
 const STRAIGHT_TO = 0.8
+/** What the bend goes up to: 1 dB below full level, since a loudspeaker can go higher between two samples than either of them. */
+const HIGHEST = 10 ** (-1 / 20)
 
 /** The curve of the master: what comes out for a level that goes in. */
 export function softClip(level: number): number {
   const size = Math.abs(level)
   if (size <= STRAIGHT_TO) return level
-  const room = 1 - STRAIGHT_TO
+  const room = HIGHEST - STRAIGHT_TO
   return Math.sign(level) * (STRAIGHT_TO + room * Math.tanh((size - STRAIGHT_TO) / room))
 }
 
