@@ -1,6 +1,6 @@
 /**
  * Exercise data model. Plain JSON-serializable objects, so exercises can be
- * stored in localStorage/IndexedDB now and in a cloud DB later.
+ * stored in the device store now and in the account later.
  *
  * Structure follows notation, not a step grid: measures -> voices -> beats -> notes.
  * Voice 0 is hands (stems up), voice 1 is feet (stems down).
@@ -121,6 +121,23 @@ export function beatTicks(b: Pick<Beat, 'duration' | 'dots' | 'tuplet'>): number
 export function measureTicks(ts: TimeSignature): number {
   return (TPQ * 4 * ts.beats) / ts.unit
 }
+
+/** The most beats a bar can have: twice what the editor offers, and as many as alphaTab draws. */
+export const MAX_BEATS = 32
+/** The highest number a tuplet can have, both of its notes and of the normal notes whose time they take. */
+export const MAX_TUPLET = 64
+/** The most often a repeat can be played. */
+export const MAX_PLAYS = 1000
+
+/** The ticks of the longest bar there can be. */
+const LONGEST_BAR = measureTicks({ beats: MAX_BEATS, unit: 2 })
+
+/**
+ * Whether `ticks` are few enough to be written as note values. Whatever writes values until some ticks are
+ * used up asks here first, so it always comes to an end. More than the longest bar has is not written,
+ * and neither is what is no number of ticks: a tuplet of 0 notes makes one.
+ */
+export const isWritable = (ticks: number) => ticks <= LONGEST_BAR
 
 /** Resolves the effective time signature of every measure. */
 export function timeSignatures(ex: Exercise): TimeSignature[] {

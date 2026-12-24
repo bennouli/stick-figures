@@ -1,9 +1,9 @@
-import { act, screen, within } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { open, tap } from '../test/app'
+import { open, sheetRows, tap } from '../test/app'
 import { itemList } from '../test/routineScreens'
-import { EXERCISES, own, routine, store, stored, storeOwn } from '../test/routines'
+import { elsewhere, own, routine, store, stored, storeOwn } from '../test/routines'
 
 // The routine sheet and the exercise picker inside the app. alphaTab does not run in jsdom, so the
 // notation is stubbed by a line that says what was asked for: which exercise, at which tempo mark.
@@ -11,12 +11,6 @@ vi.mock('../components/LazyScore', async () => ({ LazyScore: (await import('../t
 vi.mock('../editor/SheetEditor', () => ({ default: () => null }))
 
 beforeEach(() => localStorage.clear())
-
-/** The rows of the routine sheet on screen, as their text. */
-const sheetRows = () =>
-  within(screen.getByRole('article'))
-    .queryAllByRole('listitem')
-    .map((row) => row.textContent)
 
 describe('the routine sheet', () => {
   it('shows the name, then each item in order: its number and exercise name, its note, then its notation at the item tempo', () => {
@@ -201,20 +195,28 @@ describe('an exercise that routines use', () => {
     const tile = (name: RegExp) => screen.getByRole('link', { name }).textContent
     expect(tile(/^Warm-up/)).toContain('1. My fill[notation: My fill at 66]')
     // The exercise is edited and saved; here, in another tab.
-    const edited = JSON.stringify([own('own-1', 'My fill, with flams', 100)])
-    localStorage.setItem(EXERCISES, edited)
-    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: EXERCISES, newValue: edited })))
+    await elsewhere(() => storeOwn(own('own-1', 'My fill, with flams', 100)))
     expect(tile(/^Warm-up/)).toContain('1. My fill, with flams[notation: My fill, with flams at 66]')
     expect(tile(/^Fills to learn/)).toContain('1. My fill, with flams[notation: My fill, with flams at 120]')
     await tap(/^Warm-up/, 'link')
     expect(sheetRows()).toEqual(['1. My fill, with flams[notation: My fill, with flams at 66]'])
   })
 
-  it('an item whose exercise cannot be found is not drawn, and the rest is numbered without it', () => {
+  it('E2: an item whose exercise cannot be found is not drawn on the sheet and has no row in the edit state, and the rest is numbered without it', () => {
     store(routine('r1', 'Warm-up', { id: 'i1', exerciseId: 'gone', tempo: 66 }, { id: 'i2', exerciseId: 'shuffle', tempo: 90 }))
     open('/routines/r1/edit')
     expect(sheetRows()).toEqual(['1. Shuffle[notation: Shuffle at 90]'])
     expect(itemRows()).toEqual(['1. Shuffle'])
+  })
+
+  it('E2: a routine whose items are all hidden shows what an empty one shows: a blank sheet, and that it is empty with Add exercises under it', () => {
+    store(routine('r1', 'Warm-up', { id: 'i1', exerciseId: 'gone', tempo: 66 }))
+    open('/routines/r1/edit')
+    expect(sheetRows()).toEqual([])
+    expect(within(screen.getByRole('article')).getByText('Empty routine')).toBeTruthy()
+    expect(screen.getByText('This routine is empty.')).toBeTruthy()
+    expect(screen.queryByRole('list', { name: 'Exercises in this routine' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Add exercises' })).toBeTruthy()
   })
 })
 

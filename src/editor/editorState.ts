@@ -5,6 +5,7 @@
  * keeps the cursor on something that exists.
  */
 import { type Beat, type Duration, type Exercise, type Instrument, KIT, type Measure, type Note, type Sticking } from '../exercise/model'
+import type { UserSettings } from '../store/content'
 import {
   addBar,
   applyRhythm,
@@ -25,6 +26,7 @@ import {
   updateMeasure,
   updateNote,
   voiceOf,
+  withABar,
 } from './sheet'
 import { fitFeet, isFeet, musicKey, toMode, type VoiceMode } from './voices'
 
@@ -37,12 +39,7 @@ export interface Snapshot {
   cursor: Cursor
 }
 
-export interface EditorSettings {
-  autofill: boolean
-  voices: VoiceMode
-}
-
-export interface EditorState extends EditorSettings, Snapshot {
+export interface EditorState extends UserSettings, Snapshot {
   /** The value picked last. Shown, and used, only where the cursor beat has no value to show: see selectedValue. */
   palette: Palette
   /** The division picked last; the tuplet button turns it on unless the cursor beat shows another. */
@@ -51,8 +48,11 @@ export interface EditorState extends EditorSettings, Snapshot {
   focus: Instrument | null
   past: Snapshot[]
   future: Snapshot[]
-  /** The last saved (or opened) exercise, in the current voice mode. */
-  saved: Exercise
+  /**
+   * The last saved (or opened) exercise, in the current voice mode. null: nothing is saved that what is on
+   * the sheet could be the same as, so all of it is unsaved changes.
+   */
+  saved: Exercise | null
   /** "Saved ✓" until the next change. */
   justSaved: boolean
   /** Where the last entered note went, and where entry moved the cursor: the target of a chord. */
@@ -91,11 +91,12 @@ export type Action =
   | { type: 'undo' }
   | { type: 'redo' }
   | { type: 'saved' }
+  | { type: 'onTopOf'; saved: Exercise | null }
 
 // --- shaping and the commit path ---------------------------------------------
 
 /** The document as the settings keep it: bars filled with autofill, a feet voice everywhere when separate. */
-function shapeEx(settings: EditorSettings, ex: Exercise): Exercise {
+function shapeEx(settings: UserSettings, ex: Exercise): Exercise {
   const withFeet = settings.voices === 'separate' ? fitFeet(ex) : ex
   return settings.autofill ? fitAll(withFeet) : withFeet
 }
@@ -126,9 +127,18 @@ function commit(s: EditorState, ex: Exercise, cursor: Cursor = s.cursor): Editor
   }
 }
 
-/** `justSaved` is for an exercise that was saved on the way into the editor. */
-export function initEditor(initial: Exercise, settings: EditorSettings, justSaved = false): EditorState {
-  const ex = shapeEx(settings, toMode(initial, settings.voices))
+/** A document as the editor holds it: with at least one bar, in the voice mode of the settings, and shaped by them. */
+const shaped = (settings: UserSettings, ex: Exercise) => shapeEx(settings, toMode(withABar(ex), settings.voices))
+/** The saved document as the editor holds it, when there is one. */
+const shapedSaved = (settings: UserSettings, saved: Exercise | null) => saved && shaped(settings, saved)
+
+/**
+ * `justSaved` is for an exercise that was saved on the way into the editor. `saved` is the saved document
+ * when that is not `initial`: the editor then opens `initial` as unsaved changes on top of it (rule W6), or
+ * on top of nothing when it is null (rule W9).
+ */
+export function initEditor(initial: Exercise, settings: UserSettings, justSaved = false, saved: Exercise | null = initial): EditorState {
+  const ex = shaped(settings, initial)
   return {
     ...settings,
     ex,
@@ -138,7 +148,7 @@ export function initEditor(initial: Exercise, settings: EditorSettings, justSave
     focus: null,
     past: [],
     future: [],
-    saved: ex,
+    saved: shapedSaved(settings, saved),
     justSaved,
     lastEntry: null,
   }
@@ -167,7 +177,7 @@ export const selectedDivision = (s: EditorState): TupletDivision =>
   TUPLET_DIVISIONS.find((d) => d === selectedValue(s).tuplet?.n) ?? s.tupletN
 export const canUndo = (s: EditorState) => s.past.length > 0
 export const canRedo = (s: EditorState) => s.future.length > 0
-export const isDirty = (s: EditorState) => musicKey(s.ex) !== musicKey(s.saved)
+export const isDirty = (s: EditorState) => s.saved === null || musicKey(s.ex) !== musicKey(s.saved)
 const hasHandDrum = (b?: Beat) => !!b?.notes.some((n) => !isFeet(n))
 export const hasHands = (s: EditorState) => hasHandDrum(cursorBeat(s))
 export const canSwitchVoice = (s: EditorState) => s.voices === 'separate' || voiceOf(s.ex.measures[s.cursor.measure], 1).length > 0
@@ -292,7 +302,7 @@ function setAutofill(s: EditorState, on: boolean): EditorState {
 function setVoices(s: EditorState, mode: VoiceMode): EditorState {
   const settings = { autofill: s.autofill, voices: mode }
   const reshape = (snap: Snapshot): Snapshot => {
-    const ex = shapeEx(settings, toMode(snap.ex, mode))
+    const ex = shaped(settings, snap.ex)
     return { ex, cursor: clampCursor(ex, snap.cursor) }
   }
   const now = reshape(s)
@@ -302,7 +312,7 @@ function setVoices(s: EditorState, mode: VoiceMode): EditorState {
     voices: mode,
     past: s.past.map(reshape),
     future: s.future.map(reshape),
-    saved: reshape({ ex: s.saved, cursor: s.cursor }).ex,
+    saved: shapedSaved(settings, s.saved),
     lastEntry: null,
   }
 }
@@ -354,6 +364,8 @@ const HANDLERS: Handlers = {
   undo: (s) => travel(s, 'past'),
   redo: (s) => travel(s, 'future'),
   saved: (s) => ({ ...s, saved: s.ex, justSaved: true }),
+  // What is on the sheet stays, and is unsaved changes on top of another saved document, or of none, from now on (rule W12).
+  onTopOf: (s, a) => ({ ...s, saved: shapedSaved(s, a.saved), justSaved: false }),
 }
 
 export function editorReducer(s: EditorState, a: Action): EditorState {

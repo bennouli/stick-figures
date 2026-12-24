@@ -5,7 +5,7 @@ import { newSheetExercise } from '../editor/sheet'
 import type { StoredExercise } from '../exercise/store'
 import type { Routine } from '../routines/model'
 import { open, tap } from '../test/app'
-import { EXERCISES, ROUTINES, stored, storedOwn } from '../test/routines'
+import { store, stored, storedOwn, storeOwn } from '../test/routines'
 
 // Saving an exercise that routines use, through the app with the real editor and its guard; only the
 // alphaTab views, which do not run in jsdom, are stubbed.
@@ -30,8 +30,8 @@ const ROUTINES_STORED = [
 
 beforeEach(() => {
   localStorage.clear()
-  localStorage.setItem(EXERCISES, JSON.stringify([GROOVE]))
-  localStorage.setItem(ROUTINES, JSON.stringify(ROUTINES_STORED))
+  storeOwn(GROOVE)
+  store(...ROUTINES_STORED)
 })
 
 const warning = () => screen.queryByRole('alertdialog')
@@ -89,6 +89,15 @@ describe('saving an exercise that routines use', () => {
     expect(path()).toBe(`/editor/${copy.exercise.id}`)
   })
 
+  it('Back from the new copy leads to where the editor was opened from, not to the exercise it was made from', async () => {
+    const { path, goTo, back } = open('/metronome')
+    await goTo('/editor/own-1')
+    await tap('Save')
+    await tap('Save as a new copy')
+    await back()
+    expect(path()).toBe('/metronome')
+  })
+
   it('after saving as a new copy the editor carries on with the copy, which saves without a warning', async () => {
     const { path } = open('/editor/own-1')
     await tap('Kick')
@@ -133,7 +142,7 @@ describe('saving an exercise that routines use', () => {
 
 describe('saving an exercise that no routine uses', () => {
   it('saves at once, without a warning', async () => {
-    localStorage.setItem(ROUTINES, JSON.stringify([routine('r2', 'Rudiments', 'paradiddle')]))
+    store(routine('r2', 'Rudiments', 'paradiddle'))
     open('/editor/own-1')
     await tap('Kick')
     await tap('Save')

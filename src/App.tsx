@@ -1,5 +1,13 @@
 import { clsx } from "clsx";
-import { type ComponentProps, lazy, Suspense, useState } from "react";
+import {
+  type ComponentProps,
+  lazy,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useEffect,
+  useState,
+} from "react";
 import {
   Link,
   Navigate,
@@ -11,6 +19,10 @@ import {
   useParams,
   useSearchParams,
 } from "react-router";
+import { AccountLink } from "./account/AccountLink";
+import { AccountPage } from "./account/AccountPage";
+import { ACCOUNT_PATH } from "./account/paths";
+import { useAccountOnDevice } from "./account/useAccountOnDevice";
 import {
   MetronomeProvider,
   useMetronomeContext,
@@ -22,17 +34,38 @@ import { Metronome } from "./components/Metronome";
 import { AnalyticsConsent } from "./consent/AnalyticsConsent";
 import { HEADER_SLOT_ID } from "./editor/HeaderActions";
 import { copyExercise, newExerciseId, newSheetExercise } from "./editor/sheet";
-import { type ExerciseStore, useExercises } from "./exercise/store";
+import type { OnSave } from "./editor/useSheetEditor";
+import type { Exercise } from "./exercise/model";
+import {
+  type ExerciseStore,
+  type StoredExercise,
+  useExercises,
+  withId,
+} from "./exercise/store";
+import { passing } from "./lib/useConfirmLeave";
+import { Notices } from "./notices/Notices";
+import { OutdatedBar } from "./notices/OutdatedBar";
 import { useDeleteExercise } from "./routines/DeleteExerciseWarning";
 import { type Routine, routinesUsing } from "./routines/model";
 import { CATALOG_PATH, ROUTINES_ROUTE } from "./routines/paths";
-import { practisedAt } from "./routines/practising";
+import { usePractisedAt } from "./routines/practising";
 import { Routines } from "./routines/Routines";
 import { type RoutineStore, useRoutines } from "./routines/store";
+import { useEditedRecord } from "./store/editing";
+import type { Swap } from "./store/held";
+import { useStoreMode } from "./store/useRecords";
+import { SwapQuestion } from "./swap/SwapQuestion";
+import { useSwapEditing } from "./swap/useSwapEditing";
+import type { SwapAnswer } from "./swap/useSwapQuestion";
 import { buttonBase, buttonVariant } from "./ui/buttonStyles";
 
 // alphaTab is large; load the sheet editor on demand.
 const SheetEditor = lazy(() => import("./editor/SheetEditor"));
+
+// The addresses of an exercise in the list and in the editor. An exercise that is stored already may have an
+// id with a character that an address writes in another way, such as a slash.
+const exercisePath = (id: string) => `/exercises/${encodeURIComponent(id)}`;
+const editorPath = (id: string) => `/editor/${encodeURIComponent(id)}`;
 
 const TABS = {
   exercises: "/exercises",
@@ -43,22 +76,40 @@ const TABS = {
 /** Sent along when the editor closes, so the Editor tab starts a new exercise next time. */
 const CLOSED_EDITOR = { closedEditor: true };
 
-/** The app shell. Needs a data router around it, since the editor blocks navigation while it has unsaved changes. */
+/** The app. Needs a data router around it, since the editor blocks navigation while it has unsaved changes. */
 export default function App() {
+  return useStoreMode() === "emptied" ? <StartAnew /> : <Shell />;
+}
+
+/**
+ * Another tab has removed an account's data from the device, and this one has forgotten what it held of it
+ * because it cannot read what is left (rule A14). Nothing is drawn, so nothing of it stays on the screen and
+ * no unsaved change holds the page back, and the app is loaded anew at the Exercises list.
+ */
+function StartAnew() {
+  useEffect(() => window.location.replace(TABS.exercises), []);
+  return null;
+}
+
+/** The app shell: the header with its tabs, and what the address names below it. */
+function Shell() {
+  const accountsGone = useAccountOnDevice();
   const exerciseStore = useExercises();
-  // After the exercises, so that routines are also written after them: see useRoutines.
   const routineStore = useRoutines();
-  const { active, paths } = useTabs();
+  const { active, paths } = useTabs(accountsGone.times);
   // Practising takes the whole screen: the header, the analytics question and the footer are not shown around it.
-  const practising = !!practisedAt(
+  const practised = usePractisedAt(
     useLocation().pathname,
     routineStore.find,
     exerciseStore.find,
   );
+  const practising = !!practised;
+  const outdated = useStoreMode() === "outdated";
 
   return (
     <MetronomeProvider>
       <div className="flex h-full flex-col">
+        {outdated && <OutdatedBar />}
         {!practising && (
           <header className="flex flex-wrap items-center gap-4 page-px page-pt pb-4">
             <h1>
@@ -80,12 +131,20 @@ export default function App() {
                 Editor
               </Tab>
             </nav>
-            <span id={HEADER_SLOT_ID} className="ml-auto flex items-center" />
-            <GitHubLink />
+            {/* Empty it takes no room, not even a gap: at 744px the links would not fit beside the tabs. On a
+                phone it has a row of its own, below the title and the links. */}
+            <span
+              id={HEADER_SLOT_ID}
+              className="peer order-1 ml-auto flex items-center empty:hidden sm:order-none"
+            />
+            <span className="ml-auto flex items-center sm:peer-not-empty:ml-0">
+              <AccountLink />
+              <GitHubLink />
+            </span>
           </header>
         )}
         <main className="min-h-0 flex-1 overflow-auto">
-          <Routes>
+          <Pages leaving={accountsGone.leaving}>
             <Route
               path="/exercises/:id?"
               element={
@@ -101,6 +160,7 @@ export default function App() {
                 <Routines
                   routineStore={routineStore}
                   exerciseStore={exerciseStore}
+                  practised={practised}
                 />
               }
             />
@@ -115,31 +175,49 @@ export default function App() {
                 />
               }
             />
+            <Route path={ACCOUNT_PATH} element={<AccountPage />} />
             <Route path="/impressum" element={<Impressum />} />
             <Route path="/privacy" element={<Privacy />} />
             <Route path="*" element={<Navigate to="/exercises" replace />} />
-          </Routes>
+          </Pages>
         </main>
         <AnalyticsConsent hidden={practising} />
+        <Notices />
         {!practising && <LegalFooter />}
       </div>
     </MetronomeProvider>
   );
 }
 
-/** The tab for the current address, and the address each tab last showed, so a tab returns to it. */
-function useTabs() {
+/** The page at the current address. None while the tab is `leaving` it, as an account's data has gone from the device. */
+const Pages = ({
+  leaving,
+  children,
+}: {
+  leaving: boolean;
+  children: ReactNode;
+}) => (leaving ? null : <Routes>{children}</Routes>);
+
+/**
+ * The tab for the current address, and the address each tab last showed, so a tab returns to it. They are
+ * forgotten when an account's data has gone from the device, which `accountsGone` counts: what they led to
+ * is gone, too.
+ */
+function useTabs(accountsGone: number) {
   const { pathname, search, state } = useLocation();
   // Only the close itself counts, not coming back to the page it led to.
   const closed = useNavigationType() === "PUSH" && state?.closedEditor;
   const path = pathname + search;
   const active = pathname.split("/")[1];
-  const [last, setLast] = useState({ path: "", paths: TABS });
-  if (path !== last.path) {
+  const [last, setLast] = useState({ path: "", paths: TABS, accountsGone });
+  if (accountsGone !== last.accountsGone) {
+    setLast({ path, paths: TABS, accountsGone });
+  } else if (path !== last.path) {
     const paths = closed ? { ...last.paths, editor: TABS.editor } : last.paths;
     setLast({
       path,
       paths: active in TABS ? { ...paths, [active]: path } : paths,
+      accountsGone,
     });
   }
   return { active, paths: last.paths };
@@ -223,8 +301,8 @@ function ExercisesPage({
         own={exerciseStore.own}
         selectedId={id}
         // Browsing the list replaces the address, so back leaves the list instead of stepping through it.
-        onSelect={(next) => navigate(`/exercises/${next}`, { replace: true })}
-        onEdit={(item) => navigate(`/editor/${item.exercise.id}`)}
+        onSelect={(next) => navigate(exercisePath(next), { replace: true })}
+        onEdit={(item) => navigate(editorPath(item.exercise.id))}
         onEditCopy={(ex) => navigate(editCopyPath(newExerciseId(), ex.id))}
         // One that routines use asks first.
         onDelete={deleting.remove}
@@ -235,16 +313,13 @@ function ExercisesPage({
 }
 
 const editCopyPath = (id: string, copyOf: string) =>
-  `/editor/${id}?copyOf=${copyOf}`;
+  `${editorPath(id)}?copyOf=${encodeURIComponent(copyOf)}`;
 
 /** Gives a new exercise, or a copy, its id, so its address stays the same once it is saved. */
 function NewExercise({ copyOf }: { copyOf?: string }) {
   const [id] = useState(newExerciseId);
   return (
-    <Navigate
-      to={copyOf ? editCopyPath(id, copyOf) : `/editor/${id}`}
-      replace
-    />
+    <Navigate to={copyOf ? editCopyPath(id, copyOf) : editorPath(id)} replace />
   );
 }
 
@@ -266,17 +341,33 @@ function EditorPage({
   const editCopy = (copy: string) => {
     setSavedCopy(copy);
     // In place of this address, so back does not reopen the exercise the copy was made from.
-    navigate(`/editor/${copy}`, { replace: true });
+    navigate(editorPath(copy), { replace: true });
   };
+
+  /** What an editor is keyed by when it has gone on with another exercise than the one it opened, by the id of the other. */
+  const [keys, setKeys] = useState<Record<string, string>>({});
+  /** The same editor goes on with the exercise `to`, and with everything that is in it: only its address changes, so nothing is asked. */
+  const goOn = useCallback(
+    (from: string, to: string) => {
+      setKeys((known) => ({ ...known, [to]: known[from] ?? from }));
+      passing(() => navigate(editorPath(to), { replace: true }));
+    },
+    [navigate],
+  );
+  // A save that makes a new exercise changes no routine.
+  const usedBy = exerciseStore.savesAsNew(id)
+    ? []
+    : routinesUsing(routines, id);
 
   return builtIn ? (
     <NewExercise copyOf={id} />
   ) : (
     <EditExercise
-      key={id}
-      id={id}
+      key={keys[id] ?? id}
+      address={id}
       exerciseStore={exerciseStore}
-      usedBy={routinesUsing(routines, id)}
+      onGoOn={goOn}
+      usedBy={usedBy}
       justSaved={id === savedCopy}
       onSavedCopy={editCopy}
     />
@@ -284,46 +375,151 @@ function EditorPage({
 }
 
 /**
- * Edits the saved exercise with this id. An id not saved yet is a new exercise, or a copy of `?copyOf`.
- * Every saved exercise opens in the sheet editor, including ones the removed grid editor made: their
- * compiled exercise is complete, and saving replaces the grid source with the sheet's.
+ * What the editor opens for an id: the saved exercise, or else a new one under that id, which is a copy
+ * of `original` when there is one. Nothing, when a new exercise may not be made under the id because the
+ * id belongs to something else or is none a new exercise can have (rule E11). This is the one place that
+ * makes an exercise for an address.
  */
-function EditExercise({
-  id,
-  exerciseStore,
-  ...editor
-}: { id: string; exerciseStore: ExerciseStore } & Pick<
+const opening = (
+  exerciseStore: ExerciseStore,
+  id: string,
+  original: Exercise | undefined,
+) =>
+  exerciseStore.findToEdit(id) ??
+  (exerciseStore.mayMake(id)
+    ? original
+      ? copyExercise(original, id)
+      : newSheetExercise(id)
+    : undefined);
+
+/** What the address names as the exercise that a new one is a copy of: its id, and the exercise when it is there. */
+function useCopyOf(exerciseStore: ExerciseStore) {
+  const [params] = useSearchParams();
+  const copyOf = params.get("copyOf") ?? undefined;
+  return {
+    copyOf,
+    original: copyOf === undefined ? undefined : exerciseStore.find(copyOf),
+  };
+}
+
+/** What a new exercise is a copy of when there is none to be edited under `id`: what the address asks for, or else the account's version of a swap whose other side cannot be read. */
+const copyInstead = (
+  exerciseStore: ExerciseStore,
+  id: string,
+  copyOf: string | undefined,
+) => copyOf ?? exerciseStore.find(id)?.id;
+
+/** What a swapped exercise is called in the question about its swap: the title its entry in the list shows (rule W2). */
+const titleInList = ({ account, device }: Swap<StoredExercise>) =>
+  (account ?? device).content.exercise.title;
+
+interface EditExerciseProps extends Pick<
   ComponentProps<typeof SheetEditor>,
   "usedBy" | "justSaved" | "onSavedCopy"
->) {
-  const [params] = useSearchParams();
+> {
+  /** The id that the address names. */
+  address: string;
+  exerciseStore: ExerciseStore;
+  /** The editor that was opened at one address goes on with the exercise at another. */
+  onGoOn: (from: string, to: string) => void;
+}
+
+/**
+ * Edits the saved exercise with the id at this address. An id not saved yet is a new exercise, or a copy of `?copyOf`.
+ * An id that belongs to something else, or that no new exercise can have, gets neither: its address is
+ * replaced by that of a new exercise with a fresh id, so that reload and Back do not return to it (rule
+ * E11). When there is an exercise to be seen under the id, one with a swap that no question can be asked
+ * about, the new one is a copy of it.
+ * Every saved exercise opens in the sheet editor, including ones the removed grid editor made: their
+ * compiled exercise is complete, and saving replaces the grid source with the sheet's.
+ *
+ * A swapped exercise asks first which version to open, before the editor shows anything, and an exercise
+ * that becomes swapped while its editor is open asks there at once (rules W4 and W12: `useSwapEditing`).
+ *
+ * An exercise that becomes one this version of the app cannot read while its editor is open stays as it is:
+ * the next save is stored as a new exercise, and the editor goes on with that one (rule D10). So it does when
+ * a save had to wait and another tab has changed the exercise since (rule Y12).
+ */
+function EditExercise({
+  address,
+  exerciseStore,
+  onGoOn,
+  ...editor
+}: EditExerciseProps) {
   const { setBeats } = useMetronomeContext();
-  const original = exerciseStore.find(params.get("copyOf") ?? "");
+  const { copyOf, original } = useCopyOf(exerciseStore);
   const navigate = useNavigate();
-  const [initial] = useState(
-    () =>
-      exerciseStore.find(id) ??
-      (original ? copyExercise(original, id) : newSheetExercise(id)),
+  // What the editor remembers of the record it edits: as it was when it opened, and after each of its
+  // own saves and each answer to the swap question anew. A save onto a record that has arrived since is
+  // a conflict (rule Y12).
+  const { id, instead, opened, remember } = useEditedRecord(
+    "exercise",
+    address,
+    newExerciseId,
   );
+  // The address follows the exercise that is edited.
+  useEffect(() => {
+    if (id !== address) onGoOn(address, id);
+  }, [id, address, onGoOn]);
+  // What opens is decided once, when the editor opens. An exercise that is deleted elsewhere while it is
+  // being edited keeps its editor and its id, and saving brings it back.
+  const [answer, onAnswer] = useState<SwapAnswer>();
+  const swap = useSwapEditing("exercise", id, {
+    open: () => opening(exerciseStore, id, original),
+    from: (stored) => stored.exercise,
+    remember,
+    answer,
+    onAnswer,
+  });
+  if (swap.stage === "nothing")
+    return <NewExercise copyOf={copyInstead(exerciseStore, id, copyOf)} />;
+  // As when the editor is closed: the Editor tab starts a new exercise next time.
+  if (swap.stage === "left")
+    return <Navigate to={TABS.exercises} state={CLOSED_EDITOR} />;
+
+  /**
+   * Stores what the editor saves: the exercise it edits, or a copy, which is an exercise of its own that no
+   * editor has opened. What it edits has the id `edits`, the one it was opened with, wherever it is stored.
+   */
+  const saveFrom =
+    (edits: string): OnSave =>
+    (item, changed) => {
+      if (item.exercise.id === edits)
+        remember(
+          exerciseStore.save(withId(id, item), { opened, changed, instead }),
+        );
+      else exerciseStore.save(item);
+    };
 
   /** Back to the exercise, or to what an unsaved copy was made from. */
   const close = () => {
     const shown = exerciseStore.find(id) ?? original;
     // As when it is picked from the list.
     if (shown) setBeats(shown.timeSignature.beats);
-    navigate(shown ? `/exercises/${shown.id}` : "/exercises", {
+    navigate(shown ? exercisePath(shown.id) : TABS.exercises, {
       state: CLOSED_EDITOR,
     });
   };
 
+  const { question } = swap;
   return (
-    <Suspense fallback={<p className="page-pad">Loading editor…</p>}>
-      <SheetEditor
-        initial={initial}
-        onSave={exerciseStore.save}
-        onClose={close}
-        {...editor}
-      />
-    </Suspense>
+    <>
+      {question && (
+        <SwapQuestion name={titleInList(question.swap)} {...question} />
+      )}
+      {swap.stage === "editing" && (
+        <Suspense fallback={<p className="page-pad">Loading editor…</p>}>
+          {/* Keyed, so the editor starts anew when it is told to show another version. */}
+          <SheetEditor
+            key={swap.editing.round}
+            initial={swap.editing.initial}
+            onTopOf={swap.editing.onTopOf}
+            onSave={saveFrom(swap.editing.initial.id)}
+            onClose={close}
+            {...editor}
+          />
+        </Suspense>
+      )}
+    </>
   );
 }

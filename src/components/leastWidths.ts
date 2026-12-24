@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import type { Exercise } from '../exercise/model'
 import { toAlphaTex } from '../exercise/toAlphaTex'
+import { createListeners } from '../lib/listeners'
 import { loadScore } from './scoreCode'
 
 // The least widths of notations, each measured once and then known for as long as the app runs.
@@ -25,7 +26,9 @@ const asked = new Set<string>()
 const waiting: Notation[] = []
 /** Whether the notations that wait are being worked through. */
 let measuring = false
-const listeners = new Set<() => void>()
+/** How often everything here was forgotten. What was begun before the last time leaves nothing here. */
+let forgotten = 0
+const papers = createListeners()
 
 const id = ({ tex, scale }: Notation) => `${scale}\n${tex}`
 
@@ -52,10 +55,30 @@ function measure(notation: Notation) {
   if (!measuring) void measureWaiting()
 }
 
-/** The least widths of these notations, as far as they are known now. Tells every paper that waits for one. */
-function learn(notations: readonly Notation[], width: (notation: Notation) => number | null) {
-  for (const notation of notations) known.set(id(notation), width(notation))
-  for (const changed of listeners) changed()
+/** The least width of these notations is known now. Tells every paper that waits for one. */
+function learn(notations: readonly Notation[], width: number | null) {
+  for (const notation of notations) known.set(id(notation), width)
+  papers.tell()
+}
+
+/** Given up on, together with all that waits: each is measured again the next time it is shown. */
+function giveUpOn(notation: Notation) {
+  const givenUp = [notation, ...waiting.splice(0)]
+  for (const each of givenUp) asked.delete(id(each))
+  learn(givenUp, null)
+}
+
+/**
+ * Forgets every notation, as an account's data was removed from the device (rule A14): what is known holds the
+ * notes of the user's own exercises as text. What waits is not measured any more, and the answer to what is
+ * being measured is not kept. A paper that is still shown has its notation measured anew.
+ */
+export function forgetNotations() {
+  forgotten++
+  known.clear()
+  asked.clear()
+  waiting.length = 0
+  papers.tell()
 }
 
 /**
@@ -71,28 +94,22 @@ async function measureWaiting() {
   void loadScore().catch(() => {})
   while (waiting.length > 0) {
     const notation = waiting.shift()!
+    const before = forgotten
     try {
       const { measureNotation } = await import('./measureNotation')
       const width = await measureNotation(notation.tex, notation.scale)
-      learn([notation], () => width)
+      if (before === forgotten) learn([notation], width)
     } catch (error) {
       // alphaTab did not load or did not finish its layout, as on a slow first load. Not something to remember
       // about the notation: its score takes the room it is given for now, and the next time the notation is
       // shown it is measured again. What kept alphaTab from this one keeps it from those that wait as well,
       // so they are given up on with it and none waits out a time of its own.
       console.warn('Notation could not be measured, so it is drawn in the room it is given.', error)
-      const givenUp = [notation, ...waiting.splice(0)]
-      for (const each of givenUp) asked.delete(id(each))
-      learn(givenUp, () => null)
+      if (before === forgotten) giveUpOn(notation)
     }
     await new Promise((nextTurn) => setTimeout(nextTurn))
   }
   measuring = false
-}
-
-function subscribe(changed: () => void) {
-  listeners.add(changed)
-  return () => void listeners.delete(changed)
 }
 
 /**
@@ -111,11 +128,12 @@ export function useLeastWidth(exercises: readonly Exercise[], scale: number): nu
     return tex === null ? [] : [{ tex, scale }]
   })
   const all = notations.map(id).join('\n\n')
+  const timesForgotten = useSyncExternalStore(papers.add, () => forgotten)
   useEffect(() => {
     for (const each of notations) measure(each)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `all` is `notations` as a value
-  }, [all])
-  return useSyncExternalStore(subscribe, () => {
+  }, [all, timesForgotten])
+  return useSyncExternalStore(papers.add, () => {
     let widest: number | null = null
     for (const each of notations) {
       const width = known.get(id(each))

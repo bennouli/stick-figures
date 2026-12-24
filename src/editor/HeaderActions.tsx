@@ -10,6 +10,8 @@ interface Props {
   canUndo: boolean
   canRedo: boolean
   saved: boolean
+  /** Whether Save can be pressed (`useMaySave`). */
+  maySave: boolean
   onUndo: () => void
   onRedo: () => void
   onSave: () => void
@@ -30,7 +32,7 @@ export function HeaderActions(props: Props) {
       <IconButton label="Redo" className={icon} disabled={!props.canRedo} onClick={props.onRedo}>
         ↷
       </IconButton>
-      <Button variant="primary" className="min-h-11 px-4.5 py-2.5 font-semibold" onClick={props.onSave}>
+      <Button variant="primary" className="min-h-11 px-4.5 py-2.5 font-semibold" disabled={!props.maySave} onClick={props.onSave}>
         {props.saved ? 'Saved ✓' : 'Save'}
       </Button>
       <IconButton label="Exercise settings" aria-haspopup="dialog" className={icon} onClick={props.onSettings}>

@@ -1,8 +1,9 @@
-import { render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { openPage } from '../../test/page'
 
 vi.mock('../Beacon', () => ({ Beacon: () => <p>Analytics loaded</p> }))
 
@@ -10,11 +11,20 @@ const KEY = 'stick-figures.analytics-consent.cloudflare'
 const OLD_KEY = 'stick-figures.analytics-consent'
 const reload = vi.fn()
 
+/** What the tabs opened so far still listen to: closing a tab ends that. */
+let page: ReturnType<typeof openPage> | undefined
+
 /** The consent components as a freshly loaded tab has them; the store keeps per-tab state. */
 async function openTab() {
   vi.resetModules()
+  page = openPage()
   return import('../AnalyticsConsent')
 }
+
+afterEach(() => {
+  cleanup()
+  page?.close()
+})
 
 function show(element: ReactNode) {
   const router = createMemoryRouter([{ path: '*', element }])
@@ -145,6 +155,111 @@ describe('withdrawing consent reloads a tab that runs analytics', () => {
     show(<AnalyticsChoice lang="en" />)
     storageEvent(KEY)
     expect(reload).toHaveBeenCalled()
+  })
+})
+
+describe('a tab that runs analytics and hears of a withdrawal', () => {
+  const withdrawnElsewhere = () => {
+    localStorage.setItem(KEY, 'denied')
+    storageEvent(KEY)
+  }
+  const shown = (visibilityState: 'visible' | 'hidden') => {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(visibilityState)
+    document.dispatchEvent(new Event('visibilitychange'))
+  }
+  /** A tab that runs analytics, with a page whose unsaved changes the test makes and saves. */
+  async function withChanges() {
+    localStorage.setItem(KEY, 'granted')
+    const { AnalyticsConsent } = await openTab()
+    const { useConfirmLeave } = await import('../../lib/useConfirmLeave')
+    const Page = ({ changed }: { changed: boolean }) => {
+      useConfirmLeave(changed)
+      return <AnalyticsConsent />
+    }
+    const at = (changed: boolean) => <RouterProvider router={createMemoryRouter([{ path: '*', element: <Page changed={changed} /> }])} />
+    const { rerender, unmount } = render(at(true))
+    return { saved: () => rerender(at(false)), unmount }
+  }
+  const aMoment = () => act(() => new Promise((resolve) => setTimeout(resolve, 5)))
+
+  afterEach(() => vi.restoreAllMocks())
+
+  it('reloads also when nothing of the consent is on the screen, as on the error page', async () => {
+    localStorage.setItem(KEY, 'granted')
+    const { AnalyticsConsent } = await openTab()
+    show(<AnalyticsConsent />)
+    cleanup()
+    withdrawnElsewhere()
+    expect(reload).toHaveBeenCalled()
+  })
+
+  it.each(['visible', 'hidden'] as const)('reloads when it missed that and becomes %s', async (state) => {
+    localStorage.setItem(KEY, 'granted')
+    const { AnalyticsConsent } = await openTab()
+    show(<AnalyticsConsent />)
+    localStorage.setItem(KEY, 'denied')
+    shown(state)
+    expect(reload).toHaveBeenCalled()
+  })
+
+  it('reloads when it missed that and the browser shows the page again that it had kept', async () => {
+    localStorage.setItem(KEY, 'granted')
+    const { AnalyticsConsent } = await openTab()
+    show(<AnalyticsConsent />)
+    localStorage.setItem(KEY, 'denied')
+    window.dispatchEvent(new Event('pageshow'))
+    expect(reload).toHaveBeenCalled()
+  })
+
+  it('does not reload while there are unsaved changes, however often it is hidden and shown, and does once they are gone', async () => {
+    const { saved } = await withChanges()
+    act(withdrawnElsewhere)
+    act(() => shown('hidden'))
+    act(() => shown('visible'))
+    await aMoment()
+    expect(reload).not.toHaveBeenCalled()
+    // It asks for nothing more, and it does not load the script anew.
+    expect(loaded()).toBeNull()
+
+    saved()
+    await aMoment()
+    expect(reload).toHaveBeenCalled()
+  })
+
+  it('reloads once the page with the changes is gone', async () => {
+    const { unmount } = await withChanges()
+    act(withdrawnElsewhere)
+    unmount()
+    await aMoment()
+    expect(reload).toHaveBeenCalled()
+  })
+
+  it('goes on when the visitor allows it again before that', async () => {
+    const { saved } = await withChanges()
+    act(withdrawnElsewhere)
+    localStorage.setItem(KEY, 'granted')
+    act(() => storageEvent(KEY))
+    saved()
+    await aMoment()
+    expect(reload).not.toHaveBeenCalled()
+  })
+
+  it('does not reload a tab that never ran analytics', async () => {
+    const { AnalyticsConsent } = await openTab()
+    show(<AnalyticsConsent />)
+    act(withdrawnElsewhere)
+    act(() => shown('visible'))
+    expect(reload).not.toHaveBeenCalled()
+    expect(banner()).toBeNull()
+  })
+
+  it('has nothing to say about another key', async () => {
+    localStorage.setItem(KEY, 'granted')
+    const { AnalyticsConsent } = await openTab()
+    show(<AnalyticsConsent />)
+    localStorage.setItem(KEY, 'denied')
+    storageEvent('stick-figures.metronome')
+    expect(reload).not.toHaveBeenCalled()
   })
 })
 

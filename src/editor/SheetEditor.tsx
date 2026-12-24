@@ -1,9 +1,9 @@
 import { clsx } from 'clsx'
 import { useState } from 'react'
 import type { Exercise } from '../exercise/model'
-import type { StoredExercise } from '../exercise/store'
-import { useConfirmLeave } from '../lib/useConfirmLeave'
+import { passing, useConfirmLeave } from '../lib/useConfirmLeave'
 import type { Routine } from '../routines/model'
+import type { OnTopOf } from '../store/editing'
 import { Dock } from './Dock'
 import { ConfirmDiscard, SettingsModal } from './EditorModals'
 import { HeaderActions } from './HeaderActions'
@@ -11,11 +11,16 @@ import { SaveWarning } from './SaveWarning'
 import { newExerciseId } from './sheet'
 import { SheetSurface } from './SheetSurface'
 import { Toolbar } from './Toolbar'
-import { useSheetEditor } from './useSheetEditor'
+import { type OnSave, useSheetEditor } from './useSheetEditor'
 
 interface Props {
   initial: Exercise
-  onSave: (item: StoredExercise) => void
+  /**
+   * `initial` is unsaved changes on top of another exercise. When it is handed in anew later, what is on the
+   * sheet is (see `useSheetEditor`).
+   */
+  onTopOf?: OnTopOf<Exercise>
+  onSave: OnSave
   onClose: () => void
   /** `initial` was saved on the way here, so Save starts out saying so. */
   justSaved?: boolean
@@ -26,8 +31,8 @@ interface Props {
 }
 
 /** Write drum exercises on the rendered sheet: toolbar, sheet and dock fill the screen below the header. */
-export default function SheetEditor({ initial, onSave, onClose, justSaved, usedBy = [], onSavedCopy }: Props) {
-  const editor = useSheetEditor(initial, onSave, justSaved)
+export default function SheetEditor({ initial, onTopOf, onSave, onClose, justSaved, usedBy = [], onSavedCopy }: Props) {
+  const editor = useSheetEditor(initial, onSave, justSaved, onTopOf)
   const { state, dispatch } = editor
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [warning, setWarning] = useState(false)
@@ -41,9 +46,8 @@ export default function SheetEditor({ initial, onSave, onClose, justSaved, usedB
   const saveCopy = () => {
     const id = newExerciseId()
     setWarning(false)
-    editor.saveCopy(id)
-    // The changes are in the copy now, so going on to it is not a way off the page to ask about.
-    leaving.pass(() => onSavedCopy?.(id))
+    // The changes are in the copy then, so going on to it is not a way off the page to ask about.
+    if (editor.saveCopy(id)) passing(() => onSavedCopy?.(id))
   }
 
   return (
@@ -53,6 +57,7 @@ export default function SheetEditor({ initial, onSave, onClose, justSaved, usedB
         canUndo={editor.canUndo}
         canRedo={editor.canRedo}
         saved={state.justSaved}
+        maySave={editor.maySave}
         onUndo={() => dispatch({ type: 'undo' })}
         onRedo={() => dispatch({ type: 'redo' })}
         onSave={usedBy.length > 0 ? () => setWarning(true) : editor.save}
@@ -61,7 +66,7 @@ export default function SheetEditor({ initial, onSave, onClose, justSaved, usedB
       />
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} state={state} dispatch={dispatch} />
       <ConfirmDiscard open={leaving.asking} title={state.ex.title} onCancel={leaving.stay} onDiscard={leaving.leave} />
-      <SaveWarning open={warning} usedBy={usedBy} onCancel={() => setWarning(false)} onOverwrite={overwrite} onSaveCopy={saveCopy} />
+      <SaveWarning open={warning && editor.maySave} usedBy={usedBy} onCancel={() => setWarning(false)} onOverwrite={overwrite} onSaveCopy={saveCopy} />
       <Toolbar state={state} dispatch={dispatch} />
       <SheetSurface
         ex={state.ex}

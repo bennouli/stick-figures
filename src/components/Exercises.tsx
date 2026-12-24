@@ -1,7 +1,8 @@
 import { clsx } from 'clsx'
 import { useMetronomeContext } from '../audio/MetronomeContext'
 import type { Exercise } from '../exercise/model'
-import type { StoredExercise } from '../exercise/store'
+import type { ListedExercise, StoredExercise } from '../exercise/store'
+import { SwapMark } from '../swap/SwapMark'
 import { Button } from '../ui/Button'
 import { Toggle } from '../ui/Toggle'
 import { LazyScore as Score } from './LazyScore'
@@ -15,14 +16,17 @@ interface Actions {
 
 interface Props extends Actions {
   builtIn: Exercise[]
-  own: StoredExercise[]
+  /** The user's own exercises as the list has them: each says whether its entry carries the mark of a swap. */
+  own: ListedExercise[]
   /** The exercise shown; the first one while unset or unknown. */
   selectedId?: string
   onSelect: (id: string) => void
 }
 
 export function Exercises({ builtIn, own, selectedId, onSelect, ...actions }: Props) {
-  const all = [...builtIn, ...own.map((o) => o.exercise)]
+  // A swapped exercise with no account's version is listed, and there is nothing of it to look at (rule W2).
+  const toLookAt = own.filter(({ swap }) => swap !== 'alone')
+  const all = [...builtIn, ...toLookAt.map(({ content }) => content.exercise)]
   const selected = all.find((e) => e.id === selectedId) ?? all[0]
   const m = useMetronomeContext()
 
@@ -32,32 +36,41 @@ export function Exercises({ builtIn, own, selectedId, onSelect, ...actions }: Pr
     if (ex.timeSignature.beats !== m.settings.beats) m.setBeats(ex.timeSignature.beats)
   }
 
-  const item = (ex: Exercise) => (
-    <Toggle
-      key={ex.id}
-      pressed={ex.id === selected?.id}
-      onClick={() => select(ex)}
-      className="px-4 py-3.5 text-left stacked:whitespace-nowrap"
-    >
+  /**
+   * An entry of the list. One that is `marked` carries the mark of a swap (rule W3). Tapping an entry
+   * selects its exercise, to look at it, unless the entry says what else it does.
+   */
+  const entry = (ex: Exercise, marked = false, onClick = () => select(ex)) => (
+    <Toggle key={ex.id} pressed={ex.id === selected?.id} onClick={onClick} className="flex items-center justify-between gap-2 px-4 py-3.5 text-left stacked:whitespace-nowrap">
       {ex.title}
+      {marked && (
+        <>
+          {' '}
+          <SwapMark />
+        </>
+      )}
     </Toggle>
   )
+
+  /**
+   * The entry of one of the user's own exercises. Of a swapped one with no account's version there is
+   * nothing to look at, so its entry opens it instead, which asks which version to open (rule W11).
+   */
+  const ownEntry = ({ content, swap }: ListedExercise) => entry(content.exercise, swap !== undefined, swap === 'alone' ? () => actions.onEdit(content) : undefined)
 
   return (
     <div className="flex h-full gap-6 page-pad stacked:flex-col">
       <nav className="flex w-64 min-w-48 flex-col gap-1.5 overflow-y-auto stacked:w-auto stacked:shrink-0 stacked:flex-row stacked:items-center stacked:overflow-x-auto">
         <ListHeading first>Built-in</ListHeading>
-        {builtIn.map(item)}
+        {builtIn.map((ex) => entry(ex))}
         <ListHeading>Mine</ListHeading>
         {own.length === 0 && (
           <p className="mt-1 text-fg-muted stacked:mt-0 stacked:whitespace-nowrap">Nothing yet – create one in the editor.</p>
         )}
-        {own.map(({ exercise }) => item(exercise))}
+        {own.map(ownEntry)}
       </nav>
 
-      {selected && (
-        <ExerciseDetail exercise={selected} ownItem={own.find((o) => o.exercise.id === selected.id)} {...actions} />
-      )}
+      {selected && <ExerciseDetail exercise={selected} ownItem={toLookAt.find(({ id }) => id === selected.id)?.content} {...actions} />}
     </div>
   )
 }

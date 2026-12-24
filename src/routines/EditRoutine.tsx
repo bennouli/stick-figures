@@ -14,7 +14,8 @@ import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import type { ExerciseStore } from '../exercise/store'
-import { useConfirmLeave } from '../lib/useConfirmLeave'
+import { passing, useConfirmLeave } from '../lib/useConfirmLeave'
+import { type OnTopOf, useMaySave } from '../store/editing'
 import { ExercisePicker } from './ExercisePicker'
 import { ItemList } from './ItemList'
 import { addItem, foundItems, itemCountText, type Routine, routineName } from './model'
@@ -23,14 +24,20 @@ import { SheetViewer } from './SheetViewer'
 import { SidebarLayout, SidebarToggle } from './Sidebar'
 
 interface Props {
-  /** The routine as it is stored, or a new one that is not stored yet. */
+  /** What edit state opens with: the routine as it is stored, or a new one that is not stored yet. */
   initial: Routine
+  /**
+   * What edit state holds is unsaved changes on top of this, and not on top of `initial`: the routine was
+   * opened with, or has got, a version that was set aside (rules W12 and W13).
+   */
+  onTopOf?: OnTopOf<Routine>
   /** Where the routine's exercises are looked up and picked from. */
   exerciseStore: ExerciseStore
   /** The routine was never saved. */
   isNew: boolean
   /** Stores the routine and leaves. */
-  onSave: (routine: Routine) => void
+  /** Save was pressed. `changed` is whether edit state has unsaved changes, the same as for its warning on leaving (rule Y17). */
+  onSave: (routine: Routine, changed: boolean) => void
   /** Removes the routine and leaves. */
   onDelete: () => void
   /** Leaves without saving. With unsaved changes the leave waits for the answer to the Discard question. */
@@ -52,15 +59,18 @@ const editedKey = (routine: Routine) => JSON.stringify([routine.name, routine.it
  * A routine's edit state: entered with Edit or the dashed tile, left with Save or Cancel.
  * It works on its own copy, so nothing is stored before Save.
  */
-export function EditRoutine({ initial, exerciseStore, isNew, onSave, onDelete, onCancel }: Props) {
+export function EditRoutine({ initial, onTopOf = { saved: initial }, exerciseStore, isNew, onSave, onDelete, onCancel }: Props) {
   const [draft, setDraft] = useState(initial)
-  const leaving = useConfirmLeave(editedKey(draft) !== editedKey(initial))
+  const changed = onTopOf.saved === null || editedKey(draft) !== editedKey(onTopOf.saved)
+  const leaving = useConfirmLeave(changed)
+  const maySave = useMaySave()
   const nameId = useId()
   // Open on every entry into edit state, and kept only as long as this edit state lasts.
   const [listOpen, setListOpen] = useState(true)
   const listId = useId()
-  // The items that have a row. One whose exercise went while the routine is being edited has none; it is
-  // left in the copy, since only the storage can tell that it is lost, and is not stored again on Save.
+  // The items that have a row. One whose exercise is not there has none. It is left in the copy: it is
+  // back if its exercise is while the routine is being edited, and a Save of a change drops it if not
+  // (rule E4). On its own it is no unsaved change, and a Save without one stores nothing (rule Y17).
   const items = foundItems(draft, exerciseStore.find)
 
   return (
@@ -84,7 +94,7 @@ export function EditRoutine({ initial, exerciseStore, isNew, onSave, onDelete, o
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>Cancel</AlertDialogCancel>
-              <AlertDialogAction variant="destructive" onClick={() => leaving.pass(onDelete)}>
+              <AlertDialogAction variant="destructive" onClick={() => passing(onDelete)}>
                 Delete routine
               </AlertDialogAction>
             </AlertDialogFooter>
@@ -93,7 +103,9 @@ export function EditRoutine({ initial, exerciseStore, isNew, onSave, onDelete, o
         <Button variant="secondary" onClick={onCancel}>
           Cancel
         </Button>
-        <Button onClick={() => leaving.pass(() => onSave(draft))}>Save</Button>
+        <Button disabled={!maySave} onClick={() => passing(() => onSave(draft, changed))}>
+          Save
+        </Button>
       </div>
 
       {/* Cancel, a tab and the browser's back button all end here when there are unsaved changes. */}
@@ -123,7 +135,7 @@ export function EditRoutine({ initial, exerciseStore, isNew, onSave, onDelete, o
         sidebar={
           <>
             <ItemList items={items} onEdit={setDraft} />
-            <ExercisePicker routine={draft} builtIn={exerciseStore.builtIn} own={exerciseStore.own.map((o) => o.exercise)} onAdd={(exercise) => setDraft((d) => addItem(d, exercise))} />
+            <ExercisePicker routine={draft} builtIn={exerciseStore.builtIn} own={exerciseStore.ownThere.map((o) => o.exercise)} onAdd={(exercise) => setDraft((d) => addItem(d, exercise))} />
           </>
         }
       >

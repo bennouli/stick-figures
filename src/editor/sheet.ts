@@ -8,7 +8,9 @@ import {
   type Duration,
   type Exercise,
   type Instrument,
+  isWritable,
   KIT,
+  MAX_TUPLET,
   type Measure,
   measureTicks,
   type Note,
@@ -18,6 +20,7 @@ import {
   tupletIn,
 } from '../exercise/model'
 import { valuesFor } from '../exercise/toAlphaTex'
+import { newId } from '../lib/newId'
 
 export interface Cursor {
   measure: number
@@ -32,7 +35,8 @@ export interface Palette {
   tuplet?: Tuplet
 }
 
-export const newExerciseId = () => `own-${Date.now().toString(36)}`
+/** The id of a new exercise of the user's own, made as a routine's is (rule E1). The prefix is the one exercises always had. */
+export const newExerciseId = () => newId('own')
 
 export const copyExercise = (ex: Exercise, id: string): Exercise => ({ ...structuredClone(ex), id, title: `${ex.title} (copy)`, builtIn: undefined })
 
@@ -167,8 +171,11 @@ export function addBar(ex: Exercise, after: number, copy: boolean): Exercise {
   return copy ? next : restBar(next, after + 1)
 }
 
+/** The exercise with at least one bar, as everything in the editor expects it: one without any gets a bar of rests. */
+export const withABar = (ex: Exercise): Exercise => (ex.measures.length > 0 ? ex : restBar({ ...ex, measures: [{ voices: [[]] }] }, 0))
+
 export function deleteBar(ex: Exercise, index: number): Exercise {
-  if (ex.measures.length === 1) return restBar({ ...ex, measures: [{ voices: [[]] }] }, 0)
+  if (ex.measures.length === 1) return withABar({ ...ex, measures: [] })
   return { ...ex, measures: ex.measures.filter((_, i) => i !== index) }
 }
 
@@ -195,10 +202,11 @@ export function normalize(ex: Exercise): Exercise {
 /**
  * Fills the remainder of a bar with rests, first completing a tuplet group the bar ends in. Never
  * cuts anything: a bar that is too long stays too long (and is marked in the editor), so no input is lost.
+ * A bar with more room than can be written as rests stays as it is (`isWritable`).
  */
 export function fitVoice(beats: Beat[], barTicks: number): Beat[] {
   const left = barTicks - sumTicks(beats)
-  if (left < 0.5) return beats
+  if (left < 0.5 || !isWritable(left)) return beats
   const groupRests = restsToComplete(beats, left)
   const gap = valuesFor(left - sumTicks(groupRests))
   return gap ? [...beats, ...groupRests, ...restsOf(gap)] : beats
@@ -212,12 +220,14 @@ function restsToComplete(beats: Beat[], room: number): Beat[] {
   const full = plainSpan(first)
   // The shortest span groupEnd accepts that holds these beats.
   let shortest = Math.min(TPQ, full)
+  // A tuplet that takes no time has no span: doubling it would never get there.
+  if (shortest <= 0) return []
   while (shortest < g.ticks - 0.5) shortest *= 2
   // A lone beat starts a full group of its value, if the bar has room for it.
   const missing = (g.from === g.to && full - g.ticks < room + 0.5 ? full : shortest) - g.ticks
   if (missing > room + 0.5) return []
   const count = missing / beatTicks({ duration: first.duration, tuplet: first.tuplet })
-  return Number.isInteger(count) ? restsOf(Array(count).fill({ duration: first.duration }), first.tuplet) : (tupletRests(missing, first.tuplet!) ?? [])
+  return equalRests(count, first.duration, first.tuplet!) ?? tupletRests(missing, first.tuplet!) ?? []
 }
 
 export function fitAll(ex: Exercise): Exercise {
@@ -246,6 +256,10 @@ export function overwriteRhythm(ex: Exercise, c: Cursor, p: Palette): Exercise {
 const sumTicks = (bs: Beat[]) => bs.reduce((s, b) => s + beatTicks(b), 0)
 const restsOf = (vals: Pick<Beat, 'duration' | 'dots'>[], tuplet?: Tuplet): Beat[] =>
   vals.map((v) => (tuplet ? { ...v, tuplet, notes: [] } : { ...v, notes: [] }))
+
+/** `count` tuplet rests of one value. Null when that is no whole number of rests, or more than a tuplet can have. */
+const equalRests = (count: number, duration: Duration, tuplet: Tuplet): Beat[] | null =>
+  Number.isInteger(count) && count >= 0 && count <= MAX_TUPLET ? restsOf(Array(count).fill({ duration }), tuplet) : null
 
 /**
  * Rests for the `freed` ticks a shortened beat leaves, as far as the bar is `missing` ticks:
@@ -424,7 +438,7 @@ export function overwriteRhythmAt(ex: Exercise, c: Cursor, p: Palette): { ex: Ex
   const target = beats[c.beat]
   const g = target ? tupletGroup(beats, c.beat) : null
   // A new group starts with one beat followed by rests of the same tuplet value, all without a dot.
-  const group = [withValue(target, p.tuplet ? { ...p, dots: 0 } : p, p.tuplet), ...(p.tuplet ? restsOf(Array(p.tuplet.n - 1).fill({ duration: p.duration }), p.tuplet) : [])]
+  const group = [withValue(target, p.tuplet ? { ...p, dots: 0 } : p, p.tuplet), ...((p.tuplet && equalRests(p.tuplet.n - 1, p.duration, p.tuplet)) ?? [])]
   const edit = !g
     ? plainBeat(beats, c.beat, group, measureTicks(timeSignatures(ex)[c.measure]))
     : p.tuplet?.n === target.tuplet?.n

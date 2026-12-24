@@ -1,14 +1,36 @@
 {
-  // Cloudflare hosting: the built app is served as static files, with no Worker code yet.
-  // The name must match the Worker's name in the Cloudflare dashboard, or its builds fail.
+  // One Worker: it answers /api/ itself and serves the built app as static files.
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "stick-figures",
+  "name": "gruv",
+  "main": "worker/index.ts",
   "compatibility_date": "2026-12-22",
+  // The live site is on its own domain alone (worker/surroundings.ts).
+  "workers_dev": false,
+  "preview_urls": true,
   "assets": {
-    "directory": "./dist/",
+    // No "directory": the Cloudflare Vite plugin points this at the client build (dist/client).
+    "binding": "ASSETS",
     // Unknown paths get index.html, so client-side routes survive a reload.
-    "not_found_handling": "single-page-application"
+    "not_found_handling": "single-page-application",
+    // Paths under /api/ reach the Worker before any file is looked up.
+    "run_worker_first": ["/api/*"]
   },
-  // Lets Cloudflare build a preview for every pull request. Empty: previews use the settings above.
+  // Accounts and what they sync. Its tables are the files in migrations/.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "stick-figures",
+      "database_id": "98a2eade-d2ef-4ba1-a712-22e3d7423957",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Sends the sign-in codes. Without it there is no sign-in.
+  "send_email": [{ "name": "EMAIL" }],
+  // The daily cleanup (worker/cleanup.ts).
+  "triggers": { "crons": ["23 3 * * *"] },
+  // How often one account may pull and push, in requests per 60 seconds (worker/app.ts).
+  "ratelimits": [{ "name": "SYNC_LIMIT", "namespace_id": "1001", "simple": { "limit": 200, "period": 60 } }],
+  // A preview has only what is listed here: no database, no mail, so nobody can sign in on one. The block has to be
+  // there, even empty, for there to be previews.
   "previews": {}
 }

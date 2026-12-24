@@ -16,6 +16,7 @@ import {
   selectedDivision,
   selectedValue,
 } from '../editorState'
+import { ODD_EXERCISES } from '../../test/oddNumbers'
 import { voiceOf } from '../sheet'
 
 const rest = (duration: Duration): Beat => ({ duration, notes: [] })
@@ -439,6 +440,67 @@ describe('unsaved changes', () => {
   })
 })
 
+describe('unsaved changes on top of another version', () => {
+  const settings = { autofill: true, voices: 'single' } as const
+  const withSnare = () => exercise([hit(4, 'snare'), rest(4), rest(4), rest(4)])
+
+  it('W6: an exercise opened on top of a saved one is unsaved changes at once, with nothing to undo', () => {
+    const s = initEditor(withSnare(), settings, false, fourRests())
+    expect(hands(s)).toEqual(['4:snare', '4:-', '4:-', '4:-'])
+    expect(isDirty(s)).toBe(true)
+    expect(canUndo(s)).toBe(false)
+    expect(s.justSaved).toBe(false)
+  })
+
+  it('W6: saving it makes it clean, and it is clean from the start when the saved one has the same music', () => {
+    expect(isDirty(run(initEditor(withSnare(), settings, false, fourRests()), { type: 'saved' }))).toBe(false)
+    expect(isDirty(initEditor(withSnare(), settings, false, withSnare()))).toBe(false)
+  })
+
+  it('W6: the saved one is shaped the same way as the one on the sheet: filled by autofill, and in the voice mode', () => {
+    // A short bar is filled in the saved one too, so the rest that autofill adds is no unsaved change.
+    const filled = exercise([hit(4, 'snare'), { duration: 2, dots: 1, notes: [] }])
+    expect(isDirty(initEditor(filled, settings, false, exercise([hit(4, 'snare')])))).toBe(false)
+    expect(isDirty(initEditor(filled, { ...settings, autofill: false }, false, exercise([hit(4, 'snare')])))).toBe(true)
+    // The feet of the saved one are merged onto the hands' stems like those on the sheet.
+    const twoVoices: Exercise = { ...fourRests(), measures: [{ voices: [[hit(1, 'snare')], [hit(1, 'kick')]] }] }
+    expect(initEditor(fourRests(), settings, false, twoVoices).saved?.measures[0].voices).toEqual([[hit(1, 'snare', 'kick')]])
+    expect(isDirty(initEditor(exercise([hit(1, 'snare', 'kick')]), settings, false, twoVoices))).toBe(false)
+  })
+
+  it('W12: what is on the sheet becomes unsaved changes on top of another version, and stays as it is', () => {
+    const edited = run(open(), enter('snare'), { type: 'saved' })
+    const s = run(edited, { type: 'onTopOf', saved: exercise([hit(4, 'kick'), rest(4), rest(4), rest(4)]) })
+    expect(isDirty(s)).toBe(true)
+    expect(s.justSaved).toBe(false)
+    expect({ ex: s.ex, cursor: s.cursor, past: s.past, future: s.future }).toEqual({ ex: edited.ex, cursor: edited.cursor, past: edited.past, future: edited.future })
+    // Saving is what makes it clean again.
+    expect(isDirty(run(s, { type: 'saved' }))).toBe(false)
+  })
+
+  it('W12: on top of a version with the same music nothing is unsaved, however that version is shaped', () => {
+    const s = run(open(fourRests()), enter('snare'), { type: 'onTopOf', saved: exercise([hit(4, 'snare'), rest(4), rest(4)]) })
+    expect(hands(s)).toEqual(['4:snare', '4:-', '4:-', '4:-'])
+    expect(isDirty(s)).toBe(false)
+    const twoVoices: Exercise = { ...fourRests(), measures: [{ voices: [[hit(1, 'snare')], [hit(1, 'kick')]] }] }
+    expect(isDirty(run(open(exercise([hit(1, 'snare', 'kick')])), { type: 'onTopOf', saved: twoVoices }))).toBe(false)
+  })
+
+  it('W9: with nothing saved to be on top of, all that is on the sheet is unsaved until it is saved, in either voice mode', () => {
+    const s = initEditor(withSnare(), settings, false, null)
+    expect(isDirty(s)).toBe(true)
+    expect(isDirty(run(s, { type: 'voices', mode: 'separate' }))).toBe(true)
+    expect(isDirty(run(s, { type: 'saved' }))).toBe(false)
+  })
+
+  it('W12: what was just saved is unsaved again when its saved version is gone', () => {
+    const s = run(open(), enter('snare'), { type: 'saved' }, { type: 'onTopOf', saved: null })
+    expect(hands(s)).toEqual(['4:snare', '4:-', '4:-', '4:-'])
+    expect(isDirty(s)).toBe(true)
+    expect(s.justSaved).toBe(false)
+  })
+})
+
 describe('settings', () => {
   it('title, time signature and tempo are undoable changes', () => {
     const s = run(open(), { type: 'title', title: 'Groove' }, { type: 'beats', delta: -1 }, { type: 'unit' }, { type: 'tempo', bpm: 120 })
@@ -593,5 +655,55 @@ describe('bugs found in review', () => {
     const removed = run(s, enter('kick'))
     expect(hands(removed)[1]).toBe('8t3:snare')
     expect(accepts(removed, 'kick')).toBe(false)
+  })
+})
+
+describe('an exercise the app would not write', () => {
+  const settings = [true, false].flatMap((autofill) => (['single', 'separate'] as const).map((voices) => ({ autofill, voices })))
+  const allBeats = (s: EditorState) => s.ex.measures.flatMap((m) => m.voices.flat())
+  /** Everything that sets a value, fills a bar or moves on, from the first beat. */
+  const edits: Action[] = [
+    { type: 'select', cursor: { measure: 0, voice: 0, beat: 1 } },
+    enter('snare'),
+    { type: 'value', duration: 8 },
+    { type: 'dot' },
+    { type: 'tupletDivision', n: 5 },
+    { type: 'tuplet' },
+    { type: 'delete' },
+    { type: 'next' },
+    { type: 'insertBefore' },
+    { type: 'duplicateBar' },
+    { type: 'emptyBar' },
+    { type: 'voices', mode: 'separate' },
+    { type: 'voices', mode: 'single' },
+  ]
+
+  it.each(ODD_EXERCISES)('D10: opens and can be edited with %s', (_, odd) => {
+    for (const setting of settings) {
+      const opened = open(odd, setting)
+      expect(allBeats(opened).length).toBeLessThan(100)
+      expect(isDirty(opened)).toBe(false)
+      // Each edit alone, and all of them one after the other.
+      for (const edit of edits) expect(allBeats(run(opened, edit)).length).toBeLessThan(300)
+      expect(allBeats(run(opened, ...edits)).length).toBeLessThan(1000)
+    }
+  })
+
+  it('D10: a bar that is too long to be filled keeps its notes, and one tap on the time signature makes it a usual one', () => {
+    const long = open({ ...exercise([hit(4, 'snare')]), timeSignature: { beats: 1e300, unit: 4 } })
+    expect(hands(long)).toEqual(['4:snare'])
+    const usual = run(long, { type: 'beats', delta: -1 })
+    expect(usual.ex.timeSignature.beats).toBe(16)
+    expect(hands(usual)).toEqual(['4:snare', '1.:-', '1:-', '1:-', '4:-'])
+  })
+
+  it.each(settings)('D10: one without bars opens with one bar of rests, which is no unsaved change: %o', (setting) => {
+    const opened = open(exercise(), setting)
+    expect(hands(opened)).toEqual(['1:-'])
+    expect(isDirty(opened)).toBe(false)
+    expect(cursorBeat(opened)).toEqual(rest(1))
+    expect(hands(run(opened, enter('snare')))[0]).toMatch(/snare/)
+    // It can be what the unsaved changes are on top of, too.
+    expect(isDirty(initEditor(exercise(), setting, false, fourRests()))).toBe(true)
   })
 })

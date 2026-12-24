@@ -11,7 +11,7 @@ const OPERATOR = {
   email: 'bennouli@pm.me',
 }
 
-const DOMAIN = 'stickfigures.online'
+const DOMAIN = 'gruv.app'
 const LAST_UPDATED = { de: '24. Dezember 2026', en: '24 December 2026' }
 
 type Lang = keyof typeof LAST_UPDATED
@@ -71,9 +71,10 @@ export function Privacy() {
           <h2 className="text-2xl font-bold">Datenschutzerklärung</h2>
           <Section title="Kurz gesagt">
             <p>
-              {APP_NAME} hat keine Benutzerkonten und setzt keine Cookies. Deine Übungen, Routinen und Einstellungen bleiben auf deinem Gerät. Beim
-              Laden der App verarbeitet unser Hosting-Anbieter technisch notwendige Daten. Besuche zählen wir mit Cloudflare Web Analytics nur, wenn
-              du es erlaubst.
+              Du kannst {APP_NAME} ohne Benutzerkonto nutzen. Dann bleiben deine Übungen, Routinen und Einstellungen auf deinem Gerät. Ein Konto
+              ist freiwillig: Mit einem Konto speichern wir deine Übungen, deine Routinen und die Einstellungen des Editors zusätzlich auf unserem
+              Server, damit du sie auf all deinen Geräten hast, und die Anmeldung setzt ein Cookie. Beim Laden der App verarbeitet unser
+              Hosting-Anbieter technisch notwendige Daten. Besuche zählen wir mit Cloudflare Web Analytics nur, wenn du es erlaubst.
             </p>
           </Section>
 
@@ -116,16 +117,91 @@ export function Privacy() {
             <AnalyticsChoice lang="de" />
           </Section>
 
+          <Section title="Benutzerkonto (freiwillig)">
+            <p>
+              Ein Konto ist freiwillig. Ohne Konto bleibt alles wie bisher auf deinem Gerät. Mit einem Konto gleicht die App deine Übungen und
+              Routinen zwischen deinen Geräten ab. Du meldest dich mit deiner E-Mail-Adresse an und bekommst dafür einen sechsstelligen Code per
+              E-Mail. Ein Passwort gibt es nicht.
+            </p>
+            <p>Für ein Konto speichern wir:</p>
+            <List>
+              <li>deine E-Mail-Adresse;</li>
+              <li>
+                deine eigenen Übungen und Routinen, zu jeder Routine, ob sie weiterläuft, und die zwei Einstellungen des Editors (Pausen automatisch
+                auffüllen, getrennte Stimmen für Hände und Füße), jeweils mit dem Zeitpunkt, zu dem sie gespeichert wurden;
+              </li>
+              <li>
+                wie viel dein Konto enthält und wie viele Änderungen es an dem Tag übernommen hat, an dem zuletzt welche gesendet wurden, weil
+                beides begrenzt ist;
+              </li>
+              <li>
+                deine Anmeldung auf jedem deiner Geräte (die Sitzung), mit der IP-Adresse und der Kennung des Browsers (User-Agent), wie die
+                Anmelde-Bibliothek sie beim Anmelden festhält;
+              </li>
+              <li>
+                damit Anmeldecodes nicht beliebig oft angefordert oder ausprobiert werden können: wie oft und wann zuletzt von einer IP-Adresse ein
+                Code angefordert oder eingegeben oder eine andere Anfrage zu einem Konto gestellt wurde, und die Zeitpunkte, zu denen Codes an deine
+                E-Mail-Adresse geschickt wurden, jeweils mit der IP-Adresse, von der aus der Code angefordert wurde, diese nicht im Klartext,
+                sondern als Hash mit einem geheimen Schlüssel.
+              </li>
+            </List>
+            <p>
+              Beim Anmelden wird ein Cookie gesetzt. Es ist nötig, damit die Anmeldung funktioniert: Es hält dich auf diesem Gerät angemeldet. Für
+              etwas anderes wird es nicht verwendet, und ein weiteres Cookie setzt die App nicht.
+            </p>
+            <p>
+              Gespeichert wird das alles bei Cloudflare, in einer Datenbank, die in der EU geführt wird. Den Anmeldecode verschickt der E-Mail-Dienst
+              von Cloudflare, der dafür deine E-Mail-Adresse und den Code erhält. Cloudflare ist derselbe Anbieter, der auch die App ausliefert
+              (siehe „Hosting und Server-Logs“).
+            </p>
+            <p>Wir speichern diese Daten, bis du dein Konto löschst. Manches wird früher gelöscht:</p>
+            <List>
+              <li>eine Sitzung, wenn du dich abmeldest, und sonst spätestens 90 Tage nach ihrer letzten Benutzung;</li>
+              <li>
+                nach 30 Tagen: der Vermerk, dass eine Übung oder Routine gelöscht wurde (ihr Inhalt wird sofort gelöscht), und der Vermerk, dass
+                eine Änderung übernommen wurde;
+              </li>
+              <li>
+                nach einem Tag: was das Anfordern eines Codes hinterlässt, auch wenn sich danach niemand anmeldet, also der unbenutzte Code und die
+                Aufzeichnungen über Anfragen und verschickte Codes.
+              </li>
+            </List>
+            <p>
+              Was nach einer Frist gelöscht wird, entfernt ein Aufräumen, das einmal am Tag läuft. Es kann deshalb jeweils bis zu einem Tag länger
+              dauern. In den Sicherungen, die Cloudflare von der Datenbank anlegt, bleiben gelöschte Daten bis zu 30 Tage länger erhalten.
+            </p>
+            <p>
+              Dein Konto und alles, was dafür gespeichert ist, kannst du jederzeit selbst löschen: in der App, auf der Kontoseite. Das löscht es
+              sofort, auch die unbenutzten Codes und die Aufzeichnung der an deine Adresse verschickten Codes. Nur was pro IP-Adresse gezählt wird und
+              dass ein Code verschickt wurde, ohne deine E-Mail-Adresse, bleibt, bis das Aufräumen es entfernt: Es gehört zu keinem Konto.
+            </p>
+          </Section>
+
           <Section title="Speicherung auf deinem Gerät">
             <p>
-              Deine eigenen Übungen, deine Routinen, deine Einstellungen (zum Beispiel Tempo und Takt des Metronoms) und deine Antwort zu Web Analytics speichert die App im lokalen Speicher
-              deines Browsers (localStorage). Damit die App offline funktioniert, legt sie außerdem ihre eigenen Dateien im Cache des Browsers ab
-              (Service Worker). Diese Daten werden nicht an uns oder an Dritte übertragen. Wir haben keinen Zugriff darauf.
+              Deine eigenen Übungen, deine Routinen und die Einstellungen des Editors speichert die App in der Datenbank deines Browsers
+              (IndexedDB), dazu zu jeder Routine, ob sie weiterläuft. Wenn du dich anmeldest, merkt sie sich dort auch, mit welchem Konto dieses
+              Gerät verbunden ist (seine E-Mail-Adresse und seine Kennung), und den Stand von Anmeldung und Abgleich. Meldest du dich dann mit
+              einem anderen Konto an, merkt sie sich auch dessen E-Mail-Adresse und Kennung, bis du dich für eines der beiden entschieden hast.
+              Die Einstellungen dieses Geräts (zum Beispiel Tempo und Takt des Metronoms) und deine Antwort zu Web Analytics speichert sie im
+              lokalen Speicher deines Browsers (localStorage). Damit die App offline funktioniert, legt sie außerdem ihre eigenen Dateien im
+              Cache des Browsers ab (Service Worker). Ohne Konto wird nichts davon an uns oder an Dritte übertragen, und wir haben keinen Zugriff
+              darauf. Mit einem Konto überträgt die App deine Übungen, deine Routinen und die Einstellungen des Editors an unseren Server (was
+              genau, steht unter „Benutzerkonto“). Die Einstellungen dieses Geräts und deine Antwort zu Web Analytics bleiben immer auf deinem
+              Gerät.
+            </p>
+            <p>
+              Wenn du einen Anmeldecode anforderst, merkt sich die App im lokalen Speicher außerdem die E-Mail-Adresse, an die er geschickt
+              wird, und wie weit du damit bist: wann du ihn angefordert hast, wie oft er falsch eingegeben wurde und, wenn du damit dein Konto
+              löschst, um welches Konto es geht. So kannst du den Code auch dann noch eingeben, wenn die App zwischendurch neu startet. Sie
+              löscht das, sobald der richtige Code eingegeben ist, du abbrichst oder dieses Gerät nicht mehr mit seinem Konto verbunden ist
+              (zum Beispiel, weil du dich abgemeldet hast). Ein Code gilt 5 Minuten; ist er abgelaufen, löscht sie es spätestens, wenn die App
+              das nächste Mal startet.
             </p>
             <p>
               Diese Speicherung ist unbedingt erforderlich, damit die App die von dir gewünschten Funktionen bereitstellen kann (§ 25 Abs. 2 Nr.
               2 TDDDG). Du kannst die Daten jederzeit löschen, indem du die Websitedaten in deinem Browser löschst oder die App von deinem Gerät
-              entfernst. Deine eigenen Übungen und Routinen gehen dabei verloren.
+              entfernst. Deine eigenen Übungen und Routinen gehen dabei verloren, soweit sie nicht in einem Konto gespeichert sind.
             </p>
           </Section>
 
@@ -152,8 +228,10 @@ export function Privacy() {
           <h2 className="text-2xl font-bold">Privacy policy</h2>
           <Section title="In short">
             <p>
-              {APP_NAME} has no user accounts and sets no cookies. Your exercises, routines and settings stay on your device. When the app loads, our
-              hosting provider processes technically necessary data. We count visits with Cloudflare Web Analytics only if you allow it.
+              You can use {APP_NAME} without an account. Then your exercises, routines and settings stay on your device. An account is optional:
+              with one, we also store your exercises, your routines and the editor's settings on our server, so that you have them on all your
+              devices, and signing in sets one cookie. When the app loads, our hosting provider processes technically necessary data. We count
+              visits with Cloudflare Web Analytics only if you allow it.
             </p>
           </Section>
 
@@ -194,16 +272,86 @@ export function Privacy() {
             <AnalyticsChoice lang="en" />
           </Section>
 
+          <Section title="Account (optional)">
+            <p>
+              An account is optional. Without one, everything stays on your device as before. With an account, the app keeps your exercises and
+              routines in sync between your devices. You sign in with your email address and a six-digit code that is sent to it. There is no
+              password.
+            </p>
+            <p>For an account we store:</p>
+            <List>
+              <li>your email address;</li>
+              <li>
+                your own exercises and routines, for each routine whether it keeps running, and the editor's two settings (autofill rests, separate
+                hand and feet voices), each with the time it was saved;
+              </li>
+              <li>
+                how much your account holds, and how many changes it took over on the day when some were last sent, because both are limited;
+              </li>
+              <li>
+                your sign-in on each of your devices (the session), with the IP address and the browser's identification (user agent) as the
+                sign-in library records them when you sign in;
+              </li>
+              <li>
+                so that sign-in codes cannot be asked for or tried without limit: how often and when last an IP address asked for a code, entered
+                one or made another request about an account, and the times at which codes were sent to your email address, each with the IP
+                address that asked for the code, not in the clear but as a hash with a secret key.
+              </li>
+            </List>
+            <p>
+              Signing in sets one cookie. It is needed for signing in to work: it keeps you signed in on this device. It is not used for anything
+              else, and the app sets no other cookie.
+            </p>
+            <p>
+              All of this is stored at Cloudflare, in a database that is kept in the EU. The sign-in code is sent by Cloudflare's email service,
+              which is given your email address and the code for that. Cloudflare is the same provider that delivers the app (see “Hosting and
+              server logs”).
+            </p>
+            <p>We keep this data until you delete your account. Some of it is deleted sooner:</p>
+            <List>
+              <li>a session when you sign out, and otherwise at the latest 90 days after it was last used;</li>
+              <li>
+                after 30 days: the mark that an exercise or routine was deleted (its content is deleted at once), and the note that a change was
+                applied;
+              </li>
+              <li>
+                after a day: what asking for a code leaves behind even when nobody signs in afterwards, which is the unused code and the records of
+                requests and of sent codes.
+              </li>
+            </List>
+            <p>
+              What is deleted after a set time is removed by a cleanup that runs once a day, so each can take up to a day longer. Cloudflare's
+              backups of the database keep deleted data for up to 30 days more.
+            </p>
+            <p>
+              You can delete your account and everything stored for it yourself at any time: in the app, on the account page. That removes it at
+              once, with the unused codes and the record of the codes sent to your address. Only what is counted per IP address, and that a
+              code was sent, without your email address, stays until the cleanup removes it: it belongs to no account.
+            </p>
+          </Section>
+
           <Section title="Storage on your device">
             <p>
-              The app keeps your own exercises, your routines, your settings (for example the metronome's tempo and time signature) and your answer about Web
-              Analytics in your browser's local
-              storage (localStorage). So that the app works offline, it also keeps its own files in the browser's cache (service worker). This
-              data is not sent to us or to anyone else. We have no access to it.
+              The app keeps your own exercises, your routines and the editor's settings in your browser's database (IndexedDB), and for each
+              routine whether it keeps running. If you sign in, it also remembers there which account this device is connected to (its email
+              address and its id) and where signing in and syncing stand. If you then sign in to another account, it remembers that one's email
+              address and id too, until you have chosen between the two. It keeps this device's settings (for example the metronome's tempo and
+              time signature) and your answer about Web Analytics in your browser's local storage (localStorage). So that the app works offline, it
+              also keeps its own files in the browser's cache (service worker). Without an account, none of this is sent to us or to anyone else,
+              and we have no access to it. With an account, the app sends your exercises, your routines and the editor's settings to our server
+              (“Account” says exactly what). This device's settings and your answer about Web Analytics always stay on your device.
+            </p>
+            <p>
+              When you ask for a sign-in code, the app also remembers in local storage the email address it is sent to, and how far you have
+              got: when you asked for it, how often it was entered wrong and, if you are deleting your account with it, which account that is.
+              That way you can still enter the code if the app starts again in between. It deletes this once the right code has been entered,
+              you cancel, or this device is no longer connected to its account (for example because you signed out). A code is valid for 5
+              minutes; once it has expired, the app deletes this at the latest when it next starts.
             </p>
             <p>
               This storage is strictly necessary to provide the features you ask for (§ 25(2) no. 2 TDDDG). You can delete the data at any time
-              by clearing the site data in your browser or by removing the app from your device. Your own exercises and routines are lost when you do.
+              by clearing the site data in your browser or by removing the app from your device. Your own exercises and routines are lost when you
+              do, unless they are stored in an account.
             </p>
           </Section>
 
@@ -262,6 +410,10 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       {children}
     </section>
   )
+}
+
+function List({ children }: { children: ReactNode }) {
+  return <ul className="flex list-disc flex-col gap-1 pl-5">{children}</ul>
 }
 
 function Address({ lang }: { lang: Lang }) {

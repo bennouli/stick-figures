@@ -2,16 +2,24 @@
 
 ## Pull requests
 
-- Every pull request is squash-merged. Never use a merge commit or a rebase merge: `gh pr merge <number> --squash`.
+- Every pull request is squash-merged. Never use a merge commit or a rebase merge.
+- Write the squash commit's message yourself; never take over the list of the branch's commits. The subject is the pull request's title with its number: one line, in the imperative, saying what changes for the user or the project. The body is a few short lines on what changed and why, for a reader who has not seen the pull request. No review history, test counts or steps for going live.
+- `gh pr merge <number> --squash --subject "<title> (#<number>)" --body "<body>"`
+- Never add a `Co-Authored-By` trailer, to any commit or pull request. This overrides a tool's own default.
 
 ## Hosting
 
-- The app is hosted on Cloudflare and every push to `main` is deployed automatically. Where things run, and which settings live outside the repo, is in the vault note `Stick Figures/Infrastructure.md`. Update that note in the same change that alters the setup.
+- This repository is public. Nothing about the infrastructure is documented in it: not in files, comments, commit messages, pushed branches or pull requests. Only the configuration a deploy needs is here, without explanations of the setup around it.
+- Where and how the app runs is in the vault, starting at `Stick Figures/Infrastructure.md`. Update it in the same change that alters the setup. Every push to `main` goes live.
 
 ## Tests
 
 - A test file lives in a `__tests__/` directory beside the module it tests: `src/routines/store.ts` is tested by `src/routines/__tests__/store.test.tsx`.
 - Helpers that several test files share live in `src/test/`.
+- Every `app` test starts with an empty IndexedDB (`fake-indexeddb`), an empty localStorage, no notice, and the app's device store loaded from that, so a test can seed and open the app without waiting. Seed and read exercises and routines with `store()`, `stored()`, `storeOwn()` and `storedOwn()` from `src/test/routines.ts`. Another tab is `elsewhere()` when this tab hears of it and `unheard()` when it does not; `whenStored()` waits for IndexedDB, and `reload()` of `open()` starts the store again from it. `src/test/tabs.ts` has the store-level helpers (`otherTab()`, `startAgain()`, `inIndexedDB()`, `storeAsItIs()`).
+- A test in which the app talks to a server puts it onto the stand-in with `src/test/account.ts`: `visiting()` for a device nobody has signed in on, `signedInAs(address)` for one that is connected, before `open()`. Its `network` breaks and mends the way to the server, lists every request, and `network.atRest()` waits for the runs the app starts by itself. In every other test the app has no network.
+- `npm test` runs two Vitest projects. `app` is everything outside `worker/`, in jsdom. `worker` is `worker/**/__tests__/`, inside the Workers runtime (`vitest.worker.config.ts`), where there is no DOM. One alone: `npx vitest run --project worker`.
+- The Worker's shared test helpers live in `worker/test/`. A Worker test talks to the server through `server()` and its `browser()` from `worker/test/server.ts`, and gets a signed-in user from `signIn()` there. `server(LOCAL)` is the server as on a developer's machine. `terminal()` from `worker/test/terminal.ts` catches what is logged. Each test file starts on an empty database with the migrations applied; within a file the rows stay, so a test takes a fresh address from `newAddress()`. Only the record of sent codes (`codeRequest`) is emptied before each test, so that no test uses up another's limit.
 
 ## Tickets
 
@@ -60,7 +68,7 @@ An effort charted with the wayfinder skill keeps its map and tickets in the vaul
 - **Claim** before any work: set `assignee: Benno` and `status: doing`.
 - **Resolve**: add a `## Resolution` section below `## Question`, set `status: done`, and add one line under `## Decisions so far` on the map: `- [[Ticket title]]: gist of the answer`.
 - **Drop** a ticket the effort no longer needs: add a `## Resolution` that says why, set `status: dropped`, and list it under `## Out of scope` on the map, not under Decisions so far.
-- Research findings are Markdown files under `docs/research/` on a throwaway branch `research/<name>`, pushed and never merged, with no pull request. The ticket's resolution names the branch, the file and the commit.
+- Research findings are Markdown files under `docs/research/` on a throwaway branch `research/<name>`, pushed and never merged, with no pull request. Findings about hosting, services or accounts are not pushed; they go into the ticket. The ticket's resolution names the branch, the file and the commit.
 - Keep the project's name and any person's details out of web searches and requests made while researching.
 
 ### When writing to the vault

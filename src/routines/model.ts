@@ -5,6 +5,7 @@
 
 import { clampBpm } from '../audio/metronome'
 import type { Exercise } from '../exercise/model'
+import { newId } from '../lib/newId'
 
 /** An exercise's place in a routine. The same exercise can have several, each its own item. */
 export interface RoutineItem {
@@ -24,12 +25,6 @@ export interface Routine {
   keepRunning?: boolean
 }
 
-/**
- * An id for something new. Unique also among ids made in the same millisecond, and made without
- * `crypto.randomUUID`, which browsers only offer on https.
- */
-export const newId = (prefix: string) => `${prefix}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
-
 export const newRoutineId = () => newId('routine')
 
 /** What the dashed tile starts from. It is not stored until it is saved. */
@@ -37,6 +32,9 @@ export const newRoutine = (id: string): Routine => ({ id, name: 'New routine', i
 
 /** The name to show: a routine saved without one is still listed. */
 export const routineName = (routine: Routine) => routine.name.trim() || 'Untitled'
+
+/** A copy of a routine under an id of its own. It is not stored until it is saved, and its Keep running is on, as for any new one. */
+export const copyRoutine = (routine: Routine, id: string): Routine => ({ id, name: `${routineName(routine)} (copy)`, items: routine.items })
 
 /** A new place for the exercise in a routine. Its item tempo starts as the exercise's start tempo. */
 export const newItem = (exercise: Exercise): RoutineItem => ({ id: newId('item'), exerciseId: exercise.id, tempo: clampBpm(exercise.tempo.start) })
@@ -59,6 +57,9 @@ export interface FoundItem {
 /**
  * A routine's items in order, each with its exercise. An item whose exercise cannot be found is left
  * out, so the numbering runs over the items that are shown.
+ *
+ * This is the one way such an item is hidden: wherever a routine is shown, practised or counted, it goes
+ * through here, and the routine keeps the item (rule E2). So the item is back when its exercise is (rule E5).
  */
 export const foundItems = (routine: Routine, find: FindExercise): FoundItem[] =>
   routine.items.flatMap((item) => {
@@ -102,17 +103,6 @@ export const moveItem = (routine: Routine, itemId: string, ontoItemId: string): 
 
 /** Whether there is anything to practise: a routine with no item that can be shown cannot be practised. */
 export const canPractise = (routine: Routine, find: FindExercise) => foundItems(routine, find).length > 0
-
-/**
- * Every routine without the items whose exercise is not there, as `has` tells. Nothing else changes: no
- * routine goes, also not one left empty. A list that loses no item is given back as it is.
- */
-export const withoutMissingItems = (routines: Routine[], has: (exerciseId: string) => boolean): Routine[] => {
-  const missing = (item: RoutineItem) => !has(item.exerciseId)
-  return routines.some((routine) => routine.items.some(missing))
-    ? routines.map((routine) => (routine.items.some(missing) ? { ...routine, items: routine.items.filter((item) => !missing(item)) } : routine))
-    : routines
-}
 
 /** Whether a running click carries on through a move. A routine that says nothing about it keeps it running. */
 export const keepsRunning = (routine: Routine) => routine.keepRunning ?? true

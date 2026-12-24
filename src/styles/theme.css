@@ -135,6 +135,10 @@
 :root {
   --foreground: var(--color-foreground);
   --secondary: var(--color-secondary);
+  --popover: var(--color-popover);
+  --popover-foreground: var(--color-popover-foreground);
+  --border: var(--color-border);
+  --radius: var(--radius-lg);
 }
 
 /* shadcn/ui's dark: variants follow the system setting, like the tokens above: dark is whatever is not light. */
@@ -176,6 +180,13 @@
 
 @utility page-pt {
   padding-top: var(--page-pad-top);
+}
+
+/* For something above the header or the page: it has the inset, and what comes after it only the gap. */
+@utility takes-inset-top {
+  & ~ * {
+    --page-pad-top: calc(var(--spacing) * 4);
+  }
 }
 
 @utility page-pb {

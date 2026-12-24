@@ -5,7 +5,7 @@ import { open, tap } from '../test/app'
 import { engine, resetEngine } from '../test/metronomeEngine'
 import { LANDSCAPE, PORTRAIT, resizeTo, watchSizes } from '../test/room'
 import { paper, place, placement, sidebar } from '../test/routineScreens'
-import { store, warmUpOfThree as warmUp } from '../test/routines'
+import { everythingStored, store, warmUpOfThree as warmUp } from '../test/routines'
 
 // The sidebar with the list of items while practising, inside the app (tests 11 and 15 of the spec, for
 // practising). alphaTab does not run in jsdom, so the notation is a line that says what was asked for.
@@ -206,10 +206,10 @@ describe('the sidebar while practising', () => {
   it('is closed again when practice starts again, and nothing about it is stored', async () => {
     store(warmUp())
     open('/routines/r1/practise')
-    const before = { ...localStorage }
+    const before = everythingStored()
     await tap('Show list')
     await tap(/^2\. 6\/8 groove/)
-    expect({ ...localStorage }).toEqual(before)
+    expect(everythingStored()).toEqual(before)
     expect({ ...sessionStorage }).toEqual({})
     expect(document.cookie).toBe('')
 

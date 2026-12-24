@@ -1,88 +1,126 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { EXERCISES_KEY, exerciseIdsNow } from '../exercise/store'
-import { onStorageChange, storedList } from '../lib/storage'
-import { type Routine, withoutMissingItems } from './model'
+import { useCallback, useMemo } from 'react'
+import { hasExercise } from '../exercise/store'
+import type { RoutinePrefs, StoredRoutine } from '../store/content'
+import { deviceStore } from '../store/deviceStore'
+import { type Edited, saveEdited, savingEdited } from '../store/editing'
+import { contentAt, type Held, type Listed, listedOf, nameOf, removing, saving, setting, type Step, toEdit } from '../store/held'
+import type { RecordKey } from '../store/record'
+import { useRecords } from '../store/useRecords'
+import type { Routine } from './model'
 
-const KEY = 'stick-figures.routines'
+const keyOf = (id: string): RecordKey => ({ kind: 'routine', id })
+/** Where a routine's Keep running is: in a record of its own, beside the routine (rule E6). */
+const prefsKeyOf = (id: string): RecordKey => ({ kind: 'routine-prefs', id })
+
+const withPrefs = new WeakMap<StoredRoutine, Routine>()
 
 /**
- * The routines without the items whose exercise cannot be found. Such an item is dropped without a word:
- * nothing tells the user, and nothing is logged or sent.
- *
- * "Cannot be found" is asked of the storage as it is at this moment, never of this tab's list of exercises.
- * That list is behind while changes from other tabs are on their way, so a routine can reach this tab
- * before the exercise it points at does. In storage it cannot: an exercise is always written before any
- * item that refers to it. So an item that is in `routines` and whose exercise is not in storage has lost it.
+ * A routine as the app hands it around: what is stored for it, with its Keep running when there is a
+ * record of that. No record means on, which a routine says by saying nothing. It is the same object for
+ * as long as neither of the two changes.
  */
-const withoutMissingItemsNow = (routines: Routine[]) => {
-  const ids = exerciseIdsNow()
-  return withoutMissingItems(routines, (id) => ids.has(id))
+function routineWith(routine: StoredRoutine, prefs: RoutinePrefs | undefined): Routine {
+  if (!prefs) return routine
+  const made = withPrefs.get(routine)
+  if (made?.keepRunning === prefs.keepRunning) return made
+  const next = { ...routine, keepRunning: prefs.keepRunning }
+  withPrefs.set(routine, next)
+  return next
 }
 
-/** The stored routines, read before the exercises they are checked against. */
-const load = () => withoutMissingItemsNow(storedList<Routine>(KEY))
+/** A routine as the Routines catalog has it: what its tile shows of it, and whether the tile carries the mark of a swap (see `Listed`). */
+export interface ListedRoutine {
+  routine: Routine
+  swap?: Listed<'routine'>['swap']
+}
 
 /**
- * The user's routines, kept in localStorage like their exercises. None ship with the app.
- * Use it once, in the app shell, after `useExercises`: a write here then follows the exercises' write,
- * so no other tab sees a routine before the exercises it points at.
+ * The user's routines as the Routines catalog has them, in the order of their ids and each with its Keep
+ * running (rules W2 and W3). A record whose content names another id than its own is not listed.
  */
-export function useRoutines() {
-  const [routines, setRoutines] = useState<Routine[]>(load)
-  // This tab has a change that the effect below has not written yet.
-  const unwritten = useRef(false)
+export const listedRoutines = (held: Held): ListedRoutine[] =>
+  listedOf(held, 'routine').flatMap(({ id, content, swap }) => (content.id === id ? [{ routine: routineWith(content, contentAt(held, 'routine-prefs', id)), swap }] : []))
 
-  // The list is checked once more before it is written: a Save can still carry an item whose exercise went
-  // while the routine was being edited. This runs after the exercises' own write, so an exercise saved in
-  // the same go is in storage by now. A list that loses an item is written on its next turn here.
-  useEffect(() => {
-    const kept = withoutMissingItemsNow(routines)
-    if (kept === routines) {
-      localStorage.setItem(KEY, JSON.stringify(routines))
-      unwritten.current = false
-    }
-    // eslint-disable-next-line react/set-state-in-effect -- only the storage can tell, and only once the exercises are written
-    else setRoutines(kept)
-  }, [routines])
+/**
+ * The user's routines that are there, as the records show them: what a read view, an edit state and a
+ * practice work from (rule W1). A swapped one with no account's version is not there: only the catalog
+ * has it (rule W2).
+ */
+export const routinesOf = (held: Held): Routine[] => listedRoutines(held).flatMap(({ routine, swap }) => (swap === 'alone' ? [] : [routine]))
 
-  // Keep several open tabs in sync. A change to the exercises is a reason to look as well: it may have
-  // taken one that a routine here points at. The routines are then read again, not taken from this tab's
-  // list, which may be behind the storage and would overwrite it. A null key means all storage was cleared.
-  useEffect(() => onStorageChange([KEY, EXERCISES_KEY], () => setRoutines(load())), [])
-
-  /**
-   * Makes a change to the routines as they are stored at this moment, not as this tab last saw them: its
-   * own list is behind while a change from another tab is on its way, and written back it would undo that
-   * change. Only a further change made before the last one is written goes on from this tab's list, which
-   * then is the stored one with that change. The writing itself stays with the effect above.
-   */
-  const change = useCallback((edit: (list: Routine[]) => Routine[]) => {
-    const stored = unwritten.current ? undefined : load()
-    unwritten.current = true
-    setRoutines((list) => edit(stored ?? list))
-  }, [])
-
-  /**
-   * Stores a new routine at the end, or replaces the one with its id. A stored routine keeps its Keep
-   * running as it is stored now: the routine handed in may be older than the last toggle.
-   */
-  const save = useCallback(
-    (routine: Routine) =>
-      change((list) => (list.some((r) => r.id === routine.id) ? list.map((r) => (r.id === routine.id ? { ...routine, keepRunning: r.keepRunning } : r)) : [...list, routine])),
-    [change],
+/**
+ * The user saves a routine from its edit state: a new one is stored, one that is there is replaced.
+ * `edited` is what the edit state remembers of the record, whether it has unsaved changes (rules Y12 and
+ * Y17), and the id the routine is stored under if its record does not take it (`savingEdited`).
+ *
+ * It is stored with the items whose exercise is there at that moment, as the records the step is made to
+ * have it. This is the only place an item goes because its exercise is missing (rule E4): everywhere else
+ * such an item is hidden and stays (rule E2). An exercise this version of the app cannot read is there.
+ *
+ * A Save from an edit state without unsaved changes stores nothing for a routine that is there, so it
+ * drops no item either (rule Y17 before rule E4). A routine can reach a device before its exercises do:
+ * a Save that changed nothing must not take their items out for good and send that to the account as an
+ * edit. Hidden items are no unsaved change: edit state says what one is, as for its warning on leaving.
+ *
+ * Only the routine itself is stored, never its Keep running, which stays as it is: the routine handed in
+ * may be older than the last toggle.
+ */
+export const savingRoutine = ({ id: opens, name, items }: Routine, edited: Edited, now: number): Step =>
+  savingEdited(
+    keyOf(opens),
+    edited,
+    (id, opened) => (held, unreadable) =>
+      saving(keyOf(id), { id, name, items: items.filter((item) => hasExercise(held, item.exerciseId, unreadable)) }, opened, now, edited.changed)(held, unreadable),
   )
 
+/**
+ * The user toggles a routine's Keep running. It is stored at once and on its own, and never makes the
+ * routine itself an unsent change. For a routine that is no longer there it does nothing (rule E6).
+ */
+export const settingKeepRunning =
+  (id: string, keepRunning: boolean, now: number): Step =>
+  (held, unreadable, shownThen) =>
+    contentAt(held, 'routine', id) ? setting(prefsKeyOf(id), { keepRunning }, now)(held, unreadable, shownThen) : []
+
+/**
+ * The user deletes a routine. Its Keep running goes with it (rule E6). A routine whose record this version of
+ * the app cannot read stays (rule D10), and so does its Keep running.
+ */
+export const removingRoutine =
+  (id: string, now: number): Step =>
+  (held, unreadable, shownThen) =>
+    unreadable.has(nameOf(keyOf(id))) ? [] : removing(keyOf(id), now, prefsKeyOf(id))(held, unreadable, shownThen)
+
+/**
+ * The user's routines, kept in the device store like their exercises. None ship with the app.
+ *
+ * A routine is handed out with every item it is stored with, also those whose exercise is not there: what
+ * shows a routine leaves them out (`foundItems`), and only a `save` that stores drops them.
+ */
+export function useRoutines() {
+  const records = useRecords()
+  /** The routines as the Routines catalog has them: each entry says whether its tile carries the mark (rules W2 and W3). */
+  const listed = useMemo(() => listedRoutines(records), [records])
+  const routines = useMemo(() => routinesOf(records), [records])
+
+  /**
+   * Stores a routine from its edit state, without the items whose exercise is not there at that moment
+   * (rule E4). `edited` is what the edit state says with the save: without unsaved changes nothing is
+   * stored and no item goes (rule Y17). See `savingRoutine`.
+   */
+  const save = useCallback((routine: Routine, edited: Edited) => saveEdited(keyOf(routine.id), edited.opened, savingRoutine(routine, edited, Date.now())), [])
+
   /** Sets a stored routine's Keep running, at once and on its own: it is not part of what edit state saves. */
-  const setKeepRunning = useCallback((id: string, keepRunning: boolean) => change((list) => list.map((r) => (r.id === id ? { ...r, keepRunning } : r))), [change])
+  const setKeepRunning = useCallback((id: string, keepRunning: boolean) => deviceStore().change(settingKeepRunning(id, keepRunning, Date.now())), [])
 
-  const remove = useCallback((id: string) => change((list) => list.filter((r) => r.id !== id)), [change])
-
-  /** Takes the exercise out of every routine: each of its items goes, the routines stay. */
-  const removeExercise = useCallback((exerciseId: string) => change((list) => withoutMissingItems(list, (id) => id !== exerciseId)), [change])
+  const remove = useCallback((id: string) => deviceStore().change(removingRoutine(id, Date.now())), [])
 
   const find = (id: string) => routines.find((r) => r.id === id)
 
-  return { routines, find, save, setKeepRunning, remove, removeExercise }
+  /** The routine whose edit state may open under this id, if there is one: see `toEdit`. */
+  const findToEdit = (id: string) => toEdit(records, keyOf(id), find(id))
+
+  return { routines, listed, find, findToEdit, save, setKeepRunning, remove }
 }
 
 export type RoutineStore = ReturnType<typeof useRoutines>

@@ -50,12 +50,18 @@ judge whether it still applies. "Review fixes" means the branch
 - **No local state.** `.wrangler/`, `dist/`, `.claude/open-items.md` and other
   machine-local files stay out. Both `.wrangler` (#8) and the open-items ledger
   (#11) were committed once and had to be taken out again.
-- **One lockfile.** The project uses npm; `package-lock.json` is the lockfile.
-  A `pnpm-lock.yaml` or `yarn.lock` in the diff is a mistake. When
-  `package.json` changes, `package-lock.json` changes with it.
+- **Both lockfiles.** The repo tracks `package-lock.json` and `pnpm-lock.yaml`.
+  When `package.json` changes, both change with it
+  (`pnpm install --lockfile-only` for the second), or an install from the one
+  left behind fails.
 - **Only this change.** Unrelated reformatting, renames and drive-by fixes go
   in their own PR. PRs are squash-merged (AGENTS.md), so everything in the diff
   ends up under one commit subject.
+
+- **Nothing about the infrastructure.** The repo is public. The diff, the commit
+  messages and the PR's text name no deploy command, dashboard setting, plan,
+  account or address of the setup beyond the configuration a deploy needs; that
+  goes into the vault (AGENTS.md).
 
 ### Things that must change together
 
@@ -67,10 +73,10 @@ judge whether it still applies. "Review fixes" means the branch
   fixes, a prop that meant a store on one page and a list on the next had to be
   renamed.
 - **Comments that state facts.** A comment that names a value, a file or a
-  reason ("the bg token (zinc-950)", "alphaTab's worker is unused") is still
+  reason ("the bg token (mist-950)", "alphaTab's worker is unused") is still
   true after the change.
 - **Literal colours outside `src`.** `theme_color` and `background_color` in
-  `vite.config.ts`, `theme-color` in `index.html` and the icons in `public/` are literals that
+  `pwa.config.ts`, `theme-color` in `index.html` and the icons in `public/` are literals that
   lint:tokens never reads. When a token they copy changes, they change too.
 
 ### Legal and privacy
@@ -81,6 +87,11 @@ judge whether it still applies. "Review fixes" means the branch
 - **The policy matches the app.** Anything new that leaves the browser (a
   script from another origin, a request to a third party, an identifier) or is
   stored on the device is described in the privacy policy, in the same PR.
+- **Every key and every store.** What the policy says about storage on the
+  device is compared with every key the app writes to `localStorage` and every
+  store in IndexedDB, with what each holds. The first version of the accounts
+  text missed one: the email address a sign-in code was asked for (branch
+  `worktree-accounts-sync`).
 - **Consent first.** Analytics and anything like it loads only after the
   visitor said yes, and stops for a visitor who withdraws, in every open tab.
   Getting this right for other tabs took four commits.

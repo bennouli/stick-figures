@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { open, tap } from '../test/app'
 import { LANDSCAPE, PORTRAIT, resizeTo, watchSizes } from '../test/room'
 import { paper, placement, sidebar } from '../test/routineScreens'
-import { store, warmUpOfTwo as warmUp } from '../test/routines'
+import { everythingStored, store, warmUpOfTwo as warmUp } from '../test/routines'
 
 // The sidebar with the list of items in edit state, inside the app (test 15 of the spec, for edit state).
 vi.mock('../components/LazyScore', () => ({ LazyScore: () => null }))
@@ -129,9 +129,9 @@ describe('the sidebar in edit state', () => {
   it('is open again when edit state is entered again, and nothing about it is stored', async () => {
     store(warmUp())
     open('/routines/r1/edit')
-    const before = { ...localStorage }
+    const before = everythingStored()
     await tap('Hide list')
-    expect({ ...localStorage }).toEqual(before)
+    expect(everythingStored()).toEqual(before)
     expect({ ...sessionStorage }).toEqual({})
     expect(document.cookie).toBe('')
 
