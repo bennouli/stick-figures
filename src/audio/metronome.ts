@@ -1,7 +1,7 @@
 import type { TimeSignature } from '../exercise/model'
 import { type Bus, openBus } from './bus'
 import { click } from './click'
-import { AHEAD_S, LATE_S, onTick, openSound } from './output'
+import { AHEAD_S, LATE_S, onTick, openSound, type Sound } from './output'
 
 /**
  * Metronome engine: decides which click comes when, and hands each one to the browser shortly before it is
@@ -73,7 +73,9 @@ export interface StartOptions {
 
 export class Metronome {
   private settings: PlayedSettings
-  /** What the clicks of the last start go through. */
+  /** What the last start was given to click with. */
+  private sound: Sound | null = null
+  /** What its clicks go through. */
   private bus: Bus | null = null
   /** Stops the ticks. There while the metronome clicks. */
   private stopTicks: (() => void) | null = null
@@ -83,6 +85,8 @@ export class Metronome {
   private bar = 0
   /** Whether it stops at the next bar line. */
   private endsAtBar = false
+  /** Whether it keeps the time without a sound. */
+  private muted = false
   /** Goes up with every start and stop, so a start that had to wait knows whether another one came after it. */
   private turn = 0
   /** Recently scheduled clicks, used by the UI and later by timing analysis. */
@@ -118,8 +122,10 @@ export class Metronome {
     this.sub = sub % this.settings.subdivision
     this.bar = 0
     this.endsAtBar = false
+    this.muted = false
     this.queue = []
     this.nextTime = at ?? sound.ctx.currentTime + START_IN_S
+    this.sound = sound
     this.bus = openBus(sound, this.settings.volume)
     this.stopTicks = onTick(() => this.schedule())
     this.schedule()
@@ -133,6 +139,19 @@ export class Metronome {
     this.bus?.silence()
     this.bus = null
     this.queue = []
+  }
+
+  /**
+   * Keeps the time in silence, so that it can click again in time, and `nextBarTime` stays as it is. The clicks that
+   * were handed to the browser already are cut off. false: clicks again, from the next click on.
+   */
+  mute(muted = true): void {
+    if (!this.bus || muted === this.muted) return
+    this.muted = muted
+    if (!muted) return
+    const { bus } = this
+    this.bus = openBus(this.sound!, this.settings.volume)
+    bus.silence()
   }
 
   /**
@@ -187,7 +206,7 @@ export class Metronome {
     const { accents, subdivisionVolume } = this.settings
     const level: ClickLevel = this.sub === 0 ? (accents[this.beat] ?? 1) : 'sub'
     this.queue.push({ time: this.nextTime, beat: this.beat, sub: this.sub, bar: this.bar, level })
-    click(this.bus!, this.nextTime, level, subdivisionVolume)
+    if (!this.muted) click(this.bus!, this.nextTime, level, subdivisionVolume)
   }
 
   private advance(): void {

@@ -334,6 +334,57 @@ describe('Click', () => {
     expect(strokes('kick')).toEqual(every(800, 1750, 4150))
   })
 
+  it('switched off and on again while Play waits for the bar line, clicks on in time up to it (rules P3 and P4)', async () => {
+    open('/exercises/rock-8ths')
+    await tap('Click')
+    await sound.pass(0.2)
+    await play()
+    await tap('Click')
+    expect(click(false)).toBeTruthy()
+    await sound.pass(0.5)
+    expect(clicks()).toEqual([50])
+    await tap('Click')
+    expect(click(true)).toBeTruthy()
+    await sound.pass(3.2)
+    expect(clicks()).toEqual([50, ...every(500, 1050, 4050)])
+    expect(strokes('kick')).toEqual([2050, 3050, 4050])
+    expect(sound.heard.filter(({ pitch }) => pitch === 1800).map(({ at }) => ms(at))).toEqual([50, 2050, 4050])
+  })
+
+  it('switched off while Play waits for the bar line, stays off, also after Stop (rule P4)', async () => {
+    open('/exercises/rock-8ths')
+    await tap('Click')
+    await sound.pass(0.2)
+    await play()
+    await tap('Click')
+    await sound.pass(0.5)
+    await tap('Stop')
+    await sound.pass(3)
+    expect([clicks(), strokes('kick'), sound.ticking]).toEqual([[50], [], false])
+  })
+
+  it('switched off while Play waits for the bar line, does not change when that is, also at another tempo (rules P3 and P6)', async () => {
+    open('/exercises/rock-8ths')
+    await tap('Click')
+    await sound.pass(0.2)
+    await play()
+    await tap('Click')
+    for (let i = 0; i < 6; i++) await tap('5 BPM faster')
+    await sound.pass(2)
+    expect(strokes('kick')).toEqual([1750])
+  })
+
+  it('has the beats of an exercise that was opened by its address, so that Play joins at its bar line (rules P3 and P7)', async () => {
+    open('/exercises/six-eight')
+    await tap('Click')
+    await sound.pass(0.2)
+    await play()
+    await sound.pass(4)
+    // At 120 an eighth is 250 ms and a bar of 6/8 is 1500: the click begins at 50.
+    expect(sound.heard.filter(({ pitch }) => pitch === 1800).map(({ at }) => ms(at))).toEqual([50, 1550, 3050])
+    expect(strokes('kick')).toEqual([1550, 3050])
+  })
+
   it('is part of playback when it is switched on and off meanwhile, and in time (rule P4)', async () => {
     settings({ countIn: false })
     open('/exercises/rock-8ths')

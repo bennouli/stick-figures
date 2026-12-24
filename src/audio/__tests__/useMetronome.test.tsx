@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { removeSound, sound, standInSound } from '../../test/sound'
+import { defaultSettings } from '../metronome'
 import { useMetronome } from '../useMetronome'
 
 // The metronome down to the browser: jsdom has no sound and no wake lock, so these stand in for them.
@@ -150,15 +151,15 @@ describe('while the metronome clicks', () => {
   })
 })
 
-describe('the beat unit', () => {
+describe('the time signature', () => {
   it('is only borrowed from a page: it is not stored with the settings of the user (rule P7)', () => {
     const m = metronome()
-    act(() => m.current.setBeatUnit(8))
-    expect(m.current.settings.unit).toBe(8)
+    act(() => m.current.beatAs({ beats: 6, unit: 8 }))
+    expect(m.current.settings).toMatchObject({ beats: 6, unit: 8, accents: [2, 1, 1, 1, 1, 1] })
     act(() => m.current.nudgeBpm(1))
-    expect(localStorage.getItem('stick-figures.metronome')).not.toContain('unit')
-    act(() => m.current.setBeatUnit(undefined))
-    expect(m.current.settings).not.toHaveProperty('unit')
+    expect(JSON.parse(localStorage.getItem('stick-figures.metronome')!)).toEqual({ ...defaultSettings, bpm: 91 })
+    act(() => m.current.beatAs(undefined))
+    expect(m.current.settings).toEqual({ ...defaultSettings, bpm: 91 })
   })
 
   it('is the one the metronome is pointed at while it is (rule P7)', () => {

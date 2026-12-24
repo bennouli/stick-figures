@@ -59,13 +59,13 @@ export function useMetronome() {
   // The user's own settings: what is stored, and what the metronome goes back to once it is released.
   const [settings, setSettings] = useState<MetronomeSettings>(loadSettings)
   const [pointing, setPointing] = useState<Pointing | null>(null)
-  /** The beat unit of the notation on the screen, if there is any. It is never one of the user's settings. */
-  const [beatUnit, setBeatUnit] = useState<TimeSignature['unit']>()
+  /** The time signature of the notation on the screen, if there is any. It is never one of the user's settings. */
+  const [written, setWritten] = useState<TimeSignature>()
   /** What the metronome clicks at and shows. While it is pointed, the user's settings are left as they are. */
   const playedSettings = useMemo((): PlayedSettings => {
     if (pointing) return { ...withBeats({ ...settings, bpm: clampBpm(pointing.bpm) }, pointing.beats), unit: pointing.unit }
-    return beatUnit ? { ...settings, unit: beatUnit } : settings
-  }, [settings, pointing, beatUnit])
+    return written ? { ...withBeats(settings, written.beats), unit: written.unit } : settings
+  }, [settings, pointing, written])
   /** Whether the click is switched on. It clicks then, whether the metronome makes the clicks or playback does. */
   const [running, setRunning] = useState(false)
   const isOn = useRef(false)
@@ -102,21 +102,33 @@ export function useMetronome() {
   }, [running, lentTo])
 
   const start = useCallback(async () => {
+    // It still clicks up to the bar line at which playback joins.
+    if (lent.current && engine.current.isRunning) {
+      engine.current.mute(false)
+      return turnSwitch(true)
+    }
     if (!lent.current && !(await engine.current.start())) return
     // Playback makes the clicks, maybe only since the sound was being opened.
     if (lent.current) engine.current.stop()
     turnSwitch(true)
   }, [turnSwitch])
 
-  const stop = useCallback(() => {
+  const end = useCallback(() => {
     engine.current.stop()
     turnSwitch(false)
     setPosition(null)
   }, [turnSwitch])
 
+  /** Switches the click off. While playback waits for its bar line, it goes on in silence: that line stays where it is, and the click can be switched on again before it comes. */
+  const stop = useCallback(() => {
+    if (!lent.current || !engine.current.isRunning) return end()
+    engine.current.mute()
+    turnSwitch(false)
+  }, [end, turnSwitch])
+
   // The metronome goes silent with whatever shows it, and when the browser takes the sound away (rule C5).
-  useEffect(() => stop, [stop])
-  useEffect(() => onInterrupted(stop), [stop])
+  useEffect(() => end, [end])
+  useEffect(() => onInterrupted(end), [end])
 
   const toggle = useCallback(() => (isOn.current ? stop() : void start()), [start, stop])
 
@@ -135,12 +147,13 @@ export function useMetronome() {
         if (lent.current !== to) return
         lent.current = null
         setLentTo(null)
-        if (!isOn.current) setPosition(null)
+        // It may still keep the time in silence.
+        if (!isOn.current) end()
         else if (engine.current.isRunning) engine.current.endAtBar(false)
         else if (next) void engine.current.start(next)
       },
     }
-  }, [])
+  }, [end])
 
   const setBpm = useCallback((bpm: number) => setSettings((s) => ({ ...s, bpm: clampBpm(bpm) })), [])
   const nudgeBpm = useCallback((delta: number) => setSettings((s) => ({ ...s, bpm: clampBpm(s.bpm + delta) })), [])
@@ -153,6 +166,12 @@ export function useMetronome() {
    */
   const pointAt = useCallback((bpm: number, { beats, unit }: TimeSignature) => setPointing((p) => (p?.bpm === bpm && p.beats === beats && p.unit === unit ? p : { bpm, beats, unit })), [])
   const release = useCallback(() => setPointing(null), [])
+
+  /**
+   * Has the metronome beat as the notation on the screen is written, at the user's tempo, for as long as it is
+   * there (rule P7). undefined: there is none any more.
+   */
+  const beatAs = useCallback((signature: TimeSignature | undefined) => setWritten(signature), [])
 
   const cycleAccent = useCallback(
     (beat: number) =>
@@ -176,5 +195,5 @@ export function useMetronome() {
     setBpm(60000 / avg)
   }, [setBpm])
 
-  return { settings: playedSettings, running, position, toggle, stop, setBpm, nudgeBpm, setBeats, setBeatUnit, cycleAccent, patch, tap, pointAt, release, lendClick }
+  return { settings: playedSettings, running, position, toggle, stop, setBpm, nudgeBpm, setBeats, beatAs, cycleAccent, patch, tap, pointAt, release, lendClick }
 }

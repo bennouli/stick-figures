@@ -36,7 +36,7 @@ export function Exercises({ builtIn, own, selectedId, onSelect, ...actions }: Pr
   const select = (ex: Exercise) => {
     onSelect(ex.id)
     // Take over the exercise's time signature; keep the user's tempo.
-    if (ex.timeSignature.beats !== m.settings.beats) m.setBeats(ex.timeSignature.beats)
+    m.setBeats(ex.timeSignature.beats)
   }
 
   /**
@@ -96,13 +96,13 @@ function ExerciseDetail({ exercise, ownItem, onEdit, onEditCopy, onDelete }: Det
   const m = useMetronomeContext()
   const { start, target } = exercise.tempo
 
-  // While the notation is on the screen, a click is a beat as it is written there (rule P7).
-  const { setBeatUnit } = m
-  const { unit } = exercise.timeSignature
+  // While the notation is on the screen, the click has the beats and the bars that are written there (rule P7).
+  const { beatAs } = m
+  const { beats, unit } = exercise.timeSignature
   useEffect(() => {
-    setBeatUnit(unit)
-    return () => setBeatUnit(undefined)
-  }, [setBeatUnit, unit])
+    beatAs({ beats, unit })
+    return () => beatAs(undefined)
+  }, [beatAs, beats, unit])
 
   // At the user's tempo, which the row below shows, and not at the one the exercise suggests.
   const playback = usePlayback({ exercise, bpm: m.settings.bpm })
