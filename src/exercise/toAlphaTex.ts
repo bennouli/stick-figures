@@ -1,3 +1,4 @@
+import { clampBpm } from '../audio/metronome'
 import {
   type Beat,
   beatTicks,
@@ -201,7 +202,8 @@ export function toAlphaTex(ex: Exercise, opts: TexOptions = {}): string {
 
   const header = [
     `\\title ${quote(ex.title)}`,
-    `\\tempo ${ex.tempo.start}`,
+    // As the metronome plays it. The editors once stored any number, and alphaTab reads none with an exponent.
+    `\\tempo ${clampBpm(ex.tempo.start)}`,
     '.',
     '\\track { instrument percussion }',
     '\\clef neutral',

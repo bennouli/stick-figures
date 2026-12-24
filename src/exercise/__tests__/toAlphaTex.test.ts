@@ -111,6 +111,10 @@ describe('numbers the app does not write', () => {
     for (const mergeVoices of [true, false]) expect(toAlphaTex(odd, { mergeVoices }).length).toBeLessThan(1000)
   })
 
+  it.each([[80, 80], [1, 20], [-5, 20], [1e-7, 20], [99.6, 100], [5000, 300], [1e21, 300]])('D10: a stored tempo of %d is written as %d, the tempo the metronome plays it at', (stored, written) => {
+    expect(toAlphaTex({ ...oneVoice([rest(1)]), tempo: { start: stored } })).toContain(`\\tempo ${written}\n`)
+  })
+
   it('D10: the longest bar there can be is filled, and nothing longer', () => {
     const longest = measureTicks({ beats: MAX_BEATS, unit: 2 })
     expect(valuesFor(longest)?.reduce((beats, { duration, dots }) => beats + (dots ? 1.5 : 1) / duration, 0)).toBe(MAX_BEATS / 2)
