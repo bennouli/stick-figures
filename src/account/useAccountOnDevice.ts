@@ -4,10 +4,19 @@ import { forgetNotations } from '../components/leastWidths'
 import { dropOldKeys } from '../store/carryOver'
 import { deviceStore, type Removals } from '../store/deviceStore'
 import { useRemovals, useStoreMode } from '../store/useRecords'
-import { sync } from './account'
+import { resumeSignIn, sync } from './account'
 import { noMoreTries, syncUntilAnswered } from './again'
 import { forgetCodeStep } from './codeStep'
 import { ACCOUNT_PATH } from './paths'
+
+/** Does `what` each time the tab becomes visible. Gives back what stops that. */
+function whenVisible(what: () => void) {
+  const listener = () => {
+    if (document.visibilityState === 'visible') what()
+  }
+  document.addEventListener('visibilitychange', listener)
+  return () => document.removeEventListener('visibilitychange', listener)
+}
 
 /**
  * Asks for a sync run whenever rule Y1 says so: when the app opens, when it becomes visible again, when
@@ -23,19 +32,38 @@ function useSyncTriggers() {
     // A store that is not loaded yet, or that stores nothing, has nothing a run could read.
     if (mode !== 'stored') return
     const run = () => void sync()
-    const whenVisible = () => {
-      if (document.visibilityState === 'visible') run()
-    }
     run()
-    document.addEventListener('visibilitychange', whenVisible)
+    const stopWatching = whenVisible(run)
     const whenOnline = () => void syncUntilAnswered(sync)
     window.addEventListener('online', whenOnline)
     const stop = deviceStore().whenChanged(run)
     return () => {
-      document.removeEventListener('visibilitychange', whenVisible)
+      stopWatching()
       window.removeEventListener('online', whenOnline)
       stop()
       noMoreTries()
+    }
+  }, [mode])
+}
+
+/**
+ * A sign-in whose answer never came goes on when the app is opened, when its tab becomes visible, and when the
+ * browser shows the page again that it had kept (rule A2). Nothing is asked where no code was left unanswered.
+ */
+function useSignInGoesOn() {
+  const mode = useStoreMode()
+  useEffect(() => {
+    if (mode !== 'stored') return
+    const goOn = () => void resumeSignIn()
+    const whenRestored = ({ persisted }: PageTransitionEvent) => {
+      if (persisted) goOn()
+    }
+    goOn()
+    const stopWatching = whenVisible(goOn)
+    window.addEventListener('pageshow', whenRestored)
+    return () => {
+      stopWatching()
+      window.removeEventListener('pageshow', whenRestored)
     }
   }, [mode])
 }
@@ -111,12 +139,14 @@ function useAccountsGone(): AccountsGone {
 }
 
 /**
- * The account as the app shell has to do with it: sync is asked for when rule Y1 says so, a code that was asked
+ * The account as the app shell has to do with it: sync is asked for when rule Y1 says so, a sign-in whose answer never
+ * came goes on, a code that was asked
  * for goes with the account, nothing of an account's data stays beside the store, and the tab follows when that data
  * goes from the device. Call it once, in the app shell.
  */
 export function useAccountOnDevice(): AccountsGone {
   useSyncTriggers()
+  useSignInGoesOn()
   useCodeGoesWithAccount()
   useNothingStaysBeside()
   return useAccountsGone()

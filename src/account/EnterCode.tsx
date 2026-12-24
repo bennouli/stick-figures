@@ -40,7 +40,7 @@ export function EnterCode({ step, says, send, destructive, request, onEntered, o
   // To the third wrong try the server says no more than that it was wrong, and the code is void with it (rule A3).
   const said = over && (why === undefined || why === 'wrong-code') ? 'void-code' : why
 
-  const enter = async () => onEntered(await made(signIn(step.email, digits)))
+  const enter = async () => onEntered(await made(signIn(step.email, digits, step.deleting)))
   const askAgain = async () => {
     const asked = await made(requestCode(step.email, step.deleting))
     // The button had it, and lost it while it was disabled.

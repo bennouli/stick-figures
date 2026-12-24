@@ -24,6 +24,9 @@ export const WRONG_TRIES = CODE_LIMITS.wrongGuesses
 
 const KEY = 'stick-figures.account.code-step'
 
+/** Where the device keeps that a code was entered to sign in and that nobody knows yet what came of it. It is `true` or not there, and names nobody. */
+const ENTERING = 'stick-figures.account.entering'
+
 /** What a code is entered for: to sign in (rule P3), or to confirm that the account is to be deleted (rule A16). */
 export type Purpose = 'signing-in' | 'deleting'
 
@@ -94,6 +97,15 @@ export const enteredWrong = (step: CodeStep): CodeStep => ({ ...step, wrong: ste
  * try after: its answer to the third wrong try is that of any wrong code. So the device counts, too.
  */
 export const isVoid = (step: CodeStep) => step.wrong >= WRONG_TRIES
+
+/**
+ * Whether a code was entered to sign in and its answer never came, in this tab or in one that is closed by now.
+ * The server may have signed the browser in. The device keeps that also when the step, which names the address, is
+ * over: until it has asked who is signed in (`account.ts`).
+ */
+export const isUnanswered = () => localStorage.getItem(ENTERING) !== null
+export const rememberEntering = () => localStorage.setItem(ENTERING, 'true')
+export const forgetEntering = () => localStorage.removeItem(ENTERING)
 
 /** What is left of the step once its code was entered and `entered` came back. Nothing: the code signed in. */
 export function afterEntering(step: CodeStep, entered: SignedIn): CodeStep | undefined {
